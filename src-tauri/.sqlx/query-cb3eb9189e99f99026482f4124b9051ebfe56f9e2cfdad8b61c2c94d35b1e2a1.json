@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM books WHERE id = ? RETURNING thumbnail_path\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "thumbnail_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "books",
+            "name": "thumbnail_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "cb3eb9189e99f99026482f4124b9051ebfe56f9e2cfdad8b61c2c94d35b1e2a1"
+}

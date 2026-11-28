@@ -10,7 +10,7 @@ use tauri::{Manager, Runtime};
 use crate::blocking::run_blocking;
 use crate::container::traits::Container;
 use crate::error::Result;
-use crate::infrastructure::atomic_file::write_atomically;
+use crate::infrastructure::atomic_file::write_atomically_unsynced;
 use crate::page::pipeline::Pipeline;
 
 /// The file name a book's thumbnail is stored under.
@@ -55,6 +55,59 @@ fn path_hash(file_path: &str) -> u64 {
     })
 }
 
+/// Whether `path` is a regular file with at least one byte.
+///
+/// Unsynced atomic renames can leave a 0-byte file after power loss on some filesystems;
+/// treating empty files as absent lets the next open regenerate the cover instead of
+/// poisoning the cache permanently.
+fn is_non_empty_file(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
+}
+
+/// Returns the existing `v2` cover path in `dir` for `file_path`, if it is a non-empty file.
+///
+/// # Arguments
+///
+/// * `dir` - The folder thumbnails are stored in.
+/// * `file_path` - The unique file or directory path of the book.
+///
+/// # Returns
+///
+/// `Some(path)` when the `v2` cover exists and is non-empty, or `None` otherwise.
+pub fn existing_cover_in(dir: &Path, file_path: &str) -> Option<PathBuf> {
+    let path = dir.join(file_name(file_path));
+    is_non_empty_file(&path).then_some(path)
+}
+
+/// Returns the existing `v2` cover path in the app's thumbnail folder without opening the
+/// book's container.
+///
+/// # Arguments
+///
+/// * `app` - The app, which locates the thumbnail folder.
+/// * `file_path` - The unique file or directory path of the book.
+///
+/// # Returns
+///
+/// The existing cover's path, or `None` when it is absent, empty, or cannot be checked.
+pub async fn existing_cover<R: Runtime, M: Manager<R>>(app: &M, file_path: &str) -> Option<String> {
+    let dir = match crate::paths::app_data_dir(app) {
+        Ok(data_dir) => data_dir.join("thumbnails"),
+        Err(e) => {
+            log::warn!("Could not resolve thumbnail directory for {file_path}: {e}");
+            return None;
+        }
+    };
+    let path = file_path.to_string();
+    match run_blocking(move || Ok::<_, crate::error::Error>(existing_cover_in(&dir, &path))).await {
+        Ok(cover) => cover.map(|p| p.to_string_lossy().into_owned()),
+        Err(e) => {
+            log::warn!("Could not check existing thumbnail for {file_path}: {e}");
+            None
+        }
+    }
+}
+
 /// Writes the cover of a book into `dir`, or finds the one already there.
 ///
 /// When a new cover is written, the one an earlier version saved for the same book (see
@@ -85,7 +138,7 @@ pub fn save_cover(
 
     let thumbnail_path = dir.join(file_name(file_path));
 
-    if thumbnail_path.exists() {
+    if is_non_empty_file(&thumbnail_path) {
         return Ok(Some(thumbnail_path));
     }
 
@@ -104,7 +157,7 @@ pub fn save_cover(
         Some(cover) => cover,
         None => reader.read_page(entry)?,
     };
-    write_atomically(&thumbnail_path, &Pipeline::thumbnail(&page)?.data)?;
+    write_atomically_unsynced(&thumbnail_path, &Pipeline::thumbnail(&page)?.data)?;
 
     // Best effort: a leftover only costs disk space, and the new cover is saved.
     let legacy_path = dir.join(legacy_file_name(file_path));
@@ -326,5 +379,57 @@ mod tests {
         remove(path.to_string_lossy().into_owned()).await;
 
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn existing_cover_in_returns_non_empty_v2_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = "book.zip";
+        let v2 = dir.path().join(file_name(file_path));
+        std::fs::write(&v2, b"jpg").unwrap();
+
+        assert_eq!(existing_cover_in(dir.path(), file_path), Some(v2));
+    }
+
+    #[test]
+    fn existing_cover_in_misses_absent_legacy_and_zero_byte_files() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(existing_cover_in(dir.path(), "absent.zip"), None);
+
+        let legacy_book = "legacy.zip";
+        std::fs::write(dir.path().join(legacy_file_name(legacy_book)), b"old").unwrap();
+        assert_eq!(existing_cover_in(dir.path(), legacy_book), None);
+
+        let empty_book = "empty.zip";
+        std::fs::write(dir.path().join(file_name(empty_book)), b"").unwrap();
+        assert_eq!(existing_cover_in(dir.path(), empty_book), None);
+    }
+
+    #[test]
+    fn save_cover_regenerates_a_zero_byte_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = "zero.pdf";
+        let existing = dir.path().join(file_name(file_path));
+        std::fs::write(&existing, b"").unwrap();
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["0000".to_string()]);
+        container.expect_open_reader().times(1).returning(|| {
+            let mut reader = MockPageReader::new();
+            reader.expect_read_cover().returning(|_| {
+                Ok(Some(PageData::Decoded(image::DynamicImage::new_rgb8(
+                    100, 150,
+                ))))
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+
+        let path = save_cover(dir.path(), file_path, &container)
+            .unwrap()
+            .expect("regenerated cover");
+        assert_eq!(path, existing);
+        assert!(!std::fs::read(&path).unwrap().is_empty());
     }
 }

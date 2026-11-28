@@ -49,7 +49,7 @@ where
         ON CONFLICT(file_path) DO UPDATE SET
             display_name = excluded.display_name,
             total_pages = excluded.total_pages,
-            thumbnail_path = excluded.thumbnail_path
+            thumbnail_path = COALESCE(excluded.thumbnail_path, books.thumbnail_path)
         RETURNING id
         "#,
         file_path,
@@ -303,18 +303,30 @@ impl BookRepository for SqliteBookRepository {
         Ok(books)
     }
 
-    async fn delete(&self, id: i64) -> Result<()> {
-        // reading_state, book_tags, collection_items and bookmarks all declare
-        // ON DELETE CASCADE, and sqlx enables foreign keys on every connection.
-        sqlx::query!(
-            r#"
-            DELETE FROM books WHERE id = ?
-            "#,
-            id
+    async fn update_thumbnail_path(&self, file_path: &str, thumbnail_path: &str) -> Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE books SET thumbnail_path = ? WHERE file_path = ?",
+            thumbnail_path,
+            file_path
         )
         .execute(&self.pool)
         .await?;
 
-        Ok(())
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn delete(&self, id: i64) -> Result<Option<String>> {
+        // reading_state, book_tags, collection_items and bookmarks all declare
+        // ON DELETE CASCADE, and sqlx enables foreign keys on every connection.
+        let deleted = sqlx::query!(
+            r#"
+            DELETE FROM books WHERE id = ? RETURNING thumbnail_path
+            "#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(deleted.and_then(|row| row.thumbnail_path))
     }
 }

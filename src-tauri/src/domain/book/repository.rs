@@ -217,7 +217,27 @@ pub trait BookRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_all_books_with_state(&self) -> Result<Vec<BookWithState>>;
 
-    /// Deletes a book by its unique ID.
+    /// Updates the stored cover thumbnail path for the book at `file_path`.
+    ///
+    /// Keyed by `file_path` rather than `id` because cover filenames are derived from
+    /// `file_path`, so a late background cover task from a deleted row cannot misclassify a
+    /// newly re-registered row at the same path as deleted.
+    ///
+    /// # Arguments
+    ///
+    /// * `file_path` - The unique file or directory path of the book.
+    /// * `thumbnail_path` - The path to the generated cover thumbnail.
+    ///
+    /// # Returns
+    ///
+    /// `true` if a matching book row was updated, or `false` if no book with `file_path` exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the database query fails.
+    async fn update_thumbnail_path(&self, file_path: &str, thumbnail_path: &str) -> Result<bool>;
+
+    /// Deletes a book by its unique ID, returning its stored thumbnail path if it had one.
     ///
     /// # Arguments
     ///
@@ -225,10 +245,11 @@ pub trait BookRepository: Send + Sync {
     ///
     /// # Returns
     ///
-    /// A `Result` indicating the success of the operation.
+    /// The deleted book's stored `thumbnail_path`, or `None` when the book did not exist or
+    /// had no thumbnail path.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if a database operation fails.
-    async fn delete(&self, id: i64) -> Result<()>;
+    async fn delete(&self, id: i64) -> Result<Option<String>>;
 }
