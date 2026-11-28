@@ -117,14 +117,8 @@ pub async fn open_book<R: tauri::Runtime>(
 
     let container = ContainerState::open(&state, &path).await?;
     let settings = settings.read().await.clone();
-    let recorded = record_opened_book(
-        &path,
-        container.clone(),
-        repo.inner().as_ref(),
-        &app,
-        &settings,
-    )
-    .await;
+    let recorded =
+        record_opened_book(&path, container.clone(), repo.inner(), &app, &settings).await;
     // The pages are open either way; failing to remember the book is reported apart.
     let (book, record_error) = match recorded {
         Ok(book) => (Some(book), None),
@@ -146,15 +140,19 @@ pub async fn open_book<R: tauri::Runtime>(
 
 /// Records the book at `file_path` in the library and, while reading history is on, in
 /// the history.
+///
+/// When the `v2` cover thumbnail is not on disk yet and the book has image entries, the
+/// book is recorded immediately (preserving any existing database `thumbnail_path`) and
+/// cover generation runs in the background so `open_book` does not block first-page display.
 async fn record_opened_book<R: tauri::Runtime>(
     file_path: &str,
     container: Arc<dyn Container>,
-    repo: &dyn BookRepository,
+    repo: &Arc<dyn BookRepository>,
     app: &tauri::AppHandle<R>,
     settings: &AppSettings,
 ) -> Result<BookWithState> {
     let description = describe(file_path, container.as_ref())?;
-    let thumbnail_path = thumbnails::cover_for(app, file_path, container).await;
+    let existing_cover = thumbnails::existing_cover(app, file_path).await;
     let records_history = settings.history.record_reading_history;
 
     let book_id = if records_history {
@@ -163,7 +161,7 @@ async fn record_opened_book<R: tauri::Runtime>(
             description.item_type,
             &description.display_name,
             description.total_pages,
-            thumbnail_path,
+            existing_cover.clone(),
         )
         .await?
     } else {
@@ -172,7 +170,7 @@ async fn record_opened_book<R: tauri::Runtime>(
             description.item_type,
             &description.display_name,
             description.total_pages,
-            thumbnail_path,
+            existing_cover.clone(),
         )
         .await?
     };
@@ -194,7 +192,40 @@ async fn record_opened_book<R: tauri::Runtime>(
     if records_history {
         emit(app, &ReadingHistoryChanged);
     }
+
+    if existing_cover.is_none() && !container.get_entries().is_empty() {
+        tauri::async_runtime::spawn(generate_and_store_cover(
+            app.clone(),
+            Arc::clone(repo),
+            container,
+            file_path.to_string(),
+        ));
+    }
+
     Ok(book)
+}
+
+/// Generates a book's cover thumbnail in the background and persists its path.
+///
+/// If the book was deleted while generation was in flight, the freshly written file is
+/// removed and no event is emitted. On a database error, the file stays on disk so the
+/// next open picks it up immediately.
+async fn generate_and_store_cover<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo: Arc<dyn BookRepository>,
+    container: Arc<dyn Container>,
+    file_path: String,
+) {
+    let Some(cover_path) = thumbnails::cover_for(&app, &file_path, container).await else {
+        return;
+    };
+    match repo.update_thumbnail_path(&file_path, &cover_path).await {
+        Ok(true) => emit(&app, &BooksChanged),
+        Ok(false) => thumbnails::remove(cover_path).await,
+        Err(e) => {
+            log::warn!("Could not store the thumbnail path of {file_path}: {e}");
+        }
+    }
 }
 
 /// Clears the reading history for a specific book.
@@ -655,6 +686,21 @@ mod tests {
                     .join(thumbnails::file_name(file_path)),
             )
         }
+
+        /// Creates a non-empty `v2` cover file on disk so `open_book` treats the book as
+        /// already covered and skips spawning a background task.
+        fn with_existing(app: &tauri::App<tauri::test::MockRuntime>, file_path: &str) -> Self {
+            let cleanup = Self::new(app, file_path);
+            if let Some(parent) = cleanup.0.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&cleanup.0, b"jpg").unwrap();
+            cleanup
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
     }
 
     impl Drop for ThumbnailCleanup {
@@ -843,7 +889,7 @@ mod tests {
             .returning(move |_| Ok(Some(stored.clone())));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
         let events = record_events(app.handle());
 
@@ -886,7 +932,7 @@ mod tests {
             .returning(|_, _| Ok(()));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
 
         let opened = open_book(
@@ -910,7 +956,7 @@ mod tests {
         mock_repo.expect_update_reading_direction().times(0);
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
 
         let opened = open_book(
@@ -934,6 +980,7 @@ mod tests {
         let path = dir.path().join("novel.epub").to_string_lossy().into_owned();
         let mut mock_repo = recording_repo(&path, None);
         mock_repo.expect_update_reading_direction().times(0);
+        mock_repo.expect_update_thumbnail_path().times(0);
 
         let mut container = MockContainer::new();
         container
@@ -949,7 +996,7 @@ mod tests {
         let book = record_opened_book(
             &path,
             Arc::new(container),
-            app.state::<Arc<dyn BookRepository>>().inner().as_ref(),
+            app.state::<Arc<dyn BookRepository>>().inner(),
             app.handle(),
             &ltr_settings(),
         )
@@ -970,7 +1017,7 @@ mod tests {
             .returning(|_, _| Err(Error::Other("database is locked".to_string())));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
 
         let opened = open_book(
@@ -1002,7 +1049,7 @@ mod tests {
             .returning(move |_| Ok(Some(stored.clone())));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, history_off_settings());
         let events = record_events(app.handle());
 
@@ -1044,7 +1091,7 @@ mod tests {
             .returning(|_, _| Ok(()));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         let mut settings = history_off_settings();
         settings.reader.comic.reading_direction = Direction::Ltr;
         manage_for_opening(&app, mock_repo, settings);
@@ -1074,7 +1121,7 @@ mod tests {
             .returning(|_, _, _, _, _| Err(Error::Other("database is locked".to_string())));
 
         let app = tauri::test::mock_app();
-        let _thumbnail = ThumbnailCleanup::new(&app, &path);
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
         let events = record_events(app.handle());
 
@@ -1134,5 +1181,329 @@ mod tests {
         let e = result.unwrap_err();
         let error_code: ErrorCode = (&e).into();
         assert_eq!(error_code.code(), 70001);
+    }
+
+    /// Builds a mock container whose `open_reader` blocks until `gate_rx` receives a signal,
+    /// then yields a single valid 4x4 PNG page.
+    fn gated_cover_container(gate_rx: std::sync::mpsc::Receiver<()>) -> Arc<dyn Container> {
+        use crate::container::traits::{MockContainer, MockPageReader, PageData, PageReader};
+        let gate_rx = std::sync::Mutex::new(Some(gate_rx));
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_is_directory().return_const(false);
+        container.expect_is_novel().return_const(false);
+        container.expect_max_readers().return_const(usize::MAX);
+        container.expect_open_reader().times(1).returning(move || {
+            if let Some(rx) = gate_rx.lock().unwrap().take() {
+                let _ = rx.recv();
+            }
+            let mut reader = MockPageReader::new();
+            reader.expect_read_cover().returning(|_| Ok(None));
+            reader
+                .expect_read_page()
+                .returning(|_| Ok(PageData::Encoded(png_page())));
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        Arc::new(container)
+    }
+
+    /// Sends on the returned channel each time `BooksChanged` is emitted.
+    fn watch_books_changed(
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+    ) -> std::sync::mpsc::Receiver<()> {
+        use tauri::Listener;
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.listen_any(BooksChanged::NAME, move |_| {
+            let _ = tx.send(());
+        });
+        rx
+    }
+
+    #[tokio::test]
+    async fn open_book_returns_before_background_cover_finishes_then_emits_books_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("comic.zip").to_string_lossy().into_owned();
+        let app = tauri::test::mock_app();
+        let cleanup = ThumbnailCleanup::new(&app, &path);
+        let expected_cover = cleanup.path().to_string_lossy().into_owned();
+
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_record_opened()
+            .with(
+                mockall::predicate::eq(path.clone()),
+                mockall::predicate::eq(ItemType::File),
+                mockall::predicate::eq("comic.zip"),
+                mockall::predicate::eq(1),
+                mockall::predicate::eq(None),
+            )
+            .times(1)
+            .returning(|_, _, _, _, _| Ok(7));
+        let stored = stored_book(&path, Some(Direction::Rtl));
+        mock_repo
+            .expect_get_book_with_state_by_id()
+            .with(mockall::predicate::eq(7))
+            .returning(move |_| Ok(Some(stored.clone())));
+        mock_repo
+            .expect_update_thumbnail_path()
+            .with(
+                mockall::predicate::eq(path.clone()),
+                mockall::predicate::eq(expected_cover),
+            )
+            .times(1)
+            .returning(|_, _| Ok(true));
+
+        manage_for_opening(&app, mock_repo, ltr_settings());
+        let events = record_events(app.handle());
+        let books_changed_rx = watch_books_changed(app.handle());
+
+        let (gate_tx, gate_rx) = std::sync::mpsc::channel();
+        let container = gated_cover_container(gate_rx);
+
+        let book = record_opened_book(
+            &path,
+            container,
+            app.state::<Arc<dyn BookRepository>>().inner(),
+            app.handle(),
+            &ltr_settings(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(book.id, 7);
+        assert_eq!(
+            *events.lock().unwrap(),
+            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
+        );
+        // Consume the synchronous BooksChanged, then unblock cover generation.
+        books_changed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("initial BooksChanged");
+        gate_tx.send(()).unwrap();
+
+        books_changed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("background cover BooksChanged");
+        assert!(cleanup.path().exists());
+        assert_eq!(
+            *events.lock().unwrap(),
+            [
+                BooksChanged::NAME,
+                ReadingHistoryChanged::NAME,
+                BooksChanged::NAME,
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn open_book_with_history_off_generates_missing_cover_in_background() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("history_off.zip")
+            .to_string_lossy()
+            .into_owned();
+        let app = tauri::test::mock_app();
+        let cleanup = ThumbnailCleanup::new(&app, &path);
+        let expected_cover = cleanup.path().to_string_lossy().into_owned();
+
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo.expect_record_opened().times(0);
+        mock_repo
+            .expect_register()
+            .with(
+                mockall::predicate::eq(path.clone()),
+                mockall::predicate::eq(ItemType::File),
+                mockall::predicate::eq("history_off.zip"),
+                mockall::predicate::eq(1),
+                mockall::predicate::eq(None),
+            )
+            .times(1)
+            .returning(|_, _, _, _, _| Ok(7));
+        let stored = stored_book(&path, Some(Direction::Rtl));
+        mock_repo
+            .expect_get_book_with_state_by_id()
+            .returning(move |_| Ok(Some(stored.clone())));
+        mock_repo
+            .expect_update_thumbnail_path()
+            .with(
+                mockall::predicate::eq(path.clone()),
+                mockall::predicate::eq(expected_cover),
+            )
+            .times(1)
+            .returning(|_, _| Ok(true));
+
+        let settings = history_off_settings();
+        manage_for_opening(&app, mock_repo, settings.clone());
+        let events = record_events(app.handle());
+        let books_changed_rx = watch_books_changed(app.handle());
+
+        let (gate_tx, gate_rx) = std::sync::mpsc::channel();
+        let container = gated_cover_container(gate_rx);
+
+        record_opened_book(
+            &path,
+            container,
+            app.state::<Arc<dyn BookRepository>>().inner(),
+            app.handle(),
+            &settings,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+        books_changed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("initial BooksChanged");
+        gate_tx.send(()).unwrap();
+
+        books_changed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("background cover BooksChanged");
+        assert!(cleanup.path().exists());
+        assert_eq!(
+            *events.lock().unwrap(),
+            [BooksChanged::NAME, BooksChanged::NAME]
+        );
+    }
+
+    #[tokio::test]
+    async fn open_book_with_existing_cover_passes_path_and_skips_reader() {
+        use crate::container::traits::MockContainer;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cached.zip").to_string_lossy().into_owned();
+        let app = tauri::test::mock_app();
+        let cleanup = ThumbnailCleanup::with_existing(&app, &path);
+        let expected_cover = cleanup.path().to_string_lossy().into_owned();
+
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_record_opened()
+            .with(
+                mockall::predicate::eq(path.clone()),
+                mockall::predicate::eq(ItemType::File),
+                mockall::predicate::eq("cached.zip"),
+                mockall::predicate::eq(1),
+                mockall::predicate::eq(Some(expected_cover)),
+            )
+            .times(1)
+            .returning(|_, _, _, _, _| Ok(7));
+        let stored = stored_book(&path, Some(Direction::Rtl));
+        mock_repo
+            .expect_get_book_with_state_by_id()
+            .returning(move |_| Ok(Some(stored.clone())));
+        mock_repo.expect_update_thumbnail_path().times(0);
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_is_directory().return_const(false);
+        container.expect_is_novel().return_const(false);
+        container.expect_open_reader().times(0);
+
+        manage_for_opening(&app, mock_repo, ltr_settings());
+        let events = record_events(app.handle());
+
+        record_opened_book(
+            &path,
+            Arc::new(container),
+            app.state::<Arc<dyn BookRepository>>().inner(),
+            app.handle(),
+            &ltr_settings(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            *events.lock().unwrap(),
+            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
+        );
+    }
+
+    #[tokio::test]
+    async fn generate_and_store_cover_removes_file_and_skips_event_when_book_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = png_folder(dir.path(), "Deleted", 1);
+        let app = tauri::test::mock_app();
+        let cleanup = ThumbnailCleanup::new(&app, &path);
+
+        let container = crate::container::factory::create_container(
+            &path,
+            crate::container::factory::ContainerConfig::default(),
+        )
+        .unwrap();
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_update_thumbnail_path()
+            .times(1)
+            .returning(|_, _| Ok(false));
+
+        let events = record_events(app.handle());
+        generate_and_store_cover(app.handle().clone(), Arc::new(mock_repo), container, path).await;
+
+        assert!(!cleanup.path().exists(), "orphan cover must be removed");
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn generate_and_store_cover_does_not_emit_on_db_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = png_folder(dir.path(), "DbError", 1);
+        let app = tauri::test::mock_app();
+        let cleanup = ThumbnailCleanup::new(&app, &path);
+
+        let container = crate::container::factory::create_container(
+            &path,
+            crate::container::factory::ContainerConfig::default(),
+        )
+        .unwrap();
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_update_thumbnail_path()
+            .times(1)
+            .returning(|_, _| Err(Error::Other("database is locked".to_string())));
+
+        let events = record_events(app.handle());
+        generate_and_store_cover(app.handle().clone(), Arc::new(mock_repo), container, path).await;
+
+        assert!(cleanup.path().exists(), "cover stays cached for next open");
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn generate_and_store_cover_skips_db_and_event_when_cover_fails() {
+        use crate::container::traits::MockContainer;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("broken.zip").to_string_lossy().into_owned();
+        let app = tauri::test::mock_app();
+        let _cleanup = ThumbnailCleanup::new(&app, &path);
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container
+            .expect_open_reader()
+            .times(1)
+            .returning(|| Err(Error::Other("unreadable".to_string())));
+
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo.expect_update_thumbnail_path().times(0);
+
+        let events = record_events(app.handle());
+        generate_and_store_cover(
+            app.handle().clone(),
+            Arc::new(mock_repo),
+            Arc::new(container),
+            path,
+        )
+        .await;
+
+        assert!(events.lock().unwrap().is_empty());
     }
 }
