@@ -1209,16 +1209,28 @@ mod tests {
         Arc::new(container)
     }
 
-    /// Sends on the returned channel each time `BooksChanged` is emitted.
-    fn watch_books_changed(
+    /// Records every library list event in order and notifies on the returned channel *after*
+    /// appending each `BooksChanged`, so waiters never race a second listener.
+    fn record_and_watch_books_changed(
         app: &tauri::AppHandle<tauri::test::MockRuntime>,
-    ) -> std::sync::mpsc::Receiver<()> {
+    ) -> (
+        Arc<std::sync::Mutex<Vec<String>>>,
+        std::sync::mpsc::Receiver<()>,
+    ) {
         use tauri::Listener;
+        let recorded = Arc::new(std::sync::Mutex::new(Vec::new()));
         let (tx, rx) = std::sync::mpsc::channel();
-        app.listen_any(BooksChanged::NAME, move |_| {
-            let _ = tx.send(());
-        });
-        rx
+        for name in [BooksChanged::NAME, ReadingHistoryChanged::NAME] {
+            let recorded = Arc::clone(&recorded);
+            let tx = (name == BooksChanged::NAME).then(|| tx.clone());
+            app.listen_any(name, move |_| {
+                recorded.lock().unwrap().push(name.to_string());
+                if let Some(tx) = &tx {
+                    let _ = tx.send(());
+                }
+            });
+        }
+        (recorded, rx)
     }
 
     #[tokio::test]
@@ -1256,8 +1268,7 @@ mod tests {
             .returning(|_, _| Ok(true));
 
         manage_for_opening(&app, mock_repo, ltr_settings());
-        let events = record_events(app.handle());
-        let books_changed_rx = watch_books_changed(app.handle());
+        let (events, books_changed_rx) = record_and_watch_books_changed(app.handle());
 
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
         let container = gated_cover_container(gate_rx);
@@ -1337,8 +1348,7 @@ mod tests {
 
         let settings = history_off_settings();
         manage_for_opening(&app, mock_repo, settings.clone());
-        let events = record_events(app.handle());
-        let books_changed_rx = watch_books_changed(app.handle());
+        let (events, books_changed_rx) = record_and_watch_books_changed(app.handle());
 
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
         let container = gated_cover_container(gate_rx);
