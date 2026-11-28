@@ -4,6 +4,8 @@ import ReactDOM from "react-dom/client";
 import { Provider } from "react-redux";
 import { createHashRouter, RouterProvider } from "react-router";
 import App from "./App";
+import { api } from "./bindings/api";
+import { events } from "./bindings/bindings";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
@@ -32,6 +34,7 @@ const initializeAndRender = async () => {
     // so `@wdio/tauri-plugin` never ships to production.
     if (import.meta.env.VITE_E2E === "true") {
       await import("@wdio/tauri-plugin");
+      window.__ROOKREADER_E2E__ = { api, events };
     }
 
     const settings = await loadAllSettings();
