@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from "node:os";
 import path from "node:path";
 import { configure, Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
+import { CAPTURE_LANGS, LIBRARY_SPECS } from "./manifest";
 
 const scriptsDir = import.meta.dirname;
 const repoRoot = path.resolve(scriptsDir, "..", "..");
@@ -10,36 +11,22 @@ const assetsRoot = path.join(scriptsDir, "assets");
 const skipBuild = process.argv.includes("--skip-build");
 const appBinary = path.join(repoRoot, "src-tauri", "target", "release", "rook-reader");
 
-/** Book manifests used to assemble temporary CBZ archives for each locale. */
-const LIBRARY_SPECS = {
-  en: [
-    { filename: "Clockwork Harbor Vol. 1.cbz", cover: "clockwork-harbor-v1.webp", pages: 10 },
-    { filename: "Clockwork Harbor Vol. 2.cbz", cover: "clockwork-harbor-v2.webp", pages: 8 },
-    { filename: "Clockwork Harbor Vol. 3.cbz", cover: "clockwork-harbor-v3.webp", pages: 8 },
-    { filename: "Starlight Express.cbz", cover: "starlight-express.webp", pages: 10 },
-    { filename: "Forest of Lanterns.cbz", cover: "forest-of-lanterns.webp", pages: 8 },
-    { filename: "Glass Observatory.cbz", cover: "glass-observatory.webp", pages: 8 },
-  ],
-  ja: [
-    { filename: "時計仕掛けの港 第1巻.cbz", cover: "clockwork-harbor-v1.webp", pages: 10 },
-    { filename: "時計仕掛けの港 第2巻.cbz", cover: "clockwork-harbor-v2.webp", pages: 8 },
-    { filename: "時計仕掛けの港 第3巻.cbz", cover: "clockwork-harbor-v3.webp", pages: 8 },
-    { filename: "星屑急行.cbz", cover: "starlight-express.webp", pages: 10 },
-    { filename: "ランタンの森.cbz", cover: "forest-of-lanterns.webp", pages: 8 },
-    { filename: "硝子の天文台.cbz", cover: "glass-observatory.webp", pages: 8 },
-  ],
-};
-
 /**
  * Packs a cover image and alternating manga spread pages into an uncompressed `.cbz` archive.
  *
- * @param {string} outPath - Destination `.cbz` path.
- * @param {Uint8Array} coverBytes - Cover image bytes (`001.webp`).
- * @param {Uint8Array} page2Bytes - Odd-index page bytes (right page in RTL spread).
- * @param {Uint8Array} page3Bytes - Even-index page bytes (left page in RTL spread).
- * @param {number} totalPages - Total page count including the cover.
+ * @param outPath - Destination `.cbz` path.
+ * @param coverBytes - Cover image bytes (`001.webp`).
+ * @param page2Bytes - Odd-index page bytes (right page in RTL spread).
+ * @param page3Bytes - Even-index page bytes (left page in RTL spread).
+ * @param totalPages - Total page count including the cover.
  */
-async function writeCbz(outPath, coverBytes, page2Bytes, page3Bytes, totalPages) {
+async function writeCbz(
+  outPath: string,
+  coverBytes: Uint8Array,
+  page2Bytes: Uint8Array,
+  page3Bytes: Uint8Array,
+  totalPages: number,
+): Promise<void> {
   const writer = new ZipWriter(new Uint8ArrayWriter());
   await writer.add("001.webp", new Uint8ArrayReader(coverBytes), { level: 0 });
   for (let i = 2; i <= totalPages; i++) {
@@ -53,11 +40,12 @@ async function writeCbz(outPath, coverBytes, page2Bytes, page3Bytes, totalPages)
 /**
  * Generates temporary EN and JA CBZ libraries from the checked-in WebP assets.
  *
- * @param {string} tmpRoot - Temporary root directory.
+ * @param tmpRoot - Temporary root directory.
  */
-async function buildTempLibraries(tmpRoot) {
+async function buildTempLibraries(tmpRoot: string): Promise<void> {
   configure({ useWebWorkers: false });
-  for (const [lang, books] of Object.entries(LIBRARY_SPECS)) {
+  for (const lang of CAPTURE_LANGS) {
+    const books = LIBRARY_SPECS[lang];
     const langAssetsDir = path.join(assetsRoot, lang);
     const outDir = path.join(tmpRoot, lang);
     mkdirSync(outDir, { recursive: true });
@@ -74,11 +62,11 @@ async function buildTempLibraries(tmpRoot) {
 /**
  * Runs a command synchronously and throws if it fails so `finally` cleanup still runs.
  *
- * @param {string} command - Executable name.
- * @param {string[]} args - Command arguments.
- * @param {NodeJS.ProcessEnv} env - Environment variables.
+ * @param command - Executable name.
+ * @param args - Command arguments.
+ * @param env - Environment variables.
  */
-function runOrThrow(command, args, env) {
+function runOrThrow(command: string, args: string[], env: NodeJS.ProcessEnv): void {
   const res = spawnSync(command, args, {
     cwd: repoRoot,
     stdio: "inherit",
@@ -93,7 +81,7 @@ function runOrThrow(command, args, env) {
 }
 
 /** Returns whether a live Wayland socket or X11 display is available. */
-function hasLiveDisplay() {
+function hasLiveDisplay(): boolean {
   if (process.env.DISPLAY) return true;
   if (process.env.WAYLAND_DISPLAY) {
     const runtimeDir = process.env.XDG_RUNTIME_DIR || "/tmp";
@@ -106,12 +94,12 @@ function hasLiveDisplay() {
 }
 
 /** Returns whether `xvfb-run` is available for headless Linux capture. */
-function hasXvfb() {
+function hasXvfb(): boolean {
   const res = spawnSync("xvfb-run", ["--help"], { stdio: "ignore" });
   return !res.error && res.status === 0;
 }
 
-async function main() {
+async function main(): Promise<void> {
   if (os.platform() !== "linux") {
     throw new Error(
       "Screenshot capture is only supported on Linux (host or DevContainer) due to XDG/window-size isolation.",
@@ -151,9 +139,9 @@ async function main() {
   try {
     await buildTempLibraries(tmpRoot);
 
-    const wdioConfig = path.join(scriptsDir, "wdio.conf.mjs");
-    for (const lang of ["en", "ja"]) {
-      const env = {
+    const wdioConfig = path.join(scriptsDir, "wdio.conf.ts");
+    for (const lang of CAPTURE_LANGS) {
+      const env: NodeJS.ProcessEnv = {
         ...process.env,
         CAPTURE_LANG: lang,
         CAPTURE_TMP_DIR: tmpRoot,
@@ -171,7 +159,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error(`[Error] ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
 });
