@@ -425,12 +425,7 @@ pub async fn delete_book<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
     log::debug!("Delete book by id({}).", id);
-    let thumbnail_path = repo
-        .get_by_id(id)
-        .await?
-        .and_then(|book| book.thumbnail_path);
-    repo.delete(id).await?;
-    if let Some(path) = thumbnail_path {
+    if let Some(path) = repo.delete(id).await? {
         thumbnails::remove(path).await;
     }
     emit(&app, &BooksChanged);
@@ -444,7 +439,7 @@ mod tests {
 
     use super::*;
     use crate::commands::events::test_support::record_events;
-    use crate::domain::book::entity::{Book, ItemType, ReadingState};
+    use crate::domain::book::entity::{ItemType, ReadingState};
     use crate::domain::book::repository::MockBookRepository;
     use crate::error::ErrorCode;
     use tauri::Manager;
@@ -459,26 +454,10 @@ mod tests {
 
         let mut mock_repo = MockBookRepository::new();
         mock_repo
-            .expect_get_by_id()
-            .with(mockall::predicate::eq(1))
-            .times(1)
-            .returning(move |id| {
-                Ok(Some(Book {
-                    id,
-                    file_path: "path".to_string(),
-                    item_type: ItemType::File,
-                    display_name: "name".to_string(),
-                    total_pages: 10,
-                    series_id: None,
-                    series_order: None,
-                    thumbnail_path: Some(thumbnail_path.clone()),
-                }))
-            });
-        mock_repo
             .expect_delete()
             .with(mockall::predicate::eq(1))
             .times(1)
-            .returning(|_| Ok(()));
+            .returning(move |_| Ok(Some(thumbnail_path.clone())));
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
@@ -498,26 +477,10 @@ mod tests {
     async fn test_delete_book_without_thumbnail() {
         let mut mock_repo = MockBookRepository::new();
         mock_repo
-            .expect_get_by_id()
-            .with(mockall::predicate::eq(1))
-            .times(1)
-            .returning(|id| {
-                Ok(Some(Book {
-                    id,
-                    file_path: "path".to_string(),
-                    item_type: ItemType::File,
-                    display_name: "name".to_string(),
-                    total_pages: 10,
-                    series_id: None,
-                    series_order: None,
-                    thumbnail_path: None,
-                }))
-            });
-        mock_repo
             .expect_delete()
             .with(mockall::predicate::eq(1))
             .times(1)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
@@ -1156,11 +1119,6 @@ mod tests {
     #[tokio::test]
     async fn test_delete_book_error() {
         let mut mock_repo = MockBookRepository::new();
-        mock_repo
-            .expect_get_by_id()
-            .with(mockall::predicate::eq(1))
-            .times(1)
-            .returning(|_| Ok(None));
         mock_repo
             .expect_delete()
             .with(mockall::predicate::eq(1))

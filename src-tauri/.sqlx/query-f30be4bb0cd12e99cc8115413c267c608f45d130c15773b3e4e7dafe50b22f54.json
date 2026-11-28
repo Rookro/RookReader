@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE books SET thumbnail_path = ? WHERE file_path = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f30be4bb0cd12e99cc8115413c267c608f45d130c15773b3e4e7dafe50b22f54"
+}

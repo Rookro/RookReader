@@ -486,7 +486,7 @@ async fn test_delete() {
         .await
         .unwrap();
 
-    repository.delete(book_id).await.unwrap();
+    assert_eq!(repository.delete(book_id).await.unwrap(), None);
 
     let book = repository.get_by_id(book_id).await.unwrap();
     assert!(book.is_none());
@@ -618,4 +618,98 @@ async fn register_keeps_an_existing_reading_state() {
         .unwrap();
     assert_eq!(after.last_read_page_index, Some(4));
     assert_eq!(after.last_opened_at, before.last_opened_at);
+}
+
+#[tokio::test]
+async fn upsert_preserves_existing_thumbnail_path_when_none() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+
+    let book_id = repository
+        .register(
+            "/path/to/legacy.zip",
+            ItemType::File,
+            "Legacy",
+            10,
+            Some("/thumbs/legacy.jpg".to_string()),
+        )
+        .await
+        .unwrap();
+
+    repository
+        .record_opened("/path/to/legacy.zip", ItemType::File, "Legacy", 10, None)
+        .await
+        .unwrap();
+    let book = repository.get_by_id(book_id).await.unwrap().unwrap();
+    assert_eq!(book.thumbnail_path.as_deref(), Some("/thumbs/legacy.jpg"));
+
+    repository
+        .register(
+            "/path/to/legacy.zip",
+            ItemType::File,
+            "Legacy",
+            10,
+            Some("/thumbs/v2.jpg".to_string()),
+        )
+        .await
+        .unwrap();
+    let book = repository.get_by_id(book_id).await.unwrap().unwrap();
+    assert_eq!(book.thumbnail_path.as_deref(), Some("/thumbs/v2.jpg"));
+}
+
+#[tokio::test]
+async fn update_thumbnail_path_updates_by_file_path() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+
+    let book_id = repository
+        .register("/path/to/book.zip", ItemType::File, "Book", 10, None)
+        .await
+        .unwrap();
+
+    assert!(repository
+        .update_thumbnail_path("/path/to/book.zip", "/thumbs/v2.jpg")
+        .await
+        .unwrap());
+    let book = repository.get_by_id(book_id).await.unwrap().unwrap();
+    assert_eq!(book.thumbnail_path.as_deref(), Some("/thumbs/v2.jpg"));
+
+    assert!(!repository
+        .update_thumbnail_path("/path/to/missing.zip", "/thumbs/other.jpg")
+        .await
+        .unwrap());
+}
+
+#[tokio::test]
+async fn delete_returns_thumbnail_path() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+
+    let with_thumb = repository
+        .register(
+            "/path/with_thumb.zip",
+            ItemType::File,
+            "With Thumb",
+            10,
+            Some("/thumbs/a.jpg".to_string()),
+        )
+        .await
+        .unwrap();
+    let without_thumb = repository
+        .register(
+            "/path/without_thumb.zip",
+            ItemType::File,
+            "No Thumb",
+            10,
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repository.delete(with_thumb).await.unwrap().as_deref(),
+        Some("/thumbs/a.jpg")
+    );
+    assert_eq!(repository.delete(without_thumb).await.unwrap(), None);
+    assert_eq!(repository.delete(99999).await.unwrap(), None);
 }
