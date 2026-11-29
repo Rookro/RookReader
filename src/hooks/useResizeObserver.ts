@@ -9,9 +9,14 @@ import { type RefObject, useEffect, useMemo, useState } from "react";
  *
  * @param ref - The React ref of the element to observe.
  * @param debounceMs - The debounce delay in milliseconds. Defaults to 100ms.
+ * @param enabled - Whether observation is active. When `false`, no `ResizeObserver` is attached. Defaults to `true`.
  * @returns The observed width of the element.
  */
-export function useResizeObserver(ref: RefObject<HTMLElement | null>, debounceMs = 100) {
+export function useResizeObserver(
+  ref: RefObject<HTMLElement | null>,
+  debounceMs = 100,
+  enabled = true,
+) {
   const [width, setWidth] = useState(0);
 
   const debouncedUpdateWidth = useMemo(
@@ -23,6 +28,7 @@ export function useResizeObserver(ref: RefObject<HTMLElement | null>, debounceMs
   );
 
   useEffect(() => {
+    if (!enabled) return;
     const element = ref.current;
     if (!element) return;
 
@@ -64,7 +70,7 @@ export function useResizeObserver(ref: RefObject<HTMLElement | null>, debounceMs
       observer.disconnect();
       debouncedUpdateWidth.clear();
     };
-  }, [ref, debouncedUpdateWidth]);
+  }, [ref, debouncedUpdateWidth, enabled]);
 
   return width;
 }
