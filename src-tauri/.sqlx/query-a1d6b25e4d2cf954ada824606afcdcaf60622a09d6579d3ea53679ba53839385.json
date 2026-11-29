@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT OR IGNORE INTO collection_items (collection_id, book_id)\n            SELECT col.id, b.id\n            FROM json_each(?) AS u\n            JOIN books AS b ON b.id = CAST(json_extract(u.value, '$.bookId') AS INTEGER)\n            JOIN json_each(u.value, '$.collectionIds') AS cid\n            JOIN collections AS col ON col.id = CAST(cid.value AS INTEGER)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a1d6b25e4d2cf954ada824606afcdcaf60622a09d6579d3ea53679ba53839385"
+}

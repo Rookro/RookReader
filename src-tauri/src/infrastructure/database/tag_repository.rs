@@ -1,7 +1,9 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 
-use crate::domain::tag::entity::Tag;
+use crate::domain::tag::entity::{BookTagsUpdate, Tag};
 use crate::domain::tag::repository::TagRepository;
 use crate::error::Result;
 
@@ -60,51 +62,54 @@ impl TagRepository for SqliteTagRepository {
         Ok(tags)
     }
 
-    async fn set_tags_for_book(&self, book_id: i64, tag_ids: &[i64]) -> Result<()> {
+    async fn set_tags_for_books(&self, updates: &[BookTagsUpdate]) -> Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+
+        // Deduplicate by book_id (last entry wins).
+        let mut seen = HashSet::with_capacity(updates.len());
+        let mut deduped: Vec<&BookTagsUpdate> = updates
+            .iter()
+            .rev()
+            .filter(|u| seen.insert(u.book_id))
+            .collect();
+        deduped.reverse();
+
+        let updates_json = serde_json::to_string(&deduped)?;
         let mut tx = self.pool.begin().await?;
 
         sqlx::query!(
             r#"
-            DELETE FROM book_tags WHERE book_id = ?
+            DELETE FROM book_tags
+            WHERE book_id IN (
+                SELECT CAST(json_extract(value, '$.bookId') AS INTEGER)
+                FROM json_each(?)
+            )
             "#,
-            book_id
+            updates_json
         )
         .execute(&mut *tx)
         .await?;
 
-        // Insert all tags in one statement. The JOIN against `tags` skips any stale tag_id
-        // (no matching row) instead of raising a FOREIGN KEY error, which OR IGNORE does not
-        // suppress; OR IGNORE still dedupes against the (book_id, tag_id) primary key.
-        let tag_ids_json = serde_json::to_string(tag_ids)?;
+        // Joining against `books` and `tags` skips stale IDs without raising FK errors,
+        // while OR IGNORE deduplicates duplicate tag IDs per book.
         sqlx::query!(
             r#"
             INSERT OR IGNORE INTO book_tags (book_id, tag_id)
-            SELECT ?, t.id
-            FROM tags t
-            WHERE t.id IN (SELECT value FROM json_each(?))
+            SELECT b.id, t.id
+            FROM json_each(?) AS u
+            JOIN books AS b ON b.id = CAST(json_extract(u.value, '$.bookId') AS INTEGER)
+            JOIN json_each(u.value, '$.tagIds') AS tid
+            JOIN tags AS t ON t.id = CAST(tid.value AS INTEGER)
             "#,
-            book_id,
-            tag_ids_json
+            updates_json
         )
         .execute(&mut *tx)
         .await?;
 
         tx.commit().await?;
         Ok(())
-    }
-
-    async fn get_tags_for_book(&self, book_id: i64) -> Result<Vec<i64>> {
-        let records = sqlx::query!(
-            r#"
-            SELECT tag_id FROM book_tags WHERE book_id = ?
-            "#,
-            book_id
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        let tag_ids = records.into_iter().map(|r| r.tag_id).collect();
-        Ok(tag_ids)
     }
 
     async fn delete(&self, id: i64) -> Result<()> {

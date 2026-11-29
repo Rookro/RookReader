@@ -62,7 +62,14 @@ async fn existing_collections_keep_their_books_after_the_rename() {
         .collect();
     books.sort();
     assert_eq!(books, [1, 2]);
-    let mut memberships = repository.get_collections_for_book(2).await.unwrap();
+    let mut memberships = repository
+        .get_collections_for_books(&[2])
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap()
+        .collection_ids;
     memberships.sort();
     assert_eq!(memberships, [5, 9]);
     // AUTOINCREMENT's sequence followed the rename, so a new id never reuses an old one.

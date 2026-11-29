@@ -46,7 +46,6 @@ async fn create_stamps_the_creation_time_with_sub_second_precision() {
     let series = repo.create("Saga").await.unwrap();
     let after = chrono::Utc::now();
 
-    // A whole-second timestamp would fall before `before`.
     assert!(
         before <= series.created_at && series.created_at <= after,
         "{before} <= {} <= {after}",
@@ -81,12 +80,11 @@ async fn test_create_duplicate_series() {
     repository.create("Series A").await.unwrap();
     let err = repository.create("Series A").await.unwrap_err();
 
-    // Error should be a database constraint error due to UNIQUE constraint
     assert!(matches!(&err, Error::Database(e) if matches!(**e, sqlx::Error::Database(_))));
 }
 
 #[tokio::test]
-async fn test_set_series_for_book() {
+async fn test_set_series_for_books() {
     let pool = setup_db().await;
     let series_repo = SqliteSeriesRepository::new(pool.clone());
     let book_repo = SqliteBookRepository::new(pool.clone());
@@ -97,17 +95,15 @@ async fn test_set_series_for_book() {
         .await
         .unwrap();
 
-    // Assign
     series_repo
-        .set_series_for_book(book_id, Some(series_id))
+        .set_series_for_books(&[book_id], Some(series_id))
         .await
         .unwrap();
     let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
     assert_eq!(book.series_id, Some(series_id));
 
-    // Remove (assign None)
     series_repo
-        .set_series_for_book(book_id, None)
+        .set_series_for_books(&[book_id], None)
         .await
         .unwrap();
     let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
@@ -121,29 +117,24 @@ async fn test_delete_series() {
     let book_repo = SqliteBookRepository::new(pool.clone());
 
     let series_id = series_repo.create("Series A").await.unwrap().id;
-
     let book_id = book_repo
         .register("path/to/book.zip", ItemType::File, "Book A", 100, None)
         .await
         .unwrap();
 
     series_repo
-        .set_series_for_book(book_id, Some(series_id))
+        .set_series_for_books(&[book_id], Some(series_id))
         .await
         .unwrap();
 
-    // Verify book has series_id
     let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
     assert_eq!(book.series_id, Some(series_id));
 
-    // Delete series
     series_repo.delete(series_id).await.unwrap();
 
-    // Verify series is gone
     let series = series_repo.get_all().await.unwrap();
     assert_eq!(series.len(), 0);
 
-    // Verify book's series_id is now None
     let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
     assert_eq!(book.series_id, None);
 }
@@ -155,7 +146,6 @@ async fn test_set_series_order() {
     let book_repo = SqliteBookRepository::new(pool.clone());
 
     let series_id = series_repo.create("Ordered Series").await.unwrap().id;
-
     let b1 = book_repo
         .register("path/1", ItemType::File, "Book 1", 100, None)
         .await
@@ -169,27 +159,16 @@ async fn test_set_series_order() {
         .await
         .unwrap();
 
-    // Assign to series
     series_repo
-        .set_series_for_book(b1, Some(series_id))
-        .await
-        .unwrap();
-    series_repo
-        .set_series_for_book(b2, Some(series_id))
-        .await
-        .unwrap();
-    series_repo
-        .set_series_for_book(b3, Some(series_id))
+        .set_series_for_books(&[b1, b2, b3], Some(series_id))
         .await
         .unwrap();
 
-    // Initial order doesn't matter much for this test, let's set a specific one
     series_repo
         .set_series_order(vec![b3, b1, b2])
         .await
         .unwrap();
 
-    // Verify order
     let book3 = book_repo.get_by_id(b3).await.unwrap().unwrap();
     let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
     let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
@@ -216,15 +195,14 @@ async fn test_assign_appends_at_end_of_series() {
         .unwrap();
 
     series_repo
-        .set_series_for_book(b1, Some(series_id))
+        .set_series_for_books(&[b1], Some(series_id))
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(b2, Some(series_id))
+        .set_series_for_books(&[b2], Some(series_id))
         .await
         .unwrap();
 
-    // Each newly assigned book gets MAX(series_order) + 1 within the target series.
     let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
     let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
     assert_eq!(book1.series_order, Some(1));
@@ -238,26 +216,37 @@ async fn test_unassign_clears_series_order() {
     let book_repo = SqliteBookRepository::new(pool.clone());
 
     let series_id = series_repo.create("Series").await.unwrap().id;
-    let book_id = book_repo
-        .register("path/x", ItemType::File, "Book X", 100, None)
+    let b1 = book_repo
+        .register("path/1", ItemType::File, "Book 1", 100, None)
+        .await
+        .unwrap();
+    let b2 = book_repo
+        .register("path/2", ItemType::File, "Book 2", 100, None)
         .await
         .unwrap();
 
     series_repo
-        .set_series_for_book(book_id, Some(series_id))
+        .set_series_for_books(&[b1, b2], Some(series_id))
         .await
         .unwrap();
-    let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
-    assert_eq!(book.series_order, Some(1));
+    assert_eq!(
+        book_repo.get_by_id(b1).await.unwrap().unwrap().series_order,
+        Some(1)
+    );
+    assert_eq!(
+        book_repo.get_by_id(b2).await.unwrap().unwrap().series_order,
+        Some(2)
+    );
 
-    // Clearing the series also clears the order so it cannot resurface later.
     series_repo
-        .set_series_for_book(book_id, None)
+        .set_series_for_books(&[b1, b2], None)
         .await
         .unwrap();
-    let book = book_repo.get_by_id(book_id).await.unwrap().unwrap();
-    assert_eq!(book.series_id, None);
-    assert_eq!(book.series_order, None);
+    for id in [b1, b2] {
+        let book = book_repo.get_by_id(id).await.unwrap().unwrap();
+        assert_eq!(book.series_id, None);
+        assert_eq!(book.series_order, None);
+    }
 }
 
 #[tokio::test]
@@ -269,7 +258,6 @@ async fn test_move_book_between_series_has_no_order_collision() {
     let series_a = series_repo.create("Series A").await.unwrap().id;
     let series_b = series_repo.create("Series B").await.unwrap().id;
 
-    // Series B already has two ordered books.
     let p = book_repo
         .register("path/p", ItemType::File, "Book P", 100, None)
         .await
@@ -279,29 +267,23 @@ async fn test_move_book_between_series_has_no_order_collision() {
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(p, Some(series_b))
-        .await
-        .unwrap();
-    series_repo
-        .set_series_for_book(q, Some(series_b))
+        .set_series_for_books(&[p, q], Some(series_b))
         .await
         .unwrap();
 
-    // A book that starts in Series A (with a stale order) is moved into Series B.
     let x = book_repo
         .register("path/x", ItemType::File, "Book X", 100, None)
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(x, Some(series_a))
+        .set_series_for_books(&[x], Some(series_a))
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(x, Some(series_b))
+        .set_series_for_books(&[x], Some(series_b))
         .await
         .unwrap();
 
-    // X lands at the end of Series B without colliding with P/Q's orders.
     let book_p = book_repo.get_by_id(p).await.unwrap().unwrap();
     let book_q = book_repo.get_by_id(q).await.unwrap().unwrap();
     let book_x = book_repo.get_by_id(x).await.unwrap().unwrap();
@@ -325,17 +307,12 @@ async fn test_reassigning_the_same_series_keeps_the_order() {
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(b1, Some(series_id))
-        .await
-        .unwrap();
-    series_repo
-        .set_series_for_book(b2, Some(series_id))
+        .set_series_for_books(&[b1, b2], Some(series_id))
         .await
         .unwrap();
 
-    // Confirming the series dialog unchanged must not move volume 1 to the end.
     series_repo
-        .set_series_for_book(b1, Some(series_id))
+        .set_series_for_books(&[b1], Some(series_id))
         .await
         .unwrap();
 
@@ -343,6 +320,49 @@ async fn test_reassigning_the_same_series_keeps_the_order() {
     let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
     assert_eq!(book1.series_order, Some(1));
     assert_eq!(book2.series_order, Some(2));
+}
+
+#[tokio::test]
+async fn test_set_series_for_books_mixed_existing_new_duplicate_and_missing() {
+    let pool = setup_db().await;
+    let series_repo = SqliteSeriesRepository::new(pool.clone());
+    let book_repo = SqliteBookRepository::new(pool.clone());
+
+    let series_id = series_repo.create("Series").await.unwrap().id;
+    let b1 = book_repo
+        .register("path/1", ItemType::File, "Book 1", 100, None)
+        .await
+        .unwrap();
+    let b2 = book_repo
+        .register("path/2", ItemType::File, "Book 2", 100, None)
+        .await
+        .unwrap();
+    let b3 = book_repo
+        .register("path/3", ItemType::File, "Book 3", 100, None)
+        .await
+        .unwrap();
+
+    series_repo
+        .set_series_for_books(&[b1], Some(series_id))
+        .await
+        .unwrap();
+
+    // Mixed already-in-series, new books, duplicate IDs, and nonexistent IDs:
+    // b1 keeps order 1; newly added existing books get contiguous 2, 3 in input order.
+    series_repo
+        .set_series_for_books(&[b2, b1, 999999, b3, b2], Some(series_id))
+        .await
+        .unwrap();
+
+    let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+    let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
+    let book3 = book_repo.get_by_id(b3).await.unwrap().unwrap();
+    assert_eq!(book1.series_id, Some(series_id));
+    assert_eq!(book1.series_order, Some(1));
+    assert_eq!(book2.series_id, Some(series_id));
+    assert_eq!(book2.series_order, Some(2));
+    assert_eq!(book3.series_id, Some(series_id));
+    assert_eq!(book3.series_order, Some(3));
 }
 
 #[tokio::test]
@@ -356,13 +376,12 @@ async fn test_delete_series_clears_the_books_order() {
         .await
         .unwrap();
     series_repo
-        .set_series_for_book(b1, Some(series_id))
+        .set_series_for_books(&[b1], Some(series_id))
         .await
         .unwrap();
 
     series_repo.delete(series_id).await.unwrap();
 
-    // A book without a series has no volume number, as unassigning leaves it.
     let book = book_repo.get_by_id(b1).await.unwrap().unwrap();
     assert_eq!(book.series_id, None);
     assert_eq!(book.series_order, None);

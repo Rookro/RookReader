@@ -1,7 +1,9 @@
 use rookreader_lib::domain::book::entity::ItemType;
 use rookreader_lib::domain::book::repository::BookRepository;
+use rookreader_lib::domain::collection::entity::BookCollectionsUpdate;
 use rookreader_lib::domain::collection::repository::CollectionRepository;
 use rookreader_lib::domain::series::repository::SeriesRepository;
+use rookreader_lib::domain::tag::entity::BookTagsUpdate;
 use rookreader_lib::domain::tag::repository::TagRepository;
 use rookreader_lib::infrastructure::database::book_repository::SqliteBookRepository;
 use rookreader_lib::infrastructure::database::collection_repository::SqliteCollectionRepository;
@@ -372,7 +374,10 @@ async fn test_filtering_by_collection_series() {
     // Collection
     let collection = collection_repo.create("Shelf", "icon").await.unwrap();
     collection_repo
-        .add_book_to_collection(collection.id, b1)
+        .set_collections_for_books(&[BookCollectionsUpdate {
+            book_id: b1,
+            collection_ids: vec![collection.id],
+        }])
         .await
         .unwrap();
 
@@ -386,7 +391,7 @@ async fn test_filtering_by_collection_series() {
     // Series
     let series_id = series_repo.create("Series").await.unwrap().id;
     series_repo
-        .set_series_for_book(b1, Some(series_id))
+        .set_series_for_books(&[b1], Some(series_id))
         .await
         .unwrap();
 
@@ -434,27 +439,35 @@ async fn test_book_tags() {
     let t2 = tag_repo.create("Fantasy", "#111").await.unwrap();
 
     tag_repo
-        .set_tags_for_book(book_id, &[t1.id, t2.id])
+        .set_tags_for_books(&[BookTagsUpdate {
+            book_id,
+            tag_ids: vec![t1.id, t2.id],
+        }])
         .await
         .unwrap();
-
-    let tags = tag_repo.get_tags_for_book(book_id).await.unwrap();
-    assert_eq!(tags.len(), 2);
-    assert!(tags.contains(&t1.id));
-    assert!(tags.contains(&t2.id));
 
     let book_with_state = repository
         .get_book_with_state_by_id(book_id)
         .await
         .unwrap()
         .unwrap();
+    assert_eq!(book_with_state.tag_ids.len(), 2);
     assert!(book_with_state.tag_ids.contains(&t1.id));
     assert!(book_with_state.tag_ids.contains(&t2.id));
 
-    tag_repo.set_tags_for_book(book_id, &[t1.id]).await.unwrap();
-    let tags = tag_repo.get_tags_for_book(book_id).await.unwrap();
-    assert_eq!(tags.len(), 1);
-    assert_eq!(tags[0], t1.id);
+    tag_repo
+        .set_tags_for_books(&[BookTagsUpdate {
+            book_id,
+            tag_ids: vec![t1.id],
+        }])
+        .await
+        .unwrap();
+    let book_with_state = repository
+        .get_book_with_state_by_id(book_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(book_with_state.tag_ids, vec![t1.id]);
 }
 
 #[tokio::test]
@@ -471,13 +484,19 @@ async fn test_delete() {
 
     let tag = tag_repo.create("Tag", "#000").await.unwrap();
     tag_repo
-        .set_tags_for_book(book_id, &[tag.id])
+        .set_tags_for_books(&[BookTagsUpdate {
+            book_id,
+            tag_ids: vec![tag.id],
+        }])
         .await
         .unwrap();
 
     let bs = bs_repo.create("Collection", "icon").await.unwrap();
     bs_repo
-        .add_book_to_collection(bs.id, book_id)
+        .set_collections_for_books(&[BookCollectionsUpdate {
+            book_id,
+            collection_ids: vec![bs.id],
+        }])
         .await
         .unwrap();
 
@@ -491,8 +510,12 @@ async fn test_delete() {
     let book = repository.get_by_id(book_id).await.unwrap();
     assert!(book.is_none());
 
-    let tags = tag_repo.get_tags_for_book(book_id).await.unwrap();
-    assert!(tags.is_empty());
+    let tag_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_tags WHERE book_id = ?")
+        .bind(book_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tag_count, 0);
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM collection_items WHERE book_id = ?")
         .bind(book_id)
