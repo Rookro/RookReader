@@ -113,4 +113,67 @@ describe("useBookCheckStates", () => {
     expect(result.current.stateOf(1)).toBe("unchecked");
     expect(result.current.stateOf(3)).toBe("checked");
   });
+
+  describe("sync mode (itemsByBook)", () => {
+    it("computes initial checked/mixed/unchecked states synchronously without null changes", () => {
+      const map = new Map<number, number[]>([
+        [10, [1, 2]],
+        [11, [1]],
+      ]);
+      const { result } = renderHook(() =>
+        useBookCheckStates({
+          open: true,
+          itemsByBook: map,
+          ids: [1, 2, 3],
+        }),
+      );
+
+      expect(result.current.changes).toEqual([]);
+      expect(result.current.stateOf(1)).toBe("checked");
+      expect(result.current.stateOf(2)).toBe("mixed");
+      expect(result.current.stateOf(3)).toBe("unchecked");
+
+      act(() => result.current.toggle(2)); // mixed -> checked
+      expect(result.current.stateOf(2)).toBe("checked");
+      expect(result.current.changes).toEqual([{ bookId: 11, ids: [1, 2] }]);
+    });
+
+    it("resets state when reopened for different books in sync mode", () => {
+      const firstMap = new Map<number, number[]>([[10, [1]]]);
+      const secondMap = new Map<number, number[]>([[20, [2]]]);
+      const { result, rerender } = renderHook(
+        ({ open, itemsByBook }) =>
+          useBookCheckStates({
+            open,
+            itemsByBook,
+            ids: [1, 2],
+          }),
+        { initialProps: { open: true, itemsByBook: firstMap } },
+      );
+
+      expect(result.current.stateOf(1)).toBe("checked");
+      act(() => result.current.toggle(2));
+      expect(result.current.stateOf(2)).toBe("checked");
+
+      rerender({ open: false, itemsByBook: firstMap });
+      rerender({ open: true, itemsByBook: secondMap });
+
+      expect(result.current.stateOf(1)).toBe("unchecked");
+      expect(result.current.stateOf(2)).toBe("checked");
+      expect(result.current.changes).toEqual([]);
+    });
+
+    it("keeps changes null when itemsByBook is empty", () => {
+      const empty = new Map<number, number[]>();
+      const { result } = renderHook(() =>
+        useBookCheckStates({
+          open: true,
+          itemsByBook: empty,
+          ids: [1],
+        }),
+      );
+
+      expect(result.current.changes).toBeNull();
+    });
+  });
 });
