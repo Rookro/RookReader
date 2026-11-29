@@ -138,6 +138,30 @@ pub struct BookWithState {
     pub tag_ids: Vec<i64>,
 }
 
+/// Metadata prepared for inserting or upserting a book in a batch registration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewBook {
+    /// The unique file or directory path of the book.
+    pub file_path: String,
+    /// What the path points at.
+    pub item_type: ItemType,
+    /// The display name of the book.
+    pub display_name: String,
+    /// The total number of pages in the book.
+    pub total_pages: i64,
+    /// The optional path to the generated cover thumbnail.
+    pub thumbnail_path: Option<String>,
+}
+
+/// Summary returned by batch book deletion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletedBooks {
+    /// Number of book rows actually deleted from the database.
+    pub deleted_count: usize,
+    /// Non-null stored thumbnail paths of the deleted books.
+    pub thumbnail_paths: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

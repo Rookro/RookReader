@@ -23,7 +23,6 @@ use crate::infrastructure::database::models::BookWithStateRow;
 /// # Errors
 ///
 /// Returns an `Err` if JSON serialization or the database execution fails.
-#[allow(dead_code)] // Consumed by SqliteBookRepository::register_batch in Task 4.
 pub(crate) async fn add_books_to_collection_tx(
     tx: &mut SqliteConnection,
     collection_id: i64,

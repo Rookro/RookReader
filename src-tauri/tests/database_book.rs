@@ -1,4 +1,4 @@
-use rookreader_lib::domain::book::entity::ItemType;
+use rookreader_lib::domain::book::entity::{DeletedBooks, ItemType, NewBook};
 use rookreader_lib::domain::book::repository::BookRepository;
 use rookreader_lib::domain::collection::entity::BookCollectionsUpdate;
 use rookreader_lib::domain::collection::repository::CollectionRepository;
@@ -505,7 +505,14 @@ async fn test_delete() {
         .await
         .unwrap();
 
-    assert_eq!(repository.delete(book_id).await.unwrap(), None);
+    let deleted = repository.delete_many(&[book_id]).await.unwrap();
+    assert_eq!(
+        deleted,
+        DeletedBooks {
+            deleted_count: 1,
+            thumbnail_paths: vec![],
+        }
+    );
 
     let book = repository.get_by_id(book_id).await.unwrap();
     assert!(book.is_none());
@@ -704,17 +711,27 @@ async fn update_thumbnail_path_updates_by_file_path() {
 }
 
 #[tokio::test]
-async fn delete_returns_thumbnail_path() {
+async fn delete_many_returns_count_and_thumbnail_paths() {
     let pool = setup_db().await;
     let repository = SqliteBookRepository::new(pool.clone());
 
-    let with_thumb = repository
+    let with_thumb_a = repository
         .register(
-            "/path/with_thumb.zip",
+            "/path/with_thumb_a.zip",
             ItemType::File,
-            "With Thumb",
+            "With Thumb A",
             10,
             Some("/thumbs/a.jpg".to_string()),
+        )
+        .await
+        .unwrap();
+    let with_thumb_b = repository
+        .register(
+            "/path/with_thumb_b.zip",
+            ItemType::File,
+            "With Thumb B",
+            10,
+            Some("/thumbs/b.jpg".to_string()),
         )
         .await
         .unwrap();
@@ -730,9 +747,184 @@ async fn delete_returns_thumbnail_path() {
         .unwrap();
 
     assert_eq!(
-        repository.delete(with_thumb).await.unwrap().as_deref(),
-        Some("/thumbs/a.jpg")
+        repository.delete_many(&[]).await.unwrap(),
+        DeletedBooks {
+            deleted_count: 0,
+            thumbnail_paths: vec![],
+        }
     );
-    assert_eq!(repository.delete(without_thumb).await.unwrap(), None);
-    assert_eq!(repository.delete(99999).await.unwrap(), None);
+
+    let mut deleted = repository
+        .delete_many(&[with_thumb_a, without_thumb, 99999, with_thumb_b])
+        .await
+        .unwrap();
+    deleted.thumbnail_paths.sort();
+    assert_eq!(deleted.deleted_count, 3);
+    assert_eq!(
+        deleted.thumbnail_paths,
+        vec!["/thumbs/a.jpg", "/thumbs/b.jpg"]
+    );
+
+    let none_deleted = repository.delete_many(&[99999]).await.unwrap();
+    assert_eq!(
+        none_deleted,
+        DeletedBooks {
+            deleted_count: 0,
+            thumbnail_paths: vec![],
+        }
+    );
+}
+
+#[tokio::test]
+async fn test_register_batch_inserts_upserts_and_assigns_collection_and_series() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    let collection_repo = SqliteCollectionRepository::new(pool.clone());
+    let series_repo = SqliteSeriesRepository::new(pool.clone());
+
+    let collection = collection_repo.create("Shelf", "star").await.unwrap();
+    let series = series_repo.create("Saga").await.unwrap();
+
+    // Seed an existing book already in the collection with a known created_at / added_at / thumb.
+    let existing_id = repository
+        .register(
+            "/path/existing.zip",
+            ItemType::File,
+            "Old Title",
+            10,
+            Some("/thumbs/existing.jpg".to_string()),
+        )
+        .await
+        .unwrap();
+    let original_created_at = repository
+        .get_book_with_state_by_id(existing_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .created_at;
+    collection_repo
+        .set_collections_for_books(&[BookCollectionsUpdate {
+            book_id: existing_id,
+            collection_ids: vec![collection.id],
+        }])
+        .await
+        .unwrap();
+    sqlx::query("UPDATE collection_items SET added_at = '2000-01-01 00:00:00'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let ids = repository
+        .register_batch(
+            &[
+                NewBook {
+                    file_path: "/path/new_a.zip".to_string(),
+                    item_type: ItemType::File,
+                    display_name: "New A".to_string(),
+                    total_pages: 20,
+                    thumbnail_path: Some("/thumbs/a.jpg".to_string()),
+                },
+                NewBook {
+                    file_path: "/path/existing.zip".to_string(),
+                    item_type: ItemType::File,
+                    display_name: "Refreshed Title".to_string(),
+                    total_pages: 30,
+                    thumbnail_path: None,
+                },
+                NewBook {
+                    file_path: "/path/new_b.zip".to_string(),
+                    item_type: ItemType::Directory,
+                    display_name: "New B".to_string(),
+                    total_pages: 15,
+                    thumbnail_path: None,
+                },
+            ],
+            Some(collection.id),
+            Some(series.id),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids[1], existing_id);
+
+    // Existing book preserves created_at, thumbnail_path, and collection added_at.
+    let refreshed = repository
+        .get_book_with_state_by_id(existing_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refreshed.display_name, "Refreshed Title");
+    assert_eq!(refreshed.total_pages, 30);
+    assert_eq!(refreshed.created_at, original_created_at);
+    assert_eq!(
+        refreshed.thumbnail_path.as_deref(),
+        Some("/thumbs/existing.jpg")
+    );
+    let added_at: String = sqlx::query_scalar(
+        "SELECT added_at FROM collection_items WHERE collection_id = ? AND book_id = ?",
+    )
+    .bind(collection.id)
+    .bind(existing_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(added_at, "2000-01-01 00:00:00");
+
+    // All three books belong to the collection and have deterministic series_order 1, 2, 3.
+    let in_collection = collection_repo
+        .get_books_by_collection(collection.id)
+        .await
+        .unwrap();
+    assert_eq!(in_collection.len(), 3);
+    for (idx, id) in ids.iter().enumerate() {
+        let b = repository.get_by_id(*id).await.unwrap().unwrap();
+        assert_eq!(b.series_id, Some(series.id));
+        assert_eq!(b.series_order, Some((idx + 1) as i64));
+    }
+}
+
+#[tokio::test]
+async fn test_register_batch_rolls_back_on_missing_collection_or_series() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+
+    let batch = vec![
+        NewBook {
+            file_path: "/path/orphan1.zip".to_string(),
+            item_type: ItemType::File,
+            display_name: "Orphan 1".to_string(),
+            total_pages: 10,
+            thumbnail_path: None,
+        },
+        NewBook {
+            file_path: "/path/orphan2.zip".to_string(),
+            item_type: ItemType::File,
+            display_name: "Orphan 2".to_string(),
+            total_pages: 10,
+            thumbnail_path: None,
+        },
+    ];
+
+    // Missing collection_id rolls back the entire transaction.
+    assert!(repository
+        .register_batch(&batch, Some(99999), None)
+        .await
+        .is_err());
+    assert!(repository
+        .get_all_books_with_state()
+        .await
+        .unwrap()
+        .is_empty());
+
+    // Missing series_id rolls back the entire transaction.
+    assert!(repository
+        .register_batch(&batch, None, Some(99999))
+        .await
+        .is_err());
+    assert!(repository
+        .get_all_books_with_state()
+        .await
+        .unwrap()
+        .is_empty());
 }

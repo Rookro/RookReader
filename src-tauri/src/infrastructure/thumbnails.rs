@@ -227,6 +227,32 @@ pub async fn remove(path: String) {
     }
 }
 
+/// Removes multiple thumbnail files in a single blocking task. Best effort: the books they
+/// belonged to are already gone, so missing files are ignored and other I/O errors are logged.
+///
+/// # Arguments
+///
+/// * `paths` - The thumbnail file paths to remove.
+pub async fn remove_many(paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let result = run_blocking(move || {
+        for path in paths {
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => log::warn!("Could not remove a thumbnail {path}: {e}"),
+            }
+        }
+        Ok::<(), crate::error::Error>(())
+    })
+    .await;
+    if let Err(e) = result {
+        log::warn!("Could not run thumbnail batch removal: {e}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -379,6 +405,27 @@ mod tests {
         remove(path.to_string_lossy().into_owned()).await;
 
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn remove_many_removes_existing_files_and_ignores_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.jpg");
+        let b = dir.path().join("b.jpg");
+        let missing = dir.path().join("missing.jpg");
+        std::fs::write(&a, b"a").unwrap();
+        std::fs::write(&b, b"b").unwrap();
+
+        remove_many(vec![
+            a.to_string_lossy().into_owned(),
+            missing.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        ])
+        .await;
+
+        assert!(!a.exists());
+        assert!(!b.exists());
+        assert!(!missing.exists());
     }
 
     #[test]

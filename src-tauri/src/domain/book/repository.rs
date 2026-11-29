@@ -1,7 +1,9 @@
 use crate::error::Result;
 use async_trait::async_trait;
 
-use super::entity::{Book, BookWithState, Direction, ItemType, ReadingState};
+use super::entity::{
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+};
 
 /// Defines the data access operations for the `Book` aggregate.
 #[cfg_attr(test, mockall::automock)]
@@ -64,6 +66,29 @@ pub trait BookRepository: Send + Sync {
         total_pages: i64,
         thumbnail_path: Option<String>,
     ) -> Result<i64>;
+
+    /// Registers a batch of books in a single transaction, optionally attaching them to a
+    /// collection and/or assigning them to a series in input order.
+    ///
+    /// # Arguments
+    ///
+    /// * `books` - Prepared books to insert or upsert in order.
+    /// * `collection_id` - Optional collection to add every registered book to.
+    /// * `series_id` - Optional series to assign every registered book to, preserving input order.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the registered book IDs in input order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` and rolls back the entire transaction if any insert or association fails.
+    async fn register_batch(
+        &self,
+        books: &[NewBook],
+        collection_id: Option<i64>,
+        series_id: Option<i64>,
+    ) -> Result<Vec<i64>>;
 
     /// Records the event of a book being opened, updating its last opened time.
     ///
@@ -237,19 +262,19 @@ pub trait BookRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn update_thumbnail_path(&self, file_path: &str, thumbnail_path: &str) -> Result<bool>;
 
-    /// Deletes a book by its unique ID, returning its stored thumbnail path if it had one.
+    /// Deletes multiple books by their unique IDs, returning the deleted row count and
+    /// their stored thumbnail paths.
     ///
     /// # Arguments
     ///
-    /// * `id` - The unique identifier of the book to delete.
+    /// * `ids` - The unique identifiers of the books to delete.
     ///
     /// # Returns
     ///
-    /// The deleted book's stored `thumbnail_path`, or `None` when the book did not exist or
-    /// had no thumbnail path.
+    /// A [`DeletedBooks`] summary with the number of deleted rows and their non-null thumbnail paths.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if a database operation fails.
-    async fn delete(&self, id: i64) -> Result<Option<String>>;
+    async fn delete_many(&self, ids: &[i64]) -> Result<DeletedBooks>;
 }
