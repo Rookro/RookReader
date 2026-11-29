@@ -182,4 +182,46 @@ describe("useResizeObserver", () => {
     expect(mockDisconnect).toHaveBeenCalled();
     expect(mockObserve).toHaveBeenCalledWith(element2);
   });
+
+  it("does not observe while enabled is false and starts observing once enabled becomes true", () => {
+    const mockElement = document.createElement("div");
+    const ref = { current: mockElement };
+
+    const { result, rerender } = renderHook(({ enabled }) => useResizeObserver(ref, 100, enabled), {
+      initialProps: { enabled: false },
+    });
+
+    expect(mockObserve).not.toHaveBeenCalled();
+    expect(result.current).toBe(0);
+
+    rerender({ enabled: true });
+
+    expect(mockObserve).toHaveBeenCalledWith(mockElement);
+
+    act(() => {
+      observerCallback([createMockEntry(1080, mockElement)], {} as ResizeObserver);
+    });
+    expect(result.current).toBe(1080);
+  });
+
+  it("disconnects observer and retains last width when enabled changes from true to false", () => {
+    const mockElement = document.createElement("div");
+    const ref = { current: mockElement };
+
+    const { result, rerender } = renderHook(({ enabled }) => useResizeObserver(ref, 100, enabled), {
+      initialProps: { enabled: true },
+    });
+
+    expect(mockObserve).toHaveBeenCalledWith(mockElement);
+
+    act(() => {
+      observerCallback([createMockEntry(800, mockElement)], {} as ResizeObserver);
+    });
+    expect(result.current).toBe(800);
+
+    rerender({ enabled: false });
+
+    expect(mockDisconnect).toHaveBeenCalled();
+    expect(result.current).toBe(800);
+  });
 });

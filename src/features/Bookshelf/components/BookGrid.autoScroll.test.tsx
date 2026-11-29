@@ -1,5 +1,5 @@
 import { ThemeProvider } from "@mui/material";
-import { render as baseRender, type RenderOptions, waitFor } from "@testing-library/react";
+import { render as baseRender, type RenderOptions, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
@@ -184,6 +184,7 @@ describe("BookGrid auto-scroll latch", () => {
     );
 
     await waitFor(() => {
+      expect(screen.queryByTestId("mock-grid")).not.toBeInTheDocument();
       expect(mockScrollToCell).not.toHaveBeenCalled();
     });
 
@@ -196,6 +197,7 @@ describe("BookGrid auto-scroll latch", () => {
     );
 
     await waitFor(() => {
+      expect(screen.getByTestId("mock-grid")).toBeInTheDocument();
       expect(mockScrollToCell).toHaveBeenCalled();
     });
   });

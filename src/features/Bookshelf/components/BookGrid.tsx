@@ -62,10 +62,15 @@ const selectBookGridState = createSelector(
 export interface BookGridProps {
   /** Callback for when a book is selected */
   onBookSelect?: (book: BookWithState) => void;
+  /**
+   * Whether the enclosing pane layout (e.g. `Allotment`) has finished sizing this pane.
+   * Defaults to `true` for standalone usage.
+   */
+  isLayoutReady?: boolean;
 }
 
 /** Book grid component */
-export default function BookGrid({ onBookSelect }: BookGridProps) {
+export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGridProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const { selectedBookIds, clearSelection, handleSelectionClick } = useBookSelection();
@@ -82,7 +87,8 @@ export default function BookGrid({ onBookSelect }: BookGridProps) {
   const filteredSortedItems = useAppSelector(selectGridItems);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const containerWidth = useResizeObserver(containerRef);
+  const containerWidth = useResizeObserver(containerRef, 100, isLayoutReady);
+  const isGridReady = isLayoutReady && containerWidth > 0;
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const {
@@ -236,7 +242,7 @@ export default function BookGrid({ onBookSelect }: BookGridProps) {
           data-testid="book-grid-container"
           aria-label="book-grid-container"
           tabIndex={0}
-          onKeyDown={handleKeyDown}
+          onKeyDown={isGridReady ? handleKeyDown : undefined}
           sx={{
             width: "100%",
             height: "100%",
@@ -277,7 +283,7 @@ export default function BookGrid({ onBookSelect }: BookGridProps) {
                 </Typography>
               )}
             </Box>
-          ) : (
+          ) : isGridReady ? (
             <Box
               sx={{
                 width: "100%",
@@ -299,7 +305,7 @@ export default function BookGrid({ onBookSelect }: BookGridProps) {
                 }}
               />
             </Box>
-          )}
+          ) : null}
         </Box>
 
         {/* Grid Size Control */}
