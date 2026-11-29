@@ -5,6 +5,7 @@ import {
   type RenderOptions,
   screen,
 } from "@testing-library/react";
+import { useGridCallbackRef } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
@@ -1077,5 +1078,142 @@ describe("BookGrid", () => {
     );
 
     expect(useRevealReadingBook).toHaveBeenCalled();
+  });
+
+  it("does not observe or render cards while isLayoutReady is false", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Deferred Book" });
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useResizeObserver).mockReturnValue(1000);
+
+    const { rerender } = render(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid isLayoutReady={false} />
+      </BookSelectionContext.Provider>,
+    );
+
+    expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, false);
+    expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
+    expect(screen.queryByText("Deferred Book")).not.toBeInTheDocument();
+
+    rerender(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid isLayoutReady={true} />
+      </BookSelectionContext.Provider>,
+    );
+
+    expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, true);
+    expect(screen.getByText("Deferred Book")).toBeInTheDocument();
+  });
+
+  it("defers rendering grid cards until containerWidth is measured", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Hidden Book" });
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useResizeObserver).mockReturnValue(0);
+
+    const { rerender } = render(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid />
+      </BookSelectionContext.Provider>,
+    );
+
+    expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden Book")).not.toBeInTheDocument();
+
+    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    rerender(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid />
+      </BookSelectionContext.Provider>,
+    );
+
+    expect(screen.getByText("Hidden Book")).toBeInTheDocument();
+  });
+
+  it("still renders the grid when containerWidth is positive but narrower than the scrollbar", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Narrow Book" });
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useResizeObserver).mockReturnValue(5);
+
+    render(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid />
+      </BookSelectionContext.Provider>,
+    );
+
+    expect(screen.getByText("Narrow Book")).toBeInTheDocument();
+  });
+
+  it("still renders loading and empty states while layout or width is not ready", () => {
+    vi.mocked(useResizeObserver).mockReturnValue(0);
+
+    const { rerender } = render(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid isLayoutReady={false} />
+      </BookSelectionContext.Provider>,
+    );
+    expect(screen.getByText("bookshelf.no-books")).toBeInTheDocument();
+
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, status: "loading" },
+      } as unknown as RootState);
+    });
+    rerender(
+      <BookSelectionContext.Provider value={mockSelectionValue}>
+        <BookGrid isLayoutReady={false} />
+      </BookSelectionContext.Provider>,
+    );
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("ignores keyboard navigation without throwing when grid is unmounted (grid === null)", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Unmeasured Book" });
+    const onBookSelect = vi.fn();
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useResizeObserver).mockReturnValue(0);
+
+    const mockedGridRef = vi.mocked(useGridCallbackRef);
+    const previousImpl = mockedGridRef.getMockImplementation();
+    mockedGridRef.mockReturnValue([null, vi.fn()]);
+    try {
+      render(
+        <BookSelectionContext.Provider value={mockSelectionValue}>
+          <BookGrid onBookSelect={onBookSelect} />
+        </BookSelectionContext.Provider>,
+      );
+
+      const container = screen.getByTestId("book-grid-container");
+      expect(() => {
+        fireEvent.keyDown(container, { key: "ArrowRight" });
+        fireEvent.keyDown(container, { key: "Enter" });
+      }).not.toThrow();
+      expect(mockHandleSelectionClick).not.toHaveBeenCalled();
+      expect(onBookSelect).not.toHaveBeenCalled();
+    } finally {
+      if (previousImpl) {
+        mockedGridRef.mockImplementation(previousImpl);
+      }
+    }
   });
 });

@@ -14,8 +14,14 @@ import Bookshelf from "./Bookshelf";
 
 // Mock sub-components
 vi.mock("./BookGrid", () => {
-  const BookGrid = ({ onBookSelect }: { onBookSelect: (book: BookWithState) => void }) => (
-    <div data-testid="book-grid">
+  const BookGrid = ({
+    onBookSelect,
+    isLayoutReady,
+  }: {
+    onBookSelect: (book: BookWithState) => void;
+    isLayoutReady?: boolean;
+  }) => (
+    <div data-testid="book-grid" data-layout-ready={String(isLayoutReady)}>
       <button
         type="button"
         data-testid="select-book-btn"
@@ -246,5 +252,22 @@ describe("Bookshelf", () => {
 
     localStorage.setItem("bookshelf-left-pane-sizes", JSON.stringify(["not", "numbers"]));
     renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
+  });
+
+  it("marks BookGrid layout ready once Allotment reports a positive right-pane width", async () => {
+    renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
+    });
+  });
+
+  it("keeps BookGrid layout not ready when Allotment reports zero right-pane width", async () => {
+    localStorage.setItem("bookshelf-left-pane-sizes", JSON.stringify([200, 0]));
+    renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "false");
+    });
   });
 });

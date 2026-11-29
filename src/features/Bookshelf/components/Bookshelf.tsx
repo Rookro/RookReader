@@ -29,6 +29,7 @@ export default function Bookshelf({ sx }: BookshelfProps) {
   const bookshelfSortOrder = useAppSelector((state) => state.settings.bookshelf.sortOrder);
   const [isCreateCollectionDialogOpen, setIsCreateCollectionDialogOpen] = useState(false);
   const [isBookTagDialogOpen, setIsBookTagDialogOpen] = useState(false);
+  const [isPaneLayoutReady, setIsPaneLayoutReady] = useState(false);
 
   const handleOpenCreateCollectionDialog = useCallback(
     () => setIsCreateCollectionDialogOpen(true),
@@ -43,6 +44,19 @@ export default function Bookshelf({ sx }: BookshelfProps) {
   const handleCloseCreateBookTagDialog = useCallback(() => setIsBookTagDialogOpen(false), []);
 
   const { paneSizes, setPaneSizes } = usePaneSizes("bookshelf-left-pane-sizes");
+
+  const handlePaneSizesChange = useCallback(
+    (sizes: number[]) => {
+      setPaneSizes(sizes);
+      // Allotment leaves its panes without inline widths until its first layout pass completes;
+      // wait until the right pane receives a positive size so BookGrid does not measure a
+      // shrink-to-fit intermediate width and flash a single column.
+      if (sizes.length >= 2 && sizes[1] > 0) {
+        setIsPaneLayoutReady(true);
+      }
+    },
+    [setPaneSizes],
+  );
 
   const handleBookSelected = useCallback(
     (book: BookWithState) => {
@@ -77,7 +91,11 @@ export default function Bookshelf({ sx }: BookshelfProps) {
 
   return (
     <Box sx={{ width: "100%", height: "100%", ...sx }} data-testid="bookshelf">
-      <Allotment defaultSizes={paneSizes} proportionalLayout={false} onChange={setPaneSizes}>
+      <Allotment
+        defaultSizes={paneSizes}
+        proportionalLayout={false}
+        onChange={handlePaneSizesChange}
+      >
         <Allotment.Pane preferredSize={200} minSize={200}>
           <MenuList
             onClickAddCollection={handleOpenCreateCollectionDialog}
@@ -93,7 +111,7 @@ export default function Bookshelf({ sx }: BookshelfProps) {
             }}
           >
             <BookSelectionProvider>
-              <BookGrid onBookSelect={handleBookSelected} />
+              <BookGrid isLayoutReady={isPaneLayoutReady} onBookSelect={handleBookSelected} />
             </BookSelectionProvider>
           </Box>
         </Allotment.Pane>
