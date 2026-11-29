@@ -262,12 +262,23 @@ describe("Bookshelf", () => {
     });
   });
 
-  it("keeps BookGrid layout not ready when Allotment reports zero right-pane width", async () => {
-    localStorage.setItem("bookshelf-left-pane-sizes", JSON.stringify([200, 0]));
+  it.each([
+    ["empty array", []],
+    ["single pane", [200]],
+    ["zero right-pane width", [200, 0]],
+  ])("keeps BookGrid layout not ready when Allotment reports %s", async (_label, sizes) => {
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    localStorage.setItem("bookshelf-left-pane-sizes", JSON.stringify(sizes));
+    setItemSpy.mockClear();
+
     renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "false");
-    });
+    await waitFor(
+      () => {
+        expect(setItemSpy).toHaveBeenCalledWith("bookshelf-left-pane-sizes", JSON.stringify(sizes));
+      },
+      { timeout: 2000 },
+    );
+    expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "false");
   });
 });

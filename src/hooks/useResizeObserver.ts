@@ -9,7 +9,7 @@ import { type RefObject, useEffect, useMemo, useState } from "react";
  *
  * @param ref - The React ref of the element to observe.
  * @param debounceMs - The debounce delay in milliseconds. Defaults to 100ms.
- * @param enabled - Whether observation is active. When `false`, no `ResizeObserver` is attached. Defaults to `true`.
+ * @param enabled - Whether observation is active. When `false`, no `ResizeObserver` is attached and the last observed width is retained. Defaults to `true`.
  * @returns The observed width of the element.
  */
 export function useResizeObserver(
