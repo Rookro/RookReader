@@ -1,5 +1,6 @@
 import path from "node:path";
 import { $, browser } from "@wdio/globals";
+import { type BookshelfLayoutSnapshot, isBookshelfGridLaidOut } from "./layout";
 import { LIBRARY_SPECS, resolveCaptureLang } from "./manifest";
 
 const lang = resolveCaptureLang(process.env.CAPTURE_LANG);
@@ -290,19 +291,67 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     const bookshelf = await $('[data-testid="bookshelf"]');
     await bookshelf.waitForDisplayed({ timeout: 15000 });
 
+    interface BookshelfReadySnapshot extends BookshelfLayoutSnapshot {
+      readonly coverSrcs: string[];
+    }
+
+    let previousLayoutKey: string | null = null;
     const coverSrcs = await browser.waitUntil(
-      async (): Promise<string[] | false> =>
-        await browser.execute((readingLabel: string): string[] | false => {
-          const root = document.querySelector('[data-testid="bookshelf"]');
-          if (!root?.textContent?.includes(readingLabel)) return false;
-          const imgs = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
-          if (imgs.length < 4) return false;
-          if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return false;
-          if (document.querySelector(".MuiCircularProgress-root")) return false;
-          if (document.querySelector(".MuiSnackbar-root")) return false;
-          return imgs.map((img) => img.src);
-        }, meta.expectedReadingLabel),
-      { timeout: 20000, timeoutMsg: "Bookshelf covers and Reading badge did not finish loading" },
+      async (): Promise<string[] | false> => {
+        const snapshot = await browser.execute(
+          (readingLabel: string): BookshelfReadySnapshot | null => {
+            const root = document.querySelector('[data-testid="bookshelf"]');
+            if (!root?.textContent?.includes(readingLabel)) return null;
+            const gridContainer = root.querySelector('[data-testid="book-grid-container"]');
+            if (!gridContainer) return null;
+            const imgs = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+            if (imgs.length < 4) return null;
+            if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return null;
+            if (document.querySelector(".MuiCircularProgress-root")) return null;
+            if (document.querySelector(".MuiSnackbar-root")) return null;
+
+            const rootRect = root.getBoundingClientRect();
+            const gridRect = gridContainer.getBoundingClientRect();
+            const cardRects = Array.from(gridContainer.querySelectorAll(".MuiCard-root")).map(
+              (card) => {
+                const rect = card.getBoundingClientRect();
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+              },
+            );
+            return {
+              rootWidth: rootRect.width,
+              gridWidth: gridRect.width,
+              cardRects,
+              coverSrcs: imgs.map((img) => img.src),
+            };
+          },
+          meta.expectedReadingLabel,
+        );
+
+        if (!snapshot || !isBookshelfGridLaidOut(snapshot, 4)) {
+          previousLayoutKey = null;
+          return false;
+        }
+
+        // Require two consecutive polls with identical rounded geometry so mid-reflow
+        // Allotment / ResizeObserver frames cannot slip through.
+        const layoutKey = JSON.stringify({
+          gridWidth: Math.round(snapshot.gridWidth),
+          cards: snapshot.cardRects.map((rect) => [Math.round(rect.left), Math.round(rect.top)]),
+        });
+        if (layoutKey !== previousLayoutKey) {
+          previousLayoutKey = layoutKey;
+          return false;
+        }
+
+        return snapshot.coverSrcs;
+      },
+      {
+        timeout: 20000,
+        interval: 200,
+        timeoutMsg:
+          "Bookshelf covers, Reading badge, and multi-column grid did not finish settling",
+      },
     );
 
     for (const src of coverSrcs) {
