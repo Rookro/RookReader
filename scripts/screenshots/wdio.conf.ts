@@ -1,7 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { TauriCapabilities } from "@wdio/tauri-service";
+import type { AppSettings_Deserialize } from "../../src/bindings/bindings";
+import { resolveCaptureLang } from "./manifest";
 
-const lang = process.env.CAPTURE_LANG || "en";
+const lang = resolveCaptureLang(process.env.CAPTURE_LANG);
 const tmpRoot = process.env.CAPTURE_TMP_DIR;
 if (!tmpRoot) {
   throw new Error("CAPTURE_TMP_DIR must be set (run via `npm run screenshots`).");
@@ -18,6 +21,25 @@ const xdgCache = path.join(xdgBase, "cache");
 const dataDir = path.join(xdgData, "io.github.rookro.rookreader");
 const libDir = path.join(tmpRoot, lang);
 
+const settings: AppSettings_Deserialize = {
+  general: { theme: "dark" },
+  startup: {
+    initialView: "reader",
+    restoreLastBook: false,
+    checkUpdateOnStartup: false,
+  },
+  fileNavigator: {
+    homeDirectory: libDir,
+    watchDirectoryChanges: false,
+  },
+  reader: {
+    comic: {
+      enableSpread: true,
+      showCoverAsSinglePage: true,
+    },
+  },
+};
+
 // Guard setup on WDIO_WORKER_ID: workers re-import this config while the spawned app is running.
 if (!process.env.WDIO_WORKER_ID) {
   rmSync(xdgBase, { recursive: true, force: true });
@@ -31,36 +53,16 @@ if (!process.env.WDIO_WORKER_ID) {
     JSON.stringify({ main: { width: 1280, height: 800 } }, null, 2),
   );
 
-  writeFileSync(
-    path.join(dataDir, "rook-reader_settings.json"),
-    JSON.stringify(
-      {
-        general: { theme: "dark" },
-        startup: {
-          initialView: "reader",
-          restoreLastBook: false,
-          checkUpdateOnStartup: false,
-        },
-        fileNavigator: {
-          homeDirectory: libDir,
-          watchDirectoryChanges: false,
-        },
-        reader: {
-          comic: {
-            enableSpread: true,
-            showCoverAsSinglePage: true,
-          },
-        },
-      },
-      null,
-      2,
-    ),
-  );
+  writeFileSync(path.join(dataDir, "rook-reader_settings.json"), JSON.stringify(settings, null, 2));
 }
 
-export const config = {
+/** WebdriverIO configuration for isolated documentation screenshot capture. */
+export const config: Omit<WebdriverIO.Config, "capabilities"> & {
+  capabilities: TauriCapabilities[];
+} = {
   runner: "local",
-  specs: [path.join(scriptsDir, "spec.mjs")],
+  tsConfigPath: path.join(repoRoot, "tsconfig.json"),
+  specs: [path.join(scriptsDir, "spec.ts")],
   maxInstances: 1,
   capabilities: [
     {

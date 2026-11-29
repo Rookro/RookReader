@@ -1,6 +1,9 @@
 import path from "node:path";
+import { $, browser } from "@wdio/globals";
+import { type BookshelfLayoutSnapshot, isBookshelfGridLaidOut } from "./layout";
+import { LIBRARY_SPECS, resolveCaptureLang } from "./manifest";
 
-const lang = process.env.CAPTURE_LANG || "en";
+const lang = resolveCaptureLang(process.env.CAPTURE_LANG);
 const tmpRoot = process.env.CAPTURE_TMP_DIR;
 if (!tmpRoot) {
   throw new Error("CAPTURE_TMP_DIR must be set (run via `npm run screenshots`).");
@@ -9,20 +12,32 @@ if (!tmpRoot) {
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const libDir = path.join(tmpRoot, lang);
 
-const meta =
+interface ScreenshotMeta {
+  readonly locale: string;
+  readonly expectedNavTitle: string;
+  readonly expectedReadingLabel: string;
+  readonly books: readonly string[];
+  readonly collections: readonly { readonly name: string; readonly iconId: string }[];
+  readonly tags: readonly { readonly name: string; readonly colorCode: string }[];
+  readonly seriesName: string;
+  readonly bookmarkName: string;
+  readonly fakeDir: string;
+  readonly fakeBookPath: string;
+  readonly outReader: string;
+  readonly outBookshelf: string;
+}
+
+const books = LIBRARY_SPECS[lang].map((book) => book.filename);
+const fakeDir = lang === "en" ? "/home/reader/Books/Manga" : "/home/reader/本/マンガ";
+const fakeBookPath = `${fakeDir}/${books[0]}`;
+
+const meta: ScreenshotMeta =
   lang === "en"
     ? {
         locale: "en-US",
         expectedNavTitle: "File Navigator",
         expectedReadingLabel: "Reading",
-        books: [
-          "Clockwork Harbor Vol. 1.cbz",
-          "Clockwork Harbor Vol. 2.cbz",
-          "Clockwork Harbor Vol. 3.cbz",
-          "Starlight Express.cbz",
-          "Forest of Lanterns.cbz",
-          "Glass Observatory.cbz",
-        ],
+        books,
         collections: [
           { name: "Favorites", iconId: "bookmark" },
           { name: "Reading", iconId: "auto-stories" },
@@ -36,8 +51,8 @@ const meta =
         ],
         seriesName: "Clockwork Harbor",
         bookmarkName: "Page 2",
-        fakeDir: "/home/reader/Books/Manga",
-        fakeBookPath: "/home/reader/Books/Manga/Clockwork Harbor Vol. 1.cbz",
+        fakeDir,
+        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "bookshelf_screenshot.png"),
       }
@@ -45,14 +60,7 @@ const meta =
         locale: "ja-JP",
         expectedNavTitle: "ファイルナビゲーター",
         expectedReadingLabel: "読書中",
-        books: [
-          "時計仕掛けの港 第1巻.cbz",
-          "時計仕掛けの港 第2巻.cbz",
-          "時計仕掛けの港 第3巻.cbz",
-          "星屑急行.cbz",
-          "ランタンの森.cbz",
-          "硝子の天文台.cbz",
-        ],
+        books,
         collections: [
           { name: "お気に入り", iconId: "bookmark" },
           { name: "読書中", iconId: "auto-stories" },
@@ -66,8 +74,8 @@ const meta =
         ],
         seriesName: "時計仕掛けの港",
         bookmarkName: "2ページ",
-        fakeDir: "/home/reader/本/マンガ",
-        fakeBookPath: "/home/reader/本/マンガ/時計仕掛けの港 第1巻.cbz",
+        fakeDir,
+        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "ja_JP", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "ja_JP", "bookshelf_screenshot.png"),
       };
@@ -75,14 +83,17 @@ const meta =
 /**
  * Opens a book path in the reader via the top toolbar's container path form.
  *
- * @param {string} filePath - Absolute path to the book archive.
+ * @param filePath - Absolute path to the book archive.
  */
-async function openPathInReader(filePath) {
+async function openPathInReader(filePath: string): Promise<void> {
   const input = await $('input[aria-label="container-path-input"]');
   await input.waitForDisplayed({ timeout: 15000 });
   await input.setValue(filePath);
   await browser.execute(() => {
-    document.querySelector('input[aria-label="container-path-input"]')?.form?.requestSubmit();
+    const el = document.querySelector('input[aria-label="container-path-input"]');
+    if (el instanceof HTMLInputElement) {
+      el.form?.requestSubmit();
+    }
   });
 }
 
@@ -92,21 +103,25 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     await reader.waitForDisplayed({ timeout: 20000 });
 
     await browser.waitUntil(
-      async () =>
-        await browser.execute(() =>
-          Boolean(window.__TAURI__?.core?.invoke && window.__TAURI__?.event?.emit),
-        ),
-      { timeout: 15000, timeoutMsg: "window.__TAURI__ bridge not available" },
+      async () => await browser.execute(() => Boolean(window.__ROOKREADER_E2E__)),
+      {
+        timeout: 15000,
+        timeoutMsg: "window.__ROOKREADER_E2E__ bridge not available (rebuild with VITE_E2E=true)",
+      },
     );
 
     // Emit locale-changed until the UI text reflects the target locale (handles async listener setup).
     await browser.waitUntil(
       async () => {
-        await browser.execute(async (locale) => {
-          await window.__TAURI__.event.emit("locale-changed", { language: locale });
+        await browser.execute(async (locale: string) => {
+          const bridge = window.__ROOKREADER_E2E__;
+          if (!bridge) {
+            throw new Error("window.__ROOKREADER_E2E__ bridge not available");
+          }
+          await bridge.events.localeChanged.emit({ language: locale });
         }, meta.locale);
         return await browser.execute(
-          (expectedTitle) => document.body.textContent?.includes(expectedTitle) ?? false,
+          (expectedTitle: string) => document.body.textContent?.includes(expectedTitle) ?? false,
           meta.expectedNavTitle,
         );
       },
@@ -117,83 +132,72 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     // Seed books, collections, tags, series, reading progress, and a bookmark via real commands.
     await browser.execute(
-      async (cfg, paths) => {
-        const invoke = window.__TAURI__.core.invoke;
-        const bookIds = [];
+      async (cfg: ScreenshotMeta, paths: string[]) => {
+        const bridge = window.__ROOKREADER_E2E__;
+        if (!bridge) {
+          throw new Error("window.__ROOKREADER_E2E__ bridge not available");
+        }
+        const { api } = bridge;
+
+        const bookIds: number[] = [];
         for (const filePath of paths) {
-          const id = await invoke("register_book", { filePath });
+          const id = await api.registerBook(filePath);
           bookIds.push(id);
         }
 
         // Reuse or replace any default collections created by SQLite migrations (e.g. "Favorites").
-        const existingCols = await invoke("get_all_collections");
+        const existingCols = await api.getAllCollections();
         if (cfg.locale === "ja-JP") {
           for (const c of existingCols) {
-            await invoke("delete_collection", { id: c.id });
+            await api.deleteCollection(c.id);
           }
         }
-        const existingByName = new Map(
-          (cfg.locale === "ja-JP" ? [] : existingCols).map((c) => [c.name, c.id]),
+        const existingByName = new Map<string, number>(
+          (cfg.locale === "ja-JP" ? [] : existingCols).map((c): [string, number] => [c.name, c.id]),
         );
-        const colIds = [];
+        const colIds: number[] = [];
         for (const c of cfg.collections) {
-          if (existingByName.has(c.name)) {
-            colIds.push(existingByName.get(c.name));
+          const existingId = existingByName.get(c.name);
+          if (existingId !== undefined) {
+            colIds.push(existingId);
           } else {
-            const col = await invoke("create_collection", { name: c.name, iconId: c.iconId });
+            const col = await api.createCollection(c.name, c.iconId);
             colIds.push(col.id);
           }
         }
 
-        const tagIds = [];
+        const tagIds: number[] = [];
         for (const t of cfg.tags) {
-          const tag = await invoke("create_tag", { name: t.name, colorCode: t.colorCode });
+          const tag = await api.createTag(t.name, t.colorCode);
           tagIds.push(tag.id);
         }
 
-        const series = await invoke("create_series", { name: cfg.seriesName });
+        const series = await api.createSeries(cfg.seriesName);
         for (let i = 0; i < 3; i++) {
-          await invoke("set_series_for_book", { bookId: bookIds[i], seriesId: series.id });
+          await api.setSeriesForBook(bookIds[i], series.id);
         }
-        await invoke("set_series_order", { bookIds: bookIds.slice(0, 3) });
+        await api.setSeriesOrder(bookIds.slice(0, 3));
 
-        await invoke("set_collections_for_book", {
-          bookId: bookIds[0],
-          collectionIds: [colIds[0], colIds[1], colIds[2]],
-        });
-        await invoke("set_collections_for_book", {
-          bookId: bookIds[3],
-          collectionIds: [colIds[0], colIds[1]],
-        });
-        await invoke("set_collections_for_book", {
-          bookId: bookIds[4],
-          collectionIds: [colIds[2]],
-        });
-        await invoke("set_collections_for_book", {
-          bookId: bookIds[5],
-          collectionIds: [colIds[0]],
-        });
+        await api.setCollectionsForBook(bookIds[0], [colIds[0], colIds[1], colIds[2]]);
+        await api.setCollectionsForBook(bookIds[3], [colIds[0], colIds[1]]);
+        await api.setCollectionsForBook(bookIds[4], [colIds[2]]);
+        await api.setCollectionsForBook(bookIds[5], [colIds[0]]);
 
-        await invoke("set_tags_for_book", { bookId: bookIds[0], tagIds: [tagIds[0], tagIds[1]] });
-        await invoke("set_tags_for_book", { bookId: bookIds[1], tagIds: [tagIds[0], tagIds[1]] });
-        await invoke("set_tags_for_book", { bookId: bookIds[2], tagIds: [tagIds[0], tagIds[1]] });
-        await invoke("set_tags_for_book", { bookId: bookIds[3], tagIds: [tagIds[2]] });
-        await invoke("set_tags_for_book", { bookId: bookIds[4], tagIds: [tagIds[0], tagIds[1]] });
-        await invoke("set_tags_for_book", { bookId: bookIds[5], tagIds: [tagIds[3]] });
+        await api.setTagsForBook(bookIds[0], [tagIds[0], tagIds[1]]);
+        await api.setTagsForBook(bookIds[1], [tagIds[0], tagIds[1]]);
+        await api.setTagsForBook(bookIds[2], [tagIds[0], tagIds[1]]);
+        await api.setTagsForBook(bookIds[3], [tagIds[2]]);
+        await api.setTagsForBook(bookIds[4], [tagIds[0], tagIds[1]]);
+        await api.setTagsForBook(bookIds[5], [tagIds[3]]);
 
         // Leave Vol. 1 unset at page 0 so turning forward once lands on the pages 2-3 spread.
-        await invoke("update_reading_progress", { bookId: bookIds[1], pageIndex: 3, cfi: null });
-        await invoke("update_reading_progress", { bookId: bookIds[3], pageIndex: 5, cfi: null });
-        await invoke("update_reading_progress", { bookId: bookIds[4], pageIndex: 2, cfi: null });
-        await invoke("update_reading_progress", { bookId: bookIds[5], pageIndex: 6, cfi: null });
+        await api.updateReadingProgress(bookIds[1], 3, null);
+        await api.updateReadingProgress(bookIds[3], 5, null);
+        await api.updateReadingProgress(bookIds[4], 2, null);
+        await api.updateReadingProgress(bookIds[5], 6, null);
 
         // Bookmark pages 2-3 BEFORE opening Vol. 1 so useBookmarkSync loads it on open.
-        await invoke("create_bookmark", {
-          bookId: bookIds[0],
-          name: cfg.bookmarkName,
-          pageIndex: 1,
-          cfi: null,
-        });
+        await api.createBookmark(bookIds[0], cfg.bookmarkName, 1, null);
       },
       meta,
       bookPaths,
@@ -219,13 +223,13 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     await browser.waitUntil(
       async () =>
-        await browser.execute((expectedDir) => {
+        await browser.execute((expectedDir: string) => {
           const imgs = Array.from(
-            document.querySelectorAll('[data-testid="comic-reader-area"] img'),
+            document.querySelectorAll<HTMLImageElement>('[data-testid="comic-reader-area"] img'),
           );
           if (imgs.length < 2) return false;
           if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return false;
-          const navInput = document.querySelector(
+          const navInput = document.querySelector<HTMLInputElement>(
             'input[name="path"]:not([aria-label="container-path-input"])',
           );
           if (!navInput?.value.includes(expectedDir)) return false;
@@ -243,12 +247,14 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     // Blur BEFORE overwriting path inputs so onBlur cannot submit the fake paths.
     await browser.execute(
-      (fakeBookPath, fakeDir) => {
+      (fakeBookPath: string, fakeDir: string) => {
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
-        const topInput = document.querySelector('input[aria-label="container-path-input"]');
-        const navInput = document.querySelector(
+        const topInput = document.querySelector<HTMLInputElement>(
+          'input[aria-label="container-path-input"]',
+        );
+        const navInput = document.querySelector<HTMLInputElement>(
           'input[name="path"]:not([aria-label="container-path-input"])',
         );
         if (topInput) topInput.value = fakeBookPath;
@@ -267,8 +273,10 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     await browser.waitUntil(
       async () => {
         const indicator = await pageIndicator.getText();
-        const pathMatches = await browser.execute((expectedName) => {
-          const topInput = document.querySelector('input[aria-label="container-path-input"]');
+        const pathMatches = await browser.execute((expectedName: string) => {
+          const topInput = document.querySelector<HTMLInputElement>(
+            'input[aria-label="container-path-input"]',
+          );
           return Boolean(topInput?.value.includes(expectedName));
         }, meta.books[3]);
         return pathMatches && indicator.includes("6/10");
@@ -283,19 +291,67 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     const bookshelf = await $('[data-testid="bookshelf"]');
     await bookshelf.waitForDisplayed({ timeout: 15000 });
 
+    interface BookshelfReadySnapshot extends BookshelfLayoutSnapshot {
+      readonly coverSrcs: string[];
+    }
+
+    let previousLayoutKey: string | null = null;
     const coverSrcs = await browser.waitUntil(
-      async () =>
-        await browser.execute((readingLabel) => {
-          const root = document.querySelector('[data-testid="bookshelf"]');
-          if (!root?.textContent?.includes(readingLabel)) return false;
-          const imgs = Array.from(root.querySelectorAll("img"));
-          if (imgs.length < 4) return false;
-          if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return false;
-          if (document.querySelector(".MuiCircularProgress-root")) return false;
-          if (document.querySelector(".MuiSnackbar-root")) return false;
-          return imgs.map((img) => img.src);
-        }, meta.expectedReadingLabel),
-      { timeout: 20000, timeoutMsg: "Bookshelf covers and Reading badge did not finish loading" },
+      async (): Promise<string[] | false> => {
+        const snapshot = await browser.execute(
+          (readingLabel: string): BookshelfReadySnapshot | null => {
+            const root = document.querySelector('[data-testid="bookshelf"]');
+            if (!root?.textContent?.includes(readingLabel)) return null;
+            const gridContainer = root.querySelector('[data-testid="book-grid-container"]');
+            if (!gridContainer) return null;
+            const imgs = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+            if (imgs.length < 4) return null;
+            if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return null;
+            if (document.querySelector(".MuiCircularProgress-root")) return null;
+            if (document.querySelector(".MuiSnackbar-root")) return null;
+
+            const rootRect = root.getBoundingClientRect();
+            const gridRect = gridContainer.getBoundingClientRect();
+            const cardRects = Array.from(gridContainer.querySelectorAll(".MuiCard-root")).map(
+              (card) => {
+                const rect = card.getBoundingClientRect();
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+              },
+            );
+            return {
+              rootWidth: rootRect.width,
+              gridWidth: gridRect.width,
+              cardRects,
+              coverSrcs: imgs.map((img) => img.src),
+            };
+          },
+          meta.expectedReadingLabel,
+        );
+
+        if (!snapshot || !isBookshelfGridLaidOut(snapshot, 4)) {
+          previousLayoutKey = null;
+          return false;
+        }
+
+        // Require two consecutive polls with identical rounded geometry so mid-reflow
+        // Allotment / ResizeObserver frames cannot slip through.
+        const layoutKey = JSON.stringify({
+          gridWidth: Math.round(snapshot.gridWidth),
+          cards: snapshot.cardRects.map((rect) => [Math.round(rect.left), Math.round(rect.top)]),
+        });
+        if (layoutKey !== previousLayoutKey) {
+          previousLayoutKey = layoutKey;
+          return false;
+        }
+
+        return snapshot.coverSrcs;
+      },
+      {
+        timeout: 20000,
+        interval: 200,
+        timeoutMsg:
+          "Bookshelf covers, Reading badge, and multi-column grid did not finish settling",
+      },
     );
 
     for (const src of coverSrcs) {

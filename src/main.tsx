@@ -4,6 +4,8 @@ import ReactDOM from "react-dom/client";
 import { Provider } from "react-redux";
 import { createHashRouter, RouterProvider } from "react-router";
 import App from "./App";
+import { api } from "./bindings/api";
+import { events } from "./bindings/bindings";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
@@ -27,11 +29,13 @@ if (!rootElement) {
 
 const initializeAndRender = async () => {
   try {
-    // Load the WDIO frontend bridge only in E2E builds. `VITE_E2E` is set by
-    // `wdio.conf.ts` onPrepare; in normal builds this branch is tree-shaken away,
-    // so `@wdio/tauri-plugin` never ships to production.
+    // Load the WDIO frontend bridge and expose the typed E2E helper only in E2E builds.
+    // `VITE_E2E` is set by `wdio.conf.ts` onPrepare and `scripts/screenshots/capture.ts`;
+    // in normal builds this branch is tree-shaken away, so neither `@wdio/tauri-plugin`
+    // nor `window.__ROOKREADER_E2E__` ships to production.
     if (import.meta.env.VITE_E2E === "true") {
       await import("@wdio/tauri-plugin");
+      window.__ROOKREADER_E2E__ = { api, events };
     }
 
     const settings = await loadAllSettings();

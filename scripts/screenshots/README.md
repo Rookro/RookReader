@@ -23,7 +23,7 @@ If `src-tauri/target/release/rook-reader` is already built with `--features e2e-
 npm run screenshots -- --skip-build
 ```
 
-On headless Linux environments (without an active `DISPLAY` or live Wayland socket, including DevContainers without Wayland forwarding), `capture.mjs` automatically wraps `wdio` with `xvfb-run --auto-servernum` when available.
+On headless Linux environments (without an active `DISPLAY` or live Wayland socket, including DevContainers without Wayland forwarding), `capture.ts` automatically wraps `wdio` with `xvfb-run --auto-servernum` when available.
 
 ## Sample Assets Provenance
 
