@@ -2,7 +2,7 @@ import { act, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createBasePreloadedState, createTestWrapper, testI18n } from "../../../test/utils";
-import { CommandError, ErrorCode } from "../../../types/Error";
+import { ErrorCode } from "../../../types/Error";
 import { useAddBooksToBookshelf } from "./useAddBooksToBookshelf";
 
 describe("useAddBooksToBookshelf", () => {
@@ -19,25 +19,26 @@ describe("useAddBooksToBookshelf", () => {
   };
 
   it("reports how many books were added", async () => {
-    vi.mocked(api.registerBook).mockResolvedValue(1);
+    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [1, 2], failures: [] });
     const addBooks = renderAddBooks();
 
     await act(() => addBooks.current(["/a.zip", "/b.zip"]));
 
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b.zip"], null, null);
     expect(await screen.findByText("Added 2 books.")).toBeInTheDocument();
   });
 
   it("adds to the collection shown", async () => {
-    vi.mocked(api.registerBook).mockResolvedValue(7);
+    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
     const addBooks = renderAddBooks(5);
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.addBookToCollection).toHaveBeenCalledWith(5, 7);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 5, null);
   });
 
   it("puts the books in the series shown", async () => {
-    vi.mocked(api.registerBook).mockResolvedValue(3);
+    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [3], failures: [] });
     const preloadedState = createBasePreloadedState();
     preloadedState.series.selectedId = 7;
     const addBooks = renderHook(() => useAddBooksToBookshelf(), {
@@ -46,14 +47,23 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(3, 7);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], null, 7);
   });
 
   it("lists why the others could not be added", async () => {
-    vi.mocked(api.registerBook)
-      .mockResolvedValueOnce(1)
-      .mockRejectedValueOnce(new CommandError(ErrorCode.emptyContainer, "empty"))
-      .mockRejectedValueOnce(new CommandError(ErrorCode.emptyContainer, "empty"));
+    vi.mocked(api.registerBooks).mockResolvedValue({
+      bookIds: [1],
+      failures: [
+        {
+          path: "/zips",
+          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
+        },
+        {
+          path: "/more-zips",
+          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
+        },
+      ],
+    });
     const addBooks = renderAddBooks();
 
     await act(() => addBooks.current(["/a.zip", "/zips", "/more-zips"]));
@@ -65,9 +75,15 @@ describe("useAddBooksToBookshelf", () => {
   });
 
   it("says when nothing could be added", async () => {
-    vi.mocked(api.registerBook).mockRejectedValue(
-      new CommandError(ErrorCode.emptyContainer, "empty"),
-    );
+    vi.mocked(api.registerBooks).mockResolvedValue({
+      bookIds: [],
+      failures: [
+        {
+          path: "/zips",
+          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
+        },
+      ],
+    });
     const addBooks = renderAddBooks();
 
     await act(() => addBooks.current(["/zips"]));
@@ -80,9 +96,15 @@ describe("useAddBooksToBookshelf", () => {
 
   // Japanese has no singular plural form, so one item uses the `other` message.
   it("says in Japanese when the one item could not be added", async () => {
-    vi.mocked(api.registerBook).mockRejectedValueOnce(
-      new CommandError(ErrorCode.emptyContainer, "empty"),
-    );
+    vi.mocked(api.registerBooks).mockResolvedValueOnce({
+      bookIds: [],
+      failures: [
+        {
+          path: "/zips",
+          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
+        },
+      ],
+    });
     await testI18n.changeLanguage("ja-JP");
     try {
       const addBooks = renderAddBooks();
@@ -102,7 +124,7 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current([]));
 
-    expect(api.registerBook).not.toHaveBeenCalled();
+    expect(api.registerBooks).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

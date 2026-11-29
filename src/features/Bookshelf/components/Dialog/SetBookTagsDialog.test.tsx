@@ -34,8 +34,6 @@ describe("SetBookTagsDialog", () => {
       />,
     );
 
-    expect(api.getTagsForBook).not.toHaveBeenCalled();
-
     const checkboxes = screen.getAllByRole("checkbox");
     expect(checkboxes[0]).toBeChecked(); // Tag 1 (id: 1) should be checked
     expect(checkboxes[1]).not.toBeChecked(); // Tag 2 (id: 2) should not be checked
@@ -43,8 +41,8 @@ describe("SetBookTagsDialog", () => {
     expect(screen.getByRole("button", { name: "New tag" })).toBeEnabled();
   });
 
-  it("should toggle selections and call setTagsForBook on OK", async () => {
-    vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+  it("should toggle selections and call setTagsForBooks on OK", async () => {
+    vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
     const onClose = vi.fn();
 
     renderWithProviders(
@@ -62,7 +60,8 @@ describe("SetBookTagsDialog", () => {
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
     await waitFor(() => {
-      expect(api.setTagsForBook).toHaveBeenCalledWith(123, [2]);
+      expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
+      expect(api.setTagsForBooks).toHaveBeenCalledWith([{ bookId: 123, tagIds: [2] }]);
       expect(onClose).toHaveBeenCalled();
     });
   });
@@ -79,8 +78,8 @@ describe("SetBookTagsDialog", () => {
     expect(screen.getByText(/No tags available/i)).toBeInTheDocument();
   });
 
-  it("should log error if setTagsForBook fails", async () => {
-    vi.mocked(api.setTagsForBook).mockRejectedValue(new Error("Update failed"));
+  it("should log error if setTagsForBooks fails", async () => {
+    vi.mocked(api.setTagsForBooks).mockRejectedValue(new Error("Update failed"));
 
     renderWithProviders(
       <SetBookTagsDialog
@@ -100,7 +99,7 @@ describe("SetBookTagsDialog", () => {
   });
 
   it("reports a save failure and keeps the dialog open", async () => {
-    vi.mocked(api.setTagsForBook).mockRejectedValue(new Error("Update failed"));
+    vi.mocked(api.setTagsForBooks).mockRejectedValue(new Error("Update failed"));
     const onClose = vi.fn();
 
     const { store } = renderWithProviders(
@@ -115,7 +114,6 @@ describe("SetBookTagsDialog", () => {
     await user.click(screen.getAllByRole("checkbox")[0]);
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    // The queued error becomes the notification; the dialog stays open for retry.
     await waitFor(() =>
       expect(store.getState().errorNotification.pending).toEqual([
         { context: "tag", code: ErrorCode.other },
@@ -127,7 +125,7 @@ describe("SetBookTagsDialog", () => {
   // Tagging several books must keep each book's other tags
   it("shows tags on some of the books as partly checked and keeps them on save", async () => {
     const tags: Tag[] = [...mockTags, { id: 3, name: "Tag 3", colorCode: "#0000ff" }];
-    vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+    vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
     const onClose = vi.fn();
 
     renderWithProviders(
@@ -148,8 +146,11 @@ describe("SetBookTagsDialog", () => {
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.setTagsForBook).toHaveBeenCalledWith(10, [1, 2, 3]);
-    expect(api.setTagsForBook).toHaveBeenCalledWith(11, [1, 3]);
+    expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
+    expect(api.setTagsForBooks).toHaveBeenCalledWith([
+      { bookId: 10, tagIds: [1, 2, 3] },
+      { bookId: 11, tagIds: [1, 3] },
+    ]);
   });
 
   it("closes without saving when nothing changed", async () => {
@@ -168,11 +169,11 @@ describe("SetBookTagsDialog", () => {
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.setTagsForBook).not.toHaveBeenCalled();
+    expect(api.setTagsForBooks).not.toHaveBeenCalled();
   });
 
   it("should do nothing if handleSave is called while books is empty", async () => {
-    vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+    vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
     const onClose = vi.fn();
 
     renderWithProviders(
@@ -180,7 +181,7 @@ describe("SetBookTagsDialog", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /ok/i }));
-    expect(api.setTagsForBook).not.toHaveBeenCalled();
+    expect(api.setTagsForBooks).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -215,7 +216,7 @@ describe("SetBookTagsDialog", () => {
 
     it("adds the created tag to every book when OK is pressed before the list refresh", async () => {
       vi.mocked(api.createTag).mockResolvedValue(newTag);
-      vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+      vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
       const onClose = vi.fn();
 
       renderWithProviders(
@@ -231,8 +232,11 @@ describe("SetBookTagsDialog", () => {
       await user.click(screen.getByRole("button", { name: /ok/i }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalled());
-      expect(api.setTagsForBook).toHaveBeenCalledWith(10, [3]);
-      expect(api.setTagsForBook).toHaveBeenCalledWith(11, [3]);
+      expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
+      expect(api.setTagsForBooks).toHaveBeenCalledWith([
+        { bookId: 10, tagIds: [3] },
+        { bookId: 11, tagIds: [3] },
+      ]);
     });
 
     it("ignores a creation that finishes after the dialog reopened for other books", async () => {
@@ -256,7 +260,6 @@ describe("SetBookTagsDialog", () => {
       );
       await createTagFromDialog();
 
-      // Cancel and reopen for another book while the creation is still pending.
       rerender(
         <SetBookTagsDialog
           open={false}
@@ -286,7 +289,7 @@ describe("SetBookTagsDialog", () => {
       expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
       await user.click(screen.getByRole("button", { name: /ok/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalled());
-      expect(api.setTagsForBook).not.toHaveBeenCalled();
+      expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
     it("closes only the create-tag dialog on Escape or a backdrop click", async () => {
@@ -307,7 +310,6 @@ describe("SetBookTagsDialog", () => {
 
       await clickNewTag();
       const createDialog = screen.getByRole("dialog", { name: "Create a Tag" });
-      // MUI closes a dialog on a click on its container, around the paper.
       await user.click(createDialog.parentElement as HTMLElement);
       await waitFor(() => expect(screen.queryByText("Create a Tag")).not.toBeInTheDocument());
 
@@ -318,7 +320,7 @@ describe("SetBookTagsDialog", () => {
     it("checks the created tag and adds it to every book on OK", async () => {
       const books = [bookWithTags(10, [1]), bookWithTags(11, [])];
       vi.mocked(api.createTag).mockResolvedValue(newTag);
-      vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+      vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
       const onClose = vi.fn();
 
       const { rerender } = renderWithProviders(
@@ -342,8 +344,11 @@ describe("SetBookTagsDialog", () => {
       await user.click(screen.getByRole("button", { name: /ok/i }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalled());
-      expect(api.setTagsForBook).toHaveBeenCalledWith(10, [1, 3]);
-      expect(api.setTagsForBook).toHaveBeenCalledWith(11, [3]);
+      expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
+      expect(api.setTagsForBooks).toHaveBeenCalledWith([
+        { bookId: 10, tagIds: [1, 3] },
+        { bookId: 11, tagIds: [3] },
+      ]);
     });
 
     it("changes nothing when the create-tag dialog is cancelled", async () => {
@@ -366,7 +371,7 @@ describe("SetBookTagsDialog", () => {
       expect(api.createTag).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: /ok/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalled());
-      expect(api.setTagsForBook).not.toHaveBeenCalled();
+      expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
     it("reports a failed creation and checks nothing", async () => {
@@ -391,7 +396,7 @@ describe("SetBookTagsDialog", () => {
       );
       await user.click(screen.getByRole("button", { name: /ok/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalled());
-      expect(api.setTagsForBook).not.toHaveBeenCalled();
+      expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
     it("shows the create button when there are no tags", () => {
@@ -410,7 +415,7 @@ describe("SetBookTagsDialog", () => {
   });
 
   it("should untoggle an already selected tag", async () => {
-    vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+    vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
 
     renderWithProviders(
       <SetBookTagsDialog
@@ -428,7 +433,7 @@ describe("SetBookTagsDialog", () => {
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
     await waitFor(() => {
-      expect(api.setTagsForBook).toHaveBeenCalledWith(123, []);
+      expect(api.setTagsForBooks).toHaveBeenCalledWith([{ bookId: 123, tagIds: [] }]);
     });
   });
 });

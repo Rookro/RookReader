@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection, Series, Tag } from "../../domain/entities";
-import { readingProgressChanged } from "../../store/actions";
+import { booksSeriesUpdated, booksTagsUpdated, readingProgressChanged } from "../../store/actions";
 import { createMockBookWithState, createMockCollection, createMockTag } from "../../test/factories";
 import { type AppStore, createBasePreloadedState, createTestStore } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
@@ -17,7 +17,7 @@ import collectionReducer, {
   addBooksToBookshelf,
   addCollection,
   collectionAdded,
-  deleteBookFromCollection,
+  deleteBooksFromCollection,
   fetchBooksInSelectedCollection,
   fetchCollections,
   removeCollection,
@@ -210,8 +210,8 @@ describe("CollectionReducer", () => {
     it.each([
       ["addCollection", addCollection.pending("r", { name: "n", iconId: "i" })],
       [
-        "deleteBookFromCollection",
-        deleteBookFromCollection.pending("r", { bookId: 1, collectionId: null }),
+        "deleteBooksFromCollection",
+        deleteBooksFromCollection.pending("r", { bookIds: [1], collectionId: null }),
       ],
       [
         "addBooksToBookshelf",
@@ -284,14 +284,16 @@ describe("CollectionReducer", () => {
       });
 
       // Verify state update on successful collection creation
-      it("addCollection should leave the grid status alone on success", async () => {
+      it("addCollection should append the created collection without duplicating existing IDs", async () => {
         const mockCollection = createMockCollection({ id: 1, name: "New BS" });
         vi.mocked(api.createCollection).mockResolvedValue(mockCollection);
 
         await store.dispatch(addCollection({ name: "New BS", iconId: "folder" }));
+        await store.dispatch(addCollection({ name: "New BS", iconId: "folder" }));
 
         const state = store.getState().collection;
         expect(state.status).toBe("idle");
+        expect(state.collections).toEqual([mockCollection]);
       });
 
       // Verify handling of CommandError during collection creation
@@ -431,37 +433,32 @@ describe("CollectionReducer", () => {
         expect(state.books).toEqual(currentBooks);
       });
 
-      it("addBooksToBookshelf adds every path to the collection", async () => {
-        vi.mocked(api.registerBook).mockResolvedValueOnce(10).mockResolvedValueOnce(11);
+      it("addBooksToBookshelf calls registerBooks once with collectionId and seriesId", async () => {
+        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
 
         const action = await store.dispatch(
-          addBooksToBookshelf({ collectionId: 1, seriesId: null, paths: ["/a.zip", "/b"] }),
+          addBooksToBookshelf({ collectionId: 1, seriesId: 7, paths: ["/a.zip", "/b"] }),
         );
 
         expect(action.payload).toEqual({ added: 2, failures: [] });
-        expect(api.addBookToCollection).toHaveBeenCalledWith(1, 10);
-        expect(api.addBookToCollection).toHaveBeenCalledWith(1, 11);
+        expect(api.registerBooks).toHaveBeenCalledTimes(1);
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7);
         // Opening would install the book, which closes the reader threads of the book on
         // screen. Registering must never do that.
         expect(api.openBook).not.toHaveBeenCalled();
       });
 
-      it("addBooksToBookshelf only registers the books with no collection", async () => {
-        vi.mocked(api.registerBook).mockResolvedValue(10);
-
-        await store.dispatch(
-          addBooksToBookshelf({ collectionId: null, seriesId: null, paths: ["/a.zip"] }),
-        );
-
-        expect(api.registerBook).toHaveBeenCalledWith("/a.zip");
-        expect(api.addBookToCollection).not.toHaveBeenCalled();
-      });
-
-      it("addBooksToBookshelf counts the paths that could not be added", async () => {
-        vi.mocked(api.registerBook)
-          .mockResolvedValueOnce(10)
-          .mockRejectedValueOnce(new CommandError(ErrorCode.emptyContainer, "empty"))
-          .mockRejectedValueOnce(new Error("boom"));
+      it("addBooksToBookshelf maps per-path failures from registerBooks without error notifications", async () => {
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [10],
+          failures: [
+            {
+              path: "/zips",
+              error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
+            },
+            { path: "/c.txt", error: { code: ErrorCode.other, message: "boom", details: null } },
+          ],
+        });
 
         const action = await store.dispatch(
           addBooksToBookshelf({
@@ -475,120 +472,60 @@ describe("CollectionReducer", () => {
           added: 1,
           failures: [ErrorCode.emptyContainer, ErrorCode.other],
         });
-        // Reported together by the caller, not one error notification per path.
         expect(store.getState().errorNotification.pending).toEqual([]);
       });
 
-      it("addBooksToBookshelf puts the added books in the series in the order dropped", async () => {
-        const ids: Record<string, number> = { "/a.zip": 10, "/b.zip": 11, "/c.zip": 12 };
-        // "/a.zip" is registered last.
-        vi.mocked(api.registerBook).mockImplementation(
-          (path) =>
-            new Promise((resolve) =>
-              setTimeout(() => resolve(ids[path]), path === "/a.zip" ? 20 : 0),
-            ),
+      it("addBooksToBookshelf reports a backend DB error as a bookshelf error notification", async () => {
+        vi.mocked(api.registerBooks).mockRejectedValue(
+          new CommandError(ErrorCode.database, "fk failed"),
         );
 
         await store.dispatch(
-          addBooksToBookshelf({
-            collectionId: 1,
-            seriesId: 7,
-            paths: ["/a.zip", "/b.zip", "/c.zip"],
-          }),
+          addBooksToBookshelf({ collectionId: 99, seriesId: null, paths: ["/a.zip"] }),
         );
 
-        expect(vi.mocked(api.setSeriesForBook).mock.calls).toEqual([
-          [10, 7],
-          [11, 7],
-          [12, 7],
+        expect(store.getState().errorNotification.pending).toEqual([
+          { context: "bookshelf", code: ErrorCode.database },
         ]);
       });
 
-      it("addBooksToBookshelf does not put a book that could not be registered in the series", async () => {
-        vi.mocked(api.registerBook)
-          .mockResolvedValueOnce(10)
-          .mockRejectedValueOnce(new CommandError(ErrorCode.emptyContainer, "empty"))
-          .mockResolvedValueOnce(12);
+      it("deleteBooksFromCollection should remove books from the selected collection", async () => {
+        vi.mocked(api.removeBooksFromCollection).mockResolvedValue(null);
 
-        const action = await store.dispatch(
-          addBooksToBookshelf({
-            collectionId: null,
-            seriesId: 7,
-            paths: ["/a.zip", "/zips", "/c.zip"],
-          }),
-        );
+        await store.dispatch(deleteBooksFromCollection({ bookIds: [10, 11], collectionId: 1 }));
 
-        expect(action.payload).toEqual({ added: 2, failures: [ErrorCode.emptyContainer] });
-        expect(vi.mocked(api.setSeriesForBook).mock.calls).toEqual([
-          [10, 7],
-          [12, 7],
-        ]);
+        expect(api.removeBooksFromCollection).toHaveBeenCalledTimes(1);
+        expect(api.removeBooksFromCollection).toHaveBeenCalledWith(1, [10, 11]);
+        expect(store.getState().collection.status).toBe("idle");
       });
 
-      it("addBooksToBookshelf counts a book that could not be put in the series as not added", async () => {
-        vi.mocked(api.registerBook).mockResolvedValueOnce(10).mockResolvedValueOnce(11);
-        vi.mocked(api.setSeriesForBook).mockRejectedValueOnce(
-          new CommandError(ErrorCode.database, "db"),
-        );
+      it("deleteBooksFromCollection with collectionId: null should delete books from DB", async () => {
+        vi.mocked(api.deleteBooks).mockResolvedValue(null);
 
-        const action = await store.dispatch(
-          addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: ["/a.zip", "/b.zip"] }),
-        );
+        await store.dispatch(deleteBooksFromCollection({ bookIds: [10, 11], collectionId: null }));
 
-        expect(action.payload).toEqual({ added: 1, failures: [ErrorCode.database] });
+        expect(api.deleteBooks).toHaveBeenCalledTimes(1);
+        expect(api.deleteBooks).toHaveBeenCalledWith([10, 11]);
       });
 
-      it("addBooksToBookshelf makes no series call without a series", async () => {
-        vi.mocked(api.registerBook).mockResolvedValueOnce(10);
+      it("deleteBooksFromCollection should handle generic failure", async () => {
+        vi.mocked(api.deleteBooks).mockRejectedValue(new Error());
 
-        await store.dispatch(
-          addBooksToBookshelf({ collectionId: 1, seriesId: null, paths: ["/a.zip"] }),
-        );
+        await store.dispatch(deleteBooksFromCollection({ bookIds: [10], collectionId: null }));
 
-        expect(api.setSeriesForBook).not.toHaveBeenCalled();
-      });
-
-      // Verify state update when removing a book from the collection
-      it("deleteBookFromCollection should remove the book", async () => {
-        vi.mocked(api.removeBookFromCollection).mockResolvedValue(null);
-
-        await store.dispatch(deleteBookFromCollection({ bookId: 10, collectionId: 1 }));
-
-        const state = store.getState().collection;
-        expect(state.status).toBe("idle");
-      });
-
-      // Verify that book is deleted from DB when removed with no collection ID (null)
-      it("deleteBookFromCollection with collectionId: null should delete book from DB", async () => {
-        vi.mocked(api.deleteBook).mockResolvedValue(null);
-
-        await store.dispatch(deleteBookFromCollection({ bookId: 10, collectionId: null }));
-
-        expect(api.deleteBook).toHaveBeenCalledWith(10);
-      });
-
-      // Verify error handling when book deletion fails
-      it("deleteBookFromCollection should handle generic failure", async () => {
-        vi.mocked(api.deleteBook).mockRejectedValue(new Error());
-
-        await store.dispatch(deleteBookFromCollection({ bookId: 10, collectionId: null }));
-
-        const state = store.getState().collection;
-        expect(state.status).toBe("idle");
+        expect(store.getState().collection.status).toBe("idle");
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "bookshelf", code: ErrorCode.other },
         ]);
       });
 
-      // Verify CommandError handling when book deletion fails
-      it("deleteBookFromCollection should handle CommandError", async () => {
+      it("deleteBooksFromCollection should handle CommandError", async () => {
         const mockError = new CommandError(ErrorCode.database, "db error");
-        vi.mocked(api.deleteBook).mockRejectedValue(mockError);
+        vi.mocked(api.deleteBooks).mockRejectedValue(mockError);
 
-        await store.dispatch(deleteBookFromCollection({ bookId: 10, collectionId: null }));
+        await store.dispatch(deleteBooksFromCollection({ bookIds: [10], collectionId: null }));
 
-        const state = store.getState().collection;
-        expect(state.status).toBe("idle");
+        expect(store.getState().collection.status).toBe("idle");
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "bookshelf", code: ErrorCode.database },
         ]);
@@ -689,24 +626,22 @@ describe("CollectionReducer", () => {
         expect(store.getState().errorNotification.pending).toEqual([]);
       });
 
-      it("setCollectionsForBooks should save each book's collections", async () => {
-        vi.mocked(api.setCollectionsForBook).mockResolvedValue(null);
+      it("setCollectionsForBooks should save all books' collections in one batch call", async () => {
+        vi.mocked(api.setCollectionsForBooks).mockResolvedValue(null);
 
-        const result = await store.dispatch(
-          setCollectionsForBooks([
-            { bookId: 1, collectionIds: [10, 20] },
-            { bookId: 2, collectionIds: [] },
-          ]),
-        );
+        const updates = [
+          { bookId: 1, collectionIds: [10, 20] },
+          { bookId: 2, collectionIds: [] },
+        ];
+        const result = await store.dispatch(setCollectionsForBooks(updates));
 
         expect(setCollectionsForBooks.fulfilled.match(result)).toBe(true);
-        expect(api.setCollectionsForBook).toHaveBeenCalledTimes(2);
-        expect(api.setCollectionsForBook).toHaveBeenCalledWith(1, [10, 20]);
-        expect(api.setCollectionsForBook).toHaveBeenCalledWith(2, []);
+        expect(api.setCollectionsForBooks).toHaveBeenCalledTimes(1);
+        expect(api.setCollectionsForBooks).toHaveBeenCalledWith(updates);
       });
 
       it("setCollectionsForBooks should report a failure without touching status", async () => {
-        vi.mocked(api.setCollectionsForBook).mockRejectedValue(
+        vi.mocked(api.setCollectionsForBooks).mockRejectedValue(
           new CommandError(ErrorCode.database, "db fail"),
         );
 
@@ -718,6 +653,42 @@ describe("CollectionReducer", () => {
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "bookshelf", code: ErrorCode.database },
         ]);
+      });
+
+      it("booksTagsUpdated patches matching books' tagIds in place", () => {
+        const state = {
+          ...collectionInitialState,
+          books: [
+            createMockBookWithState({ id: 1, tagIds: [1] }),
+            createMockBookWithState({ id: 2, tagIds: [2] }),
+          ],
+        };
+        const next = collectionReducer(state, booksTagsUpdated([{ bookId: 1, tagIds: [3, 4] }]));
+        expect(next.books[0].tagIds).toEqual([3, 4]);
+        expect(next.books[1].tagIds).toEqual([2]);
+      });
+
+      it("booksSeriesUpdated patches matching books' seriesId in place and clears seriesOrder on null", () => {
+        const state = {
+          ...collectionInitialState,
+          books: [
+            createMockBookWithState({ id: 1, seriesId: null, seriesOrder: null }),
+            createMockBookWithState({ id: 2, seriesId: 5, seriesOrder: 2 }),
+          ],
+        };
+        const assigned = collectionReducer(
+          state,
+          booksSeriesUpdated({ bookIds: [1], seriesId: 9 }),
+        );
+        expect(assigned.books[0].seriesId).toBe(9);
+        expect(assigned.books[1].seriesId).toBe(5);
+
+        const cleared = collectionReducer(
+          assigned,
+          booksSeriesUpdated({ bookIds: [2], seriesId: null }),
+        );
+        expect(cleared.books[1].seriesId).toBeNull();
+        expect(cleared.books[1].seriesOrder).toBeNull();
       });
     });
   });
@@ -793,14 +764,16 @@ describe("TagReducer", () => {
     });
 
     // Verify state update on successful tag creation
-    it("addTag should update status to succeeded on success", async () => {
+    it("addTag should update status to succeeded and append the tag without duplicating", async () => {
       const mockTag = createMockTag({ id: 1, name: "New Tag" });
       vi.mocked(api.createTag).mockResolvedValue(mockTag);
 
       await store.dispatch(addTag({ name: "New Tag", colorCode: "#00ff00" }));
+      await store.dispatch(addTag({ name: "New Tag", colorCode: "#00ff00" }));
 
       const state = store.getState().tag;
       expect(state.status).toBe("succeeded");
+      expect(state.tags).toEqual([mockTag]);
     });
 
     // Verify error handling when tag creation fails
@@ -888,23 +861,31 @@ describe("TagReducer", () => {
       ]);
     });
 
-    it("updateBooksTags should save each book's own tag set", async () => {
-      vi.mocked(api.setTagsForBook).mockResolvedValue(null);
+    it("updateBooksTags should batch save and patch collection books tagIds in place", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.collection.books = [
+        createMockBookWithState({ id: 1, tagIds: [] }),
+        createMockBookWithState({ id: 2, tagIds: [1] }),
+      ];
+      store = createTestStore(preloadedState);
+      vi.mocked(api.setTagsForBooks).mockResolvedValue(null);
 
-      const result = await store.dispatch(
-        updateBooksTags([
-          { bookId: 1, tagIds: [7] },
-          { bookId: 2, tagIds: [3, 7] },
-        ]),
-      );
+      const updates = [
+        { bookId: 1, tagIds: [7] },
+        { bookId: 2, tagIds: [3, 7] },
+      ];
+      const result = await store.dispatch(updateBooksTags(updates));
 
       expect(updateBooksTags.fulfilled.match(result)).toBe(true);
-      expect(api.setTagsForBook).toHaveBeenCalledWith(1, [7]);
-      expect(api.setTagsForBook).toHaveBeenCalledWith(2, [3, 7]);
+      expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
+      expect(api.setTagsForBooks).toHaveBeenCalledWith(updates);
+      // Patched immediately in Redux before any debounced booksChanged refetch.
+      expect(store.getState().collection.books[0].tagIds).toEqual([7]);
+      expect(store.getState().collection.books[1].tagIds).toEqual([3, 7]);
     });
 
     it("updateBooksTags should report a failure without touching status", async () => {
-      vi.mocked(api.setTagsForBook).mockRejectedValue(
+      vi.mocked(api.setTagsForBooks).mockRejectedValue(
         new CommandError(ErrorCode.database, "db fail"),
       );
 
@@ -1038,15 +1019,15 @@ describe("SeriesReducer", () => {
       ]);
     });
 
-    it("addSeries should create the series, refetch the list, and return the new id", async () => {
+    it("addSeries should create the series and append it without calling getAllSeries", async () => {
       const created: Series = { id: 3, name: "New", createdAt: "2026-03-01T15:30:00Z" };
       vi.mocked(api.createSeries).mockResolvedValue(created);
-      vi.mocked(api.getAllSeries).mockResolvedValue([created]);
 
       const result = await store.dispatch(addSeries("New"));
 
       expect(api.createSeries).toHaveBeenCalledWith("New");
-      expect(result.payload).toBe(3);
+      expect(api.getAllSeries).not.toHaveBeenCalled();
+      expect(result.payload).toEqual(created);
       expect(store.getState().series.series).toEqual([created]);
     });
 
@@ -1086,18 +1067,29 @@ describe("SeriesReducer", () => {
       ]);
     });
 
-    it("updateBooksSeries should assign the series to every book", async () => {
-      vi.mocked(api.setSeriesForBook).mockResolvedValue(null);
+    it("updateBooksSeries should batch assign and patch collection books in place", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.collection.books = [
+        createMockBookWithState({ id: 1, seriesId: 5, seriesOrder: 1 }),
+        createMockBookWithState({ id: 2, seriesId: 5, seriesOrder: 2 }),
+      ];
+      store = createTestStore(preloadedState);
+      vi.mocked(api.setSeriesForBooks).mockResolvedValue(null);
 
       const result = await store.dispatch(updateBooksSeries({ bookIds: [1, 2], seriesId: null }));
 
       expect(updateBooksSeries.fulfilled.match(result)).toBe(true);
-      expect(api.setSeriesForBook).toHaveBeenCalledWith(1, null);
-      expect(api.setSeriesForBook).toHaveBeenCalledWith(2, null);
+      expect(api.setSeriesForBooks).toHaveBeenCalledTimes(1);
+      expect(api.setSeriesForBooks).toHaveBeenCalledWith([1, 2], null);
+      // Patched immediately in Redux before any debounced booksChanged refetch.
+      expect(store.getState().collection.books[0].seriesId).toBeNull();
+      expect(store.getState().collection.books[0].seriesOrder).toBeNull();
+      expect(store.getState().collection.books[1].seriesId).toBeNull();
+      expect(store.getState().collection.books[1].seriesOrder).toBeNull();
     });
 
     it("updateBooksSeries should report a failure without touching status", async () => {
-      vi.mocked(api.setSeriesForBook).mockRejectedValue(
+      vi.mocked(api.setSeriesForBooks).mockRejectedValue(
         new CommandError(ErrorCode.database, "db fail"),
       );
 

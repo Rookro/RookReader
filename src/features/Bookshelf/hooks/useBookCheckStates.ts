@@ -17,7 +17,7 @@ export interface SyncBookCheckStatesParams {
   ids: number[];
 }
 
-/** Parameters for {@link useBookCheckStates} when the books' items are loaded asynchronously. */
+/** Parameters for {@link useBookCheckStates} when the books' items are loaded in one batch call. */
 export interface AsyncBookCheckStatesParams {
   /** Whether the dialog is open; the books' items are loaded each time it opens. */
   open: boolean;
@@ -25,8 +25,8 @@ export interface AsyncBookCheckStatesParams {
   bookIds: number[];
   /** The items the dialog lists. */
   ids: number[];
-  /** Loads the ids of the items a book has. */
-  load: (bookId: number) => Promise<number[]>;
+  /** Loads the item IDs for all edited books in a single batch call. */
+  loadBatch: (bookIds: number[]) => Promise<Map<number, number[]>>;
   /** The message logged with the error when loading fails. */
   loadErrorMessage: string;
 }
@@ -67,14 +67,14 @@ function buildSyncState(open: boolean, itemsByBook: Map<number, number[]>, ids: 
 /**
  * Tracks which listed items the edited books have, as checked, mixed or unchecked states.
  *
- * @param params - The books, the listed items and either in-memory items or an async loader.
+ * @param params - The books, the listed items and either in-memory items or an async batch loader.
  * @returns The states, a toggle, and the changes to save.
  */
 export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckStates {
   const isSync = "itemsByBook" in params;
   const syncItems = isSync ? params.itemsByBook : undefined;
   const asyncBookIds = isSync ? undefined : params.bookIds;
-  const asyncLoad = isSync ? undefined : params.load;
+  const asyncLoadBatch = isSync ? undefined : params.loadBatch;
   const asyncLoadErrorMessage = isSync ? undefined : params.loadErrorMessage;
 
   const [idsPerBook, setIdsPerBook] = useState<Map<number, number[]> | null>(() =>
@@ -107,7 +107,7 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
   // unchecked rather than reloading every book's items.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload only when the books change.
   useEffect(() => {
-    if (isSync || !asyncBookIds || !asyncLoad) {
+    if (isSync || !asyncBookIds || !asyncLoadBatch) {
       return;
     }
     if (!params.open) {
@@ -120,11 +120,14 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
       return;
     }
     let stale = false;
-    Promise.all(asyncBookIds.map((bookId) => asyncLoad(bookId)))
-      .then((loaded) => {
+    asyncLoadBatch(asyncBookIds)
+      .then((loadedMap) => {
         if (stale) return;
-        const initial = initialCheckStates(loaded, params.ids);
-        setIdsPerBook(new Map(asyncBookIds.map((bookId, i) => [bookId, loaded[i]])));
+        const perBook = new Map(
+          asyncBookIds.map((bookId) => [bookId, loadedMap.get(bookId) ?? []]),
+        );
+        const initial = initialCheckStates([...perBook.values()], params.ids);
+        setIdsPerBook(perBook);
         setInitialStates(initial);
         setStates(initial);
       })

@@ -139,11 +139,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         }
         const { api } = bridge;
 
-        const bookIds: number[] = [];
-        for (const filePath of paths) {
-          const id = await api.registerBook(filePath);
-          bookIds.push(id);
-        }
+        const { bookIds } = await api.registerBooks(paths, null, null);
 
         // Reuse or replace any default collections created by SQLite migrations (e.g. "Favorites").
         const existingCols = await api.getAllCollections();
@@ -173,22 +169,24 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         }
 
         const series = await api.createSeries(cfg.seriesName);
-        for (let i = 0; i < 3; i++) {
-          await api.setSeriesForBook(bookIds[i], series.id);
-        }
+        await api.setSeriesForBooks(bookIds.slice(0, 3), series.id);
         await api.setSeriesOrder(bookIds.slice(0, 3));
 
-        await api.setCollectionsForBook(bookIds[0], [colIds[0], colIds[1], colIds[2]]);
-        await api.setCollectionsForBook(bookIds[3], [colIds[0], colIds[1]]);
-        await api.setCollectionsForBook(bookIds[4], [colIds[2]]);
-        await api.setCollectionsForBook(bookIds[5], [colIds[0]]);
+        await api.setCollectionsForBooks([
+          { bookId: bookIds[0], collectionIds: [colIds[0], colIds[1], colIds[2]] },
+          { bookId: bookIds[3], collectionIds: [colIds[0], colIds[1]] },
+          { bookId: bookIds[4], collectionIds: [colIds[2]] },
+          { bookId: bookIds[5], collectionIds: [colIds[0]] },
+        ]);
 
-        await api.setTagsForBook(bookIds[0], [tagIds[0], tagIds[1]]);
-        await api.setTagsForBook(bookIds[1], [tagIds[0], tagIds[1]]);
-        await api.setTagsForBook(bookIds[2], [tagIds[0], tagIds[1]]);
-        await api.setTagsForBook(bookIds[3], [tagIds[2]]);
-        await api.setTagsForBook(bookIds[4], [tagIds[0], tagIds[1]]);
-        await api.setTagsForBook(bookIds[5], [tagIds[3]]);
+        await api.setTagsForBooks([
+          { bookId: bookIds[0], tagIds: [tagIds[0], tagIds[1]] },
+          { bookId: bookIds[1], tagIds: [tagIds[0], tagIds[1]] },
+          { bookId: bookIds[2], tagIds: [tagIds[0], tagIds[1]] },
+          { bookId: bookIds[3], tagIds: [tagIds[2]] },
+          { bookId: bookIds[4], tagIds: [tagIds[0], tagIds[1]] },
+          { bookId: bookIds[5], tagIds: [tagIds[3]] },
+        ]);
 
         // Leave Vol. 1 unset at page 0 so turning forward once lands on the pages 2-3 spread.
         await api.updateReadingProgress(bookIds[1], 3, null);
