@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The File Navigator opens folders with many files much sooner, especially on network drives, and switching back to it from another side-pane tab shows the folder right away instead of loading it again. (#437)
 * Books opened for the first time show their first page sooner while their bookshelf cover is generated in the background, and adding books to the bookshelf saves covers faster. (#438)
 
+### Fixed
+
+* Fixed the bookshelf briefly flashing books in a single column the first time it is opened from the reader. (#440)
+
 ## [2.7.1] - 2026-11-16
 
 ### Changed
