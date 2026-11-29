@@ -27,6 +27,8 @@ interface ScreenshotMeta {
 }
 
 const books = LIBRARY_SPECS[lang].map((book) => book.filename);
+const fakeDir = lang === "en" ? "/home/reader/Books/Manga" : "/home/reader/本/マンガ";
+const fakeBookPath = `${fakeDir}/${books[0]}`;
 
 const meta: ScreenshotMeta =
   lang === "en"
@@ -48,8 +50,8 @@ const meta: ScreenshotMeta =
         ],
         seriesName: "Clockwork Harbor",
         bookmarkName: "Page 2",
-        fakeDir: "/home/reader/Books/Manga",
-        fakeBookPath: "/home/reader/Books/Manga/Clockwork Harbor Vol. 1.cbz",
+        fakeDir,
+        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "bookshelf_screenshot.png"),
       }
@@ -71,8 +73,8 @@ const meta: ScreenshotMeta =
         ],
         seriesName: "時計仕掛けの港",
         bookmarkName: "2ページ",
-        fakeDir: "/home/reader/本/マンガ",
-        fakeBookPath: "/home/reader/本/マンガ/時計仕掛けの港 第1巻.cbz",
+        fakeDir,
+        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "ja_JP", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "ja_JP", "bookshelf_screenshot.png"),
       };
