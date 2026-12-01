@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE books\n            SET series_order = CAST(j.key AS INTEGER) + 1\n            FROM json_each(?) AS j\n            WHERE books.id = j.value\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f044266de60b2c3532aaae163537c30b733bed0c5dc30c4cbb5cbbad2fa0ff5d"
+}

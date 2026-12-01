@@ -2,7 +2,7 @@ use chrono::Local;
 use log::debug;
 use sqlx::{
     migrate,
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
+    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
     SqlitePool,
 };
 use std::{fs, path::Path, str::FromStr, sync::Arc};
@@ -228,18 +228,26 @@ fn setup_database(app: &App) -> error::Result<()> {
 /// Helper function to open the database at `db_path` and apply pending migrations.
 async fn connect_database(db_path: &Path) -> error::Result<SqlitePool> {
     let db_url = format!("sqlite:{}", db_path.display());
-    // WAL lets a page-turn write land while a list is being read, and the busy timeout
-    // makes a second writer wait for the first instead of failing with SQLITE_BUSY.
+    // WAL + synchronous=NORMAL avoids an fsync per commit while remaining crash-safe;
+    // temp_store=MEMORY and a 16 MiB cache (-16384 KiB) keep sorts and hot pages in RAM.
+    // `mmap_size` is intentionally omitted to avoid SIGBUS on network-mounted databases.
     // `PRAGMA optimize` on close keeps the query planner's statistics current; 400 is the
     // analysis limit SQLite recommends.
     let options = SqliteConnectOptions::from_str(&db_url)?
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .pragma("temp_store", "MEMORY")
+        .pragma("cache_size", "-16384")
         .busy_timeout(std::time::Duration::from_secs(5))
         .optimize_on_close(true, 400);
     log::debug!("Database file path: {:?}", options.get_filename());
 
-    let pool = SqlitePoolOptions::new().connect_with(options).await?;
+    let pool = SqlitePoolOptions::new()
+        .max_connections(4)
+        .min_connections(1)
+        .connect_with(options)
+        .await?;
     migrate!("./migrations").run(&pool).await?;
     Ok(pool)
 }
@@ -303,5 +311,52 @@ mod tests {
             !shm.exists(),
             "the -shm file should be removed after teardown"
         );
+    }
+
+    #[tokio::test]
+    async fn connect_database_applies_performance_pragmas_and_pool_options() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("pragma-test.db");
+
+        let pool = connect_database(&db_path)
+            .await
+            .expect("open the test database");
+
+        assert_eq!(pool.options().get_max_connections(), 4);
+        assert_eq!(pool.options().get_min_connections(), 1);
+
+        let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&pool)
+            .await
+            .expect("query journal_mode");
+        let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
+            .fetch_one(&pool)
+            .await
+            .expect("query synchronous");
+        let temp_store: i64 = sqlx::query_scalar("PRAGMA temp_store")
+            .fetch_one(&pool)
+            .await
+            .expect("query temp_store");
+        let cache_size: i64 = sqlx::query_scalar("PRAGMA cache_size")
+            .fetch_one(&pool)
+            .await
+            .expect("query cache_size");
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await
+            .expect("query foreign_keys");
+        let busy_timeout: i64 = sqlx::query_scalar("PRAGMA busy_timeout")
+            .fetch_one(&pool)
+            .await
+            .expect("query busy_timeout");
+
+        assert_eq!(journal_mode, "wal");
+        assert_eq!(synchronous, 1); // NORMAL
+        assert_eq!(temp_store, 2); // MEMORY
+        assert_eq!(cache_size, -16384); // 16 MiB
+        assert_eq!(foreign_keys, 1); // ON
+        assert_eq!(busy_timeout, 5000);
+
+        pool.close().await;
     }
 }

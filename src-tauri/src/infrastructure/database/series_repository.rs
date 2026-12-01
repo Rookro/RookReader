@@ -180,26 +180,27 @@ impl SeriesRepository for SqliteSeriesRepository {
     }
 
     async fn set_series_order(&self, book_ids: Vec<i64>) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
+        if book_ids.is_empty() {
+            return Ok(());
+        }
 
-        // Apply every order in one statement. json_each's `key` is the 0-based array index,
-        // so series_order = key + 1 reproduces the previous (index + 1) ordering.
-        let book_ids_json = serde_json::to_string(&book_ids)?;
+        // Deduplicate preserving first-seen order so UPDATE ... FROM never matches
+        // the same `books.id` more than once and produces contiguous 1-based positions.
+        let mut seen = HashSet::with_capacity(book_ids.len());
+        let unique_ids: Vec<i64> = book_ids.into_iter().filter(|id| seen.insert(*id)).collect();
+        let book_ids_json = serde_json::to_string(&unique_ids)?;
+
         sqlx::query!(
             r#"
             UPDATE books
-            SET series_order = (
-                SELECT j.key + 1 FROM json_each(?) j WHERE j.value = books.id
-            )
-            WHERE id IN (SELECT value FROM json_each(?))
+            SET series_order = CAST(j.key AS INTEGER) + 1
+            FROM json_each(?) AS j
+            WHERE books.id = j.value
             "#,
-            book_ids_json,
             book_ids_json
         )
-        .execute(&mut *tx)
+        .execute(&self.pool)
         .await?;
-
-        tx.commit().await?;
 
         Ok(())
     }
@@ -307,6 +308,81 @@ mod tests {
 
         assert_eq!(book2.series_order, Some(1));
         assert_eq!(book1.series_order, Some(2));
+    }
+
+    #[tokio::test]
+    async fn test_set_series_order_empty_is_noop() {
+        let pool = setup_db().await;
+        let repo = SqliteSeriesRepository::new(pool.clone());
+        let book_repo = SqliteBookRepository::new(pool);
+
+        let b1 = book_repo
+            .register("p1", ItemType::File, "B1", 10, None)
+            .await
+            .unwrap();
+        repo.set_series_order(vec![b1]).await.unwrap();
+
+        repo.set_series_order(vec![]).await.unwrap();
+
+        let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+        assert_eq!(book1.series_order, Some(1));
+    }
+
+    #[tokio::test]
+    async fn test_set_series_order_deduplicates_first_seen() {
+        let pool = setup_db().await;
+        let repo = SqliteSeriesRepository::new(pool.clone());
+        let book_repo = SqliteBookRepository::new(pool);
+
+        let b1 = book_repo
+            .register("p1", ItemType::File, "B1", 10, None)
+            .await
+            .unwrap();
+        let b2 = book_repo
+            .register("p2", ItemType::File, "B2", 10, None)
+            .await
+            .unwrap();
+
+        repo.set_series_order(vec![b1, b1, b2]).await.unwrap();
+
+        let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+        let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
+
+        assert_eq!(book1.series_order, Some(1));
+        assert_eq!(book2.series_order, Some(2));
+
+        // Non-adjacent duplicate must also keep the first-seen position.
+        repo.set_series_order(vec![b2, b1, b2]).await.unwrap();
+
+        let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+        let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
+
+        assert_eq!(book2.series_order, Some(1));
+        assert_eq!(book1.series_order, Some(2));
+    }
+
+    #[tokio::test]
+    async fn test_set_series_order_ignores_unknown_ids() {
+        let pool = setup_db().await;
+        let repo = SqliteSeriesRepository::new(pool.clone());
+        let book_repo = SqliteBookRepository::new(pool);
+
+        let b1 = book_repo
+            .register("p1", ItemType::File, "B1", 10, None)
+            .await
+            .unwrap();
+        let b2 = book_repo
+            .register("p2", ItemType::File, "B2", 10, None)
+            .await
+            .unwrap();
+
+        repo.set_series_order(vec![b1, 999_999, b2]).await.unwrap();
+
+        let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+        let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
+
+        assert_eq!(book1.series_order, Some(1));
+        assert_eq!(book2.series_order, Some(3));
     }
 
     #[tokio::test]

@@ -154,6 +154,9 @@ pub async fn set_series_order<R: tauri::Runtime>(
     repo: State<'_, Arc<dyn SeriesRepository>>,
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
+    if book_ids.is_empty() {
+        return Ok(());
+    }
     log::debug!("Update series orders for books: {:?}", book_ids);
     repo.set_series_order(book_ids).await?;
     emit(&app, &BooksChanged);
@@ -342,5 +345,20 @@ mod tests {
         let result = set_series_order(vec![1, 2, 3], repo, app.handle().clone()).await;
         assert!(result.is_ok());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+    }
+
+    #[tokio::test]
+    async fn test_set_series_order_empty_is_noop() {
+        let mut mock_repo = MockSeriesRepository::new();
+        mock_repo.expect_set_series_order().times(0);
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn SeriesRepository>);
+        let repo = app.state::<Arc<dyn SeriesRepository>>();
+        let events = record_events(app.handle());
+
+        let result = set_series_order(vec![], repo, app.handle().clone()).await;
+        assert!(result.is_ok());
+        assert!(events.lock().unwrap().is_empty());
     }
 }
