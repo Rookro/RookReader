@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The File Navigator opens folders with many files much sooner, especially on network drives, and switching back to it from another side-pane tab shows the folder right away instead of loading it again. (#437)
 * Books opened for the first time show their first page sooner while their bookshelf cover is generated in the background, and adding books to the bookshelf saves covers faster. (#438)
 * Adding, deleting, or changing tags, collections, or series for many books at once finishes faster without repeatedly reloading the bookshelf. Opening the **Set Tags** and **Set collections** dialogs on multiple books also responds sooner. (#441)
+* Saving reading progress, reordering large series, and updating collections or tags in the library now finish faster. (#442)
 
 ### Fixed
 
