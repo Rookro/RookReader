@@ -139,7 +139,13 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         }
         const { api } = bridge;
 
-        const { bookIds } = await api.registerBooks(paths, null, null);
+        const { bookIds, failures } = await api.registerBooks(paths, null, null);
+        if (failures.length > 0 || bookIds.length !== paths.length) {
+          const details = failures.map((f) => `${f.path}: ${f.error.message}`).join("; ");
+          throw new Error(
+            `Failed to register sample books (${bookIds.length}/${paths.length}): ${details}`,
+          );
+        }
 
         // Reuse or replace any default collections created by SQLite migrations (e.g. "Favorites").
         const existingCols = await api.getAllCollections();

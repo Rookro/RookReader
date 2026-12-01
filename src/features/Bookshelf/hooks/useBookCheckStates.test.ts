@@ -167,6 +167,31 @@ describe("useBookCheckStates", () => {
       expect(result.current.changes).toEqual([]);
     });
 
+    it("keeps changes non-null while closing in sync mode and resets on reopen", () => {
+      const map = new Map<number, number[]>([[10, [1]]]);
+      const { result, rerender } = renderHook(
+        ({ open }) =>
+          useBookCheckStates({
+            open,
+            itemsByBook: map,
+            ids: [1, 2],
+          }),
+        { initialProps: { open: true } },
+      );
+
+      act(() => result.current.toggle(2));
+      expect(result.current.changes).toEqual([{ bookId: 10, ids: [1, 2] }]);
+
+      // Closing keeps changes non-null so dialog buttons do not flash disabled during exit animation.
+      rerender({ open: false });
+      expect(result.current.changes).not.toBeNull();
+
+      // Reopening resets unsaved toggles even for the same books.
+      rerender({ open: true });
+      expect(result.current.stateOf(2)).toBe("unchecked");
+      expect(result.current.changes).toEqual([]);
+    });
+
     it("keeps changes null when itemsByBook is empty", () => {
       const empty = new Map<number, number[]>();
       const { result } = renderHook(() =>

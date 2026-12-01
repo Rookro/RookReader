@@ -48,13 +48,21 @@ export interface BookCheckStates {
   changes: { bookId: number; ids: number[] }[] | null;
 }
 
-function buildSyncState(open: boolean, itemsByBook: Map<number, number[]>, ids: number[]) {
-  if (!open || itemsByBook.size === 0) {
-    return {
-      idsPerBook: null as Map<number, number[]> | null,
-      initialStates: new Map<number, CheckState>(),
-      states: new Map<number, CheckState>(),
-    };
+interface InternalCheckState {
+  idsPerBook: Map<number, number[]> | null;
+  initialStates: Map<number, CheckState>;
+  states: Map<number, CheckState>;
+}
+
+const emptyCheckState = (): InternalCheckState => ({
+  idsPerBook: null,
+  initialStates: new Map(),
+  states: new Map(),
+});
+
+function buildSyncState(itemsByBook: Map<number, number[]>, ids: number[]): InternalCheckState {
+  if (itemsByBook.size === 0) {
+    return emptyCheckState();
   }
   const initial = initialCheckStates([...itemsByBook.values()], ids);
   return {
@@ -77,14 +85,8 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
   const asyncLoadBatch = isSync ? undefined : params.loadBatch;
   const asyncLoadErrorMessage = isSync ? undefined : params.loadErrorMessage;
 
-  const [idsPerBook, setIdsPerBook] = useState<Map<number, number[]> | null>(() =>
-    syncItems ? buildSyncState(params.open, syncItems, params.ids).idsPerBook : null,
-  );
-  const [initialStates, setInitialStates] = useState<Map<number, CheckState>>(() =>
-    syncItems ? buildSyncState(params.open, syncItems, params.ids).initialStates : new Map(),
-  );
-  const [states, setStates] = useState<Map<number, CheckState>>(() =>
-    syncItems ? buildSyncState(params.open, syncItems, params.ids).states : new Map(),
+  const [checkState, setCheckState] = useState<InternalCheckState>(() =>
+    syncItems && params.open ? buildSyncState(syncItems, params.ids) : emptyCheckState(),
   );
   const [prevSync, setPrevSync] = useState<{
     open: boolean;
@@ -92,15 +94,15 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
   } | null>(() => (syncItems ? { open: params.open, itemsByBook: syncItems } : null));
 
   // Synchronously reset state when opening or switching books in sync mode (no null-changes frame).
+  // Closing leaves the prior state intact so buttons do not flash disabled during exit transitions.
   if (
     syncItems &&
     (prevSync === null || prevSync.open !== params.open || prevSync.itemsByBook !== syncItems)
   ) {
-    const next = buildSyncState(params.open, syncItems, params.ids);
     setPrevSync({ open: params.open, itemsByBook: syncItems });
-    setIdsPerBook(next.idsPerBook);
-    setInitialStates(next.initialStates);
-    setStates(next.states);
+    if (params.open) {
+      setCheckState(buildSyncState(syncItems, params.ids));
+    }
   }
 
   // The item list only seeds the states; an item created while the dialog is open starts
@@ -113,9 +115,7 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
     if (!params.open) {
       return;
     }
-    setIdsPerBook(null);
-    setInitialStates(new Map());
-    setStates(new Map());
+    setCheckState(emptyCheckState());
     if (asyncBookIds.length === 0) {
       return;
     }
@@ -127,9 +127,11 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
           asyncBookIds.map((bookId) => [bookId, loadedMap.get(bookId) ?? []]),
         );
         const initial = initialCheckStates([...perBook.values()], params.ids);
-        setIdsPerBook(perBook);
-        setInitialStates(initial);
-        setStates(initial);
+        setCheckState({
+          idsPerBook: perBook,
+          initialStates: initial,
+          states: initial,
+        });
       })
       .catch((e) => {
         logError(`${asyncLoadErrorMessage}: ${e}`);
@@ -140,19 +142,22 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
     };
   }, [isSync, params.open, asyncBookIds]);
 
+  const { idsPerBook, states } = checkState;
+
   const stateOf = useCallback((id: number) => states.get(id) ?? "unchecked", [states]);
 
-  const toggle = useCallback(
-    (id: number) => {
-      setStates((current) =>
-        new Map(current).set(
-          id,
-          nextCheckState(current.get(id) ?? "unchecked", initialStates.get(id) ?? "unchecked"),
+  const toggle = useCallback((id: number) => {
+    setCheckState((current) => ({
+      ...current,
+      states: new Map(current.states).set(
+        id,
+        nextCheckState(
+          current.states.get(id) ?? "unchecked",
+          current.initialStates.get(id) ?? "unchecked",
         ),
-      );
-    },
-    [initialStates],
-  );
+      ),
+    }));
+  }, []);
 
   const changes = useMemo(
     () => (idsPerBook === null ? null : applyCheckStates(idsPerBook, states)),
