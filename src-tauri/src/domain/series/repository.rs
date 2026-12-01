@@ -67,11 +67,13 @@ pub trait SeriesRepository: Send + Sync {
     async fn set_series_for_books(&self, book_ids: &[i64], series_id: Option<i64>) -> Result<()>;
 
     /// Updates the `series_order` for a given list of book IDs.
-    /// The order is determined by the index of the book ID in the list (1-based).
+    /// The order is determined by the index of the book ID in the deduplicated list (1-based).
+    /// An empty list is a no-op.
     ///
     /// # Arguments
     ///
-    /// * `book_ids` - A list of book IDs in the desired order.
+    /// * `book_ids` - A list of book IDs in the desired order. Duplicate IDs are deduplicated
+    ///   preserving first-seen order.
     ///
     /// # Returns
     ///

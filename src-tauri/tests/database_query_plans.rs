@@ -179,3 +179,32 @@ async fn get_bookmarks_by_book_id_uses_composite_order_index() {
         "expected no temp B-tree sort in plan:\n{plan}"
     );
 }
+
+#[tokio::test]
+async fn set_series_order_uses_primary_key_lookup_without_correlated_subquery() {
+    let pool = common::setup_db().await;
+    seed_library(&pool).await;
+
+    let plan = query_plan(
+        &pool,
+        "UPDATE books \
+         SET series_order = CAST(j.key AS INTEGER) + 1 \
+         FROM json_each('[1,2]') AS j \
+         WHERE books.id = j.value",
+    )
+    .await
+    .join("\n");
+
+    assert!(
+        plan.contains("INTEGER PRIMARY KEY"),
+        "expected primary key lookup on books in plan:\n{plan}"
+    );
+    assert!(
+        !plan.contains("CORRELATED"),
+        "expected no correlated subquery in plan:\n{plan}"
+    );
+    assert!(
+        !plan.contains("SCAN books"),
+        "expected no full table scan on books in plan:\n{plan}"
+    );
+}
