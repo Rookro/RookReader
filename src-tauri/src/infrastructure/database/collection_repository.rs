@@ -1,11 +1,50 @@
+use std::collections::{HashMap, HashSet};
+
 use async_trait::async_trait;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::domain::book::entity::BookWithState;
-use crate::domain::collection::entity::Collection;
+use crate::domain::collection::entity::{BookCollections, BookCollectionsUpdate, Collection};
 use crate::domain::collection::repository::CollectionRepository;
 use crate::error::Result;
 use crate::infrastructure::database::models::BookWithStateRow;
+
+/// Adds multiple books to a collection within an existing transaction.
+///
+/// Kept memberships preserve their original `added_at` timestamp. Raises a database
+/// foreign-key error if `collection_id` or any book ID does not exist.
+///
+/// # Arguments
+///
+/// * `tx` - An active SQLite connection or transaction.
+/// * `collection_id` - The target collection ID.
+/// * `book_ids` - The IDs of the books to add.
+///
+/// # Errors
+///
+/// Returns an `Err` if JSON serialization or the database execution fails.
+pub(crate) async fn add_books_to_collection_tx(
+    tx: &mut SqliteConnection,
+    collection_id: i64,
+    book_ids: &[i64],
+) -> Result<()> {
+    if book_ids.is_empty() {
+        return Ok(());
+    }
+    let book_ids_json = serde_json::to_string(book_ids)?;
+    sqlx::query!(
+        r#"
+        INSERT OR IGNORE INTO collection_items (collection_id, book_id)
+        SELECT ?, value FROM json_each(?)
+        "#,
+        collection_id,
+        book_ids_json
+    )
+    .execute(tx)
+    .await?;
+
+    Ok(())
+}
 
 /// SQLite implementation of the `CollectionRepository`.
 pub struct SqliteCollectionRepository {
@@ -87,29 +126,22 @@ impl CollectionRepository for SqliteCollectionRepository {
         Ok(books)
     }
 
-    async fn add_book_to_collection(&self, collection_id: i64, book_id: i64) -> Result<()> {
-        sqlx::query!(
-            r#"
-            INSERT OR IGNORE INTO collection_items (collection_id, book_id)
-            VALUES (?, ?)
-            "#,
-            collection_id,
-            book_id
-        )
-        .execute(&self.pool)
-        .await?;
-
-        Ok(())
-    }
-
-    async fn remove_book_from_collection(&self, collection_id: i64, book_id: i64) -> Result<()> {
+    async fn remove_books_from_collection(
+        &self,
+        collection_id: i64,
+        book_ids: &[i64],
+    ) -> Result<()> {
+        if book_ids.is_empty() {
+            return Ok(());
+        }
+        let book_ids_json = serde_json::to_string(book_ids)?;
         sqlx::query!(
             r#"
             DELETE FROM collection_items
-            WHERE collection_id = ? AND book_id = ?
+            WHERE collection_id = ? AND book_id IN (SELECT value FROM json_each(?))
             "#,
             collection_id,
-            book_id
+            book_ids_json
         )
         .execute(&self.pool)
         .await?;
@@ -117,46 +149,103 @@ impl CollectionRepository for SqliteCollectionRepository {
         Ok(())
     }
 
-    async fn get_collections_for_book(&self, book_id: i64) -> Result<Vec<i64>> {
+    async fn get_collections_for_books(&self, book_ids: &[i64]) -> Result<Vec<BookCollections>> {
+        if book_ids.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let mut seen = HashSet::with_capacity(book_ids.len());
+        let unique_ids: Vec<i64> = book_ids
+            .iter()
+            .copied()
+            .filter(|id| seen.insert(*id))
+            .collect();
+        let book_ids_json = serde_json::to_string(&unique_ids)?;
+
         let records = sqlx::query!(
             r#"
-            SELECT collection_id FROM collection_items WHERE book_id = ?
+            SELECT book_id, collection_id
+            FROM collection_items
+            WHERE book_id IN (SELECT value FROM json_each(?))
             "#,
-            book_id
+            book_ids_json
         )
         .fetch_all(&self.pool)
         .await?;
 
-        Ok(records.into_iter().map(|r| r.collection_id).collect())
+        let mut by_book: HashMap<i64, Vec<i64>> = HashMap::with_capacity(unique_ids.len());
+        for record in records {
+            by_book
+                .entry(record.book_id)
+                .or_default()
+                .push(record.collection_id);
+        }
+
+        Ok(unique_ids
+            .into_iter()
+            .map(|book_id| BookCollections {
+                book_id,
+                collection_ids: by_book.remove(&book_id).unwrap_or_default(),
+            })
+            .collect())
     }
 
-    async fn set_collections_for_book(&self, book_id: i64, collection_ids: &[i64]) -> Result<()> {
-        let collection_ids_json = serde_json::to_string(collection_ids)?;
+    async fn set_collections_for_books(&self, updates: &[BookCollectionsUpdate]) -> Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+
+        // Deduplicate by book_id (last entry wins).
+        let mut seen = HashSet::with_capacity(updates.len());
+        let mut deduped: Vec<&BookCollectionsUpdate> = updates
+            .iter()
+            .rev()
+            .filter(|u| seen.insert(u.book_id))
+            .collect();
+        deduped.reverse();
+
+        let updates_json = serde_json::to_string(&deduped)?;
         let mut tx = self.pool.begin().await?;
 
-        // Kept rows stay as they are, keeping when the book was added to the collection.
+        // Kept rows stay untouched so each kept membership preserves its original `added_at`.
         sqlx::query!(
             r#"
+            WITH desired(book_id, collection_id) AS (
+                SELECT
+                    CAST(json_extract(u.value, '$.bookId') AS INTEGER),
+                    CAST(c.value AS INTEGER)
+                FROM json_each(?) AS u
+                JOIN json_each(u.value, '$.collectionIds') AS c
+            )
             DELETE FROM collection_items
-            WHERE book_id = ? AND collection_id NOT IN (SELECT value FROM json_each(?))
+            WHERE book_id IN (
+                SELECT CAST(json_extract(value, '$.bookId') AS INTEGER)
+                FROM json_each(?)
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM desired d
+                WHERE d.book_id = collection_items.book_id
+                  AND d.collection_id = collection_items.collection_id
+            )
             "#,
-            book_id,
-            collection_ids_json
+            updates_json,
+            updates_json
         )
         .execute(&mut *tx)
         .await?;
 
-        // The JOIN skips a stale collection_id instead of raising a FOREIGN KEY error, which
-        // OR IGNORE does not suppress; OR IGNORE skips the kept rows.
+        // Joining against `books` and `collections` skips stale IDs without raising FK errors,
+        // while OR IGNORE skips duplicate collection IDs and already-kept memberships.
         sqlx::query!(
             r#"
             INSERT OR IGNORE INTO collection_items (collection_id, book_id)
-            SELECT c.id, ?
-            FROM collections c
-            WHERE c.id IN (SELECT value FROM json_each(?))
+            SELECT col.id, b.id
+            FROM json_each(?) AS u
+            JOIN books AS b ON b.id = CAST(json_extract(u.value, '$.bookId') AS INTEGER)
+            JOIN json_each(u.value, '$.collectionIds') AS cid
+            JOIN collections AS col ON col.id = CAST(cid.value AS INTEGER)
             "#,
-            book_id,
-            collection_ids_json
+            updates_json
         )
         .execute(&mut *tx)
         .await?;

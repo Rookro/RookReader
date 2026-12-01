@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT book_id, collection_id\n            FROM collection_items\n            WHERE book_id IN (SELECT value FROM json_each(?))\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "book_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "collection_items",
+            "name": "book_id"
+          }
+        }
+      },
+      {
+        "name": "collection_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "collection_items",
+            "name": "collection_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7b3add405dc595d03e1167c0e831cb2b1954d9f48ccae8aa8b92bab01dec03ab"
+}

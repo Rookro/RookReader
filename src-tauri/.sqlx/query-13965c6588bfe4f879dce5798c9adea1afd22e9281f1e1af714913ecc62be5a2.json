@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            WITH desired(book_id, collection_id) AS (\n                SELECT\n                    CAST(json_extract(u.value, '$.bookId') AS INTEGER),\n                    CAST(c.value AS INTEGER)\n                FROM json_each(?) AS u\n                JOIN json_each(u.value, '$.collectionIds') AS c\n            )\n            DELETE FROM collection_items\n            WHERE book_id IN (\n                SELECT CAST(json_extract(value, '$.bookId') AS INTEGER)\n                FROM json_each(?)\n            )\n            AND NOT EXISTS (\n                SELECT 1 FROM desired d\n                WHERE d.book_id = collection_items.book_id\n                  AND d.collection_id = collection_items.collection_id\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "13965c6588bfe4f879dce5798c9adea1afd22e9281f1e1af714913ecc62be5a2"
+}

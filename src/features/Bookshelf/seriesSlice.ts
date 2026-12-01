@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { BookWithState, Series } from "../../domain/entities";
+import { booksSeriesUpdated } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { setSelectedCollection } from "./slice";
 
@@ -32,18 +33,15 @@ export const fetchSeries = createCommandThunk(
 );
 
 /**
- * Creates a series and refetches the list so the caller can select the new id at once.
+ * Creates a series and appends it to state immediately so the caller can select it at once;
+ * the backend's `series-changed` event reconciles the canonical list shortly after.
  *
  * @param name - The name of the new series.
- * @returns A thunk that resolves to the new series id.
+ * @returns A thunk that resolves to the newly created Series entity.
  */
 export const addSeries = createCommandThunk(
   "series/addSeries",
-  async (name: string, { dispatch }) => {
-    const series = await api.createSeries(name);
-    await dispatch(fetchSeries());
-    return series.id;
-  },
+  (name: string) => api.createSeries(name),
   (name) => `Failed to add series(name: ${name}).`,
 );
 
@@ -63,7 +61,8 @@ export const removeSeries = createCommandThunk(
 );
 
 /**
- * Assigns (or clears, with `null`) the series of every given book.
+ * Assigns (or clears, with `null`) the series of every given book and patches Redux
+ * in place so reopening the series dialog inside the debounce window reads fresh data.
  *
  * @param params - The parameters for the update.
  * @param params.bookIds - The books to update.
@@ -72,8 +71,9 @@ export const removeSeries = createCommandThunk(
  */
 export const updateBooksSeries = createCommandThunk(
   "series/updateBooksSeries",
-  async ({ bookIds, seriesId }: { bookIds: number[]; seriesId: number | null }) => {
-    await Promise.all(bookIds.map((id) => api.setSeriesForBook(id, seriesId)));
+  async ({ bookIds, seriesId }: { bookIds: number[]; seriesId: number | null }, { dispatch }) => {
+    await api.setSeriesForBooks(bookIds, seriesId);
+    dispatch(booksSeriesUpdated({ bookIds, seriesId }));
   },
   () => "Failed to update book series.",
 );
@@ -102,6 +102,11 @@ const seriesSlice = createSlice({
       // A series is a level inside the chosen collection, so a new collection starts at its top.
       .addCase(setSelectedCollection, (state) => {
         state.selectedId = null;
+      })
+      .addCase(addSeries.fulfilled, (state, action) => {
+        if (!state.series.some((s) => s.id === action.payload.id)) {
+          state.series.push(action.payload);
+        }
       })
       .addCase(fetchSeries.pending, (state) => {
         state.status = "loading";

@@ -2,7 +2,7 @@ use crate::domain::book::entity::BookWithState;
 use crate::error::Result;
 use async_trait::async_trait;
 
-use super::entity::Collection;
+use super::entity::{BookCollections, BookCollectionsUpdate, Collection};
 
 /// Defines the data access operations for the `Collection` aggregate.
 #[cfg_attr(test, mockall::automock)]
@@ -50,57 +50,49 @@ pub trait CollectionRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_books_by_collection(&self, collection_id: i64) -> Result<Vec<BookWithState>>;
 
-    /// Adds a book to a specific collection.
+    /// Removes multiple books from a specific collection.
     ///
     /// # Arguments
     ///
     /// * `collection_id` - The ID of the collection.
-    /// * `book_id` - The ID of the book to add.
-    ///
-    /// # Errors
-    ///
-    /// Returns an `Err` if the database execution fails (e.g., constraint violation).
-    async fn add_book_to_collection(&self, collection_id: i64, book_id: i64) -> Result<()>;
-
-    /// Removes a book from a specific collection.
-    ///
-    /// # Arguments
-    ///
-    /// * `collection_id` - The ID of the collection.
-    /// * `book_id` - The ID of the book to remove.
+    /// * `book_ids` - The IDs of the books to remove.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the database execution fails.
-    async fn remove_book_from_collection(&self, collection_id: i64, book_id: i64) -> Result<()>;
+    async fn remove_books_from_collection(
+        &self,
+        collection_id: i64,
+        book_ids: &[i64],
+    ) -> Result<()>;
 
-    /// Retrieves the IDs of the collections that contain a book.
+    /// Retrieves the collection memberships for multiple books.
     ///
     /// # Arguments
     ///
-    /// * `book_id` - The ID of the book.
+    /// * `book_ids` - The IDs of the books to query. Duplicate IDs are deduplicated
+    ///   while preserving first-seen order.
     ///
     /// # Returns
     ///
-    /// A `Result` containing the collection IDs.
+    /// A `Result` containing one `BookCollections` entry per unique requested book ID.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the database query fails.
-    async fn get_collections_for_book(&self, book_id: i64) -> Result<Vec<i64>>;
+    async fn get_collections_for_books(&self, book_ids: &[i64]) -> Result<Vec<BookCollections>>;
 
-    /// Replaces the collections that contain a book with the given ones.
+    /// Replaces the collections that contain each book in the batch within a single transaction.
     ///
     /// # Arguments
     ///
-    /// * `book_id` - The ID of the book.
-    /// * `collection_ids` - The IDs of the collections that should contain the book.
-    ///   Duplicated and nonexistent IDs are skipped.
+    /// * `updates` - Per-book target collection IDs. Duplicate `book_id` entries resolve
+    ///   last-entry-wins; duplicate and nonexistent book or collection IDs are skipped.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the database execution fails.
-    async fn set_collections_for_book(&self, book_id: i64, collection_ids: &[i64]) -> Result<()>;
+    async fn set_collections_for_books(&self, updates: &[BookCollectionsUpdate]) -> Result<()>;
 
     /// Deletes a collection from the database.
     ///

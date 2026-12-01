@@ -161,27 +161,31 @@ export const commands = {
 	 */
 	getFonts: () => __TAURI_INVOKE<string[]>("get_fonts"),
 	/**
-	 *  Registers a book or returns its ID if it already exists, without updating reading state.
+	 *  Registers multiple books in a single database transaction, optionally adding them to a
+	 *  collection and/or assigning them to a series in input order.
 	 * 
-	 *  The book's item type, display name, and page count are read from its container.
+	 *  Container opening and cover thumbnail generation run with bounded concurrency (`min(4, cores)`).
+	 *  Duplicate paths are deduplicated preserving first-seen order. Per-path container failures are
+	 *  returned in [`RegisterBooksResult::failures`] without aborting valid paths; a database error
+	 *  rolls back the transaction and returns `Err` without emitting [`BooksChanged`].
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `file_path` - The unique file or directory path.
+	 *  * `paths` - The file or directory paths to register.
+	 *  * `collection_id` - Optional collection to attach every registered book to.
+	 *  * `series_id` - Optional series to assign every registered book to, preserving input order.
 	 *  * `repo` - The managed book repository state.
 	 *  * `app` - The Tauri AppHandle.
-	 *  * `state` - The managed container state.
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Result` containing the ID of the registered book.
+	 *  A `Result` containing the registered book IDs and any per-path preparation failures.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an `Err` if the container cannot be opened, `EmptyContainer` when it holds no
-	 *  readable pages, or an `Err` if the repository operation fails.
+	 *  Returns an `Err` if persisting the prepared batch to the database fails.
 	 */
-	registerBook: (filePath: string) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("register_book", { filePath })),
+	registerBooks: (paths: string[], collectionId: number | null, seriesId: number | null) => typedError<RegisterBooksResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("register_books", { paths, collectionId, seriesId })),
 	/**
 	 *  Opens a book as the open book and records it in the library, and in the reading history
 	 *  while that is on.
@@ -210,11 +214,11 @@ export const commands = {
 	 */
 	openBook: (path: string) => typedError<OpenedBook_Serialize, CommandError_Serialize>(__TAURI_INVOKE("open_book", { path })),
 	/**
-	 *  Deletes a book by its unique ID, along with its thumbnail file.
+	 *  Deletes multiple books by their unique IDs, along with their stored thumbnail files.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `id` - The unique identifier of the book to delete.
+	 *  * `ids` - The unique identifiers of the books to delete.
 	 *  * `repo` - The managed book repository state.
 	 *  * `app` - The Tauri AppHandle.
 	 * 
@@ -222,7 +226,7 @@ export const commands = {
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	deleteBook: (id: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_book", { id })),
+	deleteBooks: (ids: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_books", { ids })),
 	/**
 	 *  Clears the reading history for a specific book.
 	 * 
@@ -391,65 +395,49 @@ export const commands = {
 	 */
 	getAllCollections: () => typedError<Collection_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_all_collections")),
 	/**
-	 *  Adds a book to a specific collection.
+	 *  Removes multiple books from a specific collection.
 	 * 
 	 *  # Arguments
 	 * 
 	 *  * `collection_id` - The ID of the collection.
-	 *  * `book_id` - The ID of the book to add.
-	 *  * `repo` - The managed collection repository state.
-	 * 
-	 *  # Errors
-	 * 
-	 *  This function will return an `Err` if the underlying repository operation fails
-	 *  (e.g., due to a database error, connection issue, or query execution failure).
-	 */
-	addBookToCollection: (collectionId: number, bookId: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("add_book_to_collection", { collectionId, bookId })),
-	/**
-	 *  Removes a book from a specific collection.
-	 * 
-	 *  # Arguments
-	 * 
-	 *  * `collection_id` - The ID of the collection.
-	 *  * `book_id` - The ID of the book to remove.
+	 *  * `book_ids` - The IDs of the books to remove.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	removeBookFromCollection: (collectionId: number, bookId: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("remove_book_from_collection", { collectionId, bookId })),
+	removeBooksFromCollection: (collectionId: number, bookIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("remove_books_from_collection", { collectionId, bookIds })),
 	/**
-	 *  Retrieves the IDs of the collections that contain a book.
+	 *  Retrieves the collection memberships for multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The ID of the book.
+	 *  * `book_ids` - The IDs of the books.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Result` containing the collection IDs.
+	 *  A `Result` containing one `BookCollections` entry per unique requested book ID.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	getCollectionsForBook: (bookId: number) => typedError<number[], CommandError_Serialize>(__TAURI_INVOKE("get_collections_for_book", { bookId })),
+	getCollectionsForBooks: (bookIds: number[]) => typedError<BookCollections[], CommandError_Serialize>(__TAURI_INVOKE("get_collections_for_books", { bookIds })),
 	/**
-	 *  Replaces the collections that contain a book with the given ones.
+	 *  Replaces the collections that contain each book in the batch.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The ID of the book.
-	 *  * `collection_ids` - The IDs of the collections that should contain the book.
+	 *  * `updates` - Per-book target collection IDs.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	setCollectionsForBook: (bookId: number, collectionIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_collections_for_book", { bookId, collectionIds })),
+	setCollectionsForBooks: (updates: BookCollectionsUpdate[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_collections_for_books", { updates })),
 	/**
 	 *  Deletes a collection from the database.
 	 * 
@@ -469,7 +457,7 @@ export const commands = {
 	 *  # Arguments
 	 * 
 	 *  * `collection_id` - The ID of the collection.
-	 *  * `repo` - The managed book repository state.
+	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Returns
 	 * 
@@ -535,7 +523,7 @@ export const commands = {
 	 *  # Arguments
 	 * 
 	 *  * `series_id` - The unique identifier of the series to filter by.
-	 *  * `repo` - The managed book repository state.
+	 *  * `repo` - The managed series repository state.
 	 * 
 	 *  # Returns
 	 * 
@@ -548,19 +536,19 @@ export const commands = {
 	 */
 	getBooksBySeries: (seriesId: number) => typedError<BookWithState_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_books_by_series", { seriesId })),
 	/**
-	 *  Updates the series associated with a specific book.
+	 *  Updates the series associated with multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The unique identifier of the book.
-	 *  * `series_id` - The unique identifier of the series to associate with the book, or `None` to remove.
+	 *  * `book_ids` - The unique identifiers of the books in desired append order.
+	 *  * `series_id` - The unique identifier of the series to associate with the books, or `None` to remove.
 	 *  * `repo` - The managed series repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	setSeriesForBook: (bookId: number, seriesId: number | null) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_series_for_book", { bookId, seriesId })),
+	setSeriesForBooks: (bookIds: number[], seriesId: number | null) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_series_for_books", { bookIds, seriesId })),
 	/**
 	 *  Updates the `series_order` for a given list of book IDs.
 	 * 
@@ -624,38 +612,19 @@ export const commands = {
 	 */
 	deleteTag: (id: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_tag", { id })),
 	/**
-	 *  Retrieves the IDs of all tags associated with a specific book.
+	 *  Replaces the tags associated with multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The unique identifier of the book.
+	 *  * `updates` - Per-book target tag IDs.
 	 *  * `repo` - The managed tag repository state.
 	 * 
-	 *  # Returns
-	 * 
-	 *  A `Result` containing a vector of tag IDs.
-	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
-	getTagsForBook: (bookId: number) => typedError<number[], CommandError_Serialize>(__TAURI_INVOKE("get_tags_for_book", { bookId })),
-	/**
-	 *  Updates the tags associated with a specific book.
-	 * 
-	 *  # Arguments
-	 * 
-	 *  * `book_id` - The unique identifier of the book.
-	 *  * `tag_ids` - A list of tag IDs to associate with the book.
-	 *  * `repo` - The managed book repository state.
-	 * 
-	 *  # Errors
-	 * 
-	 *  This function will return an `Err` if the underlying repository operation fails
-	 *  (e.g., due to a database error, connection issue, or query execution failure).
-	 */
-	setTagsForBook: (bookId: number, tagIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_tags_for_book", { bookId, tagIds })),
+	setTagsForBooks: (updates: BookTagsUpdate[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_tags_for_books", { updates })),
 	/**
 	 *  Creates a bookmark for a book and returns its complete entity.
 	 * 
@@ -828,6 +797,30 @@ export type AutoOpenAdjacentBookMode =
 "ask" | 
 /**  Open the adjacent book automatically. */
 "auto";
+
+/**  Collection memberships for a single book returned by a batch lookup. */
+export type BookCollections = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The IDs of the collections that contain the book. */
+	collectionIds: number[],
+};
+
+/**  Desired collection memberships for a single book in a batch update. */
+export type BookCollectionsUpdate = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The complete list of collection IDs that should contain the book. */
+	collectionIds: number[],
+};
+
+/**  Desired tag assignments for a single book in a batch update. */
+export type BookTagsUpdate = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The complete list of tag IDs that should be attached to the book. */
+	tagIds: number[],
+};
 
 /**
  *  Represents a book along with its optional reading state.
@@ -1535,6 +1528,44 @@ export type ReadingState_Serialize = {
 	cfi: string | null,
 	/**  The timestamp when the book was last opened. */
 	lastOpenedAt: string | null,
+};
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure = RegisterBookFailure_Serialize | RegisterBookFailure_Deserialize;
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure_Deserialize = {
+	/**  The file or directory path that could not be registered. */
+	path: string,
+	/**  Why the path could not be opened or described. */
+	error: CommandError_Deserialize,
+};
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure_Serialize = {
+	/**  The file or directory path that could not be registered. */
+	path: string,
+	/**  Why the path could not be opened or described. */
+	error: CommandError_Serialize,
+};
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult = RegisterBooksResult_Serialize | RegisterBooksResult_Deserialize;
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult_Deserialize = {
+	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
+	bookIds: number[],
+	/**  Paths that failed container opening or inspection, in input order. */
+	failures: RegisterBookFailure_Deserialize[],
+};
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult_Serialize = {
+	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
+	bookIds: number[],
+	/**  Paths that failed container opening or inspection, in input order. */
+	failures: RegisterBookFailure_Serialize[],
 };
 
 /**  Configuration for image and document rendering. */

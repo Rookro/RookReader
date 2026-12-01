@@ -11,7 +11,7 @@ vi.mock("../../slice", async (importOriginal) => {
   const actual = await importOriginal<typeof CollectionReducer>();
   return {
     ...actual,
-    deleteBookFromCollection: vi.fn(() => ({ type: "mock/deleteBook" })),
+    deleteBooksFromCollection: vi.fn(() => ({ type: "mock/deleteBooks" })),
   };
 });
 
@@ -33,7 +33,6 @@ describe("BookDeleteDialog", () => {
     vi.clearAllMocks();
   });
 
-  // Verify that the delete dialog is rendered correctly and includes the book name
   it("should render correctly and show book name", () => {
     renderWithProviders(<BookDeleteDialog {...defaultProps} />);
     expect(
@@ -42,8 +41,7 @@ describe("BookDeleteDialog", () => {
     expect(screen.getByText(/Test Book/)).toBeInTheDocument();
   });
 
-  // Verify that the delete action is dispatched and the dialog closes when the delete button is clicked
-  it("should call delete thunk and onClose when delete button is clicked", async () => {
+  it("should call batch delete thunk and onClose when delete button is clicked", async () => {
     const onClose = vi.fn();
     renderWithProviders(<BookDeleteDialog {...defaultProps} onClose={onClose} />);
 
@@ -51,15 +49,40 @@ describe("BookDeleteDialog", () => {
     await user.click(deleteButton);
 
     await waitFor(() => {
-      expect(CollectionReducer.deleteBookFromCollection).toHaveBeenCalledWith({
-        bookId: mockBook.id,
+      expect(CollectionReducer.deleteBooksFromCollection).toHaveBeenCalledTimes(1);
+      expect(CollectionReducer.deleteBooksFromCollection).toHaveBeenCalledWith({
+        bookIds: [mockBook.id],
         collectionId: null,
       });
       expect(onClose).toHaveBeenCalled();
     });
   });
 
-  // Verify that the dialog closes when the cancel button is clicked
+  it("dispatches one batch delete call for multiple books", async () => {
+    const onClose = vi.fn();
+    const preloadedState = createBasePreloadedState();
+    preloadedState.collection.selectedId = 3;
+    renderWithProviders(
+      <BookDeleteDialog
+        {...defaultProps}
+        books={[mockBook, createMockBookWithState({ id: 2, displayName: "Book 2" })]}
+        onClose={onClose}
+      />,
+      { preloadedState },
+    );
+
+    await user.click(screen.getByText(i18n.t("bookshelf.book-deletion.delete-button")));
+
+    await waitFor(() => {
+      expect(CollectionReducer.deleteBooksFromCollection).toHaveBeenCalledTimes(1);
+      expect(CollectionReducer.deleteBooksFromCollection).toHaveBeenCalledWith({
+        bookIds: [1, 2],
+        collectionId: 3,
+      });
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
   it("should call onClose when cancel button is clicked", async () => {
     const onClose = vi.fn();
     renderWithProviders(<BookDeleteDialog {...defaultProps} onClose={onClose} />);
@@ -70,7 +93,6 @@ describe("BookDeleteDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  // Verify that the collection name is correctly displayed when a collection is selected
   it("should handle collectionName fallback when collection is selected", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.collection.collections = [createMockCollection({ id: 1, name: "Shelf 1" })];
@@ -82,7 +104,6 @@ describe("BookDeleteDialog", () => {
     expect(screen.getByText(/Shelf 1/)).toBeInTheDocument();
   });
 
-  // Verify that the deletion process is not executed and the dialog closes if book info is null
   it("should not call delete if books is empty (edge case)", async () => {
     const onClose = vi.fn();
     renderWithProviders(<BookDeleteDialog {...defaultProps} books={[]} onClose={onClose} />);
@@ -91,10 +112,11 @@ describe("BookDeleteDialog", () => {
     await user.click(deleteButton);
 
     await waitFor(() => {
-      expect(CollectionReducer.deleteBookFromCollection).not.toHaveBeenCalled();
+      expect(CollectionReducer.deleteBooksFromCollection).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalled();
     });
   });
+
   it("should use the plural title when several books are selected", () => {
     renderWithProviders(
       <BookDeleteDialog {...defaultProps} books={[mockBook, { ...mockBook, id: 2 }]} />,

@@ -3,7 +3,7 @@ use tauri::State;
 
 use crate::commands::events::{emit, BooksChanged, CollectionsChanged};
 use crate::domain::book::entity::BookWithState;
-use crate::domain::collection::entity::Collection;
+use crate::domain::collection::entity::{BookCollections, BookCollectionsUpdate, Collection};
 use crate::domain::collection::repository::CollectionRepository;
 use crate::error::Result;
 
@@ -60,42 +60,12 @@ pub async fn get_all_collections(
     repo.get_all().await
 }
 
-/// Adds a book to a specific collection.
+/// Removes multiple books from a specific collection.
 ///
 /// # Arguments
 ///
 /// * `collection_id` - The ID of the collection.
-/// * `book_id` - The ID of the book to add.
-/// * `repo` - The managed collection repository state.
-///
-/// # Errors
-///
-/// This function will return an `Err` if the underlying repository operation fails
-/// (e.g., due to a database error, connection issue, or query execution failure).
-#[tauri::command]
-#[specta::specta]
-pub async fn add_book_to_collection<R: tauri::Runtime>(
-    collection_id: i64,
-    book_id: i64,
-    repo: State<'_, Arc<dyn CollectionRepository>>,
-    app: tauri::AppHandle<R>,
-) -> Result<()> {
-    log::debug!(
-        "Add book to collection. (collection_id:{}, book_id:{})",
-        collection_id,
-        book_id
-    );
-    repo.add_book_to_collection(collection_id, book_id).await?;
-    emit(&app, &BooksChanged);
-    Ok(())
-}
-
-/// Removes a book from a specific collection.
-///
-/// # Arguments
-///
-/// * `collection_id` - The ID of the collection.
-/// * `book_id` - The ID of the book to remove.
+/// * `book_ids` - The IDs of the books to remove.
 /// * `repo` - The managed collection repository state.
 ///
 /// # Errors
@@ -103,53 +73,58 @@ pub async fn add_book_to_collection<R: tauri::Runtime>(
 /// This function will return an `Err` if the underlying repository operation fails.
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_book_from_collection<R: tauri::Runtime>(
+pub async fn remove_books_from_collection<R: tauri::Runtime>(
     collection_id: i64,
-    book_id: i64,
+    book_ids: Vec<i64>,
     repo: State<'_, Arc<dyn CollectionRepository>>,
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
+    if book_ids.is_empty() {
+        return Ok(());
+    }
     log::debug!(
-        "Remove book from collection. (collection_id:{}, book_id:{})",
+        "Remove books from collection. (collection_id:{}, count:{})",
         collection_id,
-        book_id
+        book_ids.len()
     );
-    repo.remove_book_from_collection(collection_id, book_id)
+    repo.remove_books_from_collection(collection_id, &book_ids)
         .await?;
     emit(&app, &BooksChanged);
     Ok(())
 }
 
-/// Retrieves the IDs of the collections that contain a book.
+/// Retrieves the collection memberships for multiple books.
 ///
 /// # Arguments
 ///
-/// * `book_id` - The ID of the book.
+/// * `book_ids` - The IDs of the books.
 /// * `repo` - The managed collection repository state.
 ///
 /// # Returns
 ///
-/// A `Result` containing the collection IDs.
+/// A `Result` containing one `BookCollections` entry per unique requested book ID.
 ///
 /// # Errors
 ///
 /// This function will return an `Err` if the underlying repository operation fails.
 #[tauri::command]
 #[specta::specta]
-pub async fn get_collections_for_book(
-    book_id: i64,
+pub async fn get_collections_for_books(
+    book_ids: Vec<i64>,
     repo: State<'_, Arc<dyn CollectionRepository>>,
-) -> Result<Vec<i64>> {
-    log::debug!("Get collections for book. (book_id:{})", book_id);
-    repo.get_collections_for_book(book_id).await
+) -> Result<Vec<BookCollections>> {
+    if book_ids.is_empty() {
+        return Ok(vec![]);
+    }
+    log::debug!("Get collections for books. (count:{})", book_ids.len());
+    repo.get_collections_for_books(&book_ids).await
 }
 
-/// Replaces the collections that contain a book with the given ones.
+/// Replaces the collections that contain each book in the batch.
 ///
 /// # Arguments
 ///
-/// * `book_id` - The ID of the book.
-/// * `collection_ids` - The IDs of the collections that should contain the book.
+/// * `updates` - Per-book target collection IDs.
 /// * `repo` - The managed collection repository state.
 ///
 /// # Errors
@@ -157,19 +132,16 @@ pub async fn get_collections_for_book(
 /// This function will return an `Err` if the underlying repository operation fails.
 #[tauri::command]
 #[specta::specta]
-pub async fn set_collections_for_book<R: tauri::Runtime>(
-    book_id: i64,
-    collection_ids: Vec<i64>,
+pub async fn set_collections_for_books<R: tauri::Runtime>(
+    updates: Vec<BookCollectionsUpdate>,
     repo: State<'_, Arc<dyn CollectionRepository>>,
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
-    log::debug!(
-        "Set collections for book. (book_id:{}, collection_ids:{:?})",
-        book_id,
-        collection_ids
-    );
-    repo.set_collections_for_book(book_id, &collection_ids)
-        .await?;
+    if updates.is_empty() {
+        return Ok(());
+    }
+    log::debug!("Set collections for books. (count:{})", updates.len());
+    repo.set_collections_for_books(&updates).await?;
     emit(&app, &BooksChanged);
     Ok(())
 }
@@ -202,7 +174,7 @@ pub async fn delete_collection<R: tauri::Runtime>(
 /// # Arguments
 ///
 /// * `collection_id` - The ID of the collection.
-/// * `repo` - The managed book repository state.
+/// * `repo` - The managed collection repository state.
 ///
 /// # Returns
 ///
@@ -310,11 +282,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_add_book_to_collection() {
+    async fn test_remove_books_from_collection() {
         let mut mock_repo = MockCollectionRepository::new();
         mock_repo
-            .expect_add_book_to_collection()
-            .with(mockall::predicate::eq(1), mockall::predicate::eq(2))
+            .expect_remove_books_from_collection()
+            .withf(|collection_id, book_ids| *collection_id == 1 && book_ids == [2, 3])
             .times(1)
             .returning(|_, _| Ok(()));
 
@@ -323,64 +295,106 @@ mod tests {
         let state = app.state::<Arc<dyn CollectionRepository>>();
         let events = record_events(app.handle());
 
-        let result = add_book_to_collection(1, 2, state, app.handle().clone()).await;
+        let result = remove_books_from_collection(1, vec![2, 3], state, app.handle().clone()).await;
         assert!(result.is_ok());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
     }
 
     #[tokio::test]
-    async fn test_remove_book_from_collection() {
+    async fn test_remove_books_from_collection_empty_is_noop() {
         let mut mock_repo = MockCollectionRepository::new();
-        mock_repo
-            .expect_remove_book_from_collection()
-            .with(mockall::predicate::eq(1), mockall::predicate::eq(2))
-            .times(1)
-            .returning(|_, _| Ok(()));
+        mock_repo.expect_remove_books_from_collection().times(0);
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
         let state = app.state::<Arc<dyn CollectionRepository>>();
         let events = record_events(app.handle());
 
-        let result = remove_book_from_collection(1, 2, state, app.handle().clone()).await;
+        let result = remove_books_from_collection(1, vec![], state, app.handle().clone()).await;
         assert!(result.is_ok());
-        assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
-    async fn test_get_collections_for_book() {
+    async fn test_get_collections_for_books() {
         let mut mock_repo = MockCollectionRepository::new();
         mock_repo
-            .expect_get_collections_for_book()
-            .with(mockall::predicate::eq(1))
+            .expect_get_collections_for_books()
+            .withf(|book_ids| book_ids == [1, 2])
             .times(1)
-            .returning(|_| Ok(vec![2, 3]));
+            .returning(|_| {
+                Ok(vec![
+                    BookCollections {
+                        book_id: 1,
+                        collection_ids: vec![2, 3],
+                    },
+                    BookCollections {
+                        book_id: 2,
+                        collection_ids: vec![],
+                    },
+                ])
+            });
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
         let state = app.state::<Arc<dyn CollectionRepository>>();
 
-        let result = get_collections_for_book(1, state).await;
-        assert_eq!(result.unwrap(), vec![2, 3]);
+        let result = get_collections_for_books(vec![1, 2], state).await.unwrap();
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].collection_ids, vec![2, 3]);
+        assert!(result[1].collection_ids.is_empty());
     }
 
     #[tokio::test]
-    async fn test_set_collections_for_book() {
+    async fn test_get_collections_for_books_empty_is_noop() {
+        let mut mock_repo = MockCollectionRepository::new();
+        mock_repo.expect_get_collections_for_books().times(0);
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
+        let state = app.state::<Arc<dyn CollectionRepository>>();
+
+        let result = get_collections_for_books(vec![], state).await.unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_set_collections_for_books() {
+        let updates = vec![BookCollectionsUpdate {
+            book_id: 1,
+            collection_ids: vec![2, 3],
+        }];
+        let expected = updates.clone();
         let mut mock_repo = MockCollectionRepository::new();
         mock_repo
-            .expect_set_collections_for_book()
-            .withf(|book_id, collection_ids| *book_id == 1 && collection_ids == [2, 3])
+            .expect_set_collections_for_books()
+            .withf(move |u| u == expected.as_slice())
             .times(1)
-            .returning(|_, _| Ok(()));
+            .returning(|_| Ok(()));
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
         let state = app.state::<Arc<dyn CollectionRepository>>();
         let events = record_events(app.handle());
 
-        let result = set_collections_for_book(1, vec![2, 3], state, app.handle().clone()).await;
+        let result = set_collections_for_books(updates, state, app.handle().clone()).await;
         assert!(result.is_ok());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+    }
+
+    #[tokio::test]
+    async fn test_set_collections_for_books_empty_is_noop() {
+        let mut mock_repo = MockCollectionRepository::new();
+        mock_repo.expect_set_collections_for_books().times(0);
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
+        let state = app.state::<Arc<dyn CollectionRepository>>();
+        let events = record_events(app.handle());
+
+        let result = set_collections_for_books(vec![], state, app.handle().clone()).await;
+        assert!(result.is_ok());
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

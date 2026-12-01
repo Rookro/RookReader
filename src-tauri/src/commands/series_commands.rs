@@ -85,7 +85,7 @@ pub async fn delete_series<R: tauri::Runtime>(
 /// # Arguments
 ///
 /// * `series_id` - The unique identifier of the series to filter by.
-/// * `repo` - The managed book repository state.
+/// * `repo` - The managed series repository state.
 ///
 /// # Returns
 ///
@@ -105,12 +105,12 @@ pub async fn get_books_by_series(
     repo.get_books_by_series(series_id).await
 }
 
-/// Updates the series associated with a specific book.
+/// Updates the series associated with multiple books.
 ///
 /// # Arguments
 ///
-/// * `book_id` - The unique identifier of the book.
-/// * `series_id` - The unique identifier of the series to associate with the book, or `None` to remove.
+/// * `book_ids` - The unique identifiers of the books in desired append order.
+/// * `series_id` - The unique identifier of the series to associate with the books, or `None` to remove.
 /// * `repo` - The managed series repository state.
 ///
 /// # Errors
@@ -118,18 +118,21 @@ pub async fn get_books_by_series(
 /// This function will return an `Err` if the underlying repository operation fails.
 #[tauri::command]
 #[specta::specta]
-pub async fn set_series_for_book<R: tauri::Runtime>(
-    book_id: i64,
+pub async fn set_series_for_books<R: tauri::Runtime>(
+    book_ids: Vec<i64>,
     series_id: Option<i64>,
     repo: State<'_, Arc<dyn SeriesRepository>>,
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
+    if book_ids.is_empty() {
+        return Ok(());
+    }
     log::debug!(
-        "Update book series. (book id:{:?}, series id:{:?})",
-        book_id,
+        "Update books series. (count:{}, series_id:{:?})",
+        book_ids.len(),
         series_id
     );
-    repo.set_series_for_book(book_id, series_id).await?;
+    repo.set_series_for_books(&book_ids, series_id).await?;
     emit(&app, &BooksChanged);
     Ok(())
 }
@@ -289,11 +292,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_set_series_for_book() {
+    async fn test_set_series_for_books() {
         let mut mock_repo = MockSeriesRepository::new();
         mock_repo
-            .expect_set_series_for_book()
-            .with(mockall::predicate::eq(1), mockall::predicate::eq(Some(10)))
+            .expect_set_series_for_books()
+            .withf(|book_ids, series_id| book_ids == [1, 2] && *series_id == Some(10))
             .times(1)
             .returning(|_, _| Ok(()));
 
@@ -302,9 +305,24 @@ mod tests {
         let repo = app.state::<Arc<dyn SeriesRepository>>();
         let events = record_events(app.handle());
 
-        let result = set_series_for_book(1, Some(10), repo, app.handle().clone()).await;
+        let result = set_series_for_books(vec![1, 2], Some(10), repo, app.handle().clone()).await;
         assert!(result.is_ok());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+    }
+
+    #[tokio::test]
+    async fn test_set_series_for_books_empty_is_noop() {
+        let mut mock_repo = MockSeriesRepository::new();
+        mock_repo.expect_set_series_for_books().times(0);
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn SeriesRepository>);
+        let repo = app.state::<Arc<dyn SeriesRepository>>();
+        let events = record_events(app.handle());
+
+        let result = set_series_for_books(vec![], Some(10), repo, app.handle().clone()).await;
+        assert!(result.is_ok());
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

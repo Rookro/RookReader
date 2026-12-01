@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The loupe follows the mouse smoothly and shows sharp pages at every zoom level, without moiré at low zoom. On Linux it no longer leaves a blurry area after the page loads. (#435)
 * The File Navigator opens folders with many files much sooner, especially on network drives, and switching back to it from another side-pane tab shows the folder right away instead of loading it again. (#437)
 * Books opened for the first time show their first page sooner while their bookshelf cover is generated in the background, and adding books to the bookshelf saves covers faster. (#438)
+* Adding, deleting, or changing tags, collections, or series for many books at once finishes faster without repeatedly reloading the bookshelf. Opening the **Set Tags** and **Set collections** dialogs on multiple books also responds sooner. (#441)
 
 ### Fixed
 

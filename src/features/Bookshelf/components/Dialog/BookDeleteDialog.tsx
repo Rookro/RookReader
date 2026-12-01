@@ -11,7 +11,7 @@ import { useCallback } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
-import { deleteBookFromCollection } from "../../slice";
+import { deleteBooksFromCollection } from "../../slice";
 
 /** Props for the BookDeleteDialog component. */
 export interface BookDeleteDialogProps {
@@ -32,10 +32,11 @@ export default function BookDeleteDialog({ open, books, onClose }: BookDeleteDia
 
   const handleDelete = useCallback(async () => {
     if (books.length > 0) {
-      await Promise.all(
-        books.map((b) =>
-          dispatch(deleteBookFromCollection({ bookId: b.id, collectionId: selectedId })),
-        ),
+      await dispatch(
+        deleteBooksFromCollection({
+          bookIds: books.map((b) => b.id),
+          collectionId: selectedId,
+        }),
       );
     }
     onClose();

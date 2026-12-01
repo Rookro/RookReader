@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM collection_items\n            WHERE collection_id = ? AND book_id IN (SELECT value FROM json_each(?))\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3696f7d6f3698dc379c6d6e3920347f63553e0aaa0f65c67a11ea9c77069797b"
+}

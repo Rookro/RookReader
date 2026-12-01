@@ -1,10 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { error } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection } from "../../domain/entities";
-import { readingProgressChanged } from "../../store/actions";
+import { booksSeriesUpdated, booksTagsUpdated, readingProgressChanged } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
-import { CommandError, ErrorCode } from "../../types/Error";
+import { createCommandError, type ErrorCode } from "../../types/Error";
 
 /**
  * Creates a new collection and adds it to the database.
@@ -54,25 +53,25 @@ export const fetchBooksInSelectedCollection = createCommandThunk(
 );
 
 /**
- * Deletes a book from a specific collection or completely from the database.
- * If a collectionId is provided, the book is only removed from that collection.
- * If collectionId is null, the book is completely deleted from the database.
+ * Removes books from a specific collection or deletes them completely from the database.
+ * If a collectionId is provided, the books are only removed from that collection.
+ * If collectionId is null, the books are completely deleted from the database.
  *
  * @param params - The parameters for deletion.
- * @param params.bookId - The ID of the book to delete/remove.
- * @param params.collectionId - The ID of the collection to remove the book from, or null to delete the book entirely.
- * @returns A thunk that resolves to the updated list of books for the current view.
+ * @param params.bookIds - The IDs of the books to delete/remove.
+ * @param params.collectionId - The ID of the collection to remove the books from, or null to delete entirely.
+ * @returns A thunk that resolves when the deletion completes.
  */
-export const deleteBookFromCollection = createCommandThunk(
-  "collection/deleteBookFromCollection",
-  async ({ bookId, collectionId }: { bookId: number; collectionId: number | null }) => {
+export const deleteBooksFromCollection = createCommandThunk(
+  "collection/deleteBooksFromCollection",
+  async ({ bookIds, collectionId }: { bookIds: number[]; collectionId: number | null }) => {
     if (collectionId !== null) {
-      await api.removeBookFromCollection(collectionId, bookId);
+      await api.removeBooksFromCollection(collectionId, bookIds);
     } else {
-      await api.deleteBook(bookId);
+      await api.deleteBooks(bookIds);
     }
   },
-  ({ bookId }) => `Failed to delete book with bookId: ${bookId}.`,
+  ({ bookIds }) => `Failed to delete books with bookIds: ${bookIds.join(", ")}.`,
 );
 
 /**
@@ -84,9 +83,7 @@ export const deleteBookFromCollection = createCommandThunk(
 export const setCollectionsForBooks = createCommandThunk(
   "collection/setCollectionsForBooks",
   async (updates: { bookId: number; collectionIds: number[] }[]) => {
-    await Promise.all(
-      updates.map(({ bookId, collectionIds }) => api.setCollectionsForBook(bookId, collectionIds)),
-    );
+    await api.setCollectionsForBooks(updates);
   },
   () => "Failed to set collections for books.",
 );
@@ -100,12 +97,13 @@ export interface BookAdditionResult {
 }
 
 /**
- * Registers books and adds them to a collection, reporting how many could not be added
- * instead of failing on the first.
+ * Registers books and adds them to a collection and/or series in one batch command,
+ * reporting how many could not be added instead of failing on the first.
  *
- * @param collectionId - The collection to add the books to, or null for the library only.
- * @param seriesId - The series to put the added books in, at its end in the order of paths, or null.
- * @param paths - The files and folders to add; a folder is one book.
+ * @param params - The batch registration parameters.
+ * @param params.collectionId - The collection to add the books to, or null for the library only.
+ * @param params.seriesId - The series to put the added books in, at its end in the order of paths, or null.
+ * @param params.paths - The files and folders to add; a folder is one book.
  * @returns A thunk that resolves to what was added.
  */
 export const addBooksToBookshelf = createCommandThunk(
@@ -119,36 +117,11 @@ export const addBooksToBookshelf = createCommandThunk(
     seriesId: number | null;
     paths: string[];
   }): Promise<BookAdditionResult> => {
-    const results = await Promise.allSettled(
-      paths.map(async (path) => {
-        const bookId = await api.registerBook(path);
-        if (collectionId !== null) {
-          await api.addBookToCollection(collectionId, bookId);
-        }
-        return bookId;
-      }),
-    );
-    const toCode = (reason: unknown) =>
-      reason instanceof CommandError ? reason.code : ErrorCode.other;
-    const failures: ErrorCode[] = [];
-    for (const [i, result] of results.entries()) {
-      if (result.status === "rejected") {
-        error(`Failed to add the book(${paths[i]}) to the bookshelf: ${String(result.reason)}`);
-        failures.push(toCode(result.reason));
-        continue;
-      }
-      if (seriesId === null) {
-        continue;
-      }
-      // One at a time: each call appends at the series' end.
-      try {
-        await api.setSeriesForBook(result.value, seriesId);
-      } catch (reason) {
-        error(`Failed to put the book(${paths[i]}) in the series(${seriesId}): ${String(reason)}`);
-        failures.push(toCode(reason));
-      }
-    }
-    return { added: paths.length - failures.length, failures };
+    const result = await api.registerBooks(paths, collectionId, seriesId);
+    return {
+      added: result.bookIds.length,
+      failures: result.failures.map((failure) => createCommandError(failure.error).code),
+    };
   },
   ({ collectionId }) => `Failed to add books to the collection of collectionId: ${collectionId}.`,
 );
@@ -220,6 +193,11 @@ const collectionSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(addCollection.fulfilled, (state, action) => {
+        if (!state.collections.some((c) => c.id === action.payload.id)) {
+          state.collections.push(action.payload);
+        }
+      })
       // The collection list is not the grid's books, so `status` is left alone.
       .addCase(fetchCollections.fulfilled, (state, action) => {
         state.collections = action.payload;
@@ -268,6 +246,26 @@ const collectionSlice = createSlice({
           book.lastReadPageIndex = action.payload.lastReadPageIndex;
           book.cfi = action.payload.cfi;
           book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
+        }
+      })
+      .addCase(booksTagsUpdated, (state, action) => {
+        const updatesByBook = new Map(action.payload.map((u) => [u.bookId, u.tagIds]));
+        for (const book of state.books) {
+          const tagIds = updatesByBook.get(book.id);
+          if (tagIds !== undefined) {
+            book.tagIds = tagIds;
+          }
+        }
+      })
+      .addCase(booksSeriesUpdated, (state, action) => {
+        const targetIds = new Set(action.payload.bookIds);
+        for (const book of state.books) {
+          if (targetIds.has(book.id)) {
+            book.seriesId = action.payload.seriesId;
+            if (action.payload.seriesId === null) {
+              book.seriesOrder = null;
+            }
+          }
         }
       });
   },

@@ -91,7 +91,7 @@ export default function SetSeriesDialog({
     if (!newSeriesName.trim()) return;
     const result = await dispatch(addSeries(newSeriesName.trim()));
     if (addSeries.fulfilled.match(result)) {
-      setSelectedSeriesId(result.payload);
+      setSelectedSeriesId(result.payload.id);
       setNewSeriesName("");
       setIsCreating(false);
     }

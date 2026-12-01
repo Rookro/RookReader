@@ -1,10 +1,14 @@
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 
-use crate::domain::book::entity::{Book, BookWithState, Direction, ItemType, ReadingState};
+use crate::domain::book::entity::{
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+};
 use crate::domain::book::repository::BookRepository;
 use crate::error::Result;
+use crate::infrastructure::database::collection_repository::add_books_to_collection_tx;
 use crate::infrastructure::database::models::{BookRow, BookWithStateRow};
+use crate::infrastructure::database::series_repository::assign_series_to_books_tx;
 
 /// SQLite implementation of the `BookRepository`.
 pub struct SqliteBookRepository {
@@ -126,6 +130,45 @@ impl BookRepository for SqliteBookRepository {
             chrono::Utc::now().naive_utc(),
         )
         .await
+    }
+
+    async fn register_batch(
+        &self,
+        books: &[NewBook],
+        collection_id: Option<i64>,
+        series_id: Option<i64>,
+    ) -> Result<Vec<i64>> {
+        if books.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let now = chrono::Utc::now().naive_utc();
+        let mut book_ids = Vec::with_capacity(books.len());
+
+        for book in books {
+            let id = upsert_book(
+                &mut *tx,
+                &book.file_path,
+                book.item_type,
+                &book.display_name,
+                book.total_pages,
+                book.thumbnail_path.clone(),
+                now,
+            )
+            .await?;
+            book_ids.push(id);
+        }
+
+        if let Some(cid) = collection_id {
+            add_books_to_collection_tx(&mut tx, cid, &book_ids).await?;
+        }
+        if let Some(sid) = series_id {
+            assign_series_to_books_tx(&mut tx, &book_ids, Some(sid)).await?;
+        }
+
+        tx.commit().await?;
+        Ok(book_ids)
     }
 
     async fn record_opened(
@@ -315,18 +358,37 @@ impl BookRepository for SqliteBookRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn delete(&self, id: i64) -> Result<Option<String>> {
+    async fn delete_many(&self, ids: &[i64]) -> Result<DeletedBooks> {
+        if ids.is_empty() {
+            return Ok(DeletedBooks {
+                deleted_count: 0,
+                thumbnail_paths: vec![],
+            });
+        }
+
         // reading_state, book_tags, collection_items and bookmarks all declare
         // ON DELETE CASCADE, and sqlx enables foreign keys on every connection.
-        let deleted = sqlx::query!(
+        let ids_json = serde_json::to_string(ids)?;
+        let rows = sqlx::query!(
             r#"
-            DELETE FROM books WHERE id = ? RETURNING thumbnail_path
+            DELETE FROM books
+            WHERE id IN (SELECT value FROM json_each(?))
+            RETURNING thumbnail_path
             "#,
-            id
+            ids_json
         )
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
 
-        Ok(deleted.and_then(|row| row.thumbnail_path))
+        let deleted_count = rows.len();
+        let thumbnail_paths = rows
+            .into_iter()
+            .filter_map(|row| row.thumbnail_path)
+            .collect();
+
+        Ok(DeletedBooks {
+            deleted_count,
+            thumbnail_paths,
+        })
     }
 }

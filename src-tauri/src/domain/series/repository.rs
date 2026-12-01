@@ -49,12 +49,13 @@ pub trait SeriesRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_books_by_series(&self, series_id: i64) -> Result<Vec<BookWithState>>;
 
-    /// Updates the series associated with a specific book.
+    /// Updates the series associated with multiple books within a single transaction.
     ///
     /// # Arguments
     ///
-    /// * `book_id` - The unique identifier of the book.
-    /// * `series_id` - The unique identifier of the series to associate with the book, or `None` to remove.
+    /// * `book_ids` - The unique identifiers of the books in desired append order.
+    ///   Duplicate IDs are deduplicated preserving first-seen order.
+    /// * `series_id` - The unique identifier of the target series, or `None` to remove.
     ///
     /// # Returns
     ///
@@ -63,7 +64,7 @@ pub trait SeriesRepository: Send + Sync {
     /// # Errors
     ///
     /// Returns an `Err` if the database execution fails.
-    async fn set_series_for_book(&self, book_id: i64, series_id: Option<i64>) -> Result<()>;
+    async fn set_series_for_books(&self, book_ids: &[i64], series_id: Option<i64>) -> Result<()>;
 
     /// Updates the `series_order` for a given list of book IDs.
     /// The order is determined by the index of the book ID in the list (1-based).

@@ -14,3 +14,23 @@ pub struct Collection {
     /// The timestamp when the collection was created.
     pub created_at: Option<DateTime<Utc>>,
 }
+
+/// Collection memberships for a single book returned by a batch lookup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookCollections {
+    /// The unique identifier of the book.
+    pub book_id: i64,
+    /// The IDs of the collections that contain the book.
+    pub collection_ids: Vec<i64>,
+}
+
+/// Desired collection memberships for a single book in a batch update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookCollectionsUpdate {
+    /// The unique identifier of the book.
+    pub book_id: i64,
+    /// The complete list of collection IDs that should contain the book.
+    pub collection_ids: Vec<i64>,
+}

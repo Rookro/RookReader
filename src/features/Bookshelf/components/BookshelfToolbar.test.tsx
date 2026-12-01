@@ -274,12 +274,12 @@ describe("BookshelfToolbar", () => {
     };
 
     it("adds books dropped on the bookshelf to the collection shown", async () => {
-      vi.mocked(api.registerBook).mockResolvedValue(7);
+      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
       renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.addBookToCollection).toHaveBeenCalledWith(3, 7));
+      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null));
       expect(await screen.findByText("Added 1 book.")).toBeInTheDocument();
     });
 
@@ -290,7 +290,7 @@ describe("BookshelfToolbar", () => {
       await windowEvent("drop", ["/a.zip"]);
 
       expect(await screen.findByText("/a.zip")).toBeInTheDocument();
-      expect(api.registerBook).not.toHaveBeenCalled();
+      expect(api.registerBooks).not.toHaveBeenCalled();
     });
 
     it("ignores drops while the reader is shown", async () => {
@@ -298,7 +298,7 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      expect(api.registerBook).not.toHaveBeenCalled();
+      expect(api.registerBooks).not.toHaveBeenCalled();
     });
 
     it("shows where a drop goes while something is dragged over the bookshelf", async () => {
@@ -320,7 +320,7 @@ describe("BookshelfToolbar", () => {
     });
 
     it("adds books dropped while a series is open to that series", async () => {
-      vi.mocked(api.registerBook).mockResolvedValue(7);
+      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
       const preloadedState = onBookshelf();
       preloadedState.series = {
         series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],
@@ -335,7 +335,7 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.setSeriesForBook).toHaveBeenCalledWith(7, 5));
+      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5));
     });
   });
 });

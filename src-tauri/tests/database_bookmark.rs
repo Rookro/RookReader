@@ -99,7 +99,9 @@ async fn test_delete_book_removes_bookmarks() {
     repository.create(book_id, "Page 1", 0, None).await.unwrap();
     repository.create(book_id, "Page 9", 8, None).await.unwrap();
 
-    assert_eq!(books.delete(book_id).await.unwrap(), None);
+    let deleted = books.delete_many(&[book_id]).await.unwrap();
+    assert_eq!(deleted.deleted_count, 1);
+    assert!(deleted.thumbnail_paths.is_empty());
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bookmarks WHERE book_id = ?")
         .bind(book_id)

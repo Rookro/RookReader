@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM book_tags\n            WHERE book_id IN (\n                SELECT CAST(json_extract(value, '$.bookId') AS INTEGER)\n                FROM json_each(?)\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "b92c610e989437712271cdd0006eee72eac85ca55cd04679e42c55d1148b2837"
+}

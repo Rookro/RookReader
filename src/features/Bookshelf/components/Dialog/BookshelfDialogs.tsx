@@ -46,7 +46,7 @@ export default function BookshelfDialogs({
       />
       <SetBookTagsDialog
         open={dialogType === "set-tags"}
-        bookIds={dialogBookIds}
+        books={dialogBooks}
         availableTags={availableTags}
         onClose={onBookDialogClose}
       />

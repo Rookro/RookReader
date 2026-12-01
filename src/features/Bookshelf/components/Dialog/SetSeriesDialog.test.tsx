@@ -98,37 +98,34 @@ describe("SetSeriesDialog", () => {
   });
 
   it("should select a series and update on OK", async () => {
-    vi.mocked(api.setSeriesForBook).mockResolvedValue(null);
+    vi.mocked(api.setSeriesForBooks).mockResolvedValue(null);
 
     renderWithProviders(<SetSeriesDialog {...defaultProps} />);
 
     await user.click(screen.getByText("Series B"));
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(101, 2);
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(102, 2);
+    expect(api.setSeriesForBooks).toHaveBeenCalledTimes(1);
+    expect(api.setSeriesForBooks).toHaveBeenCalledWith([101, 102], 2);
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
   it("should clear series when 'No Series' is selected", async () => {
-    vi.mocked(api.setSeriesForBook).mockResolvedValue(null);
+    vi.mocked(api.setSeriesForBooks).mockResolvedValue(null);
 
     renderWithProviders(<SetSeriesDialog {...defaultProps} />);
 
     await user.click(screen.getByText(/No Series/i));
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(101, null);
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(102, null);
+    expect(api.setSeriesForBooks).toHaveBeenCalledTimes(1);
+    expect(api.setSeriesForBooks).toHaveBeenCalledWith([101, 102], null);
   });
 
-  it("should create a new series, refetch the list, and select it", async () => {
-    vi.mocked(api.createSeries).mockResolvedValue(createMockSeries({ id: 3 }));
-    vi.mocked(api.getAllSeries).mockResolvedValue([
-      ...mockSeries,
-      { id: 3, name: "New Series", createdAt: "2026-03-01T15:30:00Z" },
-    ]);
-    vi.mocked(api.setSeriesForBook).mockResolvedValue(null);
+  it("should create a new series without refetching getAllSeries and select it", async () => {
+    const created = createMockSeries({ id: 3, name: "New Series" });
+    vi.mocked(api.createSeries).mockResolvedValue(created);
+    vi.mocked(api.setSeriesForBooks).mockResolvedValue(null);
 
     const { store } = renderWithProviders(<SetSeriesDialog {...defaultProps} />);
 
@@ -139,15 +136,16 @@ describe("SetSeriesDialog", () => {
     await user.click(screen.getByText(/Create/i));
 
     expect(api.createSeries).toHaveBeenCalledWith("New Series");
-    await waitFor(() => expect(store.getState().series.series).toHaveLength(3));
+    expect(api.getAllSeries).not.toHaveBeenCalled();
+    await waitFor(() => expect(store.getState().series.series).toContainEqual(created));
 
     // The new series is the selected radio, so OK assigns it.
     await user.click(screen.getByRole("button", { name: /ok/i }));
-    expect(api.setSeriesForBook).toHaveBeenCalledWith(101, 3);
+    expect(api.setSeriesForBooks).toHaveBeenCalledWith([101, 102], 3);
   });
 
   it("should log error if update fails", async () => {
-    vi.mocked(api.setSeriesForBook).mockRejectedValue(new Error("Update failed"));
+    vi.mocked(api.setSeriesForBooks).mockRejectedValue(new Error("Update failed"));
 
     renderWithProviders(<SetSeriesDialog {...defaultProps} />);
 
@@ -162,7 +160,7 @@ describe("SetSeriesDialog", () => {
   });
 
   it("reports a save failure and keeps the dialog open", async () => {
-    vi.mocked(api.setSeriesForBook).mockRejectedValue(new Error("Update failed"));
+    vi.mocked(api.setSeriesForBooks).mockRejectedValue(new Error("Update failed"));
     const onClose = vi.fn();
 
     const { store } = renderWithProviders(<SetSeriesDialog {...defaultProps} onClose={onClose} />);
@@ -199,7 +197,7 @@ describe("SetSeriesDialog", () => {
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
     expect(defaultProps.onClose).toHaveBeenCalled();
-    expect(api.setSeriesForBook).not.toHaveBeenCalled();
+    expect(api.setSeriesForBooks).not.toHaveBeenCalled();
   });
 
   it("should not create series if name is empty", async () => {

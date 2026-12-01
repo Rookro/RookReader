@@ -35,6 +35,11 @@ export interface SetCollectionsDialogProps {
   onClose: () => void;
 }
 
+const loadCollectionsBatch = async (ids: number[]): Promise<Map<number, number[]>> => {
+  const rows = await api.getCollectionsForBooks(ids);
+  return new Map(rows.map((row) => [row.bookId, row.collectionIds]));
+};
+
 /** Dialog for setting the collections that contain books */
 export default function SetCollectionsDialog({
   open,
@@ -48,7 +53,7 @@ export default function SetCollectionsDialog({
     open,
     bookIds,
     ids: availableCollections.map((collection) => collection.id),
-    load: api.getCollectionsForBook,
+    loadBatch: loadCollectionsBatch,
     loadErrorMessage: "Failed to fetch collections for books",
   });
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);

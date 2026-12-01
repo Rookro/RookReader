@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                WITH target(book_id, ord) AS (\n                    SELECT b.id, ROW_NUMBER() OVER (ORDER BY CAST(j.key AS INTEGER))\n                    FROM json_each(?) AS j\n                    JOIN books AS b ON b.id = j.value\n                    WHERE b.series_id IS NOT ? OR b.series_order IS NULL\n                ),\n                base(max_order) AS (\n                    SELECT COALESCE(MAX(series_order), 0)\n                    FROM books\n                    WHERE series_id = ?\n                )\n                UPDATE books\n                SET series_id = ?,\n                    series_order = target.ord + base.max_order\n                FROM target, base\n                WHERE books.id = target.book_id\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "d4d58d3eda8e624b6fd6ec57fa2cee9f2fd411d5944dfc30dc1876e8f4614a86"
+}

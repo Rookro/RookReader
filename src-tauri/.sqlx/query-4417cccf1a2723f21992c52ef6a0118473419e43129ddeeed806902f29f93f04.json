@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT OR IGNORE INTO book_tags (book_id, tag_id)\n            SELECT b.id, t.id\n            FROM json_each(?) AS u\n            JOIN books AS b ON b.id = CAST(json_extract(u.value, '$.bookId') AS INTEGER)\n            JOIN json_each(u.value, '$.tagIds') AS tid\n            JOIN tags AS t ON t.id = CAST(tid.value AS INTEGER)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4417cccf1a2723f21992c52ef6a0118473419e43129ddeeed806902f29f93f04"
+}

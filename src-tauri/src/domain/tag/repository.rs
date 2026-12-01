@@ -1,7 +1,7 @@
 use crate::error::Result;
 use async_trait::async_trait;
 
-use super::entity::Tag;
+use super::entity::{BookTagsUpdate, Tag};
 
 /// Defines the data access operations for the `Tag` aggregate.
 #[cfg_attr(test, mockall::automock)]
@@ -34,12 +34,12 @@ pub trait TagRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_all(&self) -> Result<Vec<Tag>>;
 
-    /// Updates the tags associated with a specific book.
+    /// Replaces the tags associated with multiple books within a single transaction.
     ///
     /// # Arguments
     ///
-    /// * `book_id` - The unique identifier of the book.
-    /// * `tag_ids` - A slice of tag IDs to associate with the book.
+    /// * `updates` - Per-book target tag IDs. Duplicate `book_id` entries resolve
+    ///   last-entry-wins; duplicate and nonexistent book or tag IDs are skipped.
     ///
     /// # Returns
     ///
@@ -48,22 +48,7 @@ pub trait TagRepository: Send + Sync {
     /// # Errors
     ///
     /// Returns an `Err` if the database execution fails.
-    async fn set_tags_for_book(&self, book_id: i64, tag_ids: &[i64]) -> Result<()>;
-
-    /// Retrieves the IDs of all tags associated with a specific book.
-    ///
-    /// # Arguments
-    ///
-    /// * `book_id` - The unique identifier of the book.
-    ///
-    /// # Returns
-    ///
-    /// A `Result` containing a vector of tag IDs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an `Err` if the database query fails.
-    async fn get_tags_for_book(&self, book_id: i64) -> Result<Vec<i64>>;
+    async fn set_tags_for_books(&self, updates: &[BookTagsUpdate]) -> Result<()>;
 
     /// Deletes a tag from the database.
     ///
