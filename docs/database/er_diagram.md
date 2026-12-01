@@ -124,5 +124,8 @@ Besides the implicit indexes SQLite creates for primary keys and `UNIQUE` column
 | Index | Definition |
 | --- | --- |
 | `idx_reading_state_last_opened_at` | `reading_state (last_opened_at DESC)` |
-| `idx_bookmarks_book_id` | `bookmarks (book_id)` |
-| `idx_books_series_id` | `books (series_id)` |
+| `idx_collection_items_book_id` | `collection_items (book_id, collection_id)` |
+| `idx_collection_items_collection_added` | `collection_items (collection_id, added_at DESC, book_id)` |
+| `idx_book_tags_tag_id` | `book_tags (tag_id)` |
+| `idx_books_series_id_order` | `books (series_id, series_order, display_name)` |
+| `idx_bookmarks_book_order` | `bookmarks (book_id, page_index, created_at, id)` |
