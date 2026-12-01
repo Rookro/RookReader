@@ -350,6 +350,15 @@ mod tests {
 
         assert_eq!(book1.series_order, Some(1));
         assert_eq!(book2.series_order, Some(2));
+
+        // Non-adjacent duplicate must also keep the first-seen position.
+        repo.set_series_order(vec![b2, b1, b2]).await.unwrap();
+
+        let book1 = book_repo.get_by_id(b1).await.unwrap().unwrap();
+        let book2 = book_repo.get_by_id(b2).await.unwrap().unwrap();
+
+        assert_eq!(book2.series_order, Some(1));
+        assert_eq!(book1.series_order, Some(2));
     }
 
     #[tokio::test]

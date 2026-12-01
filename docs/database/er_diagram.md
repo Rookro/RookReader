@@ -121,11 +121,11 @@ written by application code.
 
 Besides the implicit indexes SQLite creates for primary keys and `UNIQUE` columns:
 
-| Index | Definition |
-| --- | --- |
-| `idx_reading_state_last_opened_at` | `reading_state (last_opened_at DESC)` |
-| `idx_collection_items_book_id` | `collection_items (book_id, collection_id)` |
-| `idx_collection_items_collection_added` | `collection_items (collection_id, added_at DESC, book_id)` |
-| `idx_book_tags_tag_id` | `book_tags (tag_id)` |
-| `idx_books_series_id_order` | `books (series_id, series_order, display_name)` |
-| `idx_bookmarks_book_order` | `bookmarks (book_id, page_index, created_at, id)` |
+| Index | Definition | Purpose |
+| --- | --- | --- |
+| `idx_reading_state_last_opened_at` | `reading_state (last_opened_at DESC)` | Orders recently read books by last opened time |
+| `idx_collection_items_book_id` | `collection_items (book_id, collection_id)` | Covering scan for per-book collection lookups and `books` `ON DELETE CASCADE` |
+| `idx_collection_items_collection_added` | `collection_items (collection_id, added_at DESC, book_id)` | Covering ordered scan for listing books in a collection by newest added |
+| `idx_book_tags_tag_id` | `book_tags (tag_id)` | Accelerates `tags` `ON DELETE CASCADE` lookups |
+| `idx_books_series_id_order` | `books (series_id, series_order, display_name)` | Orders books within a series, computes `MAX(series_order)`, and supports series deletion |
+| `idx_bookmarks_book_order` | `bookmarks (book_id, page_index, created_at, id)` | Orders bookmarks for a book and supports `books` `ON DELETE CASCADE` |
