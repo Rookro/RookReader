@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
-import { readingProgressChanged } from "../../store/actions";
+import { bookOpened, readingProgressChanged } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import { type AppStore, createTestStore } from "../../test/utils";
 import { ErrorCode } from "../../types/Error";
@@ -22,6 +22,52 @@ describe("HistoryReducer", () => {
   // Verify that initial state is returned correctly
   it("should return the initial state", () => {
     expect(historyReducer(undefined, { type: "unknown" })).toEqual(initialState);
+  });
+
+  describe("an opened book", () => {
+    const at = (id: number, lastOpenedAt: string) => createMockBookWithState({ id, lastOpenedAt });
+    const ids = (state: ReturnType<typeof historyReducer>) =>
+      state.recentlyReadBooks.map((b) => b.id);
+
+    it("moves an opened book to the top without duplicating it", () => {
+      const state = {
+        ...initialState,
+        recentlyReadBooks: [at(1, "2026-01-03T00:00:00Z"), at(2, "2026-01-02T00:00:00Z")],
+      };
+      const nextState = historyReducer(
+        state,
+        bookOpened({ book: at(2, "2026-01-04T00:00:00Z"), updateHistory: true }),
+      );
+      expect(ids(nextState)).toEqual([2, 1]);
+      expect(nextState.recentlyReadBooks[0].lastOpenedAt).toBe("2026-01-04T00:00:00Z");
+    });
+
+    it("adds an unlisted opened book", () => {
+      const state = { ...initialState, recentlyReadBooks: [at(1, "2026-01-03T00:00:00Z")] };
+      const nextState = historyReducer(
+        state,
+        bookOpened({ book: at(3, "2026-01-04T00:00:00Z"), updateHistory: true }),
+      );
+      expect(ids(nextState)).toEqual([3, 1]);
+    });
+
+    it("places a book opened earlier after a newer entry", () => {
+      const state = { ...initialState, recentlyReadBooks: [at(2, "2026-01-05T00:00:00Z")] };
+      const nextState = historyReducer(
+        state,
+        bookOpened({ book: at(1, "2026-01-04T00:00:00Z"), updateHistory: true }),
+      );
+      expect(ids(nextState)).toEqual([2, 1]);
+    });
+
+    it("leaves the history alone without updateHistory", () => {
+      const state = { ...initialState, recentlyReadBooks: [at(1, "2026-01-03T00:00:00Z")] };
+      const nextState = historyReducer(
+        state,
+        bookOpened({ book: at(2, "2026-01-04T00:00:00Z"), updateHistory: false }),
+      );
+      expect(nextState).toEqual(state);
+    });
   });
 
   // Verify that readingProgressChanged patches the matching book in place.

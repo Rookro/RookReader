@@ -1091,10 +1091,9 @@ describe("ReaderReducer", () => {
       });
 
       it("restoreLastBook opens the newest book when history and restore are on", async () => {
-        vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(
           createMockBookWithState({ filePath: "/last/book.zip" }),
-          createMockBookWithState({ filePath: "/older/book.zip" }),
-        ]);
+        );
         store = storeWith(true, true);
 
         await store.dispatch(restoreLastBook());
@@ -1114,18 +1113,18 @@ describe("ReaderReducer", () => {
 
           await store.dispatch(restoreLastBook());
 
-          expect(api.getRecentlyReadBooks).not.toHaveBeenCalled();
+          expect(api.getLatestReadBook).not.toHaveBeenCalled();
           expect(store.getState().reader.history).toEqual([]);
         }
       });
 
       it("restoreLastBook opens nothing when no book was read", async () => {
-        vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([]);
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
         store = storeWith(true, true);
 
         await store.dispatch(restoreLastBook());
 
-        expect(api.getRecentlyReadBooks).toHaveBeenCalledTimes(1);
+        expect(api.getLatestReadBook).toHaveBeenCalledTimes(1);
         expect(store.getState().reader.history).toEqual([]);
       });
     });

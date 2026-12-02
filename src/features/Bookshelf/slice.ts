@@ -1,7 +1,13 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection } from "../../domain/entities";
-import { booksSeriesUpdated, booksTagsUpdated, readingProgressChanged } from "../../store/actions";
+import {
+  bookOpened,
+  booksSeriesUpdated,
+  booksTagsUpdated,
+  bookThumbnailUpdated,
+  readingProgressChanged,
+} from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { createCommandError, type ErrorCode } from "../../types/Error";
 
@@ -246,6 +252,22 @@ const collectionSlice = createSlice({
           book.lastReadPageIndex = action.payload.lastReadPageIndex;
           book.cfi = action.payload.cfi;
           book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
+        }
+      })
+      .addCase(bookOpened, (state, action) => {
+        const { book } = action.payload;
+        const index = state.books.findIndex((b) => b.id === book.id);
+        if (index !== -1) {
+          state.books[index] = book;
+        } else if (state.booksCollection?.id === null) {
+          // Opening a book never adds it to a collection, only to "All books".
+          state.books.push(book);
+        }
+      })
+      .addCase(bookThumbnailUpdated, (state, action) => {
+        const book = state.books.find((b) => b.id === action.payload.bookId);
+        if (book) {
+          book.thumbnailPath = action.payload.thumbnailPath;
         }
       })
       .addCase(booksTagsUpdated, (state, action) => {

@@ -1,5 +1,5 @@
 import { createAction } from "@reduxjs/toolkit";
-import type { ReadingState } from "../domain/entities";
+import type { BookWithState, ReadingState } from "../domain/entities";
 
 /**
  * Dispatched when the backend reports a reading-progress update for a book
@@ -23,3 +23,20 @@ export const booksSeriesUpdated = createAction<{
   bookIds: number[];
   seriesId: number | null;
 }>("app/booksSeriesUpdated");
+
+/**
+ * Dispatched when the backend reports an opened book (the `book-opened` Tauri event).
+ * The bookshelf and history slices update the book in place instead of re-fetching;
+ * `updateHistory` says whether the open belongs in the history.
+ */
+export const bookOpened = createAction<{ book: BookWithState; updateHistory: boolean }>(
+  "app/bookOpened",
+);
+
+/**
+ * Dispatched when a book's cover was written in the background (the
+ * `book-thumbnail-updated` Tauri event), so the bookshelf shows it without re-fetching.
+ */
+export const bookThumbnailUpdated = createAction<{ bookId: number; thumbnailPath: string }>(
+  "app/bookThumbnailUpdated",
+);

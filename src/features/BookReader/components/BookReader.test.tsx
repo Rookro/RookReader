@@ -114,11 +114,11 @@ describe("BookReader", () => {
   it("dispatches restoreLastBook on mount", async () => {
     const state = createBasePreloadedState();
     state.settings.startup.restoreLastBook = true;
-    vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([]);
+    vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
 
     renderWithProviders(<BookReader />, { preloadedState: state });
 
-    await waitFor(() => expect(api.getRecentlyReadBooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalledTimes(1));
   });
 
   it("watches the navigator folder even while FileNavigator is not mounted", async () => {
@@ -248,24 +248,24 @@ describe("BookReader", () => {
       preloadedState.reader.historyIndex = 0;
       renderWithProviders(<BookReader />, { preloadedState });
 
-      await waitFor(() => expect(api.getRecentlyReadBooks).toHaveBeenCalled());
+      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
     });
 
     it("waits for the last book to be restored", async () => {
-      let finishLookup: (books: BookWithState[]) => void = () => {};
-      vi.mocked(api.getRecentlyReadBooks).mockReturnValueOnce(
-        new Promise<BookWithState[]>((resolve) => {
+      let finishLookup: (book: BookWithState | null) => void = () => {};
+      vi.mocked(api.getLatestReadBook).mockReturnValueOnce(
+        new Promise<BookWithState | null>((resolve) => {
           finishLookup = resolve;
         }),
       );
       renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
 
-      await waitFor(() => expect(api.getRecentlyReadBooks).toHaveBeenCalled());
+      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
 
-      await act(async () => finishLookup([]));
+      await act(async () => finishLookup(null));
       expect(await screen.findByText(howToOpen)).toBeInTheDocument();
     });
   });

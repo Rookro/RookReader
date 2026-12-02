@@ -2,10 +2,11 @@ import type { Event } from "@tauri-apps/api/event";
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "../../../bindings/bindings";
-import type { ReadingState } from "../../../domain/entities";
+import type { BookWithState, ReadingState } from "../../../domain/entities";
 import { type TauriEvent, useTauriEvent } from "../../../hooks/useTauriEvent";
-import { readingProgressChanged } from "../../../store/actions";
+import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
+import { createMockBookWithState } from "../../../test/factories";
 import { fetchSeries } from "../../Bookshelf/seriesSlice";
 import { fetchBooksInSelectedCollection, fetchCollections } from "../../Bookshelf/slice";
 import { fetchTags } from "../../Bookshelf/tagSlice";
@@ -53,11 +54,16 @@ describe("useLibrarySync", () => {
   let mockSelectedCollectionId: number | null = 1;
   let mockRecordReadingHistory = true;
   let mockHistoryIds: number[] = [42];
+  let mockCollectionStatus = "succeeded";
+  let mockIsRefreshing = false;
+  let mockHistoryStatus = "succeeded";
 
   const getMockState = () =>
     ({
       collection: {
         selectedId: mockSelectedCollectionId,
+        status: mockCollectionStatus,
+        isRefreshing: mockIsRefreshing,
       },
       settings: {
         history: {
@@ -66,6 +72,7 @@ describe("useLibrarySync", () => {
       },
       history: {
         recentlyReadBooks: mockHistoryIds.map((id) => ({ id })),
+        status: mockHistoryStatus,
       },
     }) as unknown as RootState;
 
@@ -96,6 +103,9 @@ describe("useLibrarySync", () => {
     mockSelectedCollectionId = 1;
     mockRecordReadingHistory = true;
     mockHistoryIds = [42];
+    mockCollectionStatus = "succeeded";
+    mockIsRefreshing = false;
+    mockHistoryStatus = "succeeded";
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
     vi.mocked(useAppStore).mockReturnValue(createMockStore());
     vi.mocked(useAppSelector).mockImplementation((selector) => selector(getMockState()));
@@ -270,7 +280,7 @@ describe("useLibrarySync", () => {
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
-  it("listens to exactly the six library events", () => {
+  it("listens to exactly the eight library events", () => {
     renderHook(() => useLibrarySync());
 
     const listened = new Set(vi.mocked(useTauriEvent).mock.calls.map(([event]) => event));
@@ -282,8 +292,97 @@ describe("useLibrarySync", () => {
         events.booksChanged,
         events.readingHistoryChanged,
         events.readingProgressChanged,
+        events.bookOpened,
+        events.bookThumbnailUpdated,
       ]),
     );
+  });
+
+  describe("an opened book", () => {
+    const book: BookWithState = createMockBookWithState({ id: 7 });
+    const opened = (recordedHistory: boolean) => ({ payload: { book, recordedHistory } });
+    const fetchesOf = (type: string) =>
+      mockDispatch.mock.calls.filter(([action]) => action.type === type).length;
+
+    it("patches the lists synchronously on bookOpened without refetching", () => {
+      const { fire } = renderAndCaptureHandlers();
+
+      fire("bookOpened", opened(true));
+      expect(mockDispatch.mock.calls).toEqual([[bookOpened({ book, updateHistory: true })]]);
+
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(mockDispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not update the history when recording was turned off after the open", () => {
+      mockRecordReadingHistory = false;
+      const { fire } = renderAndCaptureHandlers();
+
+      fire("bookOpened", opened(true));
+
+      expect(mockDispatch).toHaveBeenCalledWith(bookOpened({ book, updateHistory: false }));
+    });
+
+    it.each([
+      ["loading", false],
+      ["succeeded", true],
+    ])(
+      "refetches the books once when an open lands during a books fetch (status %s, refreshing %s)",
+      (status, refreshing) => {
+        mockCollectionStatus = status;
+        mockIsRefreshing = refreshing;
+        const { fire } = renderAndCaptureHandlers();
+
+        fire("bookOpened", opened(true));
+        expect(mockDispatch).toHaveBeenCalledTimes(1);
+
+        vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+        expect(mockDispatch).toHaveBeenCalledTimes(2);
+        expect(mockDispatch).toHaveBeenLastCalledWith(fetchBooksInSelectedCollection(1));
+        expect(fetchesOf("fetchRecentlyReadBooks")).toBe(0);
+      },
+    );
+
+    it("refetches the history once when a recorded open lands during a history fetch", () => {
+      mockHistoryStatus = "loading";
+      const { fire } = renderAndCaptureHandlers();
+
+      fire("bookOpened", opened(true));
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
+
+      mockDispatch.mockClear();
+      fire("bookOpened", opened(false));
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(0);
+    });
+
+    it("patches the thumbnail synchronously, refetching the books only during a books fetch", () => {
+      const { fire } = renderAndCaptureHandlers();
+      const payload = { bookId: 1, thumbnailPath: "/t.jpg" };
+
+      fire("bookThumbnailUpdated", { payload });
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(mockDispatch.mock.calls).toEqual([[bookThumbnailUpdated(payload)]]);
+
+      mockDispatch.mockClear();
+      mockCollectionStatus = "loading";
+      fire("bookThumbnailUpdated", { payload });
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(1);
+    });
+
+    it("keeps pending list refetches when a book opens", () => {
+      const { fire } = renderAndCaptureHandlers();
+
+      fire("booksChanged");
+      fire("readingHistoryChanged");
+      fire("bookOpened", opened(true));
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+
+      expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(1);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
+    });
   });
 
   it("does not fetch history on readingHistoryChanged if recordReadingHistory is false", () => {

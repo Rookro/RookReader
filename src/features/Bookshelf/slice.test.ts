@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection, Series, Tag } from "../../domain/entities";
-import { booksSeriesUpdated, booksTagsUpdated, readingProgressChanged } from "../../store/actions";
+import {
+  bookOpened,
+  booksSeriesUpdated,
+  booksTagsUpdated,
+  bookThumbnailUpdated,
+  readingProgressChanged,
+} from "../../store/actions";
 import { createMockBookWithState, createMockCollection, createMockTag } from "../../test/factories";
 import { type AppStore, createBasePreloadedState, createTestStore } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
@@ -151,6 +157,63 @@ describe("CollectionReducer", () => {
       }),
     );
     expect(nextState.books[0].lastReadPageIndex).toBe(3);
+  });
+
+  describe("an opened book", () => {
+    it.each([[{ id: 5 }], [{ id: null }]])(
+      "replaces a listed book on bookOpened (booksCollection %o)",
+      (booksCollection) => {
+        const state = {
+          ...collectionInitialState,
+          booksCollection,
+          books: [createMockBookWithState({ id: 1, displayName: "Old" })],
+        };
+        const nextState = collectionReducer(
+          state,
+          bookOpened({
+            book: createMockBookWithState({ id: 1, displayName: "New" }),
+            updateHistory: true,
+          }),
+        );
+        expect(nextState.books.map((b) => b.displayName)).toEqual(["New"]);
+      },
+    );
+
+    it.each([
+      ["all books loaded", { id: null }, null, [1, 2]],
+      ["nothing loaded yet", null, null, [1]],
+      ["a collection shown", { id: 5 }, 5, [1]],
+    ] as const)(
+      "adds an unlisted book on bookOpened only while all books are loaded (%s)",
+      (_, booksCollection, selectedId, ids) => {
+        const state = {
+          ...collectionInitialState,
+          booksCollection,
+          selectedId,
+          books: [createMockBookWithState({ id: 1 })],
+        };
+        const nextState = collectionReducer(
+          state,
+          bookOpened({ book: createMockBookWithState({ id: 2 }), updateHistory: true }),
+        );
+        expect(nextState.books.map((b) => b.id)).toEqual(ids);
+      },
+    );
+
+    it("sets the thumbnail of a listed book on bookThumbnailUpdated", () => {
+      const state = {
+        ...collectionInitialState,
+        books: [createMockBookWithState({ id: 1, thumbnailPath: null })],
+      };
+      const nextState = collectionReducer(
+        state,
+        bookThumbnailUpdated({ bookId: 1, thumbnailPath: "/t.jpg" }),
+      );
+      expect(nextState.books[0].thumbnailPath).toBe("/t.jpg");
+      expect(
+        collectionReducer(state, bookThumbnailUpdated({ bookId: 9, thumbnailPath: "/t.jpg" })),
+      ).toEqual(state);
+    });
   });
 
   describe("grid stays mounted while books reload", () => {
