@@ -5,7 +5,10 @@ use tokio::sync::{RwLock, Semaphore};
 use serde::Serialize;
 use tauri::{Manager, State};
 
-use crate::commands::events::{emit, BooksChanged, ReadingHistoryChanged, ReadingProgressChanged};
+use crate::commands::events::{
+    emit, BookOpened, BookThumbnailUpdated, BooksChanged, ReadingHistoryChanged,
+    ReadingProgressChanged,
+};
 use crate::container::describe::describe;
 use crate::container::traits::Container;
 use crate::domain::book::entity::{BookWithState, Direction, NewBook};
@@ -226,7 +229,7 @@ pub async fn open_book<R: tauri::Runtime>(
 }
 
 /// Records the book at `file_path` in the library and, while reading history is on, in
-/// the history.
+/// the history, then announces it with [`BookOpened`].
 ///
 /// When the `v2` cover thumbnail is not on disk yet and the book has image entries, the
 /// book is recorded immediately (preserving any existing database `thumbnail_path`) and
@@ -275,10 +278,16 @@ async fn record_opened_book<R: tauri::Runtime>(
         book.reading_direction = Some(direction);
     }
 
-    emit(app, &BooksChanged);
-    if records_history {
-        emit(app, &ReadingHistoryChanged);
-    }
+    emit(
+        app,
+        &BookOpened {
+            book: BookWithState {
+                landscape_bits: None,
+                ..book.clone()
+            },
+            recorded_history: records_history,
+        },
+    );
 
     if existing_cover.is_none() && !container.get_entries().is_empty() {
         tauri::async_runtime::spawn(generate_and_store_cover(
@@ -307,7 +316,13 @@ async fn generate_and_store_cover<R: tauri::Runtime>(
         return;
     };
     match repo.update_thumbnail_path(&file_path, &cover_path).await {
-        Ok(Some(_)) => emit(&app, &BooksChanged),
+        Ok(Some(book_id)) => emit(
+            &app,
+            &BookThumbnailUpdated {
+                book_id,
+                thumbnail_path: cover_path,
+            },
+        ),
         Ok(None) => thumbnails::remove(cover_path).await,
         Err(e) => {
             log::warn!("Could not store the thumbnail path of {file_path}: {e}");
@@ -501,6 +516,29 @@ pub async fn get_recently_read_books(
     repo.get_recently_read_books().await
 }
 
+/// Retrieves the most recently opened book, for restoring it at startup.
+///
+/// # Arguments
+///
+/// * `repo` - The managed book repository state.
+///
+/// # Returns
+///
+/// A `Result` containing the book without its `landscape_bits`, or `None` when no book
+/// has been opened.
+///
+/// # Errors
+///
+/// This function will return an `Err` if the underlying repository operation fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_latest_read_book(
+    repo: State<'_, Arc<dyn BookRepository>>,
+) -> Result<Option<BookWithState>> {
+    log::debug!("Get the latest read book.");
+    repo.get_latest_read_book().await
+}
+
 /// Retrieves all books, including their reading states.
 ///
 /// # Arguments
@@ -562,7 +600,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::commands::events::test_support::record_events;
+    use crate::commands::events::test_support::{record_events, record_payloads};
     use crate::domain::book::entity::{ItemType, ReadingState};
     use crate::domain::book::repository::MockBookRepository;
     use crate::error::ErrorCode;
@@ -754,6 +792,22 @@ mod tests {
 
         let result = get_recently_read_books(state).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_get_latest_read_book() {
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_get_latest_read_book()
+            .times(1)
+            .returning(|| Ok(Some(stored_book("/latest.zip", None))));
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
+        let state = app.state::<Arc<dyn BookRepository>>();
+
+        let book = get_latest_read_book(state).await.unwrap().unwrap();
+        assert_eq!(book.id, 7);
     }
 
     #[tokio::test]
@@ -1157,7 +1211,10 @@ mod tests {
             )
             .times(1)
             .returning(|_, _, _, _, _| Ok(7));
-        let stored = stored_book(&path, Some(Direction::Rtl));
+        let stored = BookWithState {
+            landscape_bits: Some("01".to_string()),
+            ..stored_book(&path, Some(Direction::Rtl))
+        };
         mock_repo
             .expect_get_book_with_state_by_id()
             .with(mockall::predicate::eq(7))
@@ -1167,6 +1224,7 @@ mod tests {
         let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, ltr_settings());
         let events = record_events(app.handle());
+        let payloads = record_payloads(app.handle(), BookOpened::NAME);
 
         let opened = open_book(
             path.clone(),
@@ -1186,10 +1244,17 @@ mod tests {
         assert_eq!(book.id, 7);
         assert_eq!(book.file_path, path);
         assert_eq!(book.reading_direction, Some(Direction::Rtl));
+        assert_eq!(book.landscape_bits.as_deref(), Some("01"));
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        assert_eq!(payloads[0]["book"]["id"], 7);
         assert_eq!(
-            *events.lock().unwrap(),
-            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
+            payloads[0]["book"]["landscapeBits"],
+            serde_json::Value::Null
         );
+        assert_eq!(payloads[0]["book"]["readingDirection"], "rtl");
+        assert_eq!(payloads[0]["recordedHistory"], true);
     }
 
     #[tokio::test]
@@ -1327,6 +1392,7 @@ mod tests {
         let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
         manage_for_opening(&app, mock_repo, history_off_settings());
         let events = record_events(app.handle());
+        let payloads = record_payloads(app.handle(), BookOpened::NAME);
 
         let opened = open_book(
             path,
@@ -1339,7 +1405,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(opened.book.unwrap().id, 7);
-        assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
+        assert_eq!(payloads.lock().unwrap()[0]["recordedHistory"], false);
     }
 
     #[tokio::test]
@@ -1383,7 +1450,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(opened.book.unwrap().reading_direction, Some(Direction::Ltr));
-        assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
     }
 
     #[tokio::test]
@@ -1484,24 +1551,30 @@ mod tests {
         Arc::new(container)
     }
 
-    /// Records every library list event in order and notifies on the returned channel *after*
-    /// appending each `BooksChanged`, so waiters never race a second listener.
-    fn record_and_watch_books_changed(
+    /// Records the open and list events in order, and sends each `BookThumbnailUpdated`
+    /// payload on the returned channel *after* appending its name, so waiters never race a
+    /// second listener.
+    fn record_and_watch_thumbnail(
         app: &tauri::AppHandle<tauri::test::MockRuntime>,
     ) -> (
         Arc<std::sync::Mutex<Vec<String>>>,
-        std::sync::mpsc::Receiver<()>,
+        std::sync::mpsc::Receiver<serde_json::Value>,
     ) {
         use tauri::Listener;
         let recorded = Arc::new(std::sync::Mutex::new(Vec::new()));
         let (tx, rx) = std::sync::mpsc::channel();
-        for name in [BooksChanged::NAME, ReadingHistoryChanged::NAME] {
+        for name in [
+            BookOpened::NAME,
+            BookThumbnailUpdated::NAME,
+            BooksChanged::NAME,
+            ReadingHistoryChanged::NAME,
+        ] {
             let recorded = Arc::clone(&recorded);
-            let tx = (name == BooksChanged::NAME).then(|| tx.clone());
-            app.listen_any(name, move |_| {
+            let tx = (name == BookThumbnailUpdated::NAME).then(|| tx.clone());
+            app.listen_any(name, move |event| {
                 recorded.lock().unwrap().push(name.to_string());
                 if let Some(tx) = &tx {
-                    let _ = tx.send(());
+                    let _ = tx.send(serde_json::from_str(event.payload()).unwrap());
                 }
             });
         }
@@ -1509,7 +1582,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn open_book_returns_before_background_cover_finishes_then_emits_books_changed() {
+    async fn open_book_returns_before_background_cover_finishes_then_announces_the_cover() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("comic.zip").to_string_lossy().into_owned();
         let app = tauri::test::mock_app();
@@ -1537,13 +1610,13 @@ mod tests {
             .expect_update_thumbnail_path()
             .with(
                 mockall::predicate::eq(path.clone()),
-                mockall::predicate::eq(expected_cover),
+                mockall::predicate::eq(expected_cover.clone()),
             )
             .times(1)
             .returning(|_, _| Ok(Some(7)));
 
         manage_for_opening(&app, mock_repo, ltr_settings());
-        let (events, books_changed_rx) = record_and_watch_books_changed(app.handle());
+        let (events, thumbnail_rx) = record_and_watch_thumbnail(app.handle());
 
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
         let container = gated_cover_container(gate_rx);
@@ -1559,27 +1632,20 @@ mod tests {
         .unwrap();
 
         assert_eq!(book.id, 7);
-        assert_eq!(
-            *events.lock().unwrap(),
-            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
-        );
-        // Consume the synchronous BooksChanged, then unblock cover generation.
-        books_changed_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("initial BooksChanged");
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
         gate_tx.send(()).unwrap();
 
-        books_changed_rx
+        let payload = thumbnail_rx
             .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("background cover BooksChanged");
+            .expect("background cover");
+        assert_eq!(
+            payload,
+            serde_json::json!({ "bookId": 7, "thumbnailPath": expected_cover })
+        );
         assert!(cleanup.path().exists());
         assert_eq!(
             *events.lock().unwrap(),
-            [
-                BooksChanged::NAME,
-                ReadingHistoryChanged::NAME,
-                BooksChanged::NAME,
-            ]
+            [BookOpened::NAME, BookThumbnailUpdated::NAME]
         );
     }
 
@@ -1616,14 +1682,14 @@ mod tests {
             .expect_update_thumbnail_path()
             .with(
                 mockall::predicate::eq(path.clone()),
-                mockall::predicate::eq(expected_cover),
+                mockall::predicate::eq(expected_cover.clone()),
             )
             .times(1)
             .returning(|_, _| Ok(Some(7)));
 
         let settings = history_off_settings();
         manage_for_opening(&app, mock_repo, settings.clone());
-        let (events, books_changed_rx) = record_and_watch_books_changed(app.handle());
+        let (events, thumbnail_rx) = record_and_watch_thumbnail(app.handle());
 
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
         let container = gated_cover_container(gate_rx);
@@ -1638,19 +1704,20 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
-        books_changed_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("initial BooksChanged");
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
         gate_tx.send(()).unwrap();
 
-        books_changed_rx
+        let payload = thumbnail_rx
             .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("background cover BooksChanged");
+            .expect("background cover");
+        assert_eq!(
+            payload,
+            serde_json::json!({ "bookId": 7, "thumbnailPath": expected_cover })
+        );
         assert!(cleanup.path().exists());
         assert_eq!(
             *events.lock().unwrap(),
-            [BooksChanged::NAME, BooksChanged::NAME]
+            [BookOpened::NAME, BookThumbnailUpdated::NAME]
         );
     }
 
@@ -1703,10 +1770,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(
-            *events.lock().unwrap(),
-            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
-        );
+        assert_eq!(*events.lock().unwrap(), [BookOpened::NAME]);
     }
 
     #[tokio::test]

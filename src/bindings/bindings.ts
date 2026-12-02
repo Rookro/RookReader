@@ -325,6 +325,23 @@ export const commands = {
 	 */
 	getRecentlyReadBooks: () => typedError<BookWithState_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_recently_read_books")),
 	/**
+	 *  Retrieves the most recently opened book, for restoring it at startup.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `repo` - The managed book repository state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  A `Result` containing the book without its `landscape_bits`, or `None` when no book
+	 *  has been opened.
+	 * 
+	 *  # Errors
+	 * 
+	 *  This function will return an `Err` if the underlying repository operation fails.
+	 */
+	getLatestReadBook: () => typedError<BookWithState_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("get_latest_read_book")),
+	/**
 	 *  Saves where the reader is in a book and announces it.
 	 * 
 	 *  # Arguments
@@ -725,6 +742,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	bookOpened: makeEvent<BookOpened_Serialize, BookOpened_Deserialize>("book-opened"),
+	bookThumbnailUpdated: makeEvent<BookThumbnailUpdated, BookThumbnailUpdated>("book-thumbnail-updated"),
 	booksChanged: makeEvent<BooksChanged, BooksChanged>("books-changed"),
 	collectionsChanged: makeEvent<CollectionsChanged, CollectionsChanged>("collections-changed"),
 	localeChanged: makeEvent<LocaleChanged, LocaleChanged>("locale-changed"),
@@ -814,12 +833,48 @@ export type BookCollectionsUpdate = {
 	collectionIds: number[],
 };
 
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened = BookOpened_Serialize | BookOpened_Deserialize;
+
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened_Deserialize = {
+	/**  The opened book, without `landscape_bits`: only the reader needs them. */
+	book: BookWithState_Deserialize,
+	/**  Whether the open was recorded in the reading history. */
+	recordedHistory: boolean,
+};
+
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened_Serialize = {
+	/**  The opened book, without `landscape_bits`: only the reader needs them. */
+	book: BookWithState_Serialize,
+	/**  Whether the open was recorded in the reading history. */
+	recordedHistory: boolean,
+};
+
 /**  Desired tag assignments for a single book in a batch update. */
 export type BookTagsUpdate = {
 	/**  The unique identifier of the book. */
 	bookId: number,
 	/**  The complete list of tag IDs that should be attached to the book. */
 	tagIds: number[],
+};
+
+/**  A book's cover thumbnail was written in the background. */
+export type BookThumbnailUpdated = {
+	/**  The book whose cover was written. */
+	bookId: number,
+	/**  The path of the new cover thumbnail. */
+	thumbnailPath: string,
 };
 
 /**
@@ -983,7 +1038,9 @@ export type Bookmark_Serialize = {
 
 /**
  *  A book was registered or deleted, or its collections, tags, series or reading state
- *  changed, so the book list of any collection may differ.
+ *  changed, so the book list of any collection may differ. A book registered by opening
+ *  it, and a cover written in the background, are announced by [`BookOpened`] and
+ *  [`BookThumbnailUpdated`] instead.
  */
 export type BooksChanged = null;
 
@@ -1482,7 +1539,7 @@ export type ReaderSettings_Serialize = {
 	autoDescendSingleFolder: boolean,
 };
 
-/**  The recently-read list changed: a book was opened or deleted, or history was cleared. */
+/**  The recently-read list changed: a book was deleted, or history was cleared. */
 export type ReadingHistoryChanged = null;
 
 /**
