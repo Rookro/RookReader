@@ -697,17 +697,124 @@ async fn update_thumbnail_path_updates_by_file_path() {
         .await
         .unwrap();
 
-    assert!(repository
-        .update_thumbnail_path("/path/to/book.zip", "/thumbs/v2.jpg")
-        .await
-        .unwrap());
+    assert_eq!(
+        repository
+            .update_thumbnail_path("/path/to/book.zip", "/thumbs/v2.jpg")
+            .await
+            .unwrap(),
+        Some(book_id)
+    );
     let book = repository.get_by_id(book_id).await.unwrap().unwrap();
     assert_eq!(book.thumbnail_path.as_deref(), Some("/thumbs/v2.jpg"));
 
-    assert!(!repository
-        .update_thumbnail_path("/path/to/missing.zip", "/thumbs/other.jpg")
+    assert_eq!(
+        repository
+            .update_thumbnail_path("/path/to/missing.zip", "/thumbs/other.jpg")
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn latest_read_book_is_the_most_recently_opened_one_without_its_page_layout() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    let older = repository
+        .record_opened("/older.zip", ItemType::File, "Older", 4, None)
         .await
-        .unwrap());
+        .unwrap();
+    sqlx::query(
+        "UPDATE reading_state SET last_opened_at = '2020-01-01 00:00:00' WHERE book_id = ?",
+    )
+    .bind(older)
+    .execute(&pool)
+    .await
+    .unwrap();
+    repository
+        .register("/never-opened.zip", ItemType::File, "Never", 4, None)
+        .await
+        .unwrap();
+    let newest = repository
+        .record_opened("/newest.zip", ItemType::File, "Newest", 4, None)
+        .await
+        .unwrap();
+    repository.update_page_layout(newest, "0101").await.unwrap();
+
+    let latest = repository.get_latest_read_book().await.unwrap().unwrap();
+
+    assert_eq!(latest.id, newest);
+    assert_eq!(latest.landscape_bits, None);
+}
+
+#[tokio::test]
+async fn latest_read_book_is_none_without_history() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    assert!(repository.get_latest_read_book().await.unwrap().is_none());
+
+    repository
+        .record_opened("/a.zip", ItemType::File, "A", 4, None)
+        .await
+        .unwrap();
+    repository.clear_all_reading_history().await.unwrap();
+
+    assert!(repository.get_latest_read_book().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn lists_leave_out_the_page_layout_that_the_single_book_keeps() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    let collection_repo = SqliteCollectionRepository::new(pool.clone());
+    let series_repo = SqliteSeriesRepository::new(pool.clone());
+    let id = repository
+        .record_opened("/measured.zip", ItemType::File, "Measured", 4, None)
+        .await
+        .unwrap();
+    repository.update_page_layout(id, "0101").await.unwrap();
+    let collection = collection_repo.create("Shelf", "icon").await.unwrap();
+    collection_repo
+        .set_collections_for_books(&[BookCollectionsUpdate {
+            book_id: id,
+            collection_ids: vec![collection.id],
+        }])
+        .await
+        .unwrap();
+    let series_id = series_repo.create("Series").await.unwrap().id;
+    series_repo
+        .set_series_for_books(&[id], Some(series_id))
+        .await
+        .unwrap();
+
+    let lists = [
+        ("all", repository.get_all_books_with_state().await.unwrap()),
+        (
+            "history",
+            repository.get_recently_read_books().await.unwrap(),
+        ),
+        (
+            "collection",
+            collection_repo
+                .get_books_by_collection(collection.id)
+                .await
+                .unwrap(),
+        ),
+        (
+            "series",
+            series_repo.get_books_by_series(series_id).await.unwrap(),
+        ),
+    ];
+    for (name, books) in lists {
+        assert_eq!(books.len(), 1, "{name}");
+        assert_eq!(books[0].landscape_bits, None, "{name}");
+    }
+    let single = repository
+        .get_book_with_state_by_id(id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(single.landscape_bits.as_deref(), Some("0101"));
 }
 
 #[tokio::test]

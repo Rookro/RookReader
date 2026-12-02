@@ -507,7 +507,7 @@ export const restoreLastBook = createAppAsyncThunk(
       return;
     }
     try {
-      const [latest] = await api.getRecentlyReadBooks();
+      const latest = await api.getLatestReadBook();
       if (latest) {
         await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
       }

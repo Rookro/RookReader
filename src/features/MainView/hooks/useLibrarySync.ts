@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { events } from "../../../bindings/bindings";
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
-import { readingProgressChanged } from "../../../store/actions";
+import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { fetchSeries } from "../../Bookshelf/seriesSlice";
 import { fetchBooksInSelectedCollection, fetchCollections } from "../../Bookshelf/slice";
@@ -26,6 +26,8 @@ type DebouncedEvent =
  * '*-changed' event names one list and is debounced per list type so bursts coalesce into one
  * refetch; the finer 'reading-progress-changed' (a page turn) patches the affected book in place
  * synchronously, and refetches the history only when that book is not listed yet.
+ * 'book-opened' and 'book-thumbnail-updated' patch the lists in place too; a list fetch already in
+ * flight may have read the database before the change, so one debounced refetch follows it.
  */
 export const useLibrarySync = () => {
   const dispatch = useAppDispatch();
@@ -106,17 +108,47 @@ export const useLibrarySync = () => {
       dispatch(fetchSeries());
     });
   });
+  const refetchBooks = useCallback(() => {
+    dispatch(fetchBooksInSelectedCollection(store.getState().collection.selectedId));
+  }, [dispatch, store]);
+  const refetchHistory = useCallback(() => {
+    if (store.getState().settings.history.recordReadingHistory) {
+      dispatch(fetchRecentlyReadBooks());
+    }
+  }, [dispatch, store]);
+
   useTauriEvent(events.booksChanged, () => {
-    schedule("booksChanged", () => {
-      dispatch(fetchBooksInSelectedCollection(store.getState().collection.selectedId));
-    });
+    schedule("booksChanged", refetchBooks);
   });
   useTauriEvent(events.readingHistoryChanged, () => {
-    schedule("readingHistoryChanged", () => {
-      if (store.getState().settings.history.recordReadingHistory) {
-        dispatch(fetchRecentlyReadBooks());
-      }
-    });
+    schedule("readingHistoryChanged", refetchHistory);
+  });
+
+  // A books fetch in flight may answer with the list from before the change, and a failed
+  // one left no list to patch.
+  const refetchBooksIfInFlight = useCallback(() => {
+    const { status, isRefreshing } = store.getState().collection;
+    if (status === "loading" || status === "failed" || isRefreshing) {
+      schedule("booksChanged", refetchBooks);
+    }
+  }, [refetchBooks, schedule, store]);
+
+  useTauriEvent(events.bookOpened, (event) => {
+    const state = store.getState();
+    const updateHistory =
+      event.payload.recordedHistory && state.settings.history.recordReadingHistory;
+    dispatch(bookOpened({ book: event.payload.book, updateHistory }));
+    refetchBooksIfInFlight();
+    if (
+      updateHistory &&
+      (state.history.status === "loading" || state.history.status === "failed")
+    ) {
+      schedule("readingHistoryChanged", refetchHistory);
+    }
+  });
+  useTauriEvent(events.bookThumbnailUpdated, (event) => {
+    dispatch(bookThumbnailUpdated(event.payload));
+    refetchBooksIfInFlight();
   });
 
   // A page turn patches the affected book in place; the history is refetched only

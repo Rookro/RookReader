@@ -307,7 +307,8 @@ impl BookRepository for SqliteBookRepository {
             r#"
             SELECT
                 id, file_path, item_type, display_name, total_pages, series_id, series_order,
-                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
                 tag_ids_str as "tag_ids_str?: String"
@@ -324,13 +325,38 @@ impl BookRepository for SqliteBookRepository {
         Ok(books)
     }
 
+    async fn get_latest_read_book(&self) -> Result<Option<BookWithState>> {
+        let book = sqlx::query_as!(
+            BookWithStateRow,
+            r#"
+            SELECT
+                id, file_path, item_type, display_name, total_pages, series_id, series_order,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
+                last_read_page_index, last_opened_at,
+                cfi as "cfi?: String",
+                tag_ids_str as "tag_ids_str?: String"
+            FROM book_with_state_view
+            WHERE last_opened_at IS NOT NULL
+            ORDER BY last_opened_at DESC
+            LIMIT 1
+            "#
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(BookWithState::try_from)
+        .transpose()?;
+        Ok(book)
+    }
+
     async fn get_all_books_with_state(&self) -> Result<Vec<BookWithState>> {
         let books = sqlx::query_as!(
             BookWithStateRow,
             r#"
             SELECT
                 id, file_path, item_type, display_name, total_pages, series_id, series_order,
-                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
                 tag_ids_str as "tag_ids_str?: String"
@@ -346,16 +372,21 @@ impl BookRepository for SqliteBookRepository {
         Ok(books)
     }
 
-    async fn update_thumbnail_path(&self, file_path: &str, thumbnail_path: &str) -> Result<bool> {
-        let result = sqlx::query!(
-            "UPDATE books SET thumbnail_path = ? WHERE file_path = ?",
+    async fn update_thumbnail_path(
+        &self,
+        file_path: &str,
+        thumbnail_path: &str,
+    ) -> Result<Option<i64>> {
+        // `id!`: sqlx would type the returned rowid alias as `Option` (see `bookmark_repository`).
+        let id = sqlx::query_scalar!(
+            r#"UPDATE books SET thumbnail_path = ? WHERE file_path = ? RETURNING id AS "id!""#,
             thumbnail_path,
             file_path
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
 
-        Ok(result.rows_affected() > 0)
+        Ok(id)
     }
 
     async fn delete_many(&self, ids: &[i64]) -> Result<DeletedBooks> {

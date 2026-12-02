@@ -21,6 +21,7 @@ vi.mock("../../bindings/api", async () => {
       recordError: null,
     }),
     getFonts: () => ["Arial", "Times New Roman"],
+    getLatestReadBook: () => null,
     isUpdaterSupported: () => true,
     claimUpdatePrompt: () => true,
     isSettingsUnread: () => false,
@@ -31,7 +32,7 @@ vi.mock("../../bindings/api", async () => {
       name,
       passThrough.has(name)
         ? vi.fn(actual[name])
-        : vi.fn(() => Promise.resolve(defaults[name]?.() ?? [])),
+        : vi.fn(() => Promise.resolve(name in defaults ? defaults[name]?.() : [])),
     ]),
   );
   return { api };

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            ORDER BY id DESC\n            ",
+  "query": "\n            SELECT\n                v.id, v.file_path, v.item_type, v.display_name, v.total_pages, v.series_id, v.series_order,\n                v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL as \"landscape_bits?: String\", v.reading_direction,\n                v.last_read_page_index, v.last_opened_at,\n                v.cfi as \"cfi?: String\",\n                v.tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view v\n            INNER JOIN collection_items ci ON v.id = ci.book_id\n            WHERE ci.collection_id = ?\n            ORDER BY ci.added_at DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -114,15 +114,10 @@
         }
       },
       {
-        "name": "landscape_bits",
+        "name": "landscape_bits?: String",
         "ordinal": 10,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "books",
-            "name": "landscape_bits"
-          }
-        }
+        "type_info": "Null",
+        "origin": "Expression"
       },
       {
         "name": "reading_direction",
@@ -176,7 +171,7 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -197,5 +192,5 @@
       true
     ]
   },
-  "hash": "9f2dc12ac5e5cf7ccee4ed2c408be1ed3de022776f14607d9be135c66bf55047"
+  "hash": "cf678a5fc886d9e9b45c135bef2ee67f419c20fe94f1377f7a7bb708f1ec99c4"
 }

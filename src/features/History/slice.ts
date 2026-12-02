@@ -1,7 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
-import { readingProgressChanged } from "../../store/actions";
+import { bookOpened, readingProgressChanged } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 
 /**
@@ -80,6 +80,18 @@ const historySlice = createSlice({
       })
       .addCase(clearAllHistory.rejected, (state) => {
         state.status = "failed";
+      })
+      .addCase(bookOpened, (state, action) => {
+        if (!action.payload.updateHistory) {
+          return;
+        }
+        const { book } = action.payload;
+        const books = state.recentlyReadBooks.filter((b) => b.id !== book.id);
+        // By time, not at the top: two quick opens can report out of order.
+        const at = Date.parse(book.lastOpenedAt ?? "");
+        const index = books.findIndex((b) => !(Date.parse(b.lastOpenedAt ?? "") > at));
+        books.splice(index === -1 ? books.length : index, 0, book);
+        state.recentlyReadBooks = books;
       })
       .addCase(readingProgressChanged, (state, action) => {
         // Patch a book already in the list; one not listed yet is added by the

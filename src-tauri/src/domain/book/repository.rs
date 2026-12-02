@@ -231,6 +231,17 @@ pub trait BookRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_recently_read_books(&self) -> Result<Vec<BookWithState>>;
 
+    /// Retrieves the most recently opened book, without its `landscape_bits`.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the book, or `None` when no book has been opened.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the database query fails.
+    async fn get_latest_read_book(&self) -> Result<Option<BookWithState>>;
+
     /// Retrieves all books along with their reading state.
     ///
     /// # Returns
@@ -255,12 +266,16 @@ pub trait BookRepository: Send + Sync {
     ///
     /// # Returns
     ///
-    /// `true` if a matching book row was updated, or `false` if no book with `file_path` exists.
+    /// The id of the updated book, or `None` if no book with `file_path` exists.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the database query fails.
-    async fn update_thumbnail_path(&self, file_path: &str, thumbnail_path: &str) -> Result<bool>;
+    async fn update_thumbnail_path(
+        &self,
+        file_path: &str,
+        thumbnail_path: &str,
+    ) -> Result<Option<i64>>;
 
     /// Deletes multiple books by their unique IDs, returning the deleted row count and
     /// their stored thumbnail paths.

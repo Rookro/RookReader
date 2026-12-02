@@ -57,6 +57,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::book_commands::update_reading_direction,
             commands::book_commands::update_page_layout,
             commands::book_commands::get_recently_read_books,
+            commands::book_commands::get_latest_read_book,
             commands::book_commands::update_reading_progress::<tauri::Wry>,
             commands::book_commands::get_all_books_with_state,
             commands::collection_commands::create_collection::<tauri::Wry>,
@@ -93,6 +94,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::events::ReadingProgressChanged,
             commands::events::SettingsChanged,
             commands::events::LocaleChanged,
+            commands::events::BookOpened,
+            commands::events::BookThumbnailUpdated,
         ])
 }
 
@@ -254,6 +257,10 @@ mod bindings_export {
             "collections-changed",
             "books-changed",
             "locale-changed",
+            "getLatestReadBook",
+            "get_latest_read_book",
+            "book-opened",
+            "book-thumbnail-updated",
             // Structured settings-validation error shape surfaced to the frontend.
             "SettingsValidationViolation",
             "ViolationKind",
