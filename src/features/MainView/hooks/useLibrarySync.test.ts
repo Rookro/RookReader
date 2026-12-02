@@ -326,8 +326,9 @@ describe("useLibrarySync", () => {
     it.each([
       ["loading", false],
       ["succeeded", true],
+      ["failed", false],
     ])(
-      "refetches the books once when an open lands during a books fetch (status %s, refreshing %s)",
+      "refetches the books once when an open lands during or after a failed books fetch (status %s, refreshing %s)",
       (status, refreshing) => {
         mockCollectionStatus = status;
         mockIsRefreshing = refreshing;
@@ -343,19 +344,22 @@ describe("useLibrarySync", () => {
       },
     );
 
-    it("refetches the history once when a recorded open lands during a history fetch", () => {
-      mockHistoryStatus = "loading";
-      const { fire } = renderAndCaptureHandlers();
+    it.each(["loading", "failed"])(
+      "refetches the history once when a recorded open lands during or after a failed history fetch (%s)",
+      (status) => {
+        mockHistoryStatus = status;
+        const { fire } = renderAndCaptureHandlers();
 
-      fire("bookOpened", opened(true));
-      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
-      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
+        fire("bookOpened", opened(true));
+        vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+        expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
 
-      mockDispatch.mockClear();
-      fire("bookOpened", opened(false));
-      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
-      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(0);
-    });
+        mockDispatch.mockClear();
+        fire("bookOpened", opened(false));
+        vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+        expect(fetchesOf("fetchRecentlyReadBooks")).toBe(0);
+      },
+    );
 
     it("patches the thumbnail synchronously, refetching the books only during a books fetch", () => {
       const { fire } = renderAndCaptureHandlers();

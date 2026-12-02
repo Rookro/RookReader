@@ -124,10 +124,11 @@ export const useLibrarySync = () => {
     schedule("readingHistoryChanged", refetchHistory);
   });
 
-  // A books fetch in flight may answer with the list from before the change.
+  // A books fetch in flight may answer with the list from before the change, and a failed
+  // one left no list to patch.
   const refetchBooksIfInFlight = useCallback(() => {
     const { status, isRefreshing } = store.getState().collection;
-    if (status === "loading" || isRefreshing) {
+    if (status === "loading" || status === "failed" || isRefreshing) {
       schedule("booksChanged", refetchBooks);
     }
   }, [refetchBooks, schedule, store]);
@@ -138,7 +139,10 @@ export const useLibrarySync = () => {
       event.payload.recordedHistory && state.settings.history.recordReadingHistory;
     dispatch(bookOpened({ book: event.payload.book, updateHistory }));
     refetchBooksIfInFlight();
-    if (updateHistory && state.history.status === "loading") {
+    if (
+      updateHistory &&
+      (state.history.status === "loading" || state.history.status === "failed")
+    ) {
       schedule("readingHistoryChanged", refetchHistory);
     }
   });
