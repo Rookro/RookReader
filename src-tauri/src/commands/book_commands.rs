@@ -307,8 +307,8 @@ async fn generate_and_store_cover<R: tauri::Runtime>(
         return;
     };
     match repo.update_thumbnail_path(&file_path, &cover_path).await {
-        Ok(true) => emit(&app, &BooksChanged),
-        Ok(false) => thumbnails::remove(cover_path).await,
+        Ok(Some(_)) => emit(&app, &BooksChanged),
+        Ok(None) => thumbnails::remove(cover_path).await,
         Err(e) => {
             log::warn!("Could not store the thumbnail path of {file_path}: {e}");
         }
@@ -1540,7 +1540,7 @@ mod tests {
                 mockall::predicate::eq(expected_cover),
             )
             .times(1)
-            .returning(|_, _| Ok(true));
+            .returning(|_, _| Ok(Some(7)));
 
         manage_for_opening(&app, mock_repo, ltr_settings());
         let (events, books_changed_rx) = record_and_watch_books_changed(app.handle());
@@ -1619,7 +1619,7 @@ mod tests {
                 mockall::predicate::eq(expected_cover),
             )
             .times(1)
-            .returning(|_, _| Ok(true));
+            .returning(|_, _| Ok(Some(7)));
 
         let settings = history_off_settings();
         manage_for_opening(&app, mock_repo, settings.clone());
@@ -1725,7 +1725,7 @@ mod tests {
         mock_repo
             .expect_update_thumbnail_path()
             .times(1)
-            .returning(|_, _| Ok(false));
+            .returning(|_, _| Ok(None));
 
         let events = record_events(app.handle());
         generate_and_store_cover(app.handle().clone(), Arc::new(mock_repo), container, path).await;
