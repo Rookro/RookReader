@@ -405,25 +405,21 @@ describe("ReaderReducer", () => {
         expect(state.book).toBeNull();
       });
 
-      // The open-time window is the one that races the viewer's first request: it must
-      // leave the pages the viewer is about to ask for to the viewer.
-      it("leaves the pages the viewer will load out of the opening window", async () => {
-        const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 4 });
-
+      // The viewer starts the preload once the first page is shown; a window sent here
+      // would compete with that page's read.
+      it("sends no preload when a book opens", async () => {
         vi.mocked(api.openBook).mockResolvedValue(
-          opened({ entries: ["p1", "p2", "p3", "p4", "p5", "p6"], book: mockBook }),
+          opened({
+            entries: ["p1", "p2", "p3", "p4", "p5", "p6"],
+            book: createMockBookWithState({ id: 1, lastReadPageIndex: 4 }),
+          }),
         );
 
         store.dispatch(bookPathOpened({ path: "path/to/book.zip", origin: null }));
         await store.dispatch(loadBook("path/to/book.zip"));
 
-        // The test store's default reader shows spreads, so the viewer will ask for two.
-        expect(api.requestPreloadAround).toHaveBeenCalledWith(
-          "path/to/book.zip",
-          4,
-          store.getState().settings.reader.comic.cache.preloadPageCount,
-          2,
-        );
+        expect(store.getState().reader.entries).toHaveLength(6);
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -432,7 +428,7 @@ describe("ReaderReducer", () => {
         { position: undefined, lastRead: 10, centre: 5 },
         { position: undefined, lastRead: -1, centre: 0 },
       ])(
-        "centres the first preload where the book opens ($position, last read $lastRead)",
+        "opens the book where it should ($position, last read $lastRead)",
         async ({ position, lastRead, centre }) => {
           vi.mocked(api.openBook).mockResolvedValue(
             opened({
@@ -447,40 +443,8 @@ describe("ReaderReducer", () => {
           await store.dispatch(loadBook("path/to/book.zip"));
 
           expect(store.getState().reader.index).toBe(centre);
-          expect(api.requestPreloadAround).toHaveBeenCalledWith(
-            "path/to/book.zip",
-            centre,
-            expect.any(Number),
-            expect.any(Number),
-          );
         },
       );
-
-      it("sends no preload for a book another open has replaced", async () => {
-        let resolve: (value: Opened) => void = () => {};
-        vi.mocked(api.openBook).mockReturnValueOnce(
-          new Promise((r) => {
-            resolve = r;
-          }),
-        );
-
-        store.dispatch(bookPathOpened({ path: "path/to/old.zip", origin: null }));
-        const load = store.dispatch(loadBook("path/to/old.zip"));
-        store.dispatch(bookPathOpened({ path: "path/to/new.zip", origin: null }));
-        resolve(opened({ entries: ["p1", "p2"] }));
-        await load;
-
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
-      });
-
-      it("sends no preload for a book with no pages", async () => {
-        vi.mocked(api.openBook).mockResolvedValue(opened({ entries: [] }));
-
-        store.dispatch(bookPathOpened({ path: "path/to/book.zip", origin: null }));
-        await store.dispatch(loadBook("path/to/book.zip"));
-
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
-      });
 
       // Verify the reader's own correction comes back with the book
       it("restores the spread shift from the book", async () => {
