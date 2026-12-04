@@ -9,7 +9,6 @@ import { setActiveView } from "../../MainView/slice";
 import { addCollection } from "../slice";
 import { addTag } from "../tagSlice";
 import BookGrid from "./BookGrid";
-import { BookSelectionProvider } from "./BookSelectionContext";
 import CreateBookTagDialog from "./Dialog/CreateBookTagDialog";
 import { CreateCollectionDialog } from "./Dialog/CreateCollectionDialog";
 import MenuList from "./MenuList";
@@ -110,9 +109,7 @@ export default function Bookshelf({ sx }: BookshelfProps) {
               backgroundColor: (theme) => theme.palette.background.default,
             }}
           >
-            <BookSelectionProvider>
-              <BookGrid isLayoutReady={isPaneLayoutReady} onBookSelect={handleBookSelected} />
-            </BookSelectionProvider>
+            <BookGrid isLayoutReady={isPaneLayoutReady} onBookSelect={handleBookSelected} />
           </Box>
         </Allotment.Pane>
       </Allotment>

@@ -7,8 +7,6 @@ export interface BookshelfActions {
   openDialog: (type: BookDialogType, books: BookWithState[]) => void;
   /** Opens the Edit Series Order dialog for a series */
   openEditSeriesOrderDialog: (seriesId: number) => void;
-  /** Returns the currently selected books, in display order */
-  getSelectedBooks: () => BookWithState[];
   /** Opens the book menu at a right-click on a book's card */
   openBookMenu: (book: BookWithState, e: React.MouseEvent) => void;
   /** Opens the series menu at a right-click on a series' card */

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,6 @@ import { createBasePreloadedState, renderWithProviders } from "../../../test/uti
 import { loadBook } from "../../BookReader/slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
-import { BookSelectionProvider } from "./BookSelectionContext";
 
 // BookGrid against a real store, counting what each interaction renders.
 
@@ -71,12 +70,9 @@ const renderGrid = (adjust: (state: RootState) => void = () => {}) => {
   state.view = { ...state.view, activeView: "bookshelf" };
   adjust(state);
   const onBookSelect = vi.fn();
-  const utils = renderWithProviders(
-    <BookSelectionProvider>
-      <BookGrid onBookSelect={onBookSelect} />
-    </BookSelectionProvider>,
-    { preloadedState: state },
-  );
+  const utils = renderWithProviders(<BookGrid onBookSelect={onBookSelect} />, {
+    preloadedState: state,
+  });
   return { ...utils, onBookSelect, grid: screen.getByTestId("book-grid-container") };
 };
 
@@ -130,6 +126,58 @@ describe("BookGrid with a real store", () => {
     });
 
     expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1 });
+  });
+
+  it("re-renders only the clicked card on a Ctrl+click", () => {
+    renderGrid();
+    resetCounts();
+
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true }); // id 6
+
+    expect(toolbarRenders).toBe(0);
+    expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1 });
+  });
+
+  it("re-renders only the cards a plain click with a selection changes, and opens nothing", () => {
+    const { onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
+    fireEvent.click(screen.getByAltText("D"), { ctrlKey: true }); // id 4
+    resetCounts();
+
+    fireEvent.click(screen.getByAltText("F")); // id 7
+
+    expect(onBookSelect).not.toHaveBeenCalled();
+    expect(toolbarRenders).toBe(0);
+    expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1, 7: 1 });
+  });
+
+  it("selects a Shift range in display order, not id order", () => {
+    renderGrid();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("D"), { shiftKey: true });
+
+    // A, B, C and D are ids 6, 2, 9 and 4.
+    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(4);
+    const cardE = screen.getByAltText("E").closest(".MuiCard-root");
+    if (!(cardE instanceof HTMLElement)) throw new Error("no card for E");
+    expect(within(cardE).queryByTestId("CheckCircleIcon")).toBeNull();
+  });
+
+  it("opens the book on a plain click with nothing selected", () => {
+    const { onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("C"));
+    expect(onBookSelect).toHaveBeenCalledWith(books[2]);
+  });
+
+  it("toggles and extends the selection with Ctrl+Enter and Shift+Enter", () => {
+    const { grid } = renderGrid();
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
+    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+
+    fireEvent.keyDown(grid, { key: "End" }); // F
+    fireEvent.keyDown(grid, { key: "Enter", shiftKey: true });
+    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(6);
   });
 
   it("opens the menu of a selected book on the whole selection, in display order", async () => {

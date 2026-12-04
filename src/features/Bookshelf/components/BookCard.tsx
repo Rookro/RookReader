@@ -17,7 +17,7 @@ import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/Au
 import type { BookWithState, Tag } from "../../../domain/entities";
 import { useAppSelector } from "../../../store/store";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
-import { useBookSelection } from "../hooks/useBookSelection";
+import { selectIsBookSelected } from "../selectors";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CoverImage from "./CoverImage";
 
@@ -54,7 +54,6 @@ export default function BookCard({
   const { t } = useTranslation();
   // A boolean, so only the cards gaining or losing the reading book render.
   const isReading = useAppSelector((state) => state.reader.book?.id === book.id);
-  const { selectedBookIds } = useBookSelection();
   const { openBookMenu } = useBookshelfActions();
   const bookTags = useMemo(() => {
     if (!book?.tagIds || !tags) {
@@ -63,7 +62,7 @@ export default function BookCard({
     return tags.filter((tag) => book.tagIds.includes(tag.id));
   }, [book?.tagIds, tags]);
 
-  const isSelected = selectedBookIds.has(book.id);
+  const isSelected = useAppSelector((state) => selectIsBookSelected(state, book.id));
 
   return (
     <Box

@@ -13,13 +13,11 @@ import {
   createMockTag,
 } from "../../../test/factories";
 import { createBasePreloadedState, createTestWrapper } from "../../../test/utils";
-import { useBookSelection } from "../hooks/useBookSelection";
 import BookGridCell, { areEqual, type BookGridCellProps, type GridItem } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 
 // Mock dependencies
-vi.mock("../hooks/useBookSelection");
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: vi.fn(),
 }));
@@ -67,13 +65,6 @@ describe("BookGridCell", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useBookSelection).mockReturnValue({
-      selectedBookIds: new Set<number>(),
-      toggleSelection: vi.fn(),
-      setSelection: vi.fn(),
-      clearSelection: vi.fn(),
-      handleSelectionClick: vi.fn(),
-    });
     vi.mocked(convertFileSrc).mockImplementation((path: string) => `asset://${path}`);
   });
 
@@ -137,15 +128,9 @@ describe("BookGridCell", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    vi.mocked(useBookSelection).mockReturnValue({
-      selectedBookIds: new Set<number>([101]),
-      toggleSelection: vi.fn(),
-      setSelection: vi.fn(),
-      clearSelection: vi.fn(),
-      handleSelectionClick: vi.fn(),
+    renderCell(<BookGridCell {...defaultProps} items={items} />, {
+      bookshelfSelection: { selectedIds: { 101: true }, selectedCount: 1, anchorBookId: null },
     });
-
-    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });

@@ -97,7 +97,6 @@ export const createMockBookshelfActions = (
 ): BookshelfActions => ({
   openDialog: vi.fn(),
   openEditSeriesOrderDialog: vi.fn(),
-  getSelectedBooks: vi.fn(() => []),
   openBookMenu: vi.fn(),
   openSeriesMenu: vi.fn(),
   ...overrides,

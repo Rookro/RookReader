@@ -9,7 +9,6 @@ import {
 } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import BookCard from "./BookCard";
-import { BookSelectionProvider } from "./BookSelectionContext";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 
 describe("BookCard", () => {
@@ -39,16 +38,14 @@ describe("BookCard", () => {
     onBookClick: vi.fn(),
   };
 
-  const bookCardElement = (props = defaultProps, selectionProviderProps = {}) => (
+  const bookCardElement = (props = defaultProps) => (
     <BookshelfActionsContext.Provider value={mockActions}>
-      <BookSelectionProvider {...selectionProviderProps}>
-        <BookCard {...props} />
-      </BookSelectionProvider>
+      <BookCard {...props} />
     </BookshelfActionsContext.Provider>
   );
 
-  const renderBookCard = (props = defaultProps, selectionProviderProps = {}) => {
-    return renderWithProviders(bookCardElement(props, selectionProviderProps));
+  const renderBookCard = (props = defaultProps) => {
+    return renderWithProviders(bookCardElement(props));
   };
 
   it("should render book title and progress bar", () => {
@@ -102,12 +99,21 @@ describe("BookCard", () => {
     expect(mockActions.openBookMenu).toHaveBeenCalledWith(mockBook, expect.anything());
   });
 
-  it("should display a checkmark when selected", () => {
-    // To test selection, we can preload the state or mock the context.
-    // BookSelectionProvider by default uses its own state.
-    // For simplicity, we can just check it's not there initially.
-    renderBookCard();
+  it("should display a checkmark only when selected", () => {
+    const { unmount } = renderBookCard();
     expect(screen.queryByTestId("CheckCircleIcon")).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(bookCardElement(), {
+      preloadedState: {
+        bookshelfSelection: {
+          selectedIds: { [mockBook.id]: true },
+          selectedCount: 1,
+          anchorBookId: null,
+        },
+      },
+    });
+    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });
 
   it("should render the thumbnail with correct src", () => {

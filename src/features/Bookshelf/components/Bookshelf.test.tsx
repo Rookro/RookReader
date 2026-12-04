@@ -145,7 +145,11 @@ vi.mock("../../MainView/slice", async () => {
   const actual = await vi.importActual("../../MainView/slice");
   return {
     ...actual,
-    setActiveView: vi.fn((payload: string) => ({ type: "view/setActiveView", payload })),
+    // `type` too: slices register the action creator in their extraReducers.
+    setActiveView: Object.assign(
+      vi.fn((payload: string) => ({ type: "view/setActiveView", payload })),
+      { type: "view/setActiveView" },
+    ),
   };
 });
 
