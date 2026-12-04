@@ -22,7 +22,7 @@ export interface SeriesCardProps {
 
 /**
  * A component to display a series of books as a single card with a stack effect.
- * Handles its own context menu internally.
+ * A right-click asks the grid's menu host for the context menu.
  */
 export default function SeriesCard({
   series,
