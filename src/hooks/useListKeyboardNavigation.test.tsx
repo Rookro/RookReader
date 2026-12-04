@@ -285,6 +285,89 @@ describe("useListKeyboardNavigation", () => {
     expect(onOpenMenu).not.toHaveBeenCalled();
   });
 
+  /** Leaves the context menu waiting on r9, which is not rendered (its id is taken away). */
+  const pendMenuOnR9 = async () => {
+    const onOpenMenu = vi.fn();
+    const utils = setup({ rowKeys: tenRows, onOpenMenu });
+    act(() => utils.nav().focusList({ rowKey: "r0" }));
+    await utils.user.keyboard("{End}");
+    const r = { startIndex: 0, stopIndex: 3 };
+    act(() => utils.nav().onRowsRendered(r, r));
+    const row = screen.getByText("r9");
+    const id = row.id;
+    row.removeAttribute("id");
+    fireEvent.keyDown(utils.ul, { key: "ContextMenu" });
+    const restoreRow = () => {
+      row.id = id;
+    };
+    return { ...utils, onOpenMenu, restoreRow };
+  };
+  const r9Shown = { startIndex: 6, stopIndex: 9 };
+
+  it("drops a waiting menu when another row is made active", async () => {
+    const { nav, onOpenMenu, restoreRow } = await pendMenuOnR9();
+    act(() => nav().setActiveKey("r2"));
+    restoreRow();
+    act(() => nav().onRowsRendered(r9Shown, r9Shown));
+    expect(onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("opens a waiting menu only once, when its row is rendered", async () => {
+    const { nav, onOpenMenu, restoreRow } = await pendMenuOnR9();
+    restoreRow();
+    act(() => nav().onRowsRendered(r9Shown, r9Shown));
+    expect(onOpenMenu).toHaveBeenCalledOnce();
+    const more = { startIndex: 5, stopIndex: 9 };
+    act(() => nav().onRowsRendered(more, more));
+    expect(onOpenMenu).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a waiting menu dropped after its row leaves and comes back", async () => {
+    const { nav, rerender, onOpenMenu } = await pendMenuOnR9();
+    rerender({ rowKeys: tenRows.slice(0, 9) });
+    rerender({ rowKeys: tenRows });
+    expect(screen.getByText("r9")).toHaveAttribute("id", nav().rowId(9));
+    act(() => nav().onRowsRendered(r9Shown, r9Shown));
+    expect(onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("drops a waiting menu when focusList moves to another row", async () => {
+    const { nav, onOpenMenu, restoreRow } = await pendMenuOnR9();
+    act(() => nav().focusList({ rowKey: "r2" }));
+    restoreRow();
+    act(() => nav().onRowsRendered(r9Shown, r9Shown));
+    expect(onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("drops a waiting menu when the active row follows the current row", () => {
+    const onOpenMenu = vi.fn();
+    const { ul, nav, rerender } = setup({ rowKeys: tenRows, currentKey: "r9", onOpenMenu });
+    const r = { startIndex: 0, stopIndex: 3 };
+    act(() => nav().onRowsRendered(r, r));
+    const row = screen.getByText("r9");
+    const id = row.id;
+    row.removeAttribute("id");
+    // Follows the current row; the menu key does not stop that.
+    act(() => nav().focusList("current"));
+    fireEvent.keyDown(ul, { key: "ContextMenu" });
+
+    rerender({ currentKey: "r2" });
+    row.id = id;
+    act(() => nav().onRowsRendered(r9Shown, r9Shown));
+    expect(nav().activeKey).toBe("r2");
+    expect(onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("scrolls to a rendered row before opening its menu", () => {
+    const onOpenMenu = vi.fn();
+    const { ul, nav, props } = setup({ onOpenMenu });
+    act(() => nav().focusList("first"));
+    fireEvent.keyDown(ul, { key: "ContextMenu" });
+    const scroll = vi.mocked(props().scrollToIndex).mock.invocationCallOrder.at(-1) ?? Infinity;
+    expect(onOpenMenu).toHaveBeenCalledOnce();
+    expect(scroll).toBeLessThan(onOpenMenu.mock.invocationCallOrder[0]);
+  });
+
   it("ignores keys with Ctrl, Alt or Meta and during composition", () => {
     const { ul, nav } = setup();
     act(() => ul.focus());
