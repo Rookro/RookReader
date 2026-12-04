@@ -339,27 +339,41 @@ export const usePageLoader = ({
     cache,
   ]);
 
+  const hasShownPage = layoutState?.path === containerPath;
+  /** The book whose first preload request has gone out. */
+  const preloadedPathRef = useRef<string | null>(null);
+
   // Request preloading around the current index in the backend.
+  //
+  // Waits for the book's first page to be shown, so that page's read does not share the
+  // link with the window. The book's first request goes out at once; later ones (turns,
+  // viewport, setting) once a burst settles. The ref is set when a request goes out: a
+  // run cleaned up before its timer fires sent nothing.
   //
   // Gated on the viewport like the load effect, and re-run when it changes: a preload
   // issued before the backend has the viewport fills the cache with pages rendered for
   // the previous one. The backend drops the preload still queued for the old viewport
   // when it is told the new one, and this re-run queues the window afresh.
-  // Page turns in a burst send one request, once they settle.
   useEffect(() => {
+    if (!hasShownPage) {
+      preloadedPathRef.current = null;
+      return;
+    }
     if (entries.length === 0 || !reportedSize) {
       return;
     }
     // The same pages the layout effect above loads, named so the backend leaves them
     // to the foreground requests already on their way.
     const callerPages = settings.isTwoPagedView && index + 1 < entries.length ? 2 : 1;
+    const delay = preloadedPathRef.current === containerPath ? PRELOAD_DEBOUNCE_MS : 0;
     const timer = setTimeout(() => {
+      preloadedPathRef.current = containerPath;
       api
         .requestPreloadAround(containerPath, index, settings.preloadPageCount, callerPages)
         .catch((e) => {
           warn(`Failed to request preload: ${String(e)}`);
         });
-    }, PRELOAD_DEBOUNCE_MS);
+    }, delay);
     return () => {
       clearTimeout(timer);
     };
@@ -370,6 +384,7 @@ export const usePageLoader = ({
     settings.isTwoPagedView,
     entries.length,
     reportedSize,
+    hasShownPage,
   ]);
 
   const displayedLayout = layoutState?.path === containerPath ? layoutState?.layout : null;

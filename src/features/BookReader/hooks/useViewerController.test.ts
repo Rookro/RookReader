@@ -2767,6 +2767,27 @@ describe("useViewerController", () => {
   // The backend leaves the caller's own pages out of the preload window, so the viewer has
   // to say how many it is fetching itself.
   describe("preload window", () => {
+    beforeEach(() => {
+      // The window waits for a shown page, so every test here needs pages that load.
+      mockedFetchImageBlob.mockResolvedValue({} as Image);
+      urlPerLoad();
+    });
+
+    /** Lets React commit and resolved fetches settle, without moving the fake clock. */
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        await act(async () => {
+          for (let j = 0; j < 10; j++) await Promise.resolve();
+        });
+      }
+    };
+
+    /** Moves the fake clock by `ms`, in an `act` of its own. */
+    const tick = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
     const renderAt = (settings: ImageUtils.ViewerSettings, index: number) =>
       renderHook(() =>
         useViewerController({
@@ -2779,6 +2800,40 @@ describe("useViewerController", () => {
           dispatch: mockDispatch,
           hasPreviews: true,
         }),
+      );
+
+    /** Renders the reader at a page the test turns with `rerender({ index })`. */
+    const renderTurning = (index = 0) =>
+      renderHook(
+        ({ index }: { index: number }) =>
+          useViewerController({
+            containerPath: "path",
+            displaySize: VIEWPORT,
+            entries: mockEntries,
+            index,
+            isSpreadShifted: false,
+            settings: mockSettings,
+            dispatch: mockDispatch,
+            hasPreviews: true,
+          }),
+        { initialProps: { index } },
+      );
+
+    /** Renders the reader on a book the test switches with `rerender({ containerPath, entries })`. */
+    const renderSwitching = () =>
+      renderHook(
+        ({ containerPath, entries }: { containerPath: string; entries: string[] }) =>
+          useViewerController({
+            containerPath,
+            displaySize: VIEWPORT,
+            entries,
+            index: 0,
+            isSpreadShifted: false,
+            settings: mockSettings,
+            dispatch: mockDispatch,
+            hasPreviews: true,
+          }),
+        { initialProps: { containerPath: "a", entries: mockEntries } },
       );
 
     it("names one page in single-page view", async () => {
@@ -2808,48 +2863,170 @@ describe("useViewerController", () => {
       );
     });
 
-    it("asks the backend to preload once a burst of page turns settles", async () => {
+    // The window would share the link with the read the reader is waiting on.
+    it("sends no preload while the first page is still loading", async () => {
       vi.useFakeTimers();
-      mockedFetchImageBlob.mockResolvedValue({} as Image);
+      mockedFetchImageBlob.mockReturnValue(heldFetch().promise);
 
       try {
-        const { rerender } = renderHook(
-          ({ index }: { index: number }) =>
-            useViewerController({
-              containerPath: "path",
-              displaySize: VIEWPORT,
-              entries: mockEntries,
-              index,
-              isSpreadShifted: false,
-              settings: mockSettings,
-              dispatch: mockDispatch,
-              hasPreviews: true,
-            }),
-          { initialProps: { index: 0 } },
-        );
-
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(0);
-        });
+        const { rerender } = renderTurning();
+        await settle();
         expect(ImageUtils.fetchImageBlob).toHaveBeenCalled();
 
         rerender({ index: 1 });
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(0);
-        });
-        rerender({ index: 2 });
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(0);
-        });
+        await settle();
+        await tick(1000);
 
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(99);
-        });
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asks for the preload as soon as the first page is shown", async () => {
+      vi.useFakeTimers();
+      const page = heldFetch();
+      mockedFetchImageBlob.mockReturnValue(page.promise);
+
+      try {
+        const { result } = renderTurning();
+        await settle();
+        await tick(1000);
         expect(api.requestPreloadAround).not.toHaveBeenCalled();
 
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(1);
-        });
+        page.deliver();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // A book whose first page cannot be read must still preload the rest.
+    it("asks for the preload once a first page that failed is shown", async () => {
+      vi.useFakeTimers();
+      mockedFetchImageBlob.mockRejectedValue(new CommandError(ErrorCode.image, "decode failed"));
+
+      try {
+        const { result } = renderTurning();
+        await settle();
+        expect(result.current.displayedLayout?.firstError).toBe(ErrorCode.image);
+        await tick(0);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("waits for the next book's own first page", async () => {
+      vi.useFakeTimers();
+
+      try {
+        const { result, rerender } = renderSwitching();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
+        vi.mocked(api.requestPreloadAround).mockClear();
+
+        const page = heldFetch();
+        mockedFetchImageBlob.mockReturnValue(page.promise);
+        rerender({ containerPath: "b", entries: mockEntries });
+        await settle();
+        await tick(1000);
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+
+        page.deliver();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("b", 0, 10, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("waits again for the first page of a book reopened after another emptied the reader", async () => {
+      vi.useFakeTimers();
+
+      try {
+        const { result, rerender } = renderSwitching();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
+        vi.mocked(api.requestPreloadAround).mockClear();
+
+        // "b" failed to open: the reader emptied and went back to "a".
+        rerender({ containerPath: "b", entries: [] });
+        rerender({ containerPath: "a", entries: [] });
+        await settle();
+        const page = heldFetch();
+        mockedFetchImageBlob.mockReturnValue(page.promise);
+        rerender({ containerPath: "a", entries: mockEntries });
+        await settle();
+        await tick(1000);
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+
+        page.deliver();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // The request the turn cancelled never went out, so the next one is still the book's first.
+    it("still asks at once when the reader turns before the first request goes out", async () => {
+      vi.useFakeTimers();
+
+      try {
+        const { result, rerender } = renderTurning();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+
+        rerender({ index: 1 });
+        await settle();
+        await tick(0);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 1, 10, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asks the backend to preload once a burst of page turns settles", async () => {
+      vi.useFakeTimers();
+
+      try {
+        const { result, rerender } = renderTurning();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
+        vi.mocked(api.requestPreloadAround).mockClear();
+
+        rerender({ index: 1 });
+        await settle();
+        rerender({ index: 2 });
+        await settle();
+
+        await tick(99);
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+
+        await tick(1);
         expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
         expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 2, 10, 1);
       } finally {
@@ -2859,34 +3036,20 @@ describe("useViewerController", () => {
 
     it("sends no preload request when unmounted before it settles", async () => {
       vi.useFakeTimers();
-      mockedFetchImageBlob.mockResolvedValue({} as Image);
 
       try {
-        const { unmount } = renderHook(
-          ({ index }: { index: number }) =>
-            useViewerController({
-              containerPath: "path",
-              displaySize: VIEWPORT,
-              entries: mockEntries,
-              index,
-              isSpreadShifted: false,
-              settings: mockSettings,
-              dispatch: mockDispatch,
-              hasPreviews: true,
-            }),
-          { initialProps: { index: 0 } },
-        );
+        const { result, rerender, unmount } = renderTurning();
+        await settle();
+        expect(result.current.displayedLayout).not.toBeNull();
+        await tick(0);
+        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
 
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(0);
-        });
-        expect(ImageUtils.fetchImageBlob).toHaveBeenCalled();
-
+        rerender({ index: 1 });
+        await settle();
         unmount();
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(200);
-        });
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        await tick(200);
+
+        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();
       }
