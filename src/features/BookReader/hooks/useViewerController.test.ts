@@ -1344,6 +1344,71 @@ describe("useViewerController", () => {
       expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1));
     });
 
+    it("stops loading once a single-page unit is shown, while the next page is still read", async () => {
+      // {0} {1,2}
+      mockChain({ 0: 1, 1: 2 });
+      mockedFetchImageBlob.mockImplementation((_path, entry) =>
+        entry === "p2.jpg" ? new Promise<Image>(() => {}) : Promise.resolve({} as Image),
+      );
+
+      const { result } = renderMoves(0, { settings: twoPagedSettings });
+
+      await waitFor(() => expect(result.current.displayedLayout?.firstEntry).toBe("p1.jpg"));
+      expect(result.current.displayedLayout?.isSpread).toBe(false);
+      expect(result.current.isImageLoading).toBe(false);
+    });
+
+    it("shows a cached single-page unit at once, while the page after it is still read", async () => {
+      // {0} {1,2}
+      mockChain({ 0: 1, 1: 2 });
+      mockedFetchImageBlob.mockImplementation((_path, entry) =>
+        entry === "p2.jpg" ? new Promise<Image>(() => {}) : Promise.resolve({} as Image),
+      );
+      const { result, rerender } = renderHook(
+        ({ index }: { index: number }) =>
+          useViewerController({
+            containerPath: "path",
+            displaySize: VIEWPORT,
+            entries: mockEntries,
+            index,
+            isSpreadShifted: false,
+            settings: twoPagedSettings,
+            dispatch: mockDispatch,
+            hasPreviews: true,
+          }),
+        { initialProps: { index: 0 } },
+      );
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+
+      // Ahead to the spread whose first page never arrives, then back to the cover.
+      rerender({ index: 1 });
+      await waitFor(() => expect(result.current.isImageLoading).toBe(true));
+      rerender({ index: 0 });
+
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout?.firstEntry).toBe("p1.jpg");
+    });
+
+    it("keeps loading a spread until both of its pages are read", async () => {
+      // {0,1} {2}
+      mockChain({ 0: 2, 2: 1 });
+      mockedFetchImageBlob.mockImplementation((_path, entry) =>
+        entry === "p2.jpg" ? new Promise<Image>(() => {}) : Promise.resolve({} as Image),
+      );
+
+      const { result } = renderMoves(0, { settings: twoPagedSettings });
+      await waitFor(() => expect(mockedBuildUnitChain).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(mockedFetchImageBlob).toHaveBeenCalledWith("path", "p1.jpg", expect.anything()),
+      );
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+
+      expect(result.current.displayedLayout).toBeNull();
+      expect(result.current.isImageLoading).toBe(true);
+    });
+
     // Verify a proven cover presence outranks the configured setting
     it("builds the chain from the detected cover presence", async () => {
       mockChain({ 0: 1, 1: 2 });

@@ -176,6 +176,9 @@ export const usePageLoader = ({
           layoutResolved = true;
           reportDisplayed();
           setLayoutState({ layout, path: containerPath });
+          // A single-page unit is shown while the page after it, loaded for a spread, is
+          // still being read.
+          setIsImageLoading(false);
         }
       };
 
@@ -272,7 +275,9 @@ export const usePageLoader = ({
       }
 
       const generation = ++lastGeneration;
-      setIsImageLoading(true);
+      // A single-page unit may be ready already: only the page after it is missing.
+      publishLayout();
+      setIsImageLoading(!layoutResolved);
 
       const missingPreviewPaths =
         settings.enablePreview && hasPreviews
