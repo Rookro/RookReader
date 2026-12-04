@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Opening a book no longer reloads the whole bookshelf and reading history, and the last book is restored at startup without loading the whole history first. (#443)
 * A book on a network drive shows its first page sooner: the pages around it are read ahead once that page is on screen, instead of alongside it. (#444)
 * Scrolling the File Navigator, history and page lists in the side pane is smoother, and a menu opened with the context-menu key no longer opens on a row the reader has already left. (#447)
+* Moving through the bookshelf with the arrow keys and selecting books respond faster. Choosing the collection that is already shown now also clears the selection. (#448)
 
 ### Fixed
 

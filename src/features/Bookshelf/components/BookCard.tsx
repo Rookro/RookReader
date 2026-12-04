@@ -14,11 +14,11 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
-import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { useAppSelector } from "../../../store/store";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
-import { useBookSelection } from "../hooks/useBookSelection";
-import BookContextMenu from "./BookContextMenu";
+import { selectIsBookSelected } from "../selectors";
+import { useBookshelfActions } from "./BookshelfActionsContext";
 import CoverImage from "./CoverImage";
 
 export interface BookCardProps {
@@ -36,13 +36,11 @@ export interface BookCardProps {
   style?: React.CSSProperties;
   /** Whether the card is currently focused via keyboard navigation */
   isFocused?: boolean;
-  /** Whether the card is currently being read */
-  isReading?: boolean;
 }
 
 /**
  * A component to display a single book card.
- * Handles its own context menu internally.
+ * A right-click asks the grid's menu host for the context menu.
  */
 export default function BookCard({
   book,
@@ -52,11 +50,11 @@ export default function BookCard({
   onBookClick,
   style,
   isFocused,
-  isReading,
 }: BookCardProps) {
   const { t } = useTranslation();
-  const { selectedBookIds } = useBookSelection();
-  const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
+  // A boolean, so only the cards gaining or losing the reading book render.
+  const isReading = useAppSelector((state) => state.reader.book?.id === book.id);
+  const { openBookMenu } = useBookshelfActions();
   const bookTags = useMemo(() => {
     if (!book?.tagIds || !tags) {
       return [];
@@ -64,7 +62,7 @@ export default function BookCard({
     return tags.filter((tag) => book.tagIds.includes(tag.id));
   }, [book?.tagIds, tags]);
 
-  const isSelected = selectedBookIds.has(book.id);
+  const isSelected = useAppSelector((state) => selectIsBookSelected(state, book.id));
 
   return (
     <Box
@@ -73,7 +71,7 @@ export default function BookCard({
         padding: "8px",
         ...style,
       }}
-      onContextMenu={handleContextMenu}
+      onContextMenu={(e) => openBookMenu(book, e)}
     >
       <Tooltip title={book.displayName} followCursor placement="right-start">
         <Card
@@ -198,7 +196,6 @@ export default function BookCard({
           </CardActionArea>
         </Card>
       </Tooltip>
-      <BookContextMenu book={book} anchor={menuAnchor} onClose={closeMenu} />
     </Box>
   );
 }

@@ -1,49 +1,44 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import type { CellComponentProps } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import type { Tag } from "../../../domain/entities";
-import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
-import { useBookSelection } from "../hooks/useBookSelection";
+import type { RootState } from "../../../store/store";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockSeries,
+  createMockTag,
+} from "../../../test/factories";
+import { createBasePreloadedState, createTestWrapper } from "../../../test/utils";
 import BookGridCell, { areEqual, type BookGridCellProps, type GridItem } from "./BookGridCell";
+import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 
 // Mock dependencies
-vi.mock("../hooks/useBookSelection");
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: vi.fn(),
-}));
-vi.mock("./BookContextMenu", () => ({
-  default: ({
-    anchor,
-    onClose,
-  }: {
-    anchor: { mouseX: number; mouseY: number } | null;
-    onClose: () => void;
-  }) =>
-    anchor ? (
-      <button type="button" data-testid="book-context-menu" onClick={onClose}>
-        Close
-      </button>
-    ) : null,
-}));
-vi.mock("./SeriesContextMenu", () => ({
-  default: ({
-    anchor,
-    onClose,
-  }: {
-    anchor: { mouseX: number; mouseY: number } | null;
-    onClose: () => void;
-  }) =>
-    anchor ? (
-      <button type="button" data-testid="series-context-menu" onClick={onClose}>
-        Close
-      </button>
-    ) : null,
 }));
 vi.mock("../../../components/ui/AutoScrollTypography/AutoScrollTypography", () => ({
   default: ({ text }: { text: string }) => <div>{text}</div>,
 }));
+
+/** Renders a cell inside the providers a grid gives it; `rerender` keeps them. */
+const renderCell = (ui: ReactElement, preloadedState?: Partial<RootState>) => {
+  const focus = createGridFocusStore();
+  const actions = createMockBookshelfActions();
+  const AppProviders = createTestWrapper({ preloadedState });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <AppProviders>
+      <BookshelfActionsContext.Provider value={actions}>
+        <GridFocusContext.Provider value={focus}>{children}</GridFocusContext.Provider>
+      </BookshelfActionsContext.Provider>
+    </AppProviders>
+  );
+  return { focus, actions, ...render(ui, { wrapper }) };
+};
 
 describe("BookGridCell", () => {
   const mockOnBookClick = vi.fn();
@@ -70,13 +65,6 @@ describe("BookGridCell", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useBookSelection).mockReturnValue({
-      selectedBookIds: new Set<number>(),
-      toggleSelection: vi.fn(),
-      setSelection: vi.fn(),
-      clearSelection: vi.fn(),
-      handleSelectionClick: vi.fn(),
-    });
     vi.mocked(convertFileSrc).mockImplementation((path: string) => `asset://${path}`);
   });
 
@@ -84,7 +72,7 @@ describe("BookGridCell", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("Test Book")).toBeInTheDocument();
   });
@@ -93,13 +81,13 @@ describe("BookGridCell", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const items: GridItem[] = [{ type: "series", data: series, books: [] }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("Test Series")).toBeInTheDocument();
   });
 
   it("returns null when no item is found at the index", () => {
-    const { container } = render(<BookGridCell {...defaultProps} items={[]} columnIndex={5} />);
+    const { container } = renderCell(<BookGridCell {...defaultProps} items={[]} columnIndex={5} />);
     expect(container.firstChild).toBeNull();
   });
 
@@ -107,7 +95,7 @@ describe("BookGridCell", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.click(screen.getByText("Test Book"));
     expect(mockOnBookClick).toHaveBeenCalledWith(book, expect.anything());
@@ -117,7 +105,7 @@ describe("BookGridCell", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const items: GridItem[] = [{ type: "series", data: series, books: [] }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.click(screen.getByText("Test Series"));
     expect(mockOnSeriesClick).toHaveBeenCalledWith(201);
@@ -131,7 +119,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("Tag 1")).toBeInTheDocument();
   });
@@ -140,24 +128,21 @@ describe("BookGridCell", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    vi.mocked(useBookSelection).mockReturnValue({
-      selectedBookIds: new Set<number>([101]),
-      toggleSelection: vi.fn(),
-      setSelection: vi.fn(),
-      clearSelection: vi.fn(),
-      handleSelectionClick: vi.fn(),
+    renderCell(<BookGridCell {...defaultProps} items={items} />, {
+      bookshelfSelection: { selectedIds: { 101: true }, selectedCount: 1, anchorBookId: null },
     });
-
-    render(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });
 
-  it("displays reading indicator when index matches readingBookIndex", () => {
+  it("displays reading indicator for the book being read", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
+    const base = createBasePreloadedState();
 
-    render(<BookGridCell {...defaultProps} items={items} readingBookIndex={0} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />, {
+      reader: { ...base.reader, book },
+    });
 
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
   });
@@ -171,7 +156,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const progress = screen.getByRole("progressbar");
     expect(progress).toHaveAttribute("aria-valuenow", "50");
@@ -186,7 +171,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const progress = screen.getByRole("progressbar");
     expect(progress).toHaveAttribute("aria-valuenow", "0");
@@ -201,7 +186,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const progress = screen.getByRole("progressbar");
     expect(progress).toHaveAttribute("aria-valuenow", "0");
@@ -212,39 +197,29 @@ describe("BookGridCell", () => {
     const books = [createMockBookWithState({ id: 1 }), createMockBookWithState({ id: 2 })];
     const items: GridItem[] = [{ type: "series", data: series, books }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("2")).toBeInTheDocument(); // Badge content
   });
 
-  it("opens book context menu on right click and can be closed", () => {
+  it("asks for the book menu on right click", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    const { actions } = renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.contextMenu(screen.getByText("Test Book"));
-    const menu = screen.getByTestId("book-context-menu");
-    expect(menu).toBeInTheDocument();
-
-    // Click the mock menu to trigger onClose
-    fireEvent.click(menu);
-    expect(menu).not.toBeInTheDocument();
+    expect(actions.openBookMenu).toHaveBeenCalledWith(book, expect.anything());
   });
 
-  it("opens series context menu on right click and can be closed", () => {
+  it("asks for the series menu on right click", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const items: GridItem[] = [{ type: "series", data: series, books: [] }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    const { actions } = renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.contextMenu(screen.getByText("Test Series"));
-    const menu = screen.getByTestId("series-context-menu");
-    expect(menu).toBeInTheDocument();
-
-    // Click the mock menu to trigger onClose
-    fireEvent.click(menu);
-    expect(menu).not.toBeInTheDocument();
+    expect(actions.openSeriesMenu).toHaveBeenCalledWith(series, expect.anything());
   });
 
   it("uses dummy thumbnail when book thumbnailPath is missing", () => {
@@ -255,7 +230,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const img = screen.getByAltText("Test Book");
     expect(img).toHaveAttribute("src", dummy_thumbnail);
@@ -269,7 +244,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const img = screen.getByAltText("Test Book");
     expect(img).toHaveAttribute("src", "asset://valid.jpg");
@@ -290,7 +265,7 @@ describe("BookGridCell", () => {
       displayName: "Good",
       thumbnailPath: "good.jpg",
     });
-    const { rerender } = render(
+    const { rerender } = renderCell(
       <BookGridCell {...defaultProps} items={[{ type: "book", data: broken }]} />,
     );
     fireEvent.error(screen.getByAltText("Broken"));
@@ -310,7 +285,7 @@ describe("BookGridCell", () => {
     });
     const items: GridItem[] = [{ type: "series", data: series, books: [book] }];
 
-    render(<BookGridCell {...defaultProps} items={items} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     const img = screen.getByAltText("Book 1");
     expect(img).toHaveAttribute("src", "asset://valid.jpg");
@@ -366,22 +341,13 @@ describe("BookGridCell", () => {
       expect(areEqual(props, { ...props, enableAutoScroll: true })).toBe(false);
     });
 
-    it("returns false if readingBookIndex changes", () => {
-      expect(areEqual(props, { ...props, readingBookIndex: 0 })).toBe(false);
-    });
-
     it("returns false if the item at the current index changes", () => {
       const otherProps = { ...props, items: [item2] };
       expect(areEqual(props, otherProps)).toBe(false);
     });
 
-    it("returns false if style.top changes", () => {
-      const otherProps = { ...props, style: { ...props.style, top: 10 } };
-      expect(areEqual(props, otherProps)).toBe(false);
-    });
-
-    it("returns false if style.left changes", () => {
-      const otherProps = { ...props, style: { ...props.style, left: 10 } };
+    it("returns false if style.transform changes", () => {
+      const otherProps = { ...props, style: { ...props.style, transform: "translate(10px, 0px)" } };
       expect(areEqual(props, otherProps)).toBe(false);
     });
 

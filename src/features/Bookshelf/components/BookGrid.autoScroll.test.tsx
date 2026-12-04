@@ -6,10 +6,8 @@ import { useResizeObserver } from "../../../hooks/useResizeObserver";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
-import { useBookSelection } from "../hooks/useBookSelection";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import BookGrid from "./BookGrid";
-import { BookSelectionContext } from "./BookSelectionContext";
 
 // This suite focuses on the auto-scroll latch. Unlike BookGrid.test.tsx it uses the
 // REAL useReadingBookIndex so the reading-book index actually resolves, and mocks
@@ -18,7 +16,6 @@ import { BookSelectionContext } from "./BookSelectionContext";
 const mockScrollToCell = vi.fn();
 
 vi.mock("../../../store/store");
-vi.mock("../hooks/useBookSelection");
 vi.mock("../hooks/useBookshelfDialogs");
 vi.mock("../../../hooks/useResizeObserver");
 vi.mock("../slice", async (importOriginal) => await importOriginal<typeof import("../slice")>());
@@ -77,14 +74,6 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
 
 describe("BookGrid auto-scroll latch", () => {
   const mockDispatch = vi.fn();
-  const mockSelectionValue = {
-    selectedBookIds: new Set<number>(),
-    toggleSelection: vi.fn(),
-    setSelection: vi.fn(),
-    clearSelection: vi.fn(),
-    handleSelectionClick: vi.fn(),
-  };
-
   const baseState = {
     settings: {
       bookshelf: { gridSize: 1, sortOrder: "name_asc", enableAutoScroll: true },
@@ -104,6 +93,7 @@ describe("BookGrid auto-scroll latch", () => {
     },
     reader: { book: null as unknown },
     view: { activeView: "bookshelf" },
+    bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null },
   };
 
   const makeState = (books: unknown[], readingBook: unknown) => ({
@@ -116,9 +106,6 @@ describe("BookGrid auto-scroll latch", () => {
     vi.clearAllMocks();
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
     vi.mocked(useResizeObserver).mockReturnValue(1000);
-    vi.mocked(useBookSelection).mockReturnValue(
-      mockSelectionValue as unknown as ReturnType<typeof useBookSelection>,
-    );
     vi.mocked(useBookshelfDialogs).mockReturnValue({
       dialogType: null,
       selectedBookIds: [],
@@ -139,11 +126,7 @@ describe("BookGrid auto-scroll latch", () => {
       <T,>(selector: (s: RootState) => T): T => selector(state as unknown as RootState),
     );
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { rerender } = render(<BookGrid />);
 
     // No scroll yet: the reading book has not resolved into the list.
     await waitFor(() => {
@@ -152,11 +135,7 @@ describe("BookGrid auto-scroll latch", () => {
 
     // Books finish loading; the reading book now appears in the list.
     state = makeState([otherBook, readingBook], readingBook);
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    rerender(<BookGrid />);
 
     // The latch was not set on the first run, so a later run scrolls to the book.
     await waitFor(() => {
@@ -177,11 +156,7 @@ describe("BookGrid auto-scroll latch", () => {
     // and without latching.
     vi.mocked(useResizeObserver).mockReturnValue(0);
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { rerender } = render(<BookGrid />);
 
     await waitFor(() => {
       expect(screen.queryByTestId("mock-grid")).not.toBeInTheDocument();
@@ -190,11 +165,7 @@ describe("BookGrid auto-scroll latch", () => {
 
     // Width arrives; because the latch was not set, the scroll now runs.
     vi.mocked(useResizeObserver).mockReturnValue(1000);
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    rerender(<BookGrid />);
 
     await waitFor(() => {
       expect(screen.getByTestId("mock-grid")).toBeInTheDocument();
@@ -209,11 +180,7 @@ describe("BookGrid auto-scroll latch", () => {
       <T,>(selector: (s: RootState) => T): T => selector(state as unknown as RootState),
     );
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     await waitFor(() => {
       expect(mockScrollToCell).not.toHaveBeenCalled();

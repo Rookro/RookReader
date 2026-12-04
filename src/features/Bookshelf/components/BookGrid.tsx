@@ -1,27 +1,39 @@
 import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
-import type { BookWithState } from "../../../domain/entities";
+import type { BookWithState, Series } from "../../../domain/entities";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
-import { useBookSelection } from "../hooks/useBookSelection";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
-import { selectGridItems } from "../selectors";
+import {
+  clearBookSelection,
+  replaceBookSelection,
+  selectBookRange,
+  toggleBookSelection,
+} from "../selectionSlice";
+import {
+  selectGridItems,
+  selectIsBookSelected,
+  selectOrderedBooks,
+  selectSelectedBooks,
+} from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
 import { setSearchText } from "../slice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import BookshelfContextMenus, { type BookshelfContextMenusHandle } from "./BookshelfContextMenus";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
-import FloatingActionBar from "./FloatingActionBar";
+import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
+import SelectionActionBar from "./SelectionActionBar";
 
 const GRID_SIZES = [
   { width: 140, height: 220 },
@@ -73,7 +85,8 @@ export interface BookGridProps {
 export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGridProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const { selectedBookIds, clearSelection, handleSelectionClick } = useBookSelection();
+  // Read when an event needs it, so the handlers never change identity.
+  const store = useAppStore();
 
   const {
     bookshelfSettings,
@@ -106,12 +119,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     [bookshelfSettings.gridSize],
   );
 
-  const allBooks = useMemo(() => {
-    return filteredSortedItems
-      .filter((item): item is { type: "book"; data: BookWithState } => item.type === "book")
-      .map((item) => item.data);
-  }, [filteredSortedItems]);
-
   const handleGridSizeChange = useCallback(
     (newValue: number) => {
       dispatch(updateSettings({ key: "bookshelf", value: { gridSize: newValue } }));
@@ -119,28 +126,33 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     [dispatch],
   );
 
+  // A book dialog has acted on the selection; the series-order dialog has not.
   const handleCloseDialog = useCallback(() => {
     closeDialog();
-    clearSelection();
-  }, [closeDialog, clearSelection]);
+    dispatch(clearBookSelection());
+  }, [closeDialog, dispatch]);
 
-  const isBookshelfActive = activeView === "bookshelf";
-  const collectionId = useAppSelector((state) => state.collection.selectedId);
-  const tagId = useAppSelector((state) => state.tag.selectedId);
-  const seriesId = useAppSelector((state) => state.series.selectedId);
-  // A selection made in one view would act on books the user can no longer see.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clear whenever the shown books change.
-  useEffect(() => {
-    if (isBookshelfActive) {
-      clearSelection();
-    }
-  }, [isBookshelfActive, collectionId, tagId, seriesId, searchText, clearSelection]);
+  const onBookSelectRef = useRef(onBookSelect);
+  useLayoutEffect(() => {
+    onBookSelectRef.current = onBookSelect;
+  });
 
   const handleBookClick = useCallback(
     (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => {
-      handleSelectionClick(book, e as React.MouseEvent, allBooks, onBookSelect);
+      const { selectedCount, anchorBookId } = store.getState().bookshelfSelection;
+      if (e.ctrlKey || e.metaKey) {
+        dispatch(toggleBookSelection(book.id));
+      } else if (e.shiftKey && anchorBookId !== null) {
+        const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
+        dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
+      } else if (selectedCount > 0) {
+        // A plain click with an active selection selects this book alone.
+        dispatch(replaceBookSelection(book.id));
+      } else {
+        onBookSelectRef.current?.(book);
+      }
     },
-    [allBooks, onBookSelect, handleSelectionClick],
+    [dispatch, store],
   );
 
   const handleSeriesClick = useCallback(
@@ -181,22 +193,41 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     isReaderLoading,
   });
 
-  const { focusedIndex, handleKeyDown } = useGridKeyboardNavigation({
+  const [focus] = useState(createGridFocusStore);
+  const { handleKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
     columnCount,
     grid,
+    focus,
     onBookActivate: handleBookClick,
     onSeriesActivate: handleSeriesClick,
   });
 
-  const getSelectedBooks = useCallback(
-    () => allBooks.filter((b) => selectedBookIds.has(b.id)),
-    [selectedBookIds, allBooks],
+  // The menus live in one host; the cards open them through these stable callbacks.
+  const menusRef = useRef<BookshelfContextMenusHandle>(null);
+  const openBookMenu = useCallback((book: BookWithState, e: React.MouseEvent) => {
+    menusRef.current?.openBookMenu(book, e);
+  }, []);
+  const openSeriesMenu = useCallback((series: Series, e: React.MouseEvent) => {
+    menusRef.current?.openSeriesMenu(series, e);
+  }, []);
+  const targetsOf = useCallback(
+    (book: BookWithState) => {
+      const state = store.getState();
+      // Acting on a selected book means acting on the whole selection.
+      return selectIsBookSelected(state, book.id) ? selectSelectedBooks(state) : [book];
+    },
+    [store],
   );
 
   const bookshelfActions = useMemo(
-    () => ({ openDialog, openEditSeriesOrderDialog, getSelectedBooks }),
-    [openDialog, openEditSeriesOrderDialog, getSelectedBooks],
+    () => ({
+      openDialog,
+      openEditSeriesOrderDialog,
+      openBookMenu,
+      openSeriesMenu,
+    }),
+    [openDialog, openEditSeriesOrderDialog, openBookMenu, openSeriesMenu],
   );
 
   const cellProps: BookGridCellProps = useMemo(
@@ -208,8 +239,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       onBookClick: handleBookClick,
       onSeriesClick: handleSeriesClick,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
-      focusedIndex,
-      readingBookIndex,
       horizontalOffset,
     }),
     [
@@ -220,8 +249,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       handleBookClick,
       handleSeriesClick,
       bookshelfSettings.enableAutoScroll,
-      focusedIndex,
-      readingBookIndex,
       horizontalOffset,
     ],
   );
@@ -290,20 +317,22 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
                 height: "100%",
               }}
             >
-              <Grid
-                gridRef={setGrid}
-                cellComponent={BookGridCell}
-                columnCount={columnCount}
-                columnWidth={columnWidth}
-                rowCount={rowCount}
-                rowHeight={rowHeight}
-                cellProps={cellProps}
-                overscanCount={2}
-                style={{
-                  // Prevent overlap with bottom floating buttons and action bar
-                  paddingBottom: "60px",
-                }}
-              />
+              <GridFocusContext.Provider value={focus}>
+                <Grid
+                  gridRef={setGrid}
+                  cellComponent={BookGridCell}
+                  columnCount={columnCount}
+                  columnWidth={columnWidth}
+                  rowCount={rowCount}
+                  rowHeight={rowHeight}
+                  cellProps={cellProps}
+                  overscanCount={2}
+                  style={{
+                    // Prevent overlap with bottom floating buttons and action bar
+                    paddingBottom: "60px",
+                  }}
+                />
+              </GridFocusContext.Provider>
             </Box>
           ) : null}
         </Box>
@@ -312,14 +341,7 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
         <GridSizeControl value={bookshelfSettings.gridSize} onChange={handleGridSizeChange} />
 
         {/* Floating Action Bar for Selection */}
-        <FloatingActionBar
-          selectionCount={selectedBookIds.size}
-          onClear={clearSelection}
-          onSetCollections={() => openDialog("set-collections", getSelectedBooks())}
-          onSetTags={() => openDialog("set-tags", getSelectedBooks())}
-          onSetSeries={() => openDialog("set-series", getSelectedBooks())}
-          onDelete={() => openDialog("delete-books", getSelectedBooks())}
-        />
+        <SelectionActionBar />
 
         <BookshelfDialogs
           dialogType={dialogType}
@@ -329,6 +351,8 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
           onBookDialogClose={handleCloseDialog}
           onEditSeriesOrderClose={closeDialog}
         />
+
+        <BookshelfContextMenus ref={menusRef} targetsOf={targetsOf} />
       </Stack>
     </BookshelfActionsContext.Provider>
   );

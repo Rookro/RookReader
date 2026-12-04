@@ -91,6 +91,7 @@ export function createBasePreloadedState(): RootState {
       books: [],
       status: "idle",
     },
+    bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null },
     history: { recentlyReadBooks: [], status: "idle" },
     errorNotification: { pending: [] },
   };

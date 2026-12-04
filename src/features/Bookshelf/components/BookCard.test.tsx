@@ -2,21 +2,14 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
-import { createMockBookWithState, createMockTag } from "../../../test/factories";
-import { renderWithProviders } from "../../../test/utils";
-import { useBookSelection } from "../hooks/useBookSelection";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockTag,
+} from "../../../test/factories";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import BookCard from "./BookCard";
-import { BookSelectionProvider } from "./BookSelectionContext";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
-
-function SelectionSeeder() {
-  const { setSelection } = useBookSelection();
-  return (
-    <button type="button" onClick={() => setSelection(new Set([1, 2]))}>
-      seed-selection
-    </button>
-  );
-}
 
 describe("BookCard", () => {
   const user = userEvent.setup();
@@ -35,11 +28,7 @@ describe("BookCard", () => {
     createMockTag({ id: 2, name: "Tag2", colorCode: "#00ff00" }),
   ];
 
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
 
   const defaultProps = {
     book: mockBook,
@@ -47,19 +36,16 @@ describe("BookCard", () => {
     size: "medium" as const,
     enableAutoScroll: true,
     onBookClick: vi.fn(),
-    isReading: false,
   };
 
-  const bookCardElement = (props = defaultProps, selectionProviderProps = {}) => (
+  const bookCardElement = (props = defaultProps) => (
     <BookshelfActionsContext.Provider value={mockActions}>
-      <BookSelectionProvider {...selectionProviderProps}>
-        <BookCard {...props} />
-      </BookSelectionProvider>
+      <BookCard {...props} />
     </BookshelfActionsContext.Provider>
   );
 
-  const renderBookCard = (props = defaultProps, selectionProviderProps = {}) => {
-    return renderWithProviders(bookCardElement(props, selectionProviderProps));
+  const renderBookCard = (props = defaultProps) => {
+    return renderWithProviders(bookCardElement(props));
   };
 
   it("should render book title and progress bar", () => {
@@ -104,49 +90,30 @@ describe("BookCard", () => {
     expect(onBookClick).toHaveBeenCalledWith(mockBook, expect.anything());
   });
 
-  it("should open context menu when right-clicked", async () => {
+  it("asks the grid's menu host to open the book menu when right-clicked", async () => {
     renderBookCard();
 
     const actionArea = screen.getByRole("button");
     await user.pointer({ keys: "[MouseRight]", target: actionArea });
 
-    // Verify context menu items are rendered
-    expect(await screen.findByText(/Set collections/i)).toBeInTheDocument();
+    expect(mockActions.openBookMenu).toHaveBeenCalledWith(mockBook, expect.anything());
   });
 
-  it("acts on the whole selection from the context menu when this book is selected", async () => {
-    const bookA = createMockBookWithState({ id: 1, displayName: "Book A", tagIds: [] });
-    const bookB = createMockBookWithState({ id: 2, displayName: "Book B", tagIds: [] });
-    const openDialog = vi.fn();
-    const getSelectedBooks = vi.fn(() => [bookA, bookB]);
-
-    renderWithProviders(
-      <BookshelfActionsContext.Provider
-        value={{ openDialog, openEditSeriesOrderDialog: vi.fn(), getSelectedBooks }}
-      >
-        <BookSelectionProvider>
-          <SelectionSeeder />
-          <BookCard {...defaultProps} book={bookA} />
-        </BookSelectionProvider>
-      </BookshelfActionsContext.Provider>,
-    );
-
-    // Select both books, then open this card's context menu.
-    await user.click(screen.getByText("seed-selection"));
-    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Book A") });
-
-    // The action applies to the whole selection, taken from the actions context
-    // rather than from a list drilled through every card.
-    await user.click(await screen.findByText(/Set collections/i));
-    expect(openDialog).toHaveBeenCalledWith("set-collections", [bookA, bookB]);
-  });
-
-  it("should display a checkmark when selected", () => {
-    // To test selection, we can preload the state or mock the context.
-    // BookSelectionProvider by default uses its own state.
-    // For simplicity, we can just check it's not there initially.
-    renderBookCard();
+  it("should display a checkmark only when selected", () => {
+    const { unmount } = renderBookCard();
     expect(screen.queryByTestId("CheckCircleIcon")).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(bookCardElement(), {
+      preloadedState: {
+        bookshelfSelection: {
+          selectedIds: { [mockBook.id]: true },
+          selectedCount: 1,
+          anchorBookId: null,
+        },
+      },
+    });
+    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });
 
   it("should render the thumbnail with correct src", () => {
@@ -220,8 +187,11 @@ describe("BookCard", () => {
     expect(progressBar).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it("should render reading chip when isReading is true", () => {
-    renderBookCard({ ...defaultProps, isReading: true });
+  it("should render reading chip for the book being read", () => {
+    const base = createBasePreloadedState();
+    renderWithProviders(bookCardElement(), {
+      preloadedState: { reader: { ...base.reader, book: mockBook } },
+    });
 
     expect(screen.getByText("Reading")).toBeInTheDocument();
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();

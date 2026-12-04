@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
-import { createMockCollection } from "../../../test/factories";
+import { createMockBookshelfActions, createMockCollection } from "../../../test/factories";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
@@ -51,11 +51,7 @@ const windowEvent = (type: "over" | "drop" | "leave", paths: string[] = []) =>
 
 describe("BookshelfToolbar", () => {
   const user = userEvent.setup();
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
   // The toolbar opens grid-hosted dialogs through the actions context.
   const navigationBar = (
     <BookshelfActionsContext.Provider value={mockActions}>

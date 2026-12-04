@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { GridImperativeAPI } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
+import { createGridFocusStore } from "../components/GridFocusContext";
 import type { GridItem } from "../utils/BookshelfUtils";
 import { useGridKeyboardNavigation } from "./useGridKeyboardNavigation";
 
@@ -17,17 +18,29 @@ describe("useGridKeyboardNavigation", () => {
   const keyEvent = (key: string) =>
     ({ key, preventDefault: vi.fn() }) as unknown as React.KeyboardEvent;
 
-  const setup = (overrides: Partial<Parameters<typeof useGridKeyboardNavigation>[0]> = {}) =>
-    renderHook((props) => useGridKeyboardNavigation(props), {
-      initialProps: {
-        items,
-        columnCount: 2,
-        grid: null,
-        onBookActivate,
-        onSeriesActivate,
-        ...overrides,
+  const setup = (overrides: Partial<Parameters<typeof useGridKeyboardNavigation>[0]> = {}) => {
+    const focus = overrides.focus ?? createGridFocusStore();
+    return renderHook(
+      (props) => ({
+        ...useGridKeyboardNavigation(props),
+        // The focus lives in the store; read it at assertion time.
+        get focusedIndex() {
+          return focus.getFocusedIndex();
+        },
+      }),
+      {
+        initialProps: {
+          items,
+          columnCount: 2,
+          grid: null,
+          focus,
+          onBookActivate,
+          onSeriesActivate,
+          ...overrides,
+        },
       },
-    });
+    );
+  };
 
   const press = (result: ReturnType<typeof setup>["result"], key: string) => {
     const e = keyEvent(key);
@@ -133,7 +146,8 @@ describe("useGridKeyboardNavigation", () => {
   });
 
   it("drops the focus when the list shrinks below it", () => {
-    const { result, rerender } = setup();
+    const focus = createGridFocusStore();
+    const { result, rerender } = setup({ focus });
 
     press(result, "End");
     expect(result.current.focusedIndex).toBe(4);
@@ -142,6 +156,7 @@ describe("useGridKeyboardNavigation", () => {
       items: items.slice(0, 2),
       columnCount: 2,
       grid: null,
+      focus,
       onBookActivate,
       onSeriesActivate,
     });

@@ -37,8 +37,11 @@ export const fetchTags = createCommandThunk(
  */
 export const removeTag = createCommandThunk(
   "tag/removeTag",
-  async (id: number) => {
+  async (id: number, { dispatch, getState }) => {
     await api.deleteTag(id);
+    if (getState().tag.selectedId === id) {
+      dispatch(setSelectedTag(null));
+    }
     return id;
   },
   (id) => `Failed to remove tag(id: ${id}).`,
@@ -105,11 +108,6 @@ const tagSlice = createSlice({
       })
       .addCase(removeTag.pending, (state) => {
         state.status = "loading";
-      })
-      .addCase(removeTag.fulfilled, (state, action) => {
-        if (state.selectedId === action.payload) {
-          state.selectedId = null;
-        }
       })
       .addCase(removeTag.rejected, (state) => {
         state.status = "failed";

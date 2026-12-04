@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
-import { createMockBookWithState } from "../../../test/factories";
+import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import SeriesCard from "./SeriesCard";
@@ -21,11 +21,7 @@ describe("SeriesCard", () => {
     createMockBookWithState({ id: 102, displayName: "Book 2", seriesId: 1, seriesOrder: 2 }),
   ];
 
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
 
   const defaultProps = {
     series: mockSeries,

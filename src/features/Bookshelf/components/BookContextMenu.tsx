@@ -7,12 +7,11 @@ import { useTranslation } from "react-i18next";
 import ContextMenu from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState } from "../../../domain/entities";
-import { useBookSelection } from "../hooks/useBookSelection";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
 export interface BookContextMenuProps {
-  /** The book associated with this menu */
-  book: BookWithState;
+  /** The books the menu acts on: the selection, or the one book right-clicked */
+  books: BookWithState[];
   /** Context menu anchor position */
   anchor: ContextMenuAnchor | null;
   /** Callback to close the menu */
@@ -20,22 +19,18 @@ export interface BookContextMenuProps {
 }
 
 /**
- * Context menu for a single book card.
+ * Context menu for the books right-clicked in the bookshelf.
  */
-export default function BookContextMenu({ book, anchor, onClose }: BookContextMenuProps) {
+export default function BookContextMenu({ books, anchor, onClose }: BookContextMenuProps) {
   const { t } = useTranslation();
-  const { selectedBookIds } = useBookSelection();
-  const { openDialog, getSelectedBooks } = useBookshelfActions();
-
-  // Acting on a selected book means acting on the whole selection.
-  const getTargetBooks = () => (selectedBookIds.has(book.id) ? getSelectedBooks() : [book]);
+  const { openDialog } = useBookshelfActions();
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-collections", getTargetBooks());
+          openDialog("set-collections", books);
           onClose();
         }}
       >
@@ -47,7 +42,7 @@ export default function BookContextMenu({ book, anchor, onClose }: BookContextMe
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-series", getTargetBooks());
+          openDialog("set-series", books);
           onClose();
         }}
       >
@@ -59,7 +54,7 @@ export default function BookContextMenu({ book, anchor, onClose }: BookContextMe
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-tags", getTargetBooks());
+          openDialog("set-tags", books);
           onClose();
         }}
       >
@@ -72,16 +67,14 @@ export default function BookContextMenu({ book, anchor, onClose }: BookContextMe
       <MenuItem
         dense
         onClick={() => {
-          openDialog("delete-books", getTargetBooks());
+          openDialog("delete-books", books);
           onClose();
         }}
       >
         <ListItemIcon>
           <Delete color="error" />
         </ListItemIcon>
-        <ListItemText>
-          {t("bookshelf.remove-book", { count: getTargetBooks().length })}
-        </ListItemText>
+        <ListItemText>{t("bookshelf.remove-book", { count: books.length })}</ListItemText>
       </MenuItem>
     </ContextMenu>
   );

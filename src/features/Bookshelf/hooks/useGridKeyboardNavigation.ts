@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import type { GridImperativeAPI } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
+import type { GridFocusStore } from "../components/GridFocusContext";
 import type { GridItem } from "../utils/BookshelfUtils";
 
 /** Options for {@link useGridKeyboardNavigation}. */
@@ -11,6 +12,8 @@ export interface GridKeyboardNavigationOptions {
   columnCount: number;
   /** The virtualized grid, scrolled to keep the focused cell in view; null until mounted. */
   grid: GridImperativeAPI | null;
+  /** Where the focus lives; the cells read it themselves. */
+  focus: GridFocusStore;
   /** Called when Enter or Space is pressed on a focused book. */
   onBookActivate: (book: BookWithState, e: React.KeyboardEvent) => void;
   /** Called when Enter or Space is pressed on a focused series. */
@@ -21,27 +24,27 @@ export interface GridKeyboardNavigationOptions {
  * Moves a keyboard focus through the grid with the arrow, Home and End keys, and
  * activates the focused item with Enter or Space.
  *
- * @param options - The items, the column count and the activation callbacks.
- * @returns The focused index (-1 when nothing is focused) and the key handler for the grid.
+ * @param options - The items, the column count, the focus store and the activation callbacks.
+ * @returns The key handler for the grid.
  */
 export function useGridKeyboardNavigation({
   items,
   columnCount,
   grid,
+  focus,
   onBookActivate,
   onSeriesActivate,
 }: GridKeyboardNavigationOptions) {
-  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
-
   // Keep the keyboard focus in range when the filtered list shrinks (e.g. typing
   // into the search box), so Enter/Space can't dereference a stale index.
   useEffect(() => {
-    setFocusedIndex((prev) => (prev >= items.length ? -1 : prev));
-  }, [items.length]);
+    if (focus.getFocusedIndex() >= items.length) focus.setFocusedIndex(-1);
+  }, [items.length, focus]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (items.length === 0) return;
+      const focusedIndex = focus.getFocusedIndex();
 
       let nextIndex = focusedIndex;
       if (e.key === "ArrowRight") {
@@ -73,7 +76,7 @@ export function useGridKeyboardNavigation({
       }
 
       e.preventDefault();
-      setFocusedIndex(nextIndex);
+      focus.setFocusedIndex(nextIndex);
       grid?.scrollToCell({
         rowIndex: Math.floor(nextIndex / columnCount),
         columnIndex: nextIndex % columnCount,
@@ -81,8 +84,8 @@ export function useGridKeyboardNavigation({
         columnAlign: "smart",
       });
     },
-    [focusedIndex, items, columnCount, grid, onBookActivate, onSeriesActivate],
+    [focus, items, columnCount, grid, onBookActivate, onSeriesActivate],
   );
 
-  return { focusedIndex, handleKeyDown };
+  return { handleKeyDown };
 }

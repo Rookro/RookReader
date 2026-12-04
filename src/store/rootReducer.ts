@@ -2,6 +2,7 @@ import { combineReducers } from "@reduxjs/toolkit";
 import BookmarkReducer from "../features/BookReader/bookmarkSlice";
 import FileNavigatorReducer from "../features/BookReader/fileNavigatorSlice";
 import ReaderReducer from "../features/BookReader/slice";
+import BookshelfSelectionReducer from "../features/Bookshelf/selectionSlice";
 import SeriesReducer from "../features/Bookshelf/seriesSlice";
 import CollectionReducer from "../features/Bookshelf/slice";
 import TagReducer from "../features/Bookshelf/tagSlice";
@@ -19,6 +20,7 @@ export const rootReducer = combineReducers({
   collection: CollectionReducer,
   tag: TagReducer,
   series: SeriesReducer,
+  bookshelfSelection: BookshelfSelectionReducer,
   settings: SettingsReducer,
   errorNotification: ErrorNotificationReducer,
 });

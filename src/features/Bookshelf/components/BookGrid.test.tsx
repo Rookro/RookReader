@@ -8,20 +8,18 @@ import {
 import { useGridCallbackRef } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
-import { useBookSelection } from "../hooks/useBookSelection";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
+import { clearBookSelection } from "../selectionSlice";
 import BookGrid from "./BookGrid";
-import { BookSelectionContext } from "./BookSelectionContext";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
 // Mocks
 vi.mock("../../../store/store");
-vi.mock("../hooks/useBookSelection");
 vi.mock("../hooks/useBookshelfDialogs");
 vi.mock("../hooks/useReadingBookIndex");
 vi.mock("../hooks/useRevealReadingBook");
@@ -146,8 +144,6 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
 
 describe("BookGrid", () => {
   const mockDispatch = vi.fn();
-  const mockHandleSelectionClick = vi.fn();
-  const mockClearSelection = vi.fn();
   const mockOpenDialog = vi.fn();
   const mockCloseDialog = vi.fn();
 
@@ -183,14 +179,7 @@ describe("BookGrid", () => {
     view: {
       activeView: "bookshelf",
     },
-  };
-
-  const mockSelectionValue = {
-    selectedBookIds: new Set<number>(),
-    toggleSelection: vi.fn(),
-    setSelection: vi.fn(),
-    clearSelection: mockClearSelection,
-    handleSelectionClick: mockHandleSelectionClick,
+    bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null },
   };
 
   const mockOpenEditSeriesOrderDialog = vi.fn();
@@ -214,9 +203,18 @@ describe("BookGrid", () => {
     });
     vi.mocked(useResizeObserver).mockReturnValue(1000);
     vi.mocked(useReadingBookIndex).mockReturnValue(-1);
-    vi.mocked(useBookSelection).mockReturnValue(
-      mockSelectionValue as unknown as ReturnType<typeof useBookSelection>,
-    );
+    // The store BookGrid reads in its handlers is whatever state the selector mock serves.
+    vi.mocked(useAppStore).mockReturnValue({
+      getState: () => {
+        let state: RootState | undefined;
+        vi.mocked(useAppSelector).getMockImplementation()?.((s: RootState) => {
+          state = s;
+          return s;
+        });
+        return state as RootState;
+      },
+      dispatch: mockDispatch,
+    } as unknown as ReturnType<typeof useAppStore>);
     vi.mocked(useBookshelfDialogs).mockReturnValue(
       mockDialogsValue as unknown as ReturnType<typeof useBookshelfDialogs>,
     );
@@ -233,21 +231,13 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
   it("renders empty state when no books are present", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("bookshelf.no-books")).toBeInTheDocument();
   });
@@ -260,11 +250,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     // Initial fetch should only happen if view is bookshelf
     expect(mockDispatch).not.toHaveBeenCalled();
@@ -290,11 +276,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Standalone Book")).toBeInTheDocument();
     expect(screen.getByText("Series Name")).toBeInTheDocument();
@@ -315,11 +297,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Apple")).toBeInTheDocument();
     expect(screen.queryByText("Banana")).not.toBeInTheDocument();
@@ -337,21 +315,13 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("bookshelf.no-search-results:nothing")).toBeInTheDocument();
   });
 
   it("handles grid size change", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     fireEvent.click(screen.getByText("Increase"));
     expect(mockDispatch).toHaveBeenCalledWith(
@@ -381,11 +351,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     fireEvent.click(screen.getByText("Series Name"));
     expect(mockDispatch).toHaveBeenCalledWith(
@@ -401,8 +367,9 @@ describe("BookGrid", () => {
     );
   });
 
-  it("calls handleSelectionClick when a book is clicked", () => {
+  it("opens a clicked book when nothing is selected", () => {
     const book = createMockBookWithState({ id: 1, displayName: "Test Book" });
+    const onBookSelect = vi.fn();
 
     vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
       return selector({
@@ -414,27 +381,14 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid onBookSelect={onBookSelect} />);
 
     fireEvent.click(screen.getByText("Test Book"));
-    expect(mockHandleSelectionClick).toHaveBeenCalledWith(
-      book,
-      expect.anything(),
-      expect.arrayContaining([book]),
-      undefined,
-    );
+    expect(onBookSelect).toHaveBeenCalledWith(book);
   });
 
   it("handles floating action bar actions", () => {
     const book = createMockBookWithState({ id: 1, displayName: "Test Book" });
-    const mockSelection = {
-      ...mockSelectionValue,
-      selectedBookIds: new Set([1]),
-    };
 
     vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
       return selector({
@@ -443,21 +397,14 @@ describe("BookGrid", () => {
           ...defaultState.collection,
           books: [book],
         },
+        bookshelfSelection: { selectedIds: { 1: true }, selectedCount: 1, anchorBookId: 1 },
       } as unknown as RootState);
     });
 
-    vi.mocked(useBookSelection).mockReturnValue(
-      mockSelection as unknown as ReturnType<typeof useBookSelection>,
-    );
-
-    render(
-      <BookSelectionContext.Provider value={mockSelection}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     fireEvent.click(screen.getByText("Clear"));
-    expect(mockClearSelection).toHaveBeenCalled();
+    expect(mockDispatch).toHaveBeenCalledWith(clearBookSelection());
 
     fireEvent.click(screen.getByText("Add to Bookshelf"));
     expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", [book]);
@@ -490,11 +437,7 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     const container = screen.getByTestId("book-grid-container");
 
@@ -523,11 +466,8 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const onBookSelect = vi.fn();
+    render(<BookGrid onBookSelect={onBookSelect} />);
 
     const container = screen.getByTestId("book-grid-container");
 
@@ -535,12 +475,7 @@ describe("BookGrid", () => {
     fireEvent.keyDown(container, { key: "ArrowRight" });
     fireEvent.keyDown(container, { key: "Enter" });
 
-    expect(mockHandleSelectionClick).toHaveBeenCalledWith(
-      book,
-      expect.anything(),
-      expect.arrayContaining([book]),
-      undefined,
-    );
+    expect(onBookSelect).toHaveBeenCalledWith(book);
   });
 
   it("calls onBookSelect when a book is clicked and no items are selected", () => {
@@ -558,16 +493,7 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    // Mock handleSelectionClick to call onBookSelect (simulating the real behavior)
-    mockHandleSelectionClick.mockImplementation((b, _e, _books, onSelect) => {
-      onSelect?.(b);
-    });
-
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid onBookSelect={onBookSelect} />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid onBookSelect={onBookSelect} />);
 
     fireEvent.click(screen.getByText("Test Book"));
     expect(onBookSelect).toHaveBeenCalledWith(book);
@@ -588,11 +514,8 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const onBookSelect = vi.fn();
+    render(<BookGrid onBookSelect={onBookSelect} />);
 
     const container = screen.getByTestId("book-grid-container");
 
@@ -607,18 +530,14 @@ describe("BookGrid", () => {
 
     // Space key
     fireEvent.keyDown(container, { key: " " });
-    expect(mockHandleSelectionClick).toHaveBeenCalled();
+    expect(onBookSelect).toHaveBeenCalled();
 
     // Other key
     fireEvent.keyDown(container, { key: "Escape" });
   });
 
   it("handles empty grid keyboard navigation", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     const container = screen.getByTestId("book-grid-container");
     fireEvent.keyDown(container, { key: "ArrowRight" });
@@ -640,11 +559,7 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("A")).toBeInTheDocument();
     expect(screen.getByText("B")).toBeInTheDocument();
@@ -657,11 +572,7 @@ describe("BookGrid", () => {
       editSeriesOrderSeriesId: 10,
     } as unknown as ReturnType<typeof useBookshelfDialogs>);
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     const host = screen.getByTestId("bookshelf-dialogs");
     expect(host.dataset.dialogType).toBe("edit-series-order");
@@ -669,54 +580,17 @@ describe("BookGrid", () => {
   });
 
   it("closing a book dialog also clears the selection; closing the edit-order dialog does not", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
-
-    // Entering the bookshelf already clears the selection once on mount.
-    const clearsOnMount = mockClearSelection.mock.calls.length;
+    render(<BookGrid />);
+    const clears = () =>
+      mockDispatch.mock.calls.filter(([action]) => clearBookSelection.match(action)).length;
 
     fireEvent.click(screen.getByTestId("book-dialog-close"));
     expect(mockCloseDialog).toHaveBeenCalledTimes(1);
-    expect(mockClearSelection).toHaveBeenCalledTimes(clearsOnMount + 1);
+    expect(clears()).toBe(1);
 
     fireEvent.click(screen.getByTestId("edit-series-order-close"));
     expect(mockCloseDialog).toHaveBeenCalledTimes(2);
-    expect(mockClearSelection).toHaveBeenCalledTimes(clearsOnMount + 1);
-  });
-
-  // A selection made in one view would act on books the user can no longer see
-  it.each([
-    ["collection", { collection: { ...defaultState.collection, selectedId: 2 } }],
-    ["tag", { tag: { ...defaultState.tag, selectedId: 3 } }],
-    ["series", { series: { ...defaultState.series, selectedId: 4 } }],
-    ["search", { collection: { ...defaultState.collection, searchText: "x" } }],
-  ])("clears the selection when the %s changes", (_, change) => {
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
-    const clearsOnMount = mockClearSelection.mock.calls.length;
-
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
-    expect(mockClearSelection).toHaveBeenCalledTimes(clearsOnMount);
-
-    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
-      return selector({ ...defaultState, ...change } as unknown as RootState);
-    });
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
-    expect(mockClearSelection).toHaveBeenCalledTimes(clearsOnMount + 1);
+    expect(clears()).toBe(1);
   });
 
   it("triggers series drill-down on focused series item via Enter key", () => {
@@ -735,11 +609,7 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     const container = screen.getByTestId("book-grid-container");
 
@@ -756,11 +626,7 @@ describe("BookGrid", () => {
   });
 
   it("calls openDialog from bookshelfActions context", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     fireEvent.click(screen.getByTestId("context-open-dialog"));
     expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", []);
@@ -781,11 +647,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Tagged Book")).toBeInTheDocument();
     expect(screen.queryByText("Untagged Book")).not.toBeInTheDocument();
@@ -805,11 +667,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Orphaned Book")).toBeInTheDocument();
   });
@@ -834,11 +692,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Series Book")).toBeInTheDocument();
     expect(screen.queryByText("Standalone")).not.toBeInTheDocument();
@@ -863,11 +717,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    const { unmount } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { unmount } = render(<BookGrid />);
 
     let container = screen.getByTestId("book-grid-container");
 
@@ -875,29 +725,17 @@ describe("BookGrid", () => {
     fireEvent.keyDown(container, { key: "ArrowRight" });
     unmount();
 
-    const { unmount: unmount2 } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { unmount: unmount2 } = render(<BookGrid />);
     container = screen.getByTestId("book-grid-container");
     fireEvent.keyDown(container, { key: "ArrowLeft" });
     unmount2();
 
-    const { unmount: unmount3 } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { unmount: unmount3 } = render(<BookGrid />);
     container = screen.getByTestId("book-grid-container");
     fireEvent.keyDown(container, { key: "ArrowDown" });
     unmount3();
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
     container = screen.getByTestId("book-grid-container");
     fireEvent.keyDown(container, { key: "ArrowUp" });
 
@@ -945,11 +783,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    const { container } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { container } = render(<BookGrid />);
 
     // Verify visual rendering (A should be first, B second, C last because of null order)
     const elements = container.querySelectorAll(".MuiTypography-root");
@@ -982,11 +816,7 @@ describe("BookGrid", () => {
       } as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Series")).toBeInTheDocument();
   });
@@ -1007,11 +837,8 @@ describe("BookGrid", () => {
       return selector(currentState as unknown as RootState);
     });
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const onBookSelect = vi.fn();
+    const { rerender } = render(<BookGrid onBookSelect={onBookSelect} />);
 
     const container = screen.getByTestId("book-grid-container");
 
@@ -1028,17 +855,13 @@ describe("BookGrid", () => {
         searchText: "app",
       },
     };
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
-
-    mockHandleSelectionClick.mockClear();
+    rerender(<BookGrid onBookSelect={onBookSelect} />);
+    mockDispatch.mockClear();
 
     // Pressing Enter must neither throw nor activate the stale index.
     expect(() => fireEvent.keyDown(container, { key: "Enter" })).not.toThrow();
-    expect(mockHandleSelectionClick).not.toHaveBeenCalled();
+    expect(onBookSelect).not.toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 
   it("calls useReadingBookIndex with the reading book from state", () => {
@@ -1058,11 +881,7 @@ describe("BookGrid", () => {
       return selector(state as unknown as RootState);
     });
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(useReadingBookIndex).toHaveBeenCalledWith(
       readingBook,
@@ -1071,11 +890,7 @@ describe("BookGrid", () => {
   });
 
   it("moves to the level that holds the reading book", () => {
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(useRevealReadingBook).toHaveBeenCalled();
   });
@@ -1090,21 +905,13 @@ describe("BookGrid", () => {
     });
     vi.mocked(useResizeObserver).mockReturnValue(1000);
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid isLayoutReady={false} />
-      </BookSelectionContext.Provider>,
-    );
+    const { rerender } = render(<BookGrid isLayoutReady={false} />);
 
     expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, false);
     expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
     expect(screen.queryByText("Deferred Book")).not.toBeInTheDocument();
 
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid isLayoutReady={true} />
-      </BookSelectionContext.Provider>,
-    );
+    rerender(<BookGrid isLayoutReady={true} />);
 
     expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, true);
     expect(screen.getByText("Deferred Book")).toBeInTheDocument();
@@ -1120,21 +927,13 @@ describe("BookGrid", () => {
     });
     vi.mocked(useResizeObserver).mockReturnValue(0);
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    const { rerender } = render(<BookGrid />);
 
     expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
     expect(screen.queryByText("Hidden Book")).not.toBeInTheDocument();
 
     vi.mocked(useResizeObserver).mockReturnValue(1000);
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    rerender(<BookGrid />);
 
     expect(screen.getByText("Hidden Book")).toBeInTheDocument();
   });
@@ -1149,11 +948,7 @@ describe("BookGrid", () => {
     });
     vi.mocked(useResizeObserver).mockReturnValue(5);
 
-    render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid />
-      </BookSelectionContext.Provider>,
-    );
+    render(<BookGrid />);
 
     expect(screen.getByText("Narrow Book")).toBeInTheDocument();
   });
@@ -1161,11 +956,7 @@ describe("BookGrid", () => {
   it("still renders loading and empty states while layout or width is not ready", () => {
     vi.mocked(useResizeObserver).mockReturnValue(0);
 
-    const { rerender } = render(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid isLayoutReady={false} />
-      </BookSelectionContext.Provider>,
-    );
+    const { rerender } = render(<BookGrid isLayoutReady={false} />);
     expect(screen.getByText("bookshelf.no-books")).toBeInTheDocument();
 
     vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
@@ -1174,11 +965,7 @@ describe("BookGrid", () => {
         collection: { ...defaultState.collection, status: "loading" },
       } as unknown as RootState);
     });
-    rerender(
-      <BookSelectionContext.Provider value={mockSelectionValue}>
-        <BookGrid isLayoutReady={false} />
-      </BookSelectionContext.Provider>,
-    );
+    rerender(<BookGrid isLayoutReady={false} />);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
@@ -1197,18 +984,13 @@ describe("BookGrid", () => {
     const previousImpl = mockedGridRef.getMockImplementation();
     mockedGridRef.mockReturnValue([null, vi.fn()]);
     try {
-      render(
-        <BookSelectionContext.Provider value={mockSelectionValue}>
-          <BookGrid onBookSelect={onBookSelect} />
-        </BookSelectionContext.Provider>,
-      );
+      render(<BookGrid onBookSelect={onBookSelect} />);
 
       const container = screen.getByTestId("book-grid-container");
       expect(() => {
         fireEvent.keyDown(container, { key: "ArrowRight" });
         fireEvent.keyDown(container, { key: "Enter" });
       }).not.toThrow();
-      expect(mockHandleSelectionClick).not.toHaveBeenCalled();
       expect(onBookSelect).not.toHaveBeenCalled();
     } finally {
       if (previousImpl) {

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import type { Series } from "../../../domain/entities";
+import { createMockBookshelfActions } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
@@ -13,11 +14,7 @@ describe("SeriesContextMenu", () => {
   const user = userEvent.setup();
   const mockSeries: Series = { id: 1, name: "Test Series", createdAt: "2026-03-01T15:30:00Z" };
 
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
 
   const defaultProps: SeriesContextMenuProps = {
     series: mockSeries,

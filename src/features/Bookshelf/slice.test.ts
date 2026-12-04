@@ -882,6 +882,34 @@ describe("TagReducer", () => {
       expect(state.selectedId).toBeNull();
     });
 
+    // Deleting the shown tag changes the shown books, so the selection goes with it
+    it("removeTag of the selected tag clears the book selection", async () => {
+      store = createTestStore({
+        tag: structuredClone({ ...tagInitialState, selectedId: 1 }),
+        bookshelfSelection: { selectedIds: { 5: true }, selectedCount: 1, anchorBookId: 5 },
+      });
+      vi.mocked(api.deleteTag).mockResolvedValue(null);
+      vi.mocked(api.getAllTags).mockResolvedValue([]);
+
+      await store.dispatch(removeTag(1));
+
+      expect(store.getState().tag.selectedId).toBeNull();
+      expect(store.getState().bookshelfSelection.selectedCount).toBe(0);
+    });
+
+    it("removeTag of another tag keeps the book selection", async () => {
+      store = createTestStore({
+        tag: structuredClone({ ...tagInitialState, selectedId: 2 }),
+        bookshelfSelection: { selectedIds: { 5: true }, selectedCount: 1, anchorBookId: 5 },
+      });
+      vi.mocked(api.deleteTag).mockResolvedValue(null);
+
+      await store.dispatch(removeTag(1));
+
+      expect(store.getState().tag.selectedId).toBe(2);
+      expect(store.getState().bookshelfSelection.selectedCount).toBe(1);
+    });
+
     // Verify that selectedId is maintained if a different tag is deleted
     it("removeTag should not change selectedId if different ID deleted", async () => {
       const preloadedState = {

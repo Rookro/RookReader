@@ -3,6 +3,7 @@ import type { CellComponentProps } from "react-window";
 import type { BookWithState, Tag } from "../../../domain/entities";
 import type { GridItem } from "../utils/BookshelfUtils";
 import BookCard from "./BookCard";
+import { useIsGridCellFocused } from "./GridFocusContext";
 import SeriesCard from "./SeriesCard";
 
 export type { GridItem } from "../utils/BookshelfUtils";
@@ -23,10 +24,6 @@ export interface BookGridCellProps {
   onBookClick?: (book: BookWithState, event: React.MouseEvent | React.KeyboardEvent) => void;
   /** Callback for when a series is clicked. */
   onSeriesClick: (seriesId: number) => void;
-  /** The currently focused item index. */
-  focusedIndex?: number;
-  /** The index of the reading book. */
-  readingBookIndex?: number;
   /** Horizontal offset (px) applied to each cell to center the grid. */
   horizontalOffset: number;
 }
@@ -46,19 +43,16 @@ function BookGridCellInner({
   rowIndex,
   size,
   style,
-  focusedIndex,
-  readingBookIndex,
   horizontalOffset,
 }: CellComponentProps<BookGridCellProps>) {
   const index = rowIndex * columnCount + columnIndex;
   const item = items[index];
+  // Before the early return: hooks run on every render.
+  const isFocused = useIsGridCellFocused(index);
 
   if (!item) {
     return null;
   }
-
-  const isFocused = index === focusedIndex;
-  const isReading = index === readingBookIndex;
 
   // Margin (not the container's padding) shifts the absolutely-positioned cell
   // to keep the grid centered while the scroll container stays full width.
@@ -88,7 +82,6 @@ function BookGridCellInner({
       onBookClick={onBookClick}
       style={cellStyle}
       isFocused={isFocused}
-      isReading={isReading}
     />
   );
 }
@@ -105,8 +98,6 @@ export function areEqual(
     prevProps.size !== nextProps.size ||
     prevProps.tags !== nextProps.tags ||
     prevProps.enableAutoScroll !== nextProps.enableAutoScroll ||
-    prevProps.focusedIndex !== nextProps.focusedIndex ||
-    prevProps.readingBookIndex !== nextProps.readingBookIndex ||
     prevProps.horizontalOffset !== nextProps.horizontalOffset ||
     prevProps.onBookClick !== nextProps.onBookClick ||
     prevProps.onSeriesClick !== nextProps.onSeriesClick
@@ -124,8 +115,7 @@ export function areEqual(
 
   if (prevProps.style !== nextProps.style) {
     if (
-      prevProps.style.top !== nextProps.style.top ||
-      prevProps.style.left !== nextProps.style.left ||
+      prevProps.style.transform !== nextProps.style.transform ||
       prevProps.style.width !== nextProps.style.width ||
       prevProps.style.height !== nextProps.style.height
     ) {

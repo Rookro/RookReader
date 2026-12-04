@@ -19,7 +19,10 @@ vi.mock("../tagSlice", async () => {
   const actual = await vi.importActual("../tagSlice");
   return {
     ...actual,
-    setSelectedTag: vi.fn((id) => ({ type: "setSelectedTag", payload: id })),
+    setSelectedTag: Object.assign(
+      vi.fn((id) => ({ type: "setSelectedTag", payload: id })),
+      { type: "setSelectedTag" },
+    ),
     removeTag: vi.fn((id) => ({ type: "removeTag", payload: id })),
   };
 });
@@ -28,7 +31,10 @@ vi.mock("../../MainView/slice", async () => {
   const actual = await vi.importActual("../../MainView/slice");
   return {
     ...actual,
-    setActiveView: vi.fn((view) => ({ type: "setActiveView", payload: view })),
+    setActiveView: Object.assign(
+      vi.fn((view) => ({ type: "setActiveView", payload: view })),
+      { type: "setActiveView" },
+    ),
   };
 });
 
