@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { useCallback } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { BookWithState, Tag } from "../../../domain/entities";
 import { createMockBookWithState } from "../../../test/factories";
+import { renderWithProviders } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookGridCell from "./BookGridCell";
 import { BookSelectionProvider } from "./BookSelectionContext";
@@ -41,7 +42,6 @@ function TwoCells({ onBookSelect }: { onBookSelect: () => void }) {
     onSeriesClick: () => {},
     horizontalOffset: 0,
     focusedIndex: -1,
-    readingBookIndex: -1,
     style,
     rowIndex: 0,
     ariaAttributes: { "aria-colindex": 1, role: "gridcell" as const },
@@ -58,7 +58,7 @@ describe("BookGridCell selection", () => {
   // A cell memoised on a stale handler would see no selection and open the book
   it("plain click with an active selection selects instead of opening", () => {
     const onBookSelect = vi.fn();
-    render(
+    renderWithProviders(
       <GridFocusContext.Provider value={createGridFocusStore()}>
         <BookSelectionProvider>
           <TwoCells onBookSelect={onBookSelect} />

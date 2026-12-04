@@ -1,10 +1,11 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { loadBook } from "../../BookReader/slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
 import { BookSelectionProvider } from "./BookSelectionContext";
@@ -86,5 +87,34 @@ describe("BookGrid with a real store", () => {
 
     expect(toolbarRenders).toBe(0);
     expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1, 2: 1 });
+  });
+
+  it("re-renders only the two cards a reading-book change touches", () => {
+    const book2 = books[1];
+    const book4 = books[3];
+    const { store } = renderGrid((state) => {
+      // The reducer ignores a result whose path is not the current history entry.
+      state.reader = { ...state.reader, book: book2, history: ["/b4"], historyIndex: 0 };
+    });
+    resetCounts();
+
+    act(() => {
+      store.dispatch(
+        loadBook.fulfilled(
+          {
+            entries: [],
+            isDirectory: false,
+            isNovel: false,
+            hasPreviews: false,
+            book: book4,
+            readingDirection: null,
+          },
+          "req",
+          "/b4",
+        ),
+      );
+    });
+
+    expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1 });
   });
 });

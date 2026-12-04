@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { useAppSelector } from "../../../store/store";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookContextMenu from "./BookContextMenu";
@@ -36,8 +37,6 @@ export interface BookCardProps {
   style?: React.CSSProperties;
   /** Whether the card is currently focused via keyboard navigation */
   isFocused?: boolean;
-  /** Whether the card is currently being read */
-  isReading?: boolean;
 }
 
 /**
@@ -52,9 +51,10 @@ export default function BookCard({
   onBookClick,
   style,
   isFocused,
-  isReading,
 }: BookCardProps) {
   const { t } = useTranslation();
+  // A boolean, so only the cards gaining or losing the reading book render.
+  const isReading = useAppSelector((state) => state.reader.book?.id === book.id);
   const { selectedBookIds } = useBookSelection();
   const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
   const bookTags = useMemo(() => {

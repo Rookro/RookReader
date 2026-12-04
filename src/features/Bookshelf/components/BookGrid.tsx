@@ -211,7 +211,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       onBookClick: handleBookClick,
       onSeriesClick: handleSeriesClick,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
-      readingBookIndex,
       horizontalOffset,
     }),
     [
@@ -222,7 +221,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       handleBookClick,
       handleSeriesClick,
       bookshelfSettings.enableAutoScroll,
-      readingBookIndex,
       horizontalOffset,
     ],
   );

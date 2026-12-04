@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import { createMockBookWithState, createMockTag } from "../../../test/factories";
-import { renderWithProviders } from "../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookCard from "./BookCard";
 import { BookSelectionProvider } from "./BookSelectionContext";
@@ -47,7 +47,6 @@ describe("BookCard", () => {
     size: "medium" as const,
     enableAutoScroll: true,
     onBookClick: vi.fn(),
-    isReading: false,
   };
 
   const bookCardElement = (props = defaultProps, selectionProviderProps = {}) => (
@@ -220,8 +219,11 @@ describe("BookCard", () => {
     expect(progressBar).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it("should render reading chip when isReading is true", () => {
-    renderBookCard({ ...defaultProps, isReading: true });
+  it("should render reading chip for the book being read", () => {
+    const base = createBasePreloadedState();
+    renderWithProviders(bookCardElement(), {
+      preloadedState: { reader: { ...base.reader, book: mockBook } },
+    });
 
     expect(screen.getByText("Reading")).toBeInTheDocument();
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();

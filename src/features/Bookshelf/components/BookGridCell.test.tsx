@@ -5,7 +5,9 @@ import type { CellComponentProps } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import type { Tag } from "../../../domain/entities";
+import type { RootState } from "../../../store/store";
 import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
+import { createBasePreloadedState, createTestWrapper } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookGridCell, { areEqual, type BookGridCellProps, type GridItem } from "./BookGridCell";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
@@ -48,10 +50,13 @@ vi.mock("../../../components/ui/AutoScrollTypography/AutoScrollTypography", () =
 }));
 
 /** Renders a cell inside the providers a grid gives it; `rerender` keeps them. */
-const renderCell = (ui: ReactElement) => {
+const renderCell = (ui: ReactElement, preloadedState?: Partial<RootState>) => {
   const focus = createGridFocusStore();
+  const AppProviders = createTestWrapper({ preloadedState });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <GridFocusContext.Provider value={focus}>{children}</GridFocusContext.Provider>
+    <AppProviders>
+      <GridFocusContext.Provider value={focus}>{children}</GridFocusContext.Provider>
+    </AppProviders>
   );
   return { focus, ...render(ui, { wrapper }) };
 };
@@ -164,11 +169,14 @@ describe("BookGridCell", () => {
     expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });
 
-  it("displays reading indicator when index matches readingBookIndex", () => {
+  it("displays reading indicator for the book being read", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
+    const base = createBasePreloadedState();
 
-    renderCell(<BookGridCell {...defaultProps} items={items} readingBookIndex={0} />);
+    renderCell(<BookGridCell {...defaultProps} items={items} />, {
+      reader: { ...base.reader, book },
+    });
 
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
   });
@@ -375,10 +383,6 @@ describe("BookGridCell", () => {
 
     it("returns false if enableAutoScroll changes", () => {
       expect(areEqual(props, { ...props, enableAutoScroll: true })).toBe(false);
-    });
-
-    it("returns false if readingBookIndex changes", () => {
-      expect(areEqual(props, { ...props, readingBookIndex: 0 })).toBe(false);
     });
 
     it("returns false if the item at the current index changes", () => {
