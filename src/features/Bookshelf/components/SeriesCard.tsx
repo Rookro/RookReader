@@ -1,10 +1,9 @@
 import { Badge, Box, Card, CardActionArea, CardContent, Tooltip } from "@mui/material";
 import { useMemo } from "react";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
-import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Series } from "../../../domain/entities";
+import { useBookshelfActions } from "./BookshelfActionsContext";
 import CoverImage from "./CoverImage";
-import SeriesContextMenu from "./SeriesContextMenu";
 
 export interface SeriesCardProps {
   /** The series to display */
@@ -33,7 +32,7 @@ export default function SeriesCard({
   style,
   isFocused,
 }: SeriesCardProps) {
-  const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
+  const { openSeriesMenu } = useBookshelfActions();
 
   // Sort books by seriesOrder to ensure the first volume is on top if possible
   const sortedBooks = useMemo(() => {
@@ -54,7 +53,7 @@ export default function SeriesCard({
         padding: "8px",
         ...style,
       }}
-      onContextMenu={handleContextMenu}
+      onContextMenu={(e) => openSeriesMenu(series, e)}
     >
       <Tooltip title={series.name} followCursor placement="right-start">
         <Card
@@ -144,7 +143,6 @@ export default function SeriesCard({
           </CardActionArea>
         </Card>
       </Tooltip>
-      <SeriesContextMenu series={series} anchor={menuAnchor} onClose={closeMenu} />
     </Box>
   );
 }

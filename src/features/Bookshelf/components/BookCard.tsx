@@ -14,12 +14,11 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
-import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Tag } from "../../../domain/entities";
 import { useAppSelector } from "../../../store/store";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
 import { useBookSelection } from "../hooks/useBookSelection";
-import BookContextMenu from "./BookContextMenu";
+import { useBookshelfActions } from "./BookshelfActionsContext";
 import CoverImage from "./CoverImage";
 
 export interface BookCardProps {
@@ -56,7 +55,7 @@ export default function BookCard({
   // A boolean, so only the cards gaining or losing the reading book render.
   const isReading = useAppSelector((state) => state.reader.book?.id === book.id);
   const { selectedBookIds } = useBookSelection();
-  const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
+  const { openBookMenu } = useBookshelfActions();
   const bookTags = useMemo(() => {
     if (!book?.tagIds || !tags) {
       return [];
@@ -73,7 +72,7 @@ export default function BookCard({
         padding: "8px",
         ...style,
       }}
-      onContextMenu={handleContextMenu}
+      onContextMenu={(e) => openBookMenu(book, e)}
     >
       <Tooltip title={book.displayName} followCursor placement="right-start">
         <Card
@@ -198,7 +197,6 @@ export default function BookCard({
           </CardActionArea>
         </Card>
       </Tooltip>
-      <BookContextMenu book={book} anchor={menuAnchor} onClose={closeMenu} />
     </Box>
   );
 }

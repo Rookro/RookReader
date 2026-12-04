@@ -2,15 +2,15 @@ import { fireEvent, screen } from "@testing-library/react";
 import { useCallback } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { BookWithState, Tag } from "../../../domain/entities";
-import { createMockBookWithState } from "../../../test/factories";
+import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookGridCell from "./BookGridCell";
 import { BookSelectionProvider } from "./BookSelectionContext";
+import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 
 vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => path }));
-vi.mock("./BookContextMenu", () => ({ default: () => null }));
 vi.mock("../../../components/ui/AutoScrollTypography/AutoScrollTypography", () => ({
   default: ({ text }: { text: string }) => <div>{text}</div>,
 }));
@@ -59,11 +59,13 @@ describe("BookGridCell selection", () => {
   it("plain click with an active selection selects instead of opening", () => {
     const onBookSelect = vi.fn();
     renderWithProviders(
-      <GridFocusContext.Provider value={createGridFocusStore()}>
-        <BookSelectionProvider>
-          <TwoCells onBookSelect={onBookSelect} />
-        </BookSelectionProvider>
-      </GridFocusContext.Provider>,
+      <BookshelfActionsContext.Provider value={createMockBookshelfActions()}>
+        <GridFocusContext.Provider value={createGridFocusStore()}>
+          <BookSelectionProvider>
+            <TwoCells onBookSelect={onBookSelect} />
+          </BookSelectionProvider>
+        </GridFocusContext.Provider>
+      </BookshelfActionsContext.Provider>,
     );
     const cards = screen.getAllByRole("button");
 

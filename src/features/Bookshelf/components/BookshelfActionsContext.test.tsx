@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { createMockBookshelfActions } from "../../../test/factories";
 import { BookshelfActionsContext, useBookshelfActions } from "./BookshelfActionsContext";
 
 describe("BookshelfActionsContext", () => {
@@ -15,11 +16,7 @@ describe("BookshelfActionsContext", () => {
   });
 
   it("should return context when used within BookshelfActionsProvider", () => {
-    const mockActions = {
-      openDialog: vi.fn(),
-      openEditSeriesOrderDialog: vi.fn(),
-      getSelectedBooks: vi.fn(() => []),
-    };
+    const mockActions = createMockBookshelfActions();
 
     const { result } = renderHook(() => useBookshelfActions(), {
       wrapper: ({ children }) => (

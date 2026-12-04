@@ -6,44 +6,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import type { Tag } from "../../../domain/entities";
 import type { RootState } from "../../../store/store";
-import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockSeries,
+  createMockTag,
+} from "../../../test/factories";
 import { createBasePreloadedState, createTestWrapper } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookGridCell, { areEqual, type BookGridCellProps, type GridItem } from "./BookGridCell";
+import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 
 // Mock dependencies
 vi.mock("../hooks/useBookSelection");
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: vi.fn(),
-}));
-vi.mock("./BookContextMenu", () => ({
-  default: ({
-    anchor,
-    onClose,
-  }: {
-    anchor: { mouseX: number; mouseY: number } | null;
-    onClose: () => void;
-  }) =>
-    anchor ? (
-      <button type="button" data-testid="book-context-menu" onClick={onClose}>
-        Close
-      </button>
-    ) : null,
-}));
-vi.mock("./SeriesContextMenu", () => ({
-  default: ({
-    anchor,
-    onClose,
-  }: {
-    anchor: { mouseX: number; mouseY: number } | null;
-    onClose: () => void;
-  }) =>
-    anchor ? (
-      <button type="button" data-testid="series-context-menu" onClick={onClose}>
-        Close
-      </button>
-    ) : null,
 }));
 vi.mock("../../../components/ui/AutoScrollTypography/AutoScrollTypography", () => ({
   default: ({ text }: { text: string }) => <div>{text}</div>,
@@ -52,13 +30,16 @@ vi.mock("../../../components/ui/AutoScrollTypography/AutoScrollTypography", () =
 /** Renders a cell inside the providers a grid gives it; `rerender` keeps them. */
 const renderCell = (ui: ReactElement, preloadedState?: Partial<RootState>) => {
   const focus = createGridFocusStore();
+  const actions = createMockBookshelfActions();
   const AppProviders = createTestWrapper({ preloadedState });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <AppProviders>
-      <GridFocusContext.Provider value={focus}>{children}</GridFocusContext.Provider>
+      <BookshelfActionsContext.Provider value={actions}>
+        <GridFocusContext.Provider value={focus}>{children}</GridFocusContext.Provider>
+      </BookshelfActionsContext.Provider>
     </AppProviders>
   );
-  return { focus, ...render(ui, { wrapper }) };
+  return { focus, actions, ...render(ui, { wrapper }) };
 };
 
 describe("BookGridCell", () => {
@@ -236,34 +217,24 @@ describe("BookGridCell", () => {
     expect(screen.getByText("2")).toBeInTheDocument(); // Badge content
   });
 
-  it("opens book context menu on right click and can be closed", () => {
+  it("asks for the book menu on right click", () => {
     const book = createMockBookWithState({ id: 101, displayName: "Test Book" });
     const items: GridItem[] = [{ type: "book", data: book }];
 
-    renderCell(<BookGridCell {...defaultProps} items={items} />);
+    const { actions } = renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.contextMenu(screen.getByText("Test Book"));
-    const menu = screen.getByTestId("book-context-menu");
-    expect(menu).toBeInTheDocument();
-
-    // Click the mock menu to trigger onClose
-    fireEvent.click(menu);
-    expect(menu).not.toBeInTheDocument();
+    expect(actions.openBookMenu).toHaveBeenCalledWith(book, expect.anything());
   });
 
-  it("opens series context menu on right click and can be closed", () => {
+  it("asks for the series menu on right click", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const items: GridItem[] = [{ type: "series", data: series, books: [] }];
 
-    renderCell(<BookGridCell {...defaultProps} items={items} />);
+    const { actions } = renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     fireEvent.contextMenu(screen.getByText("Test Series"));
-    const menu = screen.getByTestId("series-context-menu");
-    expect(menu).toBeInTheDocument();
-
-    // Click the mock menu to trigger onClose
-    fireEvent.click(menu);
-    expect(menu).not.toBeInTheDocument();
+    expect(actions.openSeriesMenu).toHaveBeenCalledWith(series, expect.anything());
   });
 
   it("uses dummy thumbnail when book thumbnailPath is missing", () => {

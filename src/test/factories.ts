@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type {
   Bookmark,
   BookWithState,
@@ -6,6 +7,7 @@ import type {
   Series,
   Tag,
 } from "../domain/entities";
+import type { BookshelfActions } from "../features/Bookshelf/components/BookshelfActionsContext";
 
 /**
  * Creates a mock BookWithState object for testing.
@@ -81,5 +83,22 @@ export const createMockDirEntry = (overrides?: Partial<DirEntry>): DirEntry => (
   name: "mock-entry.zip",
   isDirectory: false,
   lastModified: Date.parse("2026-03-18T12:00:00Z"),
+  ...overrides,
+});
+
+/**
+ * Builds bookshelf actions whose every entry is a mock.
+ *
+ * @param overrides - Entries to replace.
+ * @returns The actions.
+ */
+export const createMockBookshelfActions = (
+  overrides?: Partial<BookshelfActions>,
+): BookshelfActions => ({
+  openDialog: vi.fn(),
+  openEditSeriesOrderDialog: vi.fn(),
+  getSelectedBooks: vi.fn(() => []),
+  openBookMenu: vi.fn(),
+  openSeriesMenu: vi.fn(),
   ...overrides,
 });

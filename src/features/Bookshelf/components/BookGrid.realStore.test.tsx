@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
@@ -35,6 +36,19 @@ vi.mock("./BookshelfToolbar", () => ({
   },
 }));
 vi.mock("../../../hooks/useResizeObserver");
+// Shows which dialog is open and on which books.
+vi.mock("./Dialog/BookshelfDialogs", () => ({
+  default: ({
+    dialogType,
+    dialogBookIds,
+  }: {
+    dialogType: string | null;
+    dialogBookIds: number[];
+  }) =>
+    dialogType ? (
+      <div data-testid="dialog">{`${dialogType}:${dialogBookIds.join(",")}`}</div>
+    ) : null,
+}));
 
 // Ids deliberately out of display order (names sort A..F).
 const books = [6, 2, 9, 4, 1, 7].map((id, i) =>
@@ -116,5 +130,28 @@ describe("BookGrid with a real store", () => {
     });
 
     expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1 });
+  });
+
+  it("opens the menu of a selected book on the whole selection, in display order", async () => {
+    renderGrid();
+    const user = userEvent.setup();
+    fireEvent.click(screen.getByAltText("D"), { ctrlKey: true }); // id 4
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
+
+    fireEvent.contextMenu(screen.getByAltText("D"));
+    await user.click(screen.getByRole("menuitem", { name: "Remove books" }));
+
+    expect(screen.getByTestId("dialog")).toHaveTextContent("delete-books:2,4");
+  });
+
+  it("opens the menu of an unselected book on that book only", async () => {
+    renderGrid();
+    const user = userEvent.setup();
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
+
+    fireEvent.contextMenu(screen.getByAltText("F")); // id 7
+    await user.click(screen.getByRole("menuitem", { name: "Remove book" }));
+
+    expect(screen.getByTestId("dialog")).toHaveTextContent("delete-books:7");
   });
 });

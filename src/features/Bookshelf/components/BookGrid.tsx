@@ -1,9 +1,9 @@
 import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
-import type { BookWithState } from "../../../domain/entities";
+import type { BookWithState, Series } from "../../../domain/entities";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
@@ -18,6 +18,7 @@ import { setSelectedSeriesId } from "../seriesSlice";
 import { setSearchText } from "../slice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import BookshelfContextMenus, { type BookshelfContextMenusHandle } from "./BookshelfContextMenus";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import FloatingActionBar from "./FloatingActionBar";
@@ -197,9 +198,34 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     [selectedBookIds, allBooks],
   );
 
+  // The menus live in one host; the cards open them through these stable callbacks.
+  const menusRef = useRef<BookshelfContextMenusHandle>(null);
+  const openBookMenu = useCallback((book: BookWithState, e: React.MouseEvent) => {
+    menusRef.current?.openBookMenu(book, e);
+  }, []);
+  const openSeriesMenu = useCallback((series: Series, e: React.MouseEvent) => {
+    menusRef.current?.openSeriesMenu(series, e);
+  }, []);
+  // Read when a menu opens, so the host's prop never changes.
+  const selectionRef = useRef({ selectedBookIds, getSelectedBooks });
+  useLayoutEffect(() => {
+    selectionRef.current = { selectedBookIds, getSelectedBooks };
+  });
+  const targetsOf = useCallback((book: BookWithState) => {
+    const { selectedBookIds, getSelectedBooks } = selectionRef.current;
+    // Acting on a selected book means acting on the whole selection.
+    return selectedBookIds.has(book.id) ? getSelectedBooks() : [book];
+  }, []);
+
   const bookshelfActions = useMemo(
-    () => ({ openDialog, openEditSeriesOrderDialog, getSelectedBooks }),
-    [openDialog, openEditSeriesOrderDialog, getSelectedBooks],
+    () => ({
+      openDialog,
+      openEditSeriesOrderDialog,
+      getSelectedBooks,
+      openBookMenu,
+      openSeriesMenu,
+    }),
+    [openDialog, openEditSeriesOrderDialog, getSelectedBooks, openBookMenu, openSeriesMenu],
   );
 
   const cellProps: BookGridCellProps = useMemo(
@@ -330,6 +356,8 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
           onBookDialogClose={handleCloseDialog}
           onEditSeriesOrderClose={closeDialog}
         />
+
+        <BookshelfContextMenus ref={menusRef} targetsOf={targetsOf} />
       </Stack>
     </BookshelfActionsContext.Provider>
   );
