@@ -373,8 +373,11 @@ describe("useListKeyboardNavigation", () => {
     const onOpenMenu = vi.fn();
     const { ul, nav, props } = setup({ onOpenMenu });
     act(() => nav().focusList("first"));
+    // focusList scrolls too; only the menu key's own scroll counts.
+    vi.mocked(props().scrollToIndex).mockClear();
     fireEvent.keyDown(ul, { key: "ContextMenu" });
-    const scroll = vi.mocked(props().scrollToIndex).mock.invocationCallOrder.at(-1) ?? Infinity;
+    expect(props().scrollToIndex).toHaveBeenCalledExactlyOnceWith(0);
+    const scroll = vi.mocked(props().scrollToIndex).mock.invocationCallOrder[0];
     expect(onOpenMenu).toHaveBeenCalledOnce();
     expect(scroll).toBeLessThan(onOpenMenu.mock.invocationCallOrder[0]);
   });
