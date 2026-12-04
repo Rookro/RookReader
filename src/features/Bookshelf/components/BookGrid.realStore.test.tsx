@@ -1,0 +1,90 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { Profiler } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import type { RootState } from "../../../store/store";
+import { createMockBookWithState } from "../../../test/factories";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import type { BookCardProps } from "./BookCard";
+import BookGrid from "./BookGrid";
+import { BookSelectionProvider } from "./BookSelectionContext";
+
+// BookGrid against a real store, counting what each interaction renders.
+
+const cardRenders = new Map<number, number>();
+let toolbarRenders = 0;
+
+vi.mock("./BookCard", async (importOriginal) => {
+  const { default: RealBookCard } = await importOriginal<typeof import("./BookCard")>();
+  return {
+    default: (props: BookCardProps) => (
+      <Profiler
+        id={`card-${props.book.id}`}
+        onRender={() => cardRenders.set(props.book.id, (cardRenders.get(props.book.id) ?? 0) + 1)}
+      >
+        <RealBookCard {...props} />
+      </Profiler>
+    ),
+  };
+});
+vi.mock("./BookshelfToolbar", () => ({
+  default: () => {
+    toolbarRenders += 1;
+    return null;
+  },
+}));
+vi.mock("../../../hooks/useResizeObserver");
+
+// Ids deliberately out of display order (names sort A..F).
+const books = [6, 2, 9, 4, 1, 7].map((id, i) =>
+  createMockBookWithState({
+    id,
+    displayName: String.fromCharCode(65 + i),
+    filePath: `/books/${id}.zip`,
+    seriesId: null,
+    tagIds: [],
+  }),
+);
+
+const renderGrid = (adjust: (state: RootState) => void = () => {}) => {
+  const state = createBasePreloadedState();
+  state.collection = { ...state.collection, books, status: "succeeded" };
+  state.settings = {
+    ...state.settings,
+    bookshelf: { ...state.settings.bookshelf, sortOrder: "name_asc" },
+  };
+  state.view = { ...state.view, activeView: "bookshelf" };
+  adjust(state);
+  const onBookSelect = vi.fn();
+  const utils = renderWithProviders(
+    <BookSelectionProvider>
+      <BookGrid onBookSelect={onBookSelect} />
+    </BookSelectionProvider>,
+    { preloadedState: state },
+  );
+  return { ...utils, onBookSelect, grid: screen.getByTestId("book-grid-container") };
+};
+
+/** Forgets what rendered so far. */
+const resetCounts = () => {
+  cardRenders.clear();
+  toolbarRenders = 0;
+};
+
+describe("BookGrid with a real store", () => {
+  beforeEach(() => {
+    resetCounts();
+    vi.mocked(useResizeObserver).mockReturnValue(1000);
+  });
+
+  it("re-renders only the two cards a focus move touches", () => {
+    const { grid } = renderGrid();
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A (id 6)
+    resetCounts();
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // B (id 2)
+
+    expect(toolbarRenders).toBe(0);
+    expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1, 2: 1 });
+  });
+});

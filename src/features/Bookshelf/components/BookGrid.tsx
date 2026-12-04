@@ -1,6 +1,6 @@
 import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
@@ -21,6 +21,7 @@ import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import FloatingActionBar from "./FloatingActionBar";
+import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 
 const GRID_SIZES = [
@@ -181,10 +182,12 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     isReaderLoading,
   });
 
-  const { focusedIndex, handleKeyDown } = useGridKeyboardNavigation({
+  const [focus] = useState(createGridFocusStore);
+  const { handleKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
     columnCount,
     grid,
+    focus,
     onBookActivate: handleBookClick,
     onSeriesActivate: handleSeriesClick,
   });
@@ -208,7 +211,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       onBookClick: handleBookClick,
       onSeriesClick: handleSeriesClick,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
-      focusedIndex,
       readingBookIndex,
       horizontalOffset,
     }),
@@ -220,7 +222,6 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
       handleBookClick,
       handleSeriesClick,
       bookshelfSettings.enableAutoScroll,
-      focusedIndex,
       readingBookIndex,
       horizontalOffset,
     ],
@@ -290,20 +291,22 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
                 height: "100%",
               }}
             >
-              <Grid
-                gridRef={setGrid}
-                cellComponent={BookGridCell}
-                columnCount={columnCount}
-                columnWidth={columnWidth}
-                rowCount={rowCount}
-                rowHeight={rowHeight}
-                cellProps={cellProps}
-                overscanCount={2}
-                style={{
-                  // Prevent overlap with bottom floating buttons and action bar
-                  paddingBottom: "60px",
-                }}
-              />
+              <GridFocusContext.Provider value={focus}>
+                <Grid
+                  gridRef={setGrid}
+                  cellComponent={BookGridCell}
+                  columnCount={columnCount}
+                  columnWidth={columnWidth}
+                  rowCount={rowCount}
+                  rowHeight={rowHeight}
+                  cellProps={cellProps}
+                  overscanCount={2}
+                  style={{
+                    // Prevent overlap with bottom floating buttons and action bar
+                    paddingBottom: "60px",
+                  }}
+                />
+              </GridFocusContext.Provider>
             </Box>
           ) : null}
         </Box>
