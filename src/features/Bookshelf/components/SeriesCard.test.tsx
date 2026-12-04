@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import { createMockBookWithState } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
@@ -32,13 +33,32 @@ describe("SeriesCard", () => {
     onClick: vi.fn(),
   };
 
+  const seriesCardElement = (props = defaultProps) => (
+    <BookshelfActionsContext.Provider value={mockActions}>
+      <SeriesCard {...props} />
+    </BookshelfActionsContext.Provider>
+  );
+
   const renderSeriesCard = (props = defaultProps) => {
-    return renderWithProviders(
-      <BookshelfActionsContext.Provider value={mockActions}>
-        <SeriesCard {...props} />
-      </BookshelfActionsContext.Provider>,
-    );
+    return renderWithProviders(seriesCardElement(props));
   };
+
+  const volumes = () => [
+    createMockBookWithState({
+      id: 101,
+      displayName: "Book 1",
+      seriesId: 1,
+      seriesOrder: 1,
+      thumbnailPath: "broken.jpg",
+    }),
+    createMockBookWithState({
+      id: 102,
+      displayName: "Book 2",
+      seriesId: 1,
+      seriesOrder: 2,
+      thumbnailPath: "two.jpg",
+    }),
+  ];
 
   it("should render series name and volume count badge", () => {
     renderSeriesCard();
@@ -64,5 +84,40 @@ describe("SeriesCard", () => {
     // There should be two CardMedia images (for the two mock books)
     const images = container.querySelectorAll("img");
     expect(images.length).toBe(2);
+  });
+
+  it("loads a volume's new cover after its old one failed", () => {
+    const books = volumes();
+    const { rerender } = renderSeriesCard({ ...defaultProps, books });
+    fireEvent.error(screen.getByAltText("Book 1"));
+    expect(screen.getByAltText("Book 1")).toHaveAttribute("src", dummy_thumbnail);
+    expect(screen.getByAltText("Book 2")).toHaveAttribute("src", "asset://two.jpg");
+
+    rerender(
+      seriesCardElement({
+        ...defaultProps,
+        books: [{ ...books[0], thumbnailPath: "fixed.jpg" }, books[1]],
+      }),
+    );
+    expect(screen.getByAltText("Book 1")).toHaveAttribute("src", "asset://fixed.jpg");
+  });
+
+  it("keeps each volume's failure with that volume when the volumes are reordered", () => {
+    const books = volumes();
+    const { rerender } = renderSeriesCard({ ...defaultProps, books });
+    fireEvent.error(screen.getByAltText("Book 1"));
+
+    // Book 2 moves to the top of the stack, Book 1 below it.
+    rerender(
+      seriesCardElement({
+        ...defaultProps,
+        books: [
+          { ...books[0], seriesOrder: 2 },
+          { ...books[1], seriesOrder: 1 },
+        ],
+      }),
+    );
+    expect(screen.getByAltText("Book 1")).toHaveAttribute("src", dummy_thumbnail);
+    expect(screen.getByAltText("Book 2")).toHaveAttribute("src", "asset://two.jpg");
   });
 });

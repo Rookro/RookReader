@@ -6,22 +6,20 @@ import {
   Card,
   CardActionArea,
   CardContent,
-  CardMedia,
   Chip,
   LinearProgress,
   Stack,
   Tooltip,
 } from "@mui/material";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Tag } from "../../../domain/entities";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
 import { useBookSelection } from "../hooks/useBookSelection";
 import BookContextMenu from "./BookContextMenu";
+import CoverImage from "./CoverImage";
 
 export interface BookCardProps {
   /** The book to display */
@@ -59,14 +57,6 @@ export default function BookCard({
   const { t } = useTranslation();
   const { selectedBookIds } = useBookSelection();
   const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
-  const [imageError, setImageError] = useState(false);
-
-  const imageSrc = useMemo(() => {
-    return !imageError && book?.thumbnailPath
-      ? convertFileSrc(book.thumbnailPath)
-      : dummy_thumbnail;
-  }, [book?.thumbnailPath, imageError]);
-
   const bookTags = useMemo(() => {
     if (!book?.tagIds || !tags) {
       return [];
@@ -143,11 +133,9 @@ export default function BookCard({
               }}
             >
               <Box sx={{ position: "relative", flexGrow: 1, width: "100%", height: "100%" }}>
-                <CardMedia
-                  component="img"
-                  image={imageSrc}
+                <CoverImage
+                  thumbnailPath={book.thumbnailPath}
                   alt={book.displayName}
-                  onError={() => setImageError(true)}
                   sx={{
                     position: "absolute",
                     top: 0,

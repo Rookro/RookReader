@@ -1,10 +1,9 @@
-import { Badge, Box, Card, CardActionArea, CardContent, CardMedia, Tooltip } from "@mui/material";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useMemo, useState } from "react";
-import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import { Badge, Box, Card, CardActionArea, CardContent, Tooltip } from "@mui/material";
+import { useMemo } from "react";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Series } from "../../../domain/entities";
+import CoverImage from "./CoverImage";
 import SeriesContextMenu from "./SeriesContextMenu";
 
 export interface SeriesCardProps {
@@ -35,7 +34,6 @@ export default function SeriesCard({
   isFocused,
 }: SeriesCardProps) {
   const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
-  const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({});
 
   // Sort books by seriesOrder to ensure the first volume is on top if possible
   const sortedBooks = useMemo(() => {
@@ -47,10 +45,6 @@ export default function SeriesCard({
 
   const handleCardClick = () => {
     onClick(series.id);
-  };
-
-  const handleImageError = (bookId: number) => {
-    setImageErrors((prev) => ({ ...prev, [bookId]: true }));
   };
 
   return (
@@ -100,11 +94,6 @@ export default function SeriesCard({
 
                 {/* Stack effect (max 3 books) */}
                 {stackBooks.map((book, index) => {
-                  const imageSrc =
-                    !imageErrors[book.id] && book.thumbnailPath
-                      ? convertFileSrc(book.thumbnailPath)
-                      : dummy_thumbnail;
-
                   // index 0: Top cover, index 2: Bottom-most
                   const offset = index * 5;
 
@@ -130,11 +119,9 @@ export default function SeriesCard({
                         },
                       }}
                     >
-                      <CardMedia
-                        component="img"
-                        image={imageSrc}
+                      <CoverImage
+                        thumbnailPath={book.thumbnailPath}
                         alt={book.displayName}
-                        onError={() => handleImageError(book.id)}
                         sx={{
                           width: "100%",
                           height: "100%",

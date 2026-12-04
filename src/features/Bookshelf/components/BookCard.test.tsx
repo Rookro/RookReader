@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import { createMockBookWithState, createMockTag } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import { useBookSelection } from "../hooks/useBookSelection";
@@ -49,14 +50,16 @@ describe("BookCard", () => {
     isReading: false,
   };
 
+  const bookCardElement = (props = defaultProps, selectionProviderProps = {}) => (
+    <BookshelfActionsContext.Provider value={mockActions}>
+      <BookSelectionProvider {...selectionProviderProps}>
+        <BookCard {...props} />
+      </BookSelectionProvider>
+    </BookshelfActionsContext.Provider>
+  );
+
   const renderBookCard = (props = defaultProps, selectionProviderProps = {}) => {
-    return renderWithProviders(
-      <BookshelfActionsContext.Provider value={mockActions}>
-        <BookSelectionProvider {...selectionProviderProps}>
-          <BookCard {...props} />
-        </BookSelectionProvider>
-      </BookshelfActionsContext.Provider>,
-    );
+    return renderWithProviders(bookCardElement(props, selectionProviderProps));
   };
 
   it("should render book title and progress bar", () => {
@@ -151,6 +154,35 @@ describe("BookCard", () => {
 
     const image = screen.getByAltText("Test Book");
     expect(image).toHaveAttribute("src", "asset://thumbnail.jpg");
+  });
+
+  it("loads the next book's cover when the card is reused after a failure", () => {
+    const { rerender } = renderBookCard({
+      ...defaultProps,
+      book: { ...mockBook, thumbnailPath: "broken.jpg" },
+    });
+    fireEvent.error(screen.getByAltText("Test Book"));
+    expect(screen.getByAltText("Test Book")).toHaveAttribute("src", dummy_thumbnail);
+
+    const other = createMockBookWithState({
+      id: 2,
+      displayName: "Other",
+      thumbnailPath: "good.jpg",
+    });
+    rerender(bookCardElement({ ...defaultProps, book: other }));
+    expect(screen.getByAltText("Other")).toHaveAttribute("src", "asset://good.jpg");
+  });
+
+  it("loads a regenerated cover of the same book after a failure", () => {
+    const { rerender } = renderBookCard({
+      ...defaultProps,
+      book: { ...mockBook, thumbnailPath: "broken.jpg" },
+    });
+    fireEvent.error(screen.getByAltText("Test Book"));
+    rerender(
+      bookCardElement({ ...defaultProps, book: { ...mockBook, thumbnailPath: "regenerated.jpg" } }),
+    );
+    expect(screen.getByAltText("Test Book")).toHaveAttribute("src", "asset://regenerated.jpg");
   });
 
   it("should render progress as 0 if totalPages is 0", () => {
