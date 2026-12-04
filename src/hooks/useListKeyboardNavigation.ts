@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePointerFocusRelease } from "./usePointerFocusRelease";
 
 /** The `KeyboardEvent.key` values the list may handle; the dispatcher's recovery uses the same set. */
@@ -102,6 +110,40 @@ const keepRange = (prev: RowRange | null, next: RowRange): RowRange =>
 const isInRange = (index: number, range: RowRange | null): boolean =>
   range === null || (index >= range.startIndex && index <= range.stopIndex);
 
+/** The rows react-window reported, kept out of React state so a scroll step renders nothing. */
+interface RangeStore {
+  get(): { visible: RowRange | null; rendered: RowRange | null };
+  /** Records react-window's report; notifies only when a range changed. */
+  set(visible: RowRange, rendered: RowRange): void;
+  subscribe(listener: () => void): () => void;
+}
+
+const createRangeStore = (): RangeStore => {
+  let ranges: { visible: RowRange | null; rendered: RowRange | null } = {
+    visible: null,
+    rendered: null,
+  };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => ranges,
+    set: (visible, rendered) => {
+      const next = {
+        visible: keepRange(ranges.visible, visible),
+        rendered: keepRange(ranges.rendered, rendered),
+      };
+      if (next.visible === ranges.visible && next.rendered === ranges.rendered) return;
+      ranges = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
+
 /**
  * Keyboard navigation for a list in the WAI-ARIA listbox pattern: the container keeps DOM focus
  * and points at the active row with `aria-activedescendant`, so virtualized rows can unmount.
@@ -127,8 +169,7 @@ export function useListKeyboardNavigation<K extends string | number>(
   const listId = useId();
   const [active, setActive] = useState<ActiveRow<K> | null>(null);
   const [hasFocus, setHasFocus] = useState(false);
-  const [renderedRows, setRenderedRows] = useState<RowRange | null>(null);
-  const [visibleRows, setVisibleRows] = useState<RowRange | null>(null);
+  const [ranges] = useState(createRangeStore);
   // A row whose menu was asked for; it opens once the row is rendered.
   const pendingMenuKeyRef = useRef<K | null>(null);
   const followCurrentRef = useRef(false);
@@ -329,21 +370,31 @@ export function useListKeyboardNavigation<K extends string | number>(
 
   const onRowsRendered = useCallback(
     (visible: RowRange, allRows: RowRange) => {
-      setVisibleRows((prev) => keepRange(prev, visible));
-      setRenderedRows((prev) => keepRange(prev, allRows));
+      ranges.set(visible, allRows);
       tryOpenPendingMenu();
     },
-    [tryOpenPendingMenu],
+    [ranges, tryOpenPendingMenu],
   );
 
   // An overscan row scrolled out of sight is not drawn as active, so its tooltip goes too.
-  const isKeyboardActive = useCallback(
-    (index: number) =>
-      hasFocus && isKeyboardInUse && index === activeIndex && isInRange(index, visibleRows),
-    [hasFocus, isKeyboardInUse, activeIndex, visibleRows],
+  // Snapshots, so a scroll step renders only when the active row crosses the edge they test.
+  const keyboardActiveIndex = useSyncExternalStore(ranges.subscribe, () =>
+    hasFocus &&
+    isKeyboardInUse &&
+    activeIndex !== -1 &&
+    isInRange(activeIndex, ranges.get().visible)
+      ? activeIndex
+      : -1,
+  );
+  const isActiveRendered = useSyncExternalStore(
+    ranges.subscribe,
+    () => activeIndex !== -1 && isInRange(activeIndex, ranges.get().rendered),
   );
 
-  const isActiveRendered = activeIndex !== -1 && isInRange(activeIndex, renderedRows);
+  const isKeyboardActive = useCallback(
+    (index: number) => index === keyboardActiveIndex,
+    [keyboardActiveIndex],
+  );
 
   return {
     activeKey,

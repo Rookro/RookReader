@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useLayoutEffect } from "react";
+import { Profiler, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/utils";
@@ -47,14 +47,23 @@ const setup = (overrides: Partial<Options> = {}) => {
     isKeyboardInUse: true,
     ...overrides,
   };
-  const utils = renderWithProviders(<Harness navRef={navRef} {...props} />);
+  let commits = 0;
+  const onRender = () => {
+    commits += 1;
+  };
+  const harness = () => (
+    <Profiler id="list" onRender={onRender}>
+      <Harness navRef={navRef} {...props} />
+    </Profiler>
+  );
+  const utils = renderWithProviders(harness());
   const nav = () => {
     if (!navRef.current) throw new Error("not rendered");
     return navRef.current;
   };
   const rerender = (next: Partial<Options>) => {
     props = { ...props, ...next };
-    utils.rerender(<Harness navRef={navRef} {...props} />);
+    utils.rerender(harness());
   };
   return {
     ul: screen.getByRole("listbox"),
@@ -62,6 +71,8 @@ const setup = (overrides: Partial<Options> = {}) => {
     rerender,
     props: () => props,
     user: userEvent.setup(),
+    /** How many times the list has committed. */
+    commits: () => commits,
   };
 };
 
@@ -604,6 +615,83 @@ describe("useListKeyboardNavigation", () => {
 
     act(() => nav().onRowsRendered({ startIndex: 2, stopIndex: 5 }, all));
     expect(nav().isKeyboardActive(5)).toBe(true);
+  });
+
+  /** Calls onRowsRendered with each [visible start, end, rendered start, end], each in its own act. */
+  const report = (
+    nav: () => ListKeyboardNavigation<string>,
+    ...steps: [number, number, number, number][]
+  ) => {
+    for (const [vs, ve, rs, re] of steps) {
+      act(() =>
+        nav().onRowsRendered({ startIndex: vs, stopIndex: ve }, { startIndex: rs, stopIndex: re }),
+      );
+    }
+  };
+
+  it("re-renders nothing while scrolling with no active row", () => {
+    const { nav, commits } = setup({ rowKeys: tenRows });
+    const before = commits();
+    report(nav, [0, 2, 0, 4], [1, 3, 0, 5], [3, 5, 1, 7], [5, 7, 3, 9]);
+    expect(commits()).toBe(before);
+  });
+
+  it("re-renders a scrolled unfocused list only when its active row leaves the rendered rows", () => {
+    const { ul, nav, commits } = setup({ rowKeys: tenRows });
+    act(() => nav().setActiveKey("r1"));
+    report(nav, [0, 2, 0, 4]);
+    const before = commits();
+
+    // r1 still rendered, out of sight.
+    report(nav, [1, 3, 0, 5], [2, 4, 0, 6]);
+    expect(commits()).toBe(before);
+
+    // r1 unmounted.
+    report(nav, [4, 6, 2, 8]);
+    expect(commits()).toBe(before + 1);
+    expect(ul).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("re-renders a focused list only when its active row crosses the visible or rendered edge", () => {
+    const { ul, nav, commits } = setup({ rowKeys: tenRows });
+    act(() => nav().focusList({ rowKey: "r5" }));
+    report(nav, [3, 6, 1, 8]);
+    const before = commits();
+    const isKeyboardActive = nav().isKeyboardActive;
+
+    // r5 still visible.
+    report(nav, [4, 7, 2, 9]);
+    expect(commits()).toBe(before);
+    expect(nav().isKeyboardActive).toBe(isKeyboardActive);
+
+    // r5 into the overscan.
+    report(nav, [6, 9, 4, 9]);
+    expect(commits()).toBe(before + 1);
+    expect(nav().isKeyboardActive(5)).toBe(false);
+    expect(ul).toHaveAttribute("aria-activedescendant", screen.getByText("r5").id);
+
+    // Still in the overscan.
+    report(nav, [7, 9, 5, 9]);
+    expect(commits()).toBe(before + 1);
+
+    // r5 unmounted.
+    report(nav, [7, 9, 6, 9]);
+    expect(commits()).toBe(before + 2);
+    expect(ul).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("draws a row moved to without a scroll from the ranges already reported", () => {
+    const { ul, nav } = setup({ rowKeys: tenRows });
+    act(() => nav().focusList({ rowKey: "r1" }));
+    report(nav, [0, 2, 0, 4]);
+
+    // r2: visible.
+    fireEvent.keyDown(ul, { key: "ArrowDown" });
+    expect(nav().isKeyboardActive(2)).toBe(true);
+    // r3: rendered, not visible (scrollToIndex is a mock).
+    fireEvent.keyDown(ul, { key: "ArrowDown" });
+    expect(nav().isKeyboardActive(3)).toBe(false);
+    expect(ul).toHaveAttribute("aria-activedescendant", screen.getByText("r3").id);
   });
 
   it("blurs itself when focused by a pointer", () => {
