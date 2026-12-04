@@ -279,6 +279,28 @@ describe("BookGridCell", () => {
     expect(img).toHaveAttribute("src", dummy_thumbnail);
   });
 
+  it("loads the cover of the next book shown in the same cell after a failure", () => {
+    const broken = createMockBookWithState({
+      id: 101,
+      displayName: "Broken",
+      thumbnailPath: "broken.jpg",
+    });
+    const good = createMockBookWithState({
+      id: 102,
+      displayName: "Good",
+      thumbnailPath: "good.jpg",
+    });
+    const { rerender } = render(
+      <BookGridCell {...defaultProps} items={[{ type: "book", data: broken }]} />,
+    );
+    fireEvent.error(screen.getByAltText("Broken"));
+    expect(screen.getByAltText("Broken")).toHaveAttribute("src", dummy_thumbnail);
+
+    // Same cell position, another book: react-window reuses the component.
+    rerender(<BookGridCell {...defaultProps} items={[{ type: "book", data: good }]} />);
+    expect(screen.getByAltText("Good")).toHaveAttribute("src", "asset://good.jpg");
+  });
+
   it("switches to dummy thumbnail on image load error in SeriesCard", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const book = createMockBookWithState({
