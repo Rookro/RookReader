@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Moving through the bookshelf with the arrow keys and selecting books respond faster. Choosing the collection that is already shown now also clears the selection. (#448)
 * Turning pages takes less work: the reader no longer redraws its toolbar, side tabs or File Navigator for every page, so holding down a key or spinning the wheel turns pages more smoothly. (#450)
 * Switching to the bookshelf shows it in place at once, without a late jump to the book you are reading, and reading no longer keeps the hidden bookshelf busy. (#452)
-* With the Pages tab open, turning a page redraws only the pages it selects and deselects, and the tab shows the current page as soon as it opens, without a late jump. (#PR)
+* With the Pages tab open, turning a page redraws only the pages it selects and deselects, and the tab shows the current page as soon as it opens, without a late jump. (#453)
 
 ### Fixed
 
