@@ -41,23 +41,6 @@ const selectSortedEntries = createSelector(
   (entries, sortOrder) => entries.slice().sort((a, b) => sortBy(a, b, sortOrder)),
 );
 
-const selectFileNavigatorState = createSelector(
-  [
-    (state: RootState) => state.settings.fileNavigator,
-    (state: RootState) => state.fileNavigator,
-    (state: RootState) => state.reader,
-  ],
-  (fileNavigatorSettings, fileNavigator, reader) => ({
-    fileNavigatorSettings,
-    history: fileNavigator.history,
-    historyIndex: fileNavigator.historyIndex,
-    searchText: fileNavigator.searchText,
-    isLoading: fileNavigator.isLoading,
-    fileHistory: reader.history,
-    fileHistoryIndex: reader.historyIndex,
-  }),
-);
-
 /** Props for the row component. */
 interface RowProps {
   entries: DirEntry[];
@@ -99,15 +82,14 @@ function Row({
  */
 export default function FileListViewer() {
   const { t } = useTranslation();
-  const {
-    fileNavigatorSettings,
-    history,
-    historyIndex,
-    searchText,
-    isLoading,
-    fileHistory,
-    fileHistoryIndex,
-  } = useAppSelector(selectFileNavigatorState);
+  const sortOrder = useAppSelector((state) => state.settings.fileNavigator.sortOrder);
+  const history = useAppSelector((state) => state.fileNavigator.history);
+  const historyIndex = useAppSelector((state) => state.fileNavigator.historyIndex);
+  const searchText = useAppSelector((state) => state.fileNavigator.searchText);
+  const isLoading = useAppSelector((state) => state.fileNavigator.isLoading);
+  const currentBookPath = useAppSelector(
+    (state) => state.reader.history[state.reader.historyIndex],
+  );
   const sortedEntries = useAppSelector(selectSortedEntries);
   const dispatch = useAppDispatch();
   const store = useAppStore();
@@ -254,7 +236,7 @@ export default function FileListViewer() {
     }
   }, !isLoading);
 
-  useFileSelection(fileHistory, fileHistoryIndex, setSelectedName);
+  useFileSelection(currentBookPath, setSelectedName);
 
   const dirPath = history[historyIndex];
   // Scroll to make the selected item visible when the list is shown, the open book changes,
@@ -266,12 +248,7 @@ export default function FileListViewer() {
       scrolledFor.current = null;
       return;
     }
-    const scrollFor = JSON.stringify([
-      dirPath,
-      selectedName,
-      searchText,
-      fileNavigatorSettings.sortOrder,
-    ]);
+    const scrollFor = JSON.stringify([dirPath, selectedName, searchText, sortOrder]);
     if (selectedIndex === -1 || filteredSortedEntries.length === 0) {
       // Recorded so that a search that hides the open book and is then cleared scrolls back.
       scrolledFor.current = scrollFor;
@@ -304,7 +281,7 @@ export default function FileListViewer() {
     dirPath,
     selectedName,
     searchText,
-    fileNavigatorSettings.sortOrder,
+    sortOrder,
     keyboardHasList,
   ]);
 

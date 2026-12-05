@@ -1,7 +1,6 @@
 import { Box, CircularProgress } from "@mui/material";
-import { createSelector } from "@reduxjs/toolkit";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { useAdjacentBookNavigation } from "../hooks/useAdjacentBookNavigation";
 import { useDisplaySize } from "../hooks/useDisplaySize";
 import { useLoupe } from "../hooks/useLoupe";
@@ -63,54 +62,46 @@ const renderPage = (
   return null;
 };
 
-const selectComicReaderState = createSelector(
-  [(state: RootState) => state.reader, (state: RootState) => state.settings.reader],
-  (reader, readerSettings) => ({
-    history: reader.history,
-    historyIndex: reader.historyIndex,
-    entries: reader.entries,
-    index: reader.index,
-    isSpreadShifted: reader.isSpreadShifted,
-    hasPreviews: reader.hasPreviews,
-    book: reader.book,
-    readerSettings,
-  }),
-);
-
 /**
  * Component for displaying images of comics.
  */
 export default function ComicReader() {
   const dispatch = useAppDispatch();
-  const {
-    history,
-    historyIndex,
-    entries,
-    index,
-    isSpreadShifted,
-    hasPreviews,
-    book,
-    readerSettings,
-  } = useAppSelector(selectComicReaderState);
-
-  const containerPath = history[historyIndex];
+  const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  const entries = useAppSelector((state) => state.reader.entries);
+  const index = useAppSelector((state) => state.reader.index);
+  const isSpreadShifted = useAppSelector((state) => state.reader.isSpreadShifted);
+  const hasPreviews = useAppSelector((state) => state.reader.hasPreviews);
+  const book = useAppSelector((state) => state.reader.book);
+  const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
+  const showCoverAsSinglePage = useAppSelector(
+    (state) => state.settings.reader.comic.showCoverAsSinglePage,
+  );
+  const preloadPageCount = useAppSelector(
+    (state) => state.settings.reader.comic.cache.preloadPageCount,
+  );
+  const enableThumbnailPreview = useAppSelector(
+    (state) => state.settings.reader.rendering.enableThumbnailPreview,
+  );
+  const loupeZoom = useAppSelector((state) => state.settings.reader.comic.loupe.zoom);
+  const loupeRadius = useAppSelector((state) => state.settings.reader.comic.loupe.radius);
 
   const readingDirection = useReadingDirection();
 
   const settings: ViewerSettings = useMemo(
     () => ({
-      isTwoPagedView: readerSettings.comic.enableSpread,
-      isFirstPageSingleView: readerSettings.comic.showCoverAsSinglePage,
+      isTwoPagedView: enableSpread,
+      isFirstPageSingleView: showCoverAsSinglePage,
       direction: readingDirection,
-      enablePreview: readerSettings.rendering.enableThumbnailPreview,
-      preloadPageCount: readerSettings.comic.cache.preloadPageCount,
+      enablePreview: enableThumbnailPreview,
+      preloadPageCount,
     }),
     [
-      readerSettings.comic.enableSpread,
-      readerSettings.comic.showCoverAsSinglePage,
+      enableSpread,
+      showCoverAsSinglePage,
       readingDirection,
-      readerSettings.rendering.enableThumbnailPreview,
-      readerSettings.comic.cache.preloadPageCount,
+      enableThumbnailPreview,
+      preloadPageCount,
     ],
   );
 
@@ -144,8 +135,6 @@ export default function ComicReader() {
     onBackwardBoundary,
   });
 
-  const loupeSettings = readerSettings.comic.loupe;
-
   const firstDisplayedEntry = displayedLayout?.firstImage ? displayedLayout.firstEntry : undefined;
   const secondDisplayedEntry = displayedLayout?.secondImage
     ? displayedLayout.secondEntry
@@ -154,7 +143,7 @@ export default function ComicReader() {
     containerPath,
     firstDisplayedEntry,
     secondDisplayedEntry,
-    loupeSettings.zoom,
+    loupeZoom,
     reportedSize,
     isLoupeEnabled,
   );
@@ -252,8 +241,8 @@ export default function ComicReader() {
         isLoupeEnabled={isLoupeEnabled}
         lens={lens}
         pages={lensPages}
-        zoom={loupeSettings.zoom}
-        radius={loupeSettings.radius}
+        zoom={loupeZoom}
+        radius={loupeRadius}
       >
         <Box sx={{ display: "flex", width: "100%", height: "100%" }}>
           {spinnerOverlay}

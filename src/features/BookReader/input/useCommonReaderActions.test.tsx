@@ -117,13 +117,13 @@ describe("useCommonReaderActions", () => {
       ...list,
       bookmarks: [createMockBookmark({ id: 1, bookId: list.bookId, pageIndex: 3, cfi: null })],
     };
-    const { dispatch, actions } = renderActions(preloadedState);
+    const { store, actions } = renderActions(preloadedState);
 
     actions.toggleBookmark();
 
-    expect(dispatch).not.toHaveBeenCalled();
     expect(api.createBookmark).not.toHaveBeenCalled();
     expect(api.deleteBookmark).not.toHaveBeenCalled();
+    expect(store.getState().bookmark.bookmarks).toHaveLength(1);
   });
 
   it("shows and hides the side pane on its current tab", () => {

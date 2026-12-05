@@ -11,7 +11,7 @@ describe("useFileSelection", () => {
   });
 
   it("should select nothing if no book is open", async () => {
-    renderHook(() => useFileSelection([], 0, setSelectedName));
+    renderHook(() => useFileSelection(undefined, setSelectedName));
     await waitFor(() => {
       expect(setSelectedName).toHaveBeenCalledWith(null);
     });
@@ -19,7 +19,7 @@ describe("useFileSelection", () => {
 
   it("should select the open book by its file name", async () => {
     vi.mocked(basename).mockResolvedValue("file2.zip");
-    renderHook(() => useFileSelection(["/path/to/file2.zip"], 0, setSelectedName));
+    renderHook(() => useFileSelection("/path/to/file2.zip", setSelectedName));
 
     await waitFor(() => {
       expect(setSelectedName).toHaveBeenCalledWith("file2.zip");

@@ -4,14 +4,13 @@ import History from "@mui/icons-material/History";
 import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import PhotoLibrary from "@mui/icons-material/PhotoLibrary";
 import { Box, CircularProgress, Stack, type SxProps, type Theme } from "@mui/material";
-import { createSelector } from "@reduxjs/toolkit";
 import { Allotment } from "allotment";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/store";
 import SidePanels from "../../SidePane/components/SidePanels";
 import SideTabs from "../../SidePane/components/SideTabs";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
@@ -31,25 +30,6 @@ import NovelReader from "./NovelReader";
 import ReaderEmptyState from "./ReaderEmptyState";
 import ReaderToolbar from "./ReaderToolbar";
 
-const selectBookReaderState = createSelector(
-  [
-    (state: RootState) => state.view.activeView,
-    (state: RootState) => state.settings.layout.sidePane,
-    (state: RootState) => state.reader,
-    (state: RootState) => state.settings.history,
-  ],
-  (activeView, sidePane, reader, historySettings) => ({
-    activeView,
-    isHidden: sidePane.isHidden,
-    tabIndex: sidePane.tabIndex,
-    history: reader.history,
-    historyIndex: reader.historyIndex,
-    isNovel: reader.isNovel,
-    isLoading: reader.isLoading,
-    historySettings,
-  }),
-);
-
 /**
  * Props for the BookReader component
  */
@@ -65,16 +45,16 @@ export default function BookReader({ sx }: BookReaderProps) {
   const { t } = useTranslation();
   useBookmarkSync();
   useFileNavigatorWatcher();
-  const {
-    activeView,
-    isHidden,
-    tabIndex,
-    history,
-    historyIndex,
-    isNovel,
-    isLoading,
-    historySettings,
-  } = useAppSelector(selectBookReaderState);
+  const activeView = useAppSelector((state) => state.view.activeView);
+  const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
+  const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  const hasOpenBook = useAppSelector((state) => state.reader.historyIndex !== -1);
+  const isNovel = useAppSelector((state) => state.reader.isNovel);
+  const isLoading = useAppSelector((state) => state.reader.isLoading);
+  const recordReadingHistory = useAppSelector(
+    (state) => state.settings.history.recordReadingHistory,
+  );
   const dispatch = useAppDispatch();
 
   const { paneSizes, setPaneSizes } = usePaneSizes("book-reader-left-pane-sizes");
@@ -92,15 +72,13 @@ export default function BookReader({ sx }: BookReaderProps) {
 
   const handleDropped = useCallback(
     (paths: string[]) => {
-      if (activeView === "reader") {
-        if (paths && paths.length > 0) {
-          dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
-        }
+      if (paths && paths.length > 0) {
+        dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
       }
     },
-    [activeView, dispatch],
+    [dispatch],
   );
-  const isDragging = useWindowDrop(handleDropped);
+  const isDragging = useWindowDrop(handleDropped, activeView === "reader");
 
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.
@@ -118,7 +96,7 @@ export default function BookReader({ sx }: BookReaderProps) {
       },
     ];
 
-    if (historySettings.recordReadingHistory) {
+    if (recordReadingHistory) {
       tabs.push({
         label: t("book-reader.history-viewer.title"),
         icon: <History />,
@@ -133,15 +111,13 @@ export default function BookReader({ sx }: BookReaderProps) {
       panel: <BookmarkViewer />,
     });
     return tabs;
-  }, [historySettings.recordReadingHistory, t]);
+  }, [recordReadingHistory, t]);
 
   // Blank while the last book is looked up, so the guidance does not flash before it opens.
   const [isRestoring, setIsRestoring] = useState(true);
   useEffect(() => {
     dispatch(restoreLastBook()).finally(() => setIsRestoring(false));
   }, [dispatch]);
-
-  const containerPath = history[historyIndex];
 
   return (
     <SidePaneFocusProvider tabCount={tabs.length}>
@@ -197,9 +173,9 @@ export default function BookReader({ sx }: BookReaderProps) {
                         <CircularProgress />
                       </Box>
                     )}
-                    {historyIndex === -1 && !isRestoring && <ReaderEmptyState />}
+                    {!hasOpenBook && !isRestoring && <ReaderEmptyState />}
                     <DropOverlay
-                      open={isDragging && activeView === "reader"}
+                      open={isDragging}
                       message={t("book-reader.drop-to-open")}
                       icon={MenuBookOutlined}
                     />

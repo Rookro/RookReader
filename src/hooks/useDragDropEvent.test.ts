@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDragDropEvent } from "./useDragDropEvent";
 
@@ -97,5 +97,40 @@ describe("useDragDropEvent", () => {
 
     expect(newOnDrag).toHaveBeenCalled();
     expect(newOnDrop).toHaveBeenCalledWith(["/a.zip"]);
+  });
+
+  it("does not listen while disabled", () => {
+    renderHook(() => useDragDropEvent({ onDrag, enabled: false }));
+
+    expect(mockWindow.onDragDropEvent).not.toHaveBeenCalled();
+  });
+
+  it("forgets a file drag cut off by disabling", async () => {
+    const { rerender } = renderHook((props) => useDragDropEvent(props), {
+      initialProps: { onDrag, onDrop, onLeave, enabled: true },
+    });
+    send({ type: "enter", paths: ["/a.zip"] });
+
+    rerender({ onDrag, onDrop, onLeave, enabled: false });
+    await waitFor(() => expect(mockUnlisten).toHaveBeenCalled());
+    rerender({ onDrag, onDrop, onLeave, enabled: true });
+    onDrag.mockClear();
+    send({ type: "over" });
+
+    expect(onDrag).not.toHaveBeenCalled();
+  });
+
+  it("ignores events still delivered while the listener is being removed", () => {
+    const { rerender } = renderHook((props) => useDragDropEvent(props), {
+      initialProps: { onDrag, onDrop, onLeave, enabled: true },
+    });
+
+    // The window removes its listener only once the unlisten promise settles.
+    rerender({ onDrag, onDrop, onLeave, enabled: false });
+    send({ type: "enter", paths: ["/a.zip"] });
+    send({ type: "drop", paths: ["/a.zip"] });
+
+    expect(onDrag).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
   });
 });

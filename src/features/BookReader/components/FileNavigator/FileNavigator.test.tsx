@@ -284,11 +284,9 @@ describe("FileNavigator", () => {
 
   it("should scroll to the open book's row", async () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
-    vi.mocked(useFileSelection).mockImplementationOnce(
-      (_fileHistory, _fileHistoryIndex, callback) => {
-        callback("book.zip");
-      },
-    );
+    vi.mocked(useFileSelection).mockImplementationOnce((_currentFile, callback) => {
+      callback("book.zip");
+    });
 
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.entries = entries;
@@ -308,11 +306,9 @@ describe("FileNavigator", () => {
 
   it("should log error if scrollToRow fails", async () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
-    vi.mocked(useFileSelection).mockImplementationOnce(
-      (_fileHistory, _fileHistoryIndex, callback) => {
-        callback("book.zip");
-      },
-    );
+    vi.mocked(useFileSelection).mockImplementationOnce((_currentFile, callback) => {
+      callback("book.zip");
+    });
 
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.entries = entries;
@@ -335,7 +331,7 @@ describe("FileNavigator", () => {
 
     // Lists /dir with the open book book.zip selected, and waits for the first scroll.
     const renderWithOpenBook = async (entries: DirEntry[]) => {
-      vi.mocked(useFileSelection).mockImplementation((_fileHistory, _fileHistoryIndex, select) => {
+      vi.mocked(useFileSelection).mockImplementation((_currentFile, select) => {
         useEffect(() => select("book.zip"), [select]);
       });
       const preloadedState = createBasePreloadedState();
@@ -665,7 +661,7 @@ describe("FileNavigator", () => {
 
     it("lands on a row immediately on Ctrl+Tab when already loaded, then follows to the open book", async () => {
       let select: (name: string | null) => void = () => {};
-      vi.mocked(useFileSelection).mockImplementation((_fileHistory, _fileHistoryIndex, set) => {
+      vi.mocked(useFileSelection).mockImplementation((_currentFile, set) => {
         select = set;
       });
       const preloadedState = inFolder("/dir", [file("a.zip"), file("b.zip")]);
@@ -700,7 +696,7 @@ describe("FileNavigator", () => {
 
     it("lands on the open book once its name resolves", async () => {
       let select: (name: string | null) => void = () => {};
-      vi.mocked(useFileSelection).mockImplementation((_fileHistory, _fileHistoryIndex, set) => {
+      vi.mocked(useFileSelection).mockImplementation((_currentFile, set) => {
         select = set;
       });
       renderInPane(inFolder("/dir", [file("a.zip"), file("b.zip")]));
@@ -713,7 +709,7 @@ describe("FileNavigator", () => {
     });
 
     it("does not scroll away from the folder just left", async () => {
-      vi.mocked(useFileSelection).mockImplementation((_fileHistory, _fileHistoryIndex, select) => {
+      vi.mocked(useFileSelection).mockImplementation((_currentFile, select) => {
         useEffect(() => select("book.zip"), [select]);
       });
       const { store } = renderInPane(inFolder("/dir/sub", [file("x.zip")]));

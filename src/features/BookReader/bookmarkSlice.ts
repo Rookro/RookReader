@@ -2,6 +2,7 @@ import { createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { Bookmark } from "../../domain/entities";
 import { createCommandThunk } from "../../store/createCommandThunk";
+import type { AppDispatch, RootState } from "../../store/store";
 
 /**
  * Fetches all bookmarks of a book.
@@ -132,4 +133,70 @@ const bookmarkSlice = createSlice({
 });
 
 export const { clearBookmarks } = bookmarkSlice.actions;
+
+/**
+ * Whether the loaded bookmark list belongs to the open book and has loaded.
+ *
+ * Acting on a list that belongs to another book, or has not loaded, would remove the wrong
+ * book's bookmark or add a duplicate.
+ *
+ * @param state - The root state.
+ * @returns Whether the open book's bookmarks can be read and changed.
+ */
+export const selectIsBookmarkListReady = (state: RootState): boolean =>
+  state.reader.book !== null &&
+  state.bookmark.bookId === state.reader.book.id &&
+  state.bookmark.status === "succeeded";
+
+/**
+ * The bookmark at the reader's current position.
+ *
+ * @param state - The root state.
+ * @returns The bookmark, or undefined when the position is not bookmarked or the list is not
+ * ready.
+ */
+export const selectCurrentBookmark = (state: RootState): Bookmark | undefined => {
+  if (!selectIsBookmarkListReady(state)) {
+    return undefined;
+  }
+  const { isNovel, cfi, index } = state.reader;
+  // A novel position is identified by its CFI, a comic position by its page index.
+  return state.bookmark.bookmarks.find((bookmark) =>
+    isNovel
+      ? cfi !== null && bookmark.cfi === cfi
+      : bookmark.cfi === null && bookmark.pageIndex === index,
+  );
+};
+
+/**
+ * Adds a bookmark at the reader's current position, or removes the one already there. Does
+ * nothing until the open book's list is ready.
+ *
+ * The position is read when the thunk runs, so a toggle right after a page turn acts on the
+ * new page.
+ *
+ * @param formatPageName - Names a bookmark after its 1-based page number.
+ * @returns The thunk.
+ */
+export const toggleCurrentBookmark =
+  (formatPageName: (page: number) => string) =>
+  (dispatch: AppDispatch, getState: () => RootState): void => {
+    const state = getState();
+    const { book, index, cfi, isNovel, entries } = state.reader;
+    if (!selectIsBookmarkListReady(state) || !book) {
+      return;
+    }
+    const current = selectCurrentBookmark(state);
+    if (current) {
+      dispatch(removeBookmark(current.id));
+      return;
+    }
+    // Name the bookmark after the novel's section label when there is one, so the
+    // list reads as a table of contents; otherwise fall back to the page number.
+    const pageName = formatPageName(index + 1);
+    const name = isNovel ? (entries[index] ?? pageName) : pageName;
+    dispatch(
+      addBookmark({ bookId: book.id, name, pageIndex: index, cfi: isNovel ? (cfi ?? null) : null }),
+    );
+  };
 export default bookmarkSlice.reducer;
