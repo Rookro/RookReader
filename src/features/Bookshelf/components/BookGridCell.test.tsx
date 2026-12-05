@@ -308,6 +308,57 @@ describe("BookGridCell", () => {
       expect(areEqual(props, props)).toBe(true);
     });
 
+    describe("compares the entities behind the item", () => {
+      const book = createMockBookWithState({ id: 1 });
+      const series = createMockSeries({ id: 10 });
+      const b1 = createMockBookWithState({ id: 11 });
+      const b2 = createMockBookWithState({ id: 12 });
+      const withItem = (item: GridItem) => ({ ...props, items: [item] });
+
+      it("fresh wrappers around the same book are equal", () => {
+        expect(
+          areEqual(withItem({ type: "book", data: book }), withItem({ type: "book", data: book })),
+        ).toBe(true);
+      });
+
+      it("fresh wrappers around the same series and books are equal", () => {
+        expect(
+          areEqual(
+            withItem({ type: "series", data: series, books: [b1, b2] }),
+            withItem({ type: "series", data: series, books: [b1, b2] }),
+          ),
+        ).toBe(true);
+      });
+
+      it("a changed book is not equal", () => {
+        expect(
+          areEqual(
+            withItem({ type: "book", data: book }),
+            withItem({ type: "book", data: { ...book } }),
+          ),
+        ).toBe(false);
+      });
+
+      it("a series whose book list changed is not equal", () => {
+        const before = withItem({ type: "series", data: series, books: [b1, b2] });
+        expect(
+          areEqual(before, withItem({ type: "series", data: series, books: [b1, { ...b2 }] })),
+        ).toBe(false);
+        expect(areEqual(before, withItem({ type: "series", data: series, books: [b1] }))).toBe(
+          false,
+        );
+      });
+
+      it("a book and a series at the same index are not equal", () => {
+        expect(
+          areEqual(
+            withItem({ type: "book", data: book }),
+            withItem({ type: "series", data: series, books: [book] }),
+          ),
+        ).toBe(false);
+      });
+    });
+
     // A cell kept on a stale handler acts on the selection it was rendered with
     it("returns false when onBookClick changes", () => {
       expect(areEqual(props, { ...props, onBookClick: vi.fn() })).toBe(false);

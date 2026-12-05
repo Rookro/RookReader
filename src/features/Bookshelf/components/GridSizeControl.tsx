@@ -1,6 +1,7 @@
 import ZoomIn from "@mui/icons-material/ZoomIn";
 import ZoomOut from "@mui/icons-material/ZoomOut";
 import { Paper, Slider, Stack } from "@mui/material";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 interface GridSizeControlProps {
@@ -13,7 +14,7 @@ interface GridSizeControlProps {
 /**
  * A component to control the grid size of the bookshelf.
  */
-export default function GridSizeControl({ value, onChange }: GridSizeControlProps) {
+const GridSizeControl = memo(function GridSizeControl({ value, onChange }: GridSizeControlProps) {
   const { t } = useTranslation();
 
   return (
@@ -53,4 +54,6 @@ export default function GridSizeControl({ value, onChange }: GridSizeControlProp
       </Stack>
     </Paper>
   );
-}
+});
+
+export default GridSizeControl;

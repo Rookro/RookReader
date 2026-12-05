@@ -1,7 +1,7 @@
 import { error } from "@tauri-apps/plugin-log";
 import { renderHook } from "@testing-library/react";
 import type { GridImperativeAPI } from "react-window";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBookWithState } from "../../../test/factories";
 import type { GridItem } from "../utils/BookshelfUtils";
 import { type ScrollToReadingBookOptions, useScrollToReadingBook } from "./useScrollToReadingBook";
@@ -19,8 +19,8 @@ describe("useScrollToReadingBook", () => {
     readingBookIndex: 4,
     columnCount: 2,
     gridWidth: 500,
-    activeView: "bookshelf",
     isReaderLoading: false,
+    alreadyScrolled: false,
   });
 
   const setup = (overrides: Partial<ScrollToReadingBookOptions> = {}) =>
@@ -30,18 +30,10 @@ describe("useScrollToReadingBook", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useFakeTimers();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("scrolls to the reading book's cell after the grid has rendered", () => {
+  it("scrolls to the reading book's cell once the grid has rendered", () => {
     setup();
-
-    expect(scrollToCell).not.toHaveBeenCalled();
-    vi.runAllTimers();
 
     expect(scrollToCell).toHaveBeenCalledWith({
       behavior: "instant",
@@ -52,85 +44,81 @@ describe("useScrollToReadingBook", () => {
     });
   });
 
-  it("scrolls only once per visit, even when the items are rebuilt", () => {
+  it("scrolls only once per mount, even when the items are rebuilt", () => {
     const { rerender } = setup();
-    vi.runAllTimers();
     expect(scrollToCell).toHaveBeenCalledTimes(1);
 
     rerender({ ...baseOptions(), items: [...items] });
-    vi.runAllTimers();
     expect(scrollToCell).toHaveBeenCalledTimes(1);
-  });
-
-  it("re-arms after leaving and returning to the bookshelf", () => {
-    const { rerender } = setup();
-    vi.runAllTimers();
-    expect(scrollToCell).toHaveBeenCalledTimes(1);
-
-    rerender({ ...baseOptions(), activeView: "reader" });
-    rerender({ ...baseOptions(), activeView: "bookshelf" });
-    vi.runAllTimers();
-    expect(scrollToCell).toHaveBeenCalledTimes(2);
   });
 
   // The reader has no book while the next one opens; giving up then would never scroll to it
   it("waits while the reader is opening a book", () => {
     const { rerender } = setup({ readingBook: null, readingBookIndex: -1, isReaderLoading: true });
-    vi.runAllTimers();
     expect(scrollToCell).not.toHaveBeenCalled();
 
     rerender(baseOptions());
-    vi.runAllTimers();
     expect(scrollToCell).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the container to be measured before scrolling", () => {
     const { rerender } = setup({ gridWidth: 0, columnCount: 1 });
-    vi.runAllTimers();
     expect(scrollToCell).not.toHaveBeenCalled();
 
     rerender(baseOptions());
-    vi.runAllTimers();
     expect(scrollToCell).toHaveBeenCalledWith(expect.objectContaining({ rowIndex: 2 }));
   });
 
   it("waits for the reading book's index to resolve instead of latching", () => {
     const { rerender } = setup({ readingBookIndex: -1 });
-    vi.runAllTimers();
     expect(scrollToCell).not.toHaveBeenCalled();
 
     rerender(baseOptions());
-    vi.runAllTimers();
     expect(scrollToCell).toHaveBeenCalledTimes(1);
   });
 
   it("latches without scrolling when there is no reading book", () => {
     const { rerender } = setup({ readingBook: null, readingBookIndex: -1 });
-    vi.runAllTimers();
 
     // A book opened later in the same visit does not scroll the grid.
     rerender(baseOptions());
-    vi.runAllTimers();
     expect(scrollToCell).not.toHaveBeenCalled();
   });
 
-  it("does nothing outside the bookshelf, before the grid mounts, or with no items", () => {
-    setup({ activeView: "reader" });
+  it("does nothing before the grid mounts or with no items", () => {
     setup({ grid: null });
     setup({ items: [] });
-    vi.runAllTimers();
     expect(scrollToCell).not.toHaveBeenCalled();
   });
 
-  it("cancels a pending scroll when the inputs change before it fires", () => {
-    const { rerender } = setup();
-    rerender({ ...baseOptions(), columnCount: 3 });
-    vi.runAllTimers();
+  it("latches without scrolling when the grid already started at the reading book", () => {
+    const { rerender } = setup({ alreadyScrolled: true });
+    expect(scrollToCell).not.toHaveBeenCalled();
+
+    // Later renders no longer say so, and the items are rebuilt: still no scroll.
+    rerender({ ...baseOptions(), items: [...items] });
+    expect(scrollToCell).not.toHaveBeenCalled();
+  });
+
+  it("scrolls exactly once when the reading book's index resolves after the grid mounted", () => {
+    const { rerender } = setup({ readingBookIndex: -1 });
+    expect(scrollToCell).not.toHaveBeenCalled();
+
+    rerender(baseOptions());
+    rerender({ ...baseOptions(), items: [...items] });
 
     expect(scrollToCell).toHaveBeenCalledTimes(1);
-    expect(scrollToCell).toHaveBeenCalledWith(
-      expect.objectContaining({ columnIndex: 1, rowIndex: 1 }),
-    );
+  });
+
+  // The scroll lands before the first paint; a timer would let the browser paint the top first.
+  it("uses no timer", () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+
+    setup();
+
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    expect(scrollToCell).toHaveBeenCalledTimes(1);
+    setTimeoutSpy.mockRestore();
   });
 
   it("logs a failed scroll", () => {
@@ -138,7 +126,6 @@ describe("useScrollToReadingBook", () => {
       throw new Error("boom");
     });
     setup();
-    vi.runAllTimers();
 
     expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to cell 4"));
   });

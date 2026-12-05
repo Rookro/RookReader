@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { BookDialogType } from "../hooks/useBookshelfDialogs";
 import { clearBookSelection } from "../selectionSlice";
@@ -6,7 +7,7 @@ import { useBookshelfActions } from "./BookshelfActionsContext";
 import FloatingActionBar from "./FloatingActionBar";
 
 /** The floating action bar for the bookshelf selection; only it renders when the count changes. */
-export default function SelectionActionBar() {
+const SelectionActionBar = memo(function SelectionActionBar() {
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const { openDialog } = useBookshelfActions();
@@ -25,4 +26,6 @@ export default function SelectionActionBar() {
       onDelete={() => openOnSelection("delete-books")}
     />
   );
-}
+});
+
+export default SelectionActionBar;

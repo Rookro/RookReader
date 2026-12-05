@@ -5,6 +5,9 @@ import type { BookWithState } from "../../domain/entities";
 /** Mock for scrollToRow function */
 export const mockScrollToRow = vi.fn();
 
+/** Mock for the grid's scrollToCell function */
+export const mockScrollToCell = vi.fn();
+
 // Mock react-window
 vi.mock("react-window", () => ({
   // Like the real List, it hands `listRef` its API once mounted and spreads the props that are
@@ -48,20 +51,46 @@ vi.mock("react-window", () => ({
       </div>
     );
   },
-  Grid: ({
+  // Like the real Grid, it hands `gridRef` its API (with its element) once mounted.
+  Grid: function MockGrid({
     cellComponent: Cell,
     cellProps,
+    gridRef,
+    defaultWidth,
+    defaultHeight,
+    defaultScrollTop,
   }: {
     cellComponent: ComponentType<Record<string, unknown>>;
+    gridRef?: React.Ref<{ scrollToCell: typeof mockScrollToCell; element: HTMLDivElement | null }>;
+    defaultWidth?: number;
+    defaultHeight?: number;
+    defaultScrollTop?: number;
     cellProps: {
       books?: BookWithState[];
       items?: { type: string; data: { id: number } }[];
       [key: string]: unknown;
     };
-  }) => {
+  }) {
+    const element = React.useRef<HTMLDivElement>(null);
+    React.useImperativeHandle(
+      gridRef,
+      () => ({
+        scrollToCell: mockScrollToCell,
+        get element() {
+          return element.current;
+        },
+      }),
+      [],
+    );
     const list = cellProps.items ?? cellProps.books ?? [];
     return (
-      <div data-testid="virtualized-grid">
+      <div
+        ref={element}
+        data-testid="virtualized-grid"
+        data-default-width={defaultWidth}
+        data-default-height={defaultHeight}
+        data-default-scroll-top={defaultScrollTop}
+      >
         {list.map((item, index: number) => {
           const id =
             typeof item === "object" && item !== null && "type" in item && item.type === "series"
@@ -79,7 +108,9 @@ vi.mock("react-window", () => ({
   },
   // As in react-window, the list is null until the List has mounted.
   useListCallbackRef: (initial: unknown) => React.useState(initial),
-  useGridCallbackRef: vi.fn(() => [{ scrollToCell: vi.fn() }, vi.fn()]),
+  // As in react-window, the grid is null until the Grid has mounted. A `vi.fn`, so a test
+  // can stand in another grid.
+  useGridCallbackRef: vi.fn((initial: unknown) => React.useState(initial)),
 }));
 
 // Mock allotment

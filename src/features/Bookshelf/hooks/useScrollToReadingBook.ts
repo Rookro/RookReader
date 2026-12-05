@@ -1,5 +1,5 @@
 import { debug, error } from "@tauri-apps/plugin-log";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { GridImperativeAPI } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
 import type { GridItem } from "../utils/BookshelfUtils";
@@ -18,17 +18,18 @@ export interface ScrollToReadingBookOptions {
   columnCount: number;
   /** The measured width available to the grid; 0 until the container is measured. */
   gridWidth: number;
-  /** The view currently on screen. */
-  activeView: "reader" | "bookshelf";
   /** Whether the reader is opening a book, during which it has no reading book. */
   isReaderLoading: boolean;
+  /** Whether the grid already started at the reading book, so there is nothing to scroll. */
+  alreadyScrolled: boolean;
 }
 
 /**
- * Scrolls the grid to the book being read, once per visit to the bookshelf.
+ * Scrolls the grid to the book being read, once per mount: the grid mounts once per visit
+ * to the bookshelf.
  *
  * The scroll latches after it has happened so that later refetches do not yank the
- * grid back while the user is browsing; leaving the bookshelf re-arms it.
+ * grid back while the user is browsing. It runs before the browser paints.
  *
  * @param options - The grid, its items, the reading book and the layout it depends on.
  */
@@ -39,27 +40,17 @@ export function useScrollToReadingBook({
   readingBookIndex,
   columnCount,
   gridWidth,
-  activeView,
   isReaderLoading,
+  alreadyScrolled,
 }: ScrollToReadingBookOptions): void {
   const hasAutoScrolledRef = useRef(false);
 
-  // Reset auto-scroll flag when leaving the bookshelf view
-  useEffect(() => {
-    if (activeView !== "bookshelf") {
-      hasAutoScrolledRef.current = false;
+  useLayoutEffect(() => {
+    // Read here, not when the ref is created: the first render comes before the grid is measured.
+    if (alreadyScrolled) {
+      hasAutoScrolledRef.current = true;
     }
-  }, [activeView]);
-
-  // Scroll to make the selected item visible
-  useEffect(() => {
-    if (
-      items.length === 0 ||
-      !grid ||
-      activeView !== "bookshelf" ||
-      hasAutoScrolledRef.current ||
-      isReaderLoading
-    ) {
+    if (items.length === 0 || !grid || hasAutoScrolledRef.current || isReaderLoading) {
       return;
     }
 
@@ -71,45 +62,36 @@ export function useScrollToReadingBook({
       return;
     }
 
-    // Use setTimeout to push the scroll command to the end of the event loop.
-    // This ensures that the virtualized list (react-window) has finished
-    // rendering and measuring item positions before attempting to scroll.
-    const timerId = setTimeout(() => {
-      try {
-        if (readingBookIndex === -1) {
-          // Conclude the session only when there is genuinely no reading book. If a
-          // reading book exists but its index has not resolved yet (books still
-          // loading), leave the latch off so a later run can scroll once it's known.
-          if (!readingBook) {
-            hasAutoScrolledRef.current = true;
-          }
-        } else {
-          debug(`Scrolling to cell ${readingBookIndex}.`);
-          grid.scrollToCell({
-            behavior: "instant",
-            columnAlign: "smart",
-            rowAlign: "smart",
-            columnIndex: readingBookIndex % columnCount,
-            rowIndex: Math.floor(readingBookIndex / columnCount),
-          });
+    try {
+      if (readingBookIndex === -1) {
+        // Conclude the session only when there is genuinely no reading book. If a
+        // reading book exists but its index has not resolved yet (books still
+        // loading), leave the latch off so a later run can scroll once it's known.
+        if (!readingBook) {
           hasAutoScrolledRef.current = true;
         }
-      } catch (e) {
-        error(`Failed to scroll to cell ${readingBookIndex}: ${e}`);
+      } else {
+        debug(`Scrolling to cell ${readingBookIndex}.`);
+        grid.scrollToCell({
+          behavior: "instant",
+          columnAlign: "smart",
+          rowAlign: "smart",
+          columnIndex: readingBookIndex % columnCount,
+          rowIndex: Math.floor(readingBookIndex / columnCount),
+        });
+        hasAutoScrolledRef.current = true;
       }
-    }, 20);
-
-    return () => {
-      clearTimeout(timerId);
-    };
+    } catch (e) {
+      error(`Failed to scroll to cell ${readingBookIndex}: ${e}`);
+    }
   }, [
     readingBookIndex,
     readingBook,
     items,
     grid,
     columnCount,
-    activeView,
     gridWidth,
     isReaderLoading,
+    alreadyScrolled,
   ]);
 }

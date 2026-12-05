@@ -1,14 +1,15 @@
 import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
-import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
+import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
@@ -35,6 +36,9 @@ import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
 
+/** Space below the last row, so the floating buttons and the action bar do not cover it. */
+const GRID_BOTTOM_PADDING = 60;
+
 const GRID_SIZES = [
   { width: 140, height: 220 },
   { width: 190, height: 300 },
@@ -48,24 +52,14 @@ const selectBookGridState = createSelector(
     (state: RootState) => state.collection.status,
     (state: RootState) => state.tag.tags,
     (state: RootState) => state.reader.book,
-    (state: RootState) => state.view.activeView,
     (state: RootState) => state.reader.isLoading,
   ],
-  (
+  (bookshelfSettings, searchText, status, availableTags, readingBook, isReaderLoading) => ({
     bookshelfSettings,
     searchText,
     status,
     availableTags,
     readingBook,
-    activeView,
-    isReaderLoading,
-  ) => ({
-    bookshelfSettings,
-    searchText,
-    status,
-    availableTags,
-    readingBook,
-    activeView,
     isReaderLoading,
   }),
 );
@@ -79,29 +73,50 @@ export interface BookGridProps {
    * Defaults to `true` for standalone usage.
    */
   isLayoutReady?: boolean;
+  /**
+   * Where the grid was scrolled, kept by the bookshelf while the grid is unmounted. Omitted,
+   * the grid remembers nothing across mounts.
+   */
+  scrollMemory?: RefObject<GridScrollPosition | null>;
 }
 
 /** Book grid component */
-export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGridProps) {
+export default function BookGrid({
+  onBookSelect,
+  isLayoutReady = true,
+  scrollMemory,
+}: BookGridProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   // Read when an event needs it, so the handlers never change identity.
   const store = useAppStore();
 
-  const {
-    bookshelfSettings,
-    searchText,
-    status,
-    availableTags,
-    readingBook,
-    activeView,
-    isReaderLoading,
-  } = useAppSelector(selectBookGridState);
+  const { bookshelfSettings, searchText, status, availableTags, readingBook, isReaderLoading } =
+    useAppSelector(selectBookGridState);
   const filteredSortedItems = useAppSelector(selectGridItems);
+  const collectionId = useAppSelector((state) => state.collection.selectedId);
+  const tagId = useAppSelector((state) => state.tag.selectedId);
+  const seriesId = useAppSelector((state) => state.series.selectedId);
+  // What the grid lists, and at which row height: a saved offset applies only to the same.
+  const levelKey = JSON.stringify([
+    collectionId,
+    tagId,
+    seriesId,
+    searchText,
+    bookshelfSettings.sortOrder,
+    bookshelfSettings.gridSize,
+  ]);
+  const ownScrollMemory = useRef<GridScrollPosition | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const containerWidth = useResizeObserver(containerRef, 100, isLayoutReady);
-  const isGridReady = isLayoutReady && containerWidth > 0;
+  const { width: containerWidth, height: containerHeight } = useElementSize(
+    containerRef,
+    100,
+    isLayoutReady,
+  );
+  // react-window measures its content box, which the bottom padding is not part of.
+  const viewportHeight = Math.max(containerHeight - GRID_BOTTOM_PADDING, 0);
+  const isGridReady = isLayoutReady && containerWidth > 0 && viewportHeight > 0;
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const {
@@ -182,6 +197,19 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
 
   useRevealReadingBook();
   const readingBookIndex = useReadingBookIndex(readingBook, filteredSortedItems);
+  const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
+  const { defaultScrollTop, alreadyScrolled } = useGridScrollMemory({
+    memory: scrollMemory ?? ownScrollMemory,
+    levelKey,
+    element: grid?.element ?? null,
+    showsGrid,
+    readingBookIndex,
+    isReaderLoading,
+    columnCount,
+    rowHeight,
+    rowCount,
+    viewportHeight,
+  });
   useScrollToReadingBook({
     grid,
     items: filteredSortedItems,
@@ -189,8 +217,8 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
     readingBookIndex,
     columnCount,
     gridWidth,
-    activeView,
     isReaderLoading,
+    alreadyScrolled,
   });
 
   const [focus] = useState(createGridFocusStore);
@@ -327,10 +355,11 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
                   rowHeight={rowHeight}
                   cellProps={cellProps}
                   overscanCount={2}
-                  style={{
-                    // Prevent overlap with bottom floating buttons and action bar
-                    paddingBottom: "60px",
-                  }}
+                  // Its real size from the first render, so its first frame is laid out right.
+                  defaultWidth={gridWidth}
+                  defaultHeight={viewportHeight}
+                  defaultScrollTop={defaultScrollTop}
+                  style={{ paddingBottom: GRID_BOTTOM_PADDING }}
                 />
               </GridFocusContext.Provider>
             </Box>

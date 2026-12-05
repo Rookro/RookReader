@@ -86,6 +86,23 @@ function BookGridCellInner({
   );
 }
 
+/**
+ * Whether two items show the same entities. The grid rebuilds every wrapper when the books
+ * change, but untouched books keep their references.
+ */
+function sameGridItem(a: GridItem | undefined, b: GridItem | undefined): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.data !== b.data) {
+    return false;
+  }
+  if (a.type === "book" || b.type === "book") {
+    return a.type === b.type;
+  }
+  return a.books.length === b.books.length && a.books.every((book, i) => book === b.books[i]);
+}
+
 /** Comparison function for memoization of BookGridCell. */
 export function areEqual(
   prevProps: Readonly<CellComponentProps<BookGridCellProps>>,
@@ -109,7 +126,7 @@ export function areEqual(
   const prevItem = prevProps.items[index];
   const nextItem = nextProps.items[index];
 
-  if (prevItem !== nextItem) {
+  if (!sameGridItem(prevItem, nextItem)) {
     return false;
   }
 
