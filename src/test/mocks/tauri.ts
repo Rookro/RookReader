@@ -19,6 +19,7 @@ export const mockPath = {
   join: vi.fn((...args) => args.join("/").replace(/\/+/g, "/")),
   dirname: vi.fn((path) => path.split("/").slice(0, -1).join("/")),
   basename: vi.fn((path) => path.split("/").pop()),
+  sep: vi.fn(() => "/"),
 };
 
 export const mockDialog = {
