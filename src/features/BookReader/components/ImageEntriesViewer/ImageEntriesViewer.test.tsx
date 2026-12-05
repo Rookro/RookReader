@@ -8,6 +8,7 @@ import { useAppSelector } from "../../../../store/store";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { setActiveView } from "../../../MainView/slice";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import * as ReadReducer from "../../slice";
 import ImageEntriesViewer from "./ImageEntriesViewer";
@@ -487,6 +488,27 @@ describe("ImageEntriesViewer", () => {
     });
 
     expect(callsAtPassive).toEqual([1]);
+  });
+
+  it("measures the list's box afresh when the reader is shown again", () => {
+    // Like the real hook: nothing is measured while disabled.
+    vi.mocked(useElementSize).mockImplementation((_ref, _debounce, enabled) =>
+      enabled ? { width: 300, height: 360 } : { width: 0, height: 0 },
+    );
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(50);
+    const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+
+    act(() => {
+      store.dispatch(setActiveView("bookshelf"));
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(ReadReducer.setImageIndex(40));
+      store.dispatch(setActiveView("reader"));
+    });
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
   it("marks the current page on its first commit", () => {

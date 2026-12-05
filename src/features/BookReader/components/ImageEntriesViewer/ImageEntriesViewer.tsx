@@ -85,7 +85,9 @@ export default function ImageEntriesViewer() {
   );
   const panelRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const { height: listHeight } = useElementSize(boxRef, 100, true, "height");
+  // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
+  const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
+  const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const panelPointer = usePointerFocusRelease();
   const { isKeyboardInPane, returnToReader } = useSidePaneFocus();
 
