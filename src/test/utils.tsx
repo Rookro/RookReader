@@ -106,6 +106,17 @@ export function createTestStore(preloadedState?: Partial<RootState>) {
   return Object.assign(store, { flushReadingState: () => Promise.resolve() });
 }
 
+/** A promise whose settling the test controls. */
+export function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 /** Recursively merges `patch` into a clone of `base` (mirrors the backend deep-merge). */
 function deepMergeSettings<T>(base: T, patch: unknown): T {
   if (
