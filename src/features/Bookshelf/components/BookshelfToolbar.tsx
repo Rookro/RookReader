@@ -23,7 +23,7 @@ import {
   Typography,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
-import { type ChangeEvent, useCallback, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
@@ -38,7 +38,7 @@ import { useBookshelfActions } from "./BookshelfActionsContext";
 import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialog";
 
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
-export default function BookshelfToolbar() {
+const BookshelfToolbar = memo(function BookshelfToolbar() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
@@ -263,4 +263,6 @@ export default function BookshelfToolbar() {
       />
     </Stack>
   );
-}
+});
+
+export default BookshelfToolbar;

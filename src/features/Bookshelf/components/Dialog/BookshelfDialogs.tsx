@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAppSelector } from "../../../../store/store";
 import type { BookshelfDialogType } from "../../hooks/useBookshelfDialogs";
@@ -24,7 +25,7 @@ export interface BookshelfDialogsProps {
 }
 
 /** The dialogs opened from the book grid, keyed by the dialog type. */
-export default function BookshelfDialogs({
+const BookshelfDialogs = memo(function BookshelfDialogs({
   dialogType,
   dialogBooks,
   dialogBookIds,
@@ -68,4 +69,6 @@ export default function BookshelfDialogs({
       />
     </>
   );
-}
+});
+
+export default BookshelfDialogs;
