@@ -119,4 +119,18 @@ describe("useDragDropEvent", () => {
 
     expect(onDrag).not.toHaveBeenCalled();
   });
+
+  it("ignores events still delivered while the listener is being removed", () => {
+    const { rerender } = renderHook((props) => useDragDropEvent(props), {
+      initialProps: { onDrag, onDrop, onLeave, enabled: true },
+    });
+
+    // The window removes its listener only once the unlisten promise settles.
+    rerender({ onDrag, onDrop, onLeave, enabled: false });
+    send({ type: "enter", paths: ["/a.zip"] });
+    send({ type: "drop", paths: ["/a.zip"] });
+
+    expect(onDrag).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
+  });
 });

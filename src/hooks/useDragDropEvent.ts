@@ -34,10 +34,15 @@ export const useDragDropEvent = ({
       return;
     }
     let unlisten: Promise<UnlistenFn> | undefined;
+    // The window removes the listener only once `unlisten` settles; ignore what arrives meanwhile.
+    let cancelled = false;
 
     const startDragDropListener = async () => {
       const appWindow = getCurrentWindow();
       unlisten = appWindow.onDragDropEvent((event) => {
+        if (cancelled) {
+          return;
+        }
         if (event.payload.type === "enter") {
           isFileDrag.current = event.payload.paths.length > 0;
           if (isFileDrag.current) {
@@ -64,6 +69,7 @@ export const useDragDropEvent = ({
     startDragDropListener();
 
     return () => {
+      cancelled = true;
       unlisten?.then((unlisten) => unlisten());
     };
   }, [onDrag, onDrop, onLeave, enabled]);
