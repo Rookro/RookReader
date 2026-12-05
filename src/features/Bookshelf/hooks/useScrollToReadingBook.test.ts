@@ -32,6 +32,13 @@ describe("useScrollToReadingBook", () => {
     vi.clearAllMocks();
   });
 
+  it("disabled: never scrolls, even when the reading book later appears", () => {
+    const { rerender } = setup({ enabled: false, readingBookIndex: -1, readingBook: null });
+    rerender({ ...baseOptions(), enabled: false });
+    rerender({ ...baseOptions(), enabled: true });
+    expect(scrollToCell).not.toHaveBeenCalled();
+  });
+
   it("scrolls to the reading book's cell once the grid has rendered", () => {
     setup();
 

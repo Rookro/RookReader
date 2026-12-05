@@ -10,7 +10,9 @@ import { mockScrollToCell } from "../../../test/mocks/components";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { loadBook } from "../../BookReader/slice";
+import { setSettings } from "../../Settings/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
+import { setSelectedSeriesId } from "../seriesSlice";
 import { fetchBooksInSelectedCollection } from "../slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
@@ -119,7 +121,7 @@ describe("BookGrid with a real store", () => {
   it("re-renders only the two cards a focus move touches", () => {
     const { grid } = renderGrid();
     act(() => grid.focus());
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A (id 6)
+    fireEvent.keyDown(grid, { key: "Home" }); // A (id 6)
     resetCounts();
 
     fireEvent.keyDown(grid, { key: "ArrowRight" }); // B (id 2)
@@ -214,7 +216,7 @@ describe("BookGrid with a real store", () => {
 
   it("toggles and extends the selection with Ctrl+Enter and Shift+Enter", () => {
     const { grid } = renderGrid();
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    fireEvent.keyDown(grid, { key: "Home" }); // A
     fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
     expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
 
@@ -264,14 +266,14 @@ describe("BookGrid keys", () => {
   it("Enter opens the focused book while another book is selected", () => {
     const { grid, onBookSelect } = renderGrid();
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true });
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    fireEvent.keyDown(grid, { key: "Home" }); // A
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(onBookSelect).toHaveBeenCalledWith(books[0]);
   });
 
   it("Space selects without opening", () => {
     const { grid, onBookSelect } = renderGrid();
-    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: " " });
     expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
     expect(onBookSelect).not.toHaveBeenCalled();
@@ -279,7 +281,7 @@ describe("BookGrid keys", () => {
 
   it("Shift+Space with no selection selects the focused book", () => {
     const { grid, store } = renderGrid();
-    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: "ArrowRight" }); // B, id 2
     fireEvent.keyDown(grid, { key: " ", shiftKey: true });
     expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true });
@@ -290,7 +292,7 @@ describe("BookGrid keys", () => {
       withSeries(state);
       state.series.selectedId = 50;
     });
-    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: " " });
     expect(store.getState().bookshelfSelection.selectedCount).toBe(1);
 
@@ -338,7 +340,7 @@ describe("BookGrid keys", () => {
       state.collection.books = many;
     });
     // 1000px wide at grid size 1 (190 x 300): 5 columns; 740px high: 2 full rows.
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // N00
+    fireEvent.keyDown(grid, { key: "Home" }); // N00
     fireEvent.keyDown(grid, { key: "PageDown" }); // 2 rows down: N10
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(onBookSelect).toHaveBeenCalledWith(many[10]);
@@ -385,7 +387,7 @@ describe("BookGrid focus ring", () => {
   it("the ring appears after a key and disappears when focus leaves the grid", () => {
     const { grid } = renderGrid();
     act(() => grid.focus());
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    fireEvent.keyDown(grid, { key: "Home" }); // A
     expect(shadowOf(cardOf("A"))).toBe(ring);
 
     act(() => grid.blur());
@@ -440,9 +442,8 @@ describe("BookGrid for screen readers", () => {
 
   it("aria-activedescendant follows the focus", () => {
     const { grid } = renderGrid();
-    expect(grid).not.toHaveAttribute("aria-activedescendant");
 
-    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: "ArrowRight" }); // B
     const id = grid.getAttribute("aria-activedescendant");
     expect(id).toBeTruthy();
@@ -470,5 +471,209 @@ describe("BookGrid for screen readers", () => {
     fireEvent.keyDown(grid, { key: "ArrowDown" });
 
     expect(gridRenders).toBe(0);
+  });
+});
+
+describe("BookGrid on return to the bookshelf", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+    mockScrollToCell.mockClear();
+  });
+
+  /** C (id 9) and E (id 1) in series 50 ("S"): the top level is A B D F S. */
+  const withSeries = (state: RootState) => {
+    state.collection.books = books.map((book) =>
+      book.id === 9 || book.id === 1 ? { ...book, seriesId: 50 } : book,
+    );
+    state.series = {
+      ...state.series,
+      series: [createMockSeries({ id: 50, name: "S" })],
+      status: "succeeded",
+    };
+  };
+
+  /** The grid inside one keyboard provider, so its visit memory lasts across the grid's mounts. */
+  const renderVisits = (adjust: (state: RootState) => void = () => {}) => {
+    const state = createBasePreloadedState();
+    state.collection = { ...state.collection, books, status: "succeeded" };
+    state.series = { ...state.series, status: "succeeded" };
+    state.settings = {
+      ...state.settings,
+      bookshelf: { ...state.settings.bookshelf, sortOrder: "name_asc" },
+    };
+    state.view = { ...state.view, activeView: "bookshelf" };
+    adjust(state);
+    const ui = (shown: boolean) => (
+      <BookshelfKeyboardProvider isActive>{shown && <BookGrid />}</BookshelfKeyboardProvider>
+    );
+    const utils = renderWithProviders(ui(true), { preloadedState: state });
+    return {
+      ...utils,
+      grid: () => screen.getByTestId("book-grid-container"),
+      leave: () => utils.rerender(ui(false)),
+      enter: () => utils.rerender(ui(true)),
+    };
+  };
+
+  /** The name of the cell the grid reports as focused, or null. */
+  const focusedName = () => {
+    const id = screen.getByTestId("book-grid-container").getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id)?.getAttribute("aria-label") : null;
+  };
+
+  /** Loads `book` into the reader, as opening it from anywhere would. */
+  const read = (store: { dispatch: (action: unknown) => unknown }, book: (typeof books)[number]) =>
+    act(() => {
+      store.dispatch(
+        loadBook.fulfilled(
+          {
+            entries: [],
+            isDirectory: false,
+            isNovel: false,
+            hasPreviews: false,
+            book,
+            readingDirection: null,
+          },
+          "req",
+          "/current",
+        ),
+      );
+    });
+  const reading = (book: (typeof books)[number] | null) => (state: RootState) => {
+    state.reader = { ...state.reader, book, history: ["/current"], historyIndex: 0 };
+  };
+
+  it("returning without a new reading book focuses the item left, and does not jump into the reading book's series", () => {
+    const { grid, store, leave, enter } = renderVisits((state) => {
+      withSeries(state);
+      reading(books[2])(state); // C, in S
+    });
+    expect(store.getState().series.selectedId).toBe(50);
+    expect(focusedName()).toBe("C");
+
+    fireEvent.keyDown(grid(), { key: "Backspace" }); // S card
+    fireEvent.keyDown(grid(), { key: "ArrowLeft" }); // F
+    expect(focusedName()).toBe("F");
+    leave();
+    enter();
+
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(focusedName()).toBe("F");
+  });
+
+  it("entering the reading book's series focuses that book, not the first volume", () => {
+    renderVisits((state) => {
+      withSeries(state);
+      reading(books[4])(state); // E, the second volume of S
+    });
+    expect(focusedName()).toBe("E");
+  });
+
+  it("returning after the reading book changed focuses the new reading book", () => {
+    const { grid, store, leave, enter } = renderVisits(reading(books[0]));
+    fireEvent.keyDown(grid(), { key: "End" });
+    leave();
+    read(store, books[3]); // D
+    enter();
+
+    expect(focusedName()).toBe("D");
+  });
+
+  it("the restored item is found again after a re-sort", () => {
+    const { grid, store, leave, enter } = renderVisits(reading(null));
+    fireEvent.keyDown(grid(), { key: "Home" });
+    fireEvent.keyDown(grid(), { key: "ArrowRight" }); // B
+    leave();
+    act(() => {
+      const settings = store.getState().settings;
+      store.dispatch(
+        setSettings({ ...settings, bookshelf: { ...settings.bookshelf, sortOrder: "name_desc" } }),
+      );
+    });
+    enter();
+
+    expect(focusedName()).toBe("B");
+  });
+
+  it("a changed reading book outside the current filter falls back to the item left", () => {
+    const { grid, store, leave, enter } = renderVisits((state) => {
+      reading(null)(state);
+      state.collection.searchText = "A";
+    });
+    fireEvent.keyDown(grid(), { key: "Home" }); // A
+    leave();
+    read(store, books[3]); // D, not listed under "A"
+    enter();
+
+    expect(focusedName()).toBe("A");
+  });
+
+  it("a restored item outside the saved scroll is scrolled into view", () => {
+    const { grid, leave, enter } = renderVisits(reading(null));
+    fireEvent.keyDown(grid(), { key: "End" }); // F, row 1, column 0 of 5
+    leave();
+    mockScrollToCell.mockClear();
+    enter();
+
+    expect(mockScrollToCell).toHaveBeenCalledWith(
+      expect.objectContaining({ rowIndex: 1, columnIndex: 0 }),
+    );
+  });
+
+  it("leaving the series with the breadcrumb right after entering focuses the series card", () => {
+    const { store } = renderVisits((state) => {
+      withSeries(state);
+      reading(books[2])(state);
+    });
+    expect(focusedName()).toBe("C");
+
+    // The breadcrumb, pressed from the keyboard.
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null));
+    });
+
+    expect(focusedName()).toBe("Series: S, 2 books");
+  });
+
+  it("returning while the book is loading does not move the focus to the first item", () => {
+    const { store } = renderVisits((state) => {
+      state.reader = {
+        ...state.reader,
+        book: null,
+        isLoading: true,
+        history: ["/current"],
+        historyIndex: 0,
+      };
+    });
+    expect(focusedName()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("book-grid-container"));
+
+    read(store, books[3]); // D
+    expect(focusedName()).toBe("D");
+  });
+
+  it("the focused key is not overwritten with nothing when the grid unmounts before the target applied", () => {
+    const { grid, store, leave, enter } = renderVisits(reading(null));
+    fireEvent.keyDown(grid(), { key: "Home" });
+    fireEvent.keyDown(grid(), { key: "ArrowRight" }); // B
+    leave();
+
+    act(() => {
+      store.dispatch(loadBook.pending("req", "/current"));
+    });
+    enter();
+    leave();
+    act(() => {
+      store.dispatch(loadBook.rejected(new Error("x"), "req", "/current"));
+    });
+    enter();
+
+    expect(focusedName()).toBe("B");
+  });
+
+  it("enters with DOM focus on the grid", () => {
+    renderVisits(reading(null));
+    expect(document.activeElement).toBe(screen.getByTestId("book-grid-container"));
   });
 });

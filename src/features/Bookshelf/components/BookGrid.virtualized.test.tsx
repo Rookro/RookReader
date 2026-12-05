@@ -72,7 +72,7 @@ describe("BookGrid with the real react-window", () => {
   it("a focused card scrolled into the overscan rows loses its ring and tooltip", async () => {
     const { grid, scroller } = renderGrid();
     act(() => grid.focus());
-    fireEvent.keyDown(grid, { key: "ArrowRight" }); // B000, row 0
+    fireEvent.keyDown(grid, { key: "Home" }); // B000, row 0
     const card = () => screen.getByAltText("B000").closest(".MuiCard-root") as HTMLElement;
     expect(shadowOf(card())).toBe(ring);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("B000");
@@ -86,7 +86,7 @@ describe("BookGrid with the real react-window", () => {
 
   it("a focused card scrolled out of the DOM leaves no aria-activedescendant", () => {
     const { grid, scroller } = renderGrid();
-    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Home" });
     expect(grid).toHaveAttribute("aria-activedescendant");
 
     scrollToRow(scroller as HTMLElement, 20);

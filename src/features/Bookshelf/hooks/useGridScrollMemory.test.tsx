@@ -16,7 +16,7 @@ const options = (
   levelKey: "k",
   element: null,
   showsGrid: true,
-  readingBookIndex: -1,
+  targetIndex: -1,
   isReaderLoading: false,
   columnCount: 4,
   rowHeight: 300,
@@ -100,10 +100,10 @@ describe("useGridScrollMemory", () => {
     expect(memory.current).toEqual({ levelKey: "k", scrollTop: 420 });
   });
 
-  it("targets a reading book that is out of view", () => {
+  it("targets the given index when it is out of view", () => {
     const memory = { current: null as GridScrollPosition | null };
 
-    const { result } = setup(options(memory, { readingBookIndex: 20 }));
+    const { result } = setup(options(memory, { targetIndex: 20 }));
 
     expect(result.current).toEqual({ defaultScrollTop: 1350, alreadyScrolled: true });
   });
@@ -111,7 +111,7 @@ describe("useGridScrollMemory", () => {
   it("does not claim the reading book while the reader is opening one", () => {
     const memory = { current: null as GridScrollPosition | null };
 
-    const { result } = setup(options(memory, { readingBookIndex: 20, isReaderLoading: true }));
+    const { result } = setup(options(memory, { targetIndex: 20, isReaderLoading: true }));
 
     expect(result.current.alreadyScrolled).toBe(false);
   });
@@ -119,10 +119,10 @@ describe("useGridScrollMemory", () => {
   // A render that never mounted a grid (it went to loading first) must not claim the scroll.
   it("does not claim the reading book once the grid is no longer about to be shown", () => {
     const memory = { current: null as GridScrollPosition | null };
-    const { result, rerender } = setup(options(memory, { readingBookIndex: 20 }));
+    const { result, rerender } = setup(options(memory, { targetIndex: 20 }));
     expect(result.current.alreadyScrolled).toBe(true);
 
-    rerender(options(memory, { readingBookIndex: 20, showsGrid: false }));
+    rerender(options(memory, { targetIndex: 20, showsGrid: false }));
 
     expect(result.current).toEqual({ defaultScrollTop: 0, alreadyScrolled: false });
   });

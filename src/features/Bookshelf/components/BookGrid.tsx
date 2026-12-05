@@ -18,6 +18,7 @@ import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
+import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
 import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
@@ -212,8 +213,16 @@ export default function BookGrid({
   // width so the wheel scrolls everywhere, including the empty side strips.
   const horizontalOffset = Math.max((gridWidth - columnWidth * columnCount) / 2, 0);
 
-  useRevealReadingBook();
+  const { registerArea, isKeyboardInUse, visitMemory, onUserInput } = useBookshelfKeyboard();
+  // Whether this visit goes to the reading book (it changed while away) or to the item left.
+  const follow = useFollowReadingBook(visitMemory, readingBook?.id ?? null, isReaderLoading);
+  useRevealReadingBook(follow !== false);
   const readingBookIndex = useReadingBookIndex(readingBook, filteredSortedItems);
+  const restoredKey = visitMemory.current.focusedItemKey;
+  const restoredIndex =
+    restoredKey === null
+      ? -1
+      : filteredSortedItems.findIndex((item) => itemKey(item) === restoredKey);
   const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
   const showsGridRef = useRef(showsGrid);
   useLayoutEffect(() => {
@@ -227,7 +236,7 @@ export default function BookGrid({
     levelKey,
     element: grid?.element ?? null,
     showsGrid,
-    readingBookIndex,
+    targetIndex: follow === false ? restoredIndex : readingBookIndex,
     isReaderLoading,
     columnCount,
     rowHeight,
@@ -243,6 +252,7 @@ export default function BookGrid({
     gridWidth,
     isReaderLoading,
     alreadyScrolled,
+    enabled: follow !== false,
   });
 
   const [focus] = useState(createGridFocusStore);
@@ -269,7 +279,6 @@ export default function BookGrid({
     itemCountRef.current = filteredSortedItems.length;
     scrollToIndexRef.current = scrollToIndex;
   });
-  const { registerArea, isKeyboardInUse } = useBookshelfKeyboard();
 
   // The ring shows while the keyboard is in use and the container itself has DOM focus. Kept out
   // of React state, so a focus change renders only the focused cell.
@@ -352,6 +361,57 @@ export default function BookGrid({
   );
 
   // Entering a series focuses its first volume; leaving one focuses its card.
+  // The focus follows its target on entry until the user's first key or pointer press.
+  const followingRef = useRef(true);
+  useEffect(
+    () =>
+      onUserInput(() => {
+        followingRef.current = false;
+      }),
+    [onUserInput],
+  );
+  const target =
+    follow === null
+      ? -1
+      : follow && readingBookIndex >= 0
+        ? readingBookIndex
+        : restoredIndex >= 0
+          ? restoredIndex
+          : filteredSortedItems.length > 0
+            ? 0
+            : -1;
+  useLayoutEffect(() => {
+    if (!followingRef.current || target < 0) {
+      return;
+    }
+    focus.setFocusedIndex(target);
+    // The saved offset may not show the item left; "smart" leaves a visible one alone.
+    if (follow === false) {
+      scrollToIndex(target);
+    }
+  }, [target, follow, focus, scrollToIndex]);
+
+  // DOM focus goes to the grid on entry, by key or by mouse; only the ring depends on the keyboard.
+  useEffect(() => {
+    containerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // The item left is remembered for the next visit. Read at unmount, so a re-sort is honoured;
+  // nothing focused (still loading, or empty) keeps the previous one.
+  const itemsRef = useRef(filteredSortedItems);
+  useLayoutEffect(() => {
+    itemsRef.current = filteredSortedItems;
+  });
+  useEffect(
+    () => () => {
+      const item = itemsRef.current[focus.getFocusedIndex()];
+      if (item) {
+        visitMemory.current.focusedItemKey = itemKey(item);
+      }
+    },
+    [focus, visitMemory],
+  );
+
   const pendingFocus = useRef<{ key: string } | { index: number } | null>(null);
   const previousSeriesId = useRef(seriesId);
   useLayoutEffect(() => {
@@ -368,6 +428,10 @@ export default function BookGrid({
       return;
     }
     pendingFocus.current = null;
+    // While following, the target owns the focus (the reveal also changes the series).
+    if (followingRef.current) {
+      return;
+    }
     const index =
       "index" in pending
         ? pending.index
