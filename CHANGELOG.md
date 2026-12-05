@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the bookshelf briefly flashing books in a single column the first time it is opened from the reader. (#440)
 * Fixed the loading spinner covering a cover or other single page already shown in spread view, and such a page waiting for the page after it to load before it appeared. (#445)
 * Fixed a bookshelf card staying on the placeholder cover after a failed load, even once it showed another book or the book got a new cover. (#446)
+* Fixed what happened right after turning a page: cleared reading history could come back, a book reopened at an earlier page, the bookshelf showed an earlier page for a moment, and closing the window could lose the last page. (#PR)
 
 ## [2.7.1] - 2026-11-16
 
