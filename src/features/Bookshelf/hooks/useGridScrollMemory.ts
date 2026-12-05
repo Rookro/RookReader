@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { initialScrollTop } from "../utils/BookshelfUtils";
+import { initialScrollTop } from "../../../utils/ScrollUtils";
 
 /** Where the grid was scrolled to, and in which list. */
 export interface GridScrollPosition {
@@ -74,7 +74,7 @@ export function useGridScrollMemory({
     const saved = memory.current?.levelKey === levelKey ? memory.current.scrollTop : 0;
     start = {
       defaultScrollTop: initialScrollTop({
-        readingBookIndex,
+        targetIndex: readingBookIndex,
         columnCount,
         rowHeight,
         rowCount,
