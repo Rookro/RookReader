@@ -10,7 +10,7 @@ import {
   renderWithProviders,
 } from "../../../test/utils";
 import * as SettingsReducer from "../../Settings/slice";
-import { bookPathOpened } from "../slice";
+import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
 
 describe("ReaderToolbar", () => {
@@ -389,6 +389,30 @@ describe("ReaderToolbar", () => {
         expect(api.createBookmark).toHaveBeenCalled();
       });
       expect(api.deleteBookmark).not.toHaveBeenCalled();
+    });
+
+    it("follows a novel's bookmark by CFI within one section", () => {
+      const preloadedState = stateWithOpenBook({
+        index: 1,
+        cfi: "a",
+        isNovel: true,
+        entries: ["Chapter 1", "Chapter 2"],
+      });
+      preloadedState.bookmark.bookmarks = [
+        createMockBookmark({ id: 7, bookId: 42, pageIndex: 1, cfi: "a" }),
+      ];
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+      expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 1, cfi: "b" }));
+      });
+      expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 1, cfi: "a" }));
+      });
+      expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
     });
   });
 

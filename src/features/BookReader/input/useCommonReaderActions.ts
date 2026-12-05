@@ -2,7 +2,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
-import { useBookmarkToggle } from "../hooks/useBookmarkToggle";
+import { useToggleBookmark } from "../hooks/useToggleBookmark";
 import {
   goBackBookHistory,
   goForwardBookHistory,
@@ -22,7 +22,7 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
   const { isHidden, tabIndex } = useAppSelector((state) => state.settings.layout.sidePane);
-  const { toggle: toggleBookmark } = useBookmarkToggle();
+  const toggleBookmark = useToggleBookmark();
   const applySidePane = useApplySidePane();
   const { enterPane, returnToReader, switchPanel } = useSidePaneFocus();
 

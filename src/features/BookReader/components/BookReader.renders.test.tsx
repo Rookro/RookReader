@@ -35,6 +35,9 @@ const { record, count, resetCounts, profiled } = vi.hoisted(() => {
 
 vi.mock("./ComicReader", async (importOriginal) => profiled(await importOriginal(), "comic"));
 vi.mock("./ControlSlider", async (importOriginal) => profiled(await importOriginal(), "slider"));
+vi.mock("./BookmarkToggleButton", async (importOriginal) =>
+  profiled(await importOriginal(), "bookmarkButton"),
+);
 vi.mock("./FileNavigator/FileNavigator", async (importOriginal) =>
   profiled(await importOriginal(), "files"),
 );
@@ -48,7 +51,29 @@ vi.mock("../../SidePane/components/SideTabs", () => ({
     return <div data-testid="side-tabs" />;
   },
 }));
-vi.mock("./ReaderToolbar", () => ({ default: () => <div data-testid="reader-toolbar" /> }));
+// Only ReaderToolbar renders this icon inside the reader, so it renders when the toolbar does.
+vi.mock("../../../components/ui/ReadingDirectionIcon", async (importOriginal) => {
+  const actual = await importOriginal<{ default: ComponentType<object> }>();
+  const { createElement } = await import("react");
+  return {
+    ...actual,
+    default: (props: object) => {
+      record("toolbar");
+      return createElement(actual.default, props);
+    },
+  };
+});
+// Only ReaderInputProvider calls this hook, so it runs when the provider renders.
+vi.mock("../input/useCommonReaderActions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../input/useCommonReaderActions")>();
+  return {
+    ...actual,
+    useCommonReaderActions: () => {
+      record("inputProvider");
+      return actual.useCommonReaderActions();
+    },
+  };
+});
 vi.mock("../../../hooks/useDragDropEvent", () => ({ useDragDropEvent: vi.fn() }));
 
 const PAGES = 10;
@@ -137,6 +162,28 @@ describe("BookReader renders per page turn", () => {
     expect(count("bookReader")).toBe(0);
     expect(count(panel)).toBe(0);
     expect(count("slider")).toBe(2);
+    expect(count("toolbar")).toBe(0);
+    expect(count("inputProvider")).toBe(0);
+    expect(count("bookmarkButton")).toBe(0);
+  });
+
+  it("only the bookmark button follows a bookmarked page", async () => {
+    const { store } = await renderSettled({ tabIndex: 0 });
+
+    await act(async () => {
+      store.dispatch(setImageIndex(5));
+    });
+    expect(count("toolbar")).toBe(0);
+    expect(count("bookmarkButton")).toBe(1);
+    expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
+
+    resetCounts();
+    await act(async () => {
+      store.dispatch(setImageIndex(6));
+    });
+    expect(count("toolbar")).toBe(0);
+    expect(count("bookmarkButton")).toBe(1);
+    expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
   });
 
   it("a spread flag change re-renders none of the reader's components", async () => {
@@ -150,5 +197,7 @@ describe("BookReader renders per page turn", () => {
     expect(count("comic")).toBe(0);
     expect(count("slider")).toBe(0);
     expect(count("files")).toBe(0);
+    expect(count("toolbar")).toBe(0);
+    expect(count("inputProvider")).toBe(0);
   });
 });
