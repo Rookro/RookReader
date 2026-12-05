@@ -305,6 +305,52 @@ describe("useElementSize", () => {
       expect(result.current).toEqual({ width: 900, height: 600 });
     });
 
+    it("uses a zero width when only the height is required", () => {
+      const ref = { current: sizedElement(0, 500) };
+
+      const { result } = renderHook(() => useElementSize(ref, 100, true, "height"));
+
+      expect(result.current).toEqual({ width: 0, height: 500 });
+    });
+
+    it("still ignores a zero height when only the height is required", () => {
+      const ref = { current: sizedElement(300, 0) };
+      const { result } = renderHook(() => useElementSize(ref, 100, true, "height"));
+
+      act(() => {
+        observerCallback([createMockEntry(300, ref.current, 0)], {} as ResizeObserver);
+      });
+
+      expect(result.current).toEqual({ width: 0, height: 0 });
+    });
+
+    it("follows the height at once while the width is 0", () => {
+      const ref = { current: sizedElement(0, 500) };
+      const { result } = renderHook(() => useElementSize(ref, 100, true, "height"));
+
+      act(() => {
+        observerCallback([createMockEntry(0, ref.current, 600)], {} as ResizeObserver);
+      });
+
+      expect(result.current).toEqual({ width: 0, height: 600 });
+    });
+
+    it("debounces a later height change while the width is 0", () => {
+      const ref = { current: sizedElement(0, 500) };
+      const { result } = renderHook(() => useElementSize(ref, 100, true, "height"));
+
+      act(() => {
+        vi.advanceTimersByTime(300);
+        observerCallback([createMockEntry(0, ref.current, 600)], {} as ResizeObserver);
+      });
+      expect(result.current).toEqual({ width: 0, height: 500 });
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(result.current).toEqual({ width: 0, height: 600 });
+    });
+
     it("measures nothing while disabled", () => {
       const ref = { current: sizedElement(800, 600) };
 
