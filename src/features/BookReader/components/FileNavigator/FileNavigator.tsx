@@ -270,7 +270,9 @@ export default function FileListViewer() {
   // shown, the open book changes, or the search or sort moves it, before the browser paints. A
   // background re-read of the folder moves rows too, but leaves the reader's scroll position alone.
   useLayoutEffect(() => {
-    if (!list?.element) {
+    // `listApiRef` is cleared as the list unmounts, while `list` keeps the detached one until
+    // the next render.
+    if (!list?.element || listApiRef.current !== list) {
       // The list was taken down (loading, nothing to show): scroll again once it is back.
       scrolledFor.current = null;
       return;

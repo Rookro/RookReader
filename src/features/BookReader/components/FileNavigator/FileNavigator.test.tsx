@@ -883,12 +883,8 @@ describe("FileNavigator", () => {
         finishLoad(store, "/dir", [...aFiles(), folder("z-sub")]);
 
         expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_LAST_ROW);
-        // The focus request, after the list has painted, lands on the same row.
-        expect(mockScrollToRow).toHaveBeenLastCalledWith({
-          align: "smart",
-          behavior: "instant",
-          index: 50,
-        });
+        // F6 followed the open book; the move into the parent no longer does.
+        expect(mockScrollToRow).not.toHaveBeenCalledWith(expect.objectContaining({ index: 40 }));
         expect(activeOption()).toBe(screen.getByRole("option", { name: "z-sub" }));
       });
 
@@ -947,6 +943,18 @@ describe("FileNavigator", () => {
         });
         finishLoad(store, "/dir/z-sub", aFiles());
         expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("does not scroll the list it takes down when a double-clicked folder starts loading", async () => {
+        renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+        mockScrollToRow.mockClear();
+
+        await user.dblClick(screen.getByRole("option", { name: "z-sub" }));
+
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir/z-sub" });
+        expect(mockScrollToRow).not.toHaveBeenCalled();
       });
 
       /** Reads `/dir/z-sub` again in the foreground, as Refresh does. */
