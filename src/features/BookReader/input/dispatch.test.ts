@@ -370,6 +370,16 @@ describe("dispatchReaderInput: wheel", () => {
 });
 
 describe("dispatchReaderInput: loupe", () => {
+  it("toggles once for a held loupe key", () => {
+    const r = reader();
+    const loupe = { ...ctx, loupeToggle: parseCombo("L"), reader: r };
+    dispatchReaderInput(key("l"), loupe);
+    const held = key("l", { repeat: true });
+    expect(dispatchReaderInput(held, loupe)).toBe(true);
+    expect(held.event.defaultPrevented).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledOnce();
+  });
+
   const withLoupe = (notation: string, r = reader()): DispatchContext => ({
     ...ctx,
     loupeToggle: parseCombo(notation),
