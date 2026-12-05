@@ -1,6 +1,7 @@
 import { debug, error } from "@tauri-apps/plugin-log";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
@@ -340,5 +341,54 @@ describe("ImageEntriesViewer", () => {
     await waitFor(() => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
     });
+  });
+
+  it("marks the current page on its first commit", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["p1.jpg", "p2.jpg", "p3.jpg"];
+    preloadedState.reader.index = 2;
+    const selectedAtMount: boolean[] = [];
+    renderWithProviders(
+      <Profiler
+        id="pages"
+        onRender={(_id, phase) => {
+          if (phase === "mount") {
+            selectedAtMount.push(
+              screen.getAllByRole("option")[2].classList.contains("Mui-selected"),
+            );
+          }
+        }}
+      >
+        <ImageEntriesViewer />
+      </Profiler>,
+      { preloadedState },
+    );
+    expect(selectedAtMount).toEqual([true]);
+  });
+
+  it("commits once per page turn", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["p1.jpg", "p2.jpg", "p3.jpg"];
+    const onRender = vi.fn();
+    const { store } = renderWithProviders(
+      <Profiler id="pages" onRender={onRender}>
+        <ImageEntriesViewer />
+      </Profiler>,
+      { preloadedState },
+    );
+    onRender.mockClear();
+    act(() => {
+      store.dispatch({ type: "reader/setImageIndex", payload: 2 });
+    });
+    expect(onRender).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("option")[2]).toHaveClass("Mui-selected");
+  });
+
+  it("selects nothing when the book has no pages", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = [];
+    preloadedState.reader.index = 0;
+    renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+    expect(screen.queryByRole("option", { selected: true })).not.toBeInTheDocument();
   });
 });

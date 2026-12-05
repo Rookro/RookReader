@@ -1,6 +1,6 @@
 import { Box, Stack, Typography } from "@mui/material";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -70,7 +70,7 @@ export default function ImageEntriesViewer() {
   const index = useAppSelector((state) => state.reader.index);
   const isSpreadDisplayed = useAppSelector((state) => state.reader.isSpreadDisplayed);
   const dispatch = useAppDispatch();
-  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const selectedIndex = entries.length > 0 ? index : -1;
   const [list, setList] = useListCallbackRef(null);
   // `list` is still null in the effects of the first render, where a pending focus request runs.
   const listApiRef = useRef<ListImperativeAPI | null>(null);
@@ -101,7 +101,6 @@ export default function ImageEntriesViewer() {
     pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
     onOpen: (_key, index) => {
       returnToReader();
-      setSelectedIndex(index);
       dispatch(setImageIndex(index));
     },
     isKeyboardInUse: isKeyboardInPane,
@@ -113,10 +112,6 @@ export default function ImageEntriesViewer() {
       panelRef.current?.focus();
     }
   }, true);
-
-  useEffect(() => {
-    setSelectedIndex(index);
-  }, [index]);
 
   // Scroll to make the selected item visible.
   useEffect(() => {
@@ -144,7 +139,6 @@ export default function ImageEntriesViewer() {
   const handleListItemClicked = useCallback(
     (_e: React.MouseEvent<HTMLDivElement>, index: number) => {
       setActiveKey(index);
-      setSelectedIndex(index);
       dispatch(setImageIndex(index));
     },
     [dispatch, setActiveKey],
