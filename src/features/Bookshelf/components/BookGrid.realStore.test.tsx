@@ -7,11 +7,19 @@ import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { mockScrollToCell } from "../../../test/mocks/components";
+import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { loadBook } from "../../BookReader/slice";
+import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { fetchBooksInSelectedCollection } from "../slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
+import { focusRingShadow } from "./focusRing";
+
+/** The element's box-shadow, with the separators emotion drops normalized away. */
+const shadowOf = (element: HTMLElement) =>
+  getComputedStyle(element).boxShadow.replace(/,\s*/g, ",");
+const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
 
 // BookGrid against a real store, counting what each interaction renders.
 
@@ -73,9 +81,12 @@ const renderGrid = (adjust: (state: RootState) => void = () => {}) => {
   state.view = { ...state.view, activeView: "bookshelf" };
   adjust(state);
   const onBookSelect = vi.fn();
-  const utils = renderWithProviders(<BookGrid onBookSelect={onBookSelect} />, {
-    preloadedState: state,
-  });
+  const utils = renderWithProviders(
+    <BookshelfKeyboardProvider isActive>
+      <BookGrid onBookSelect={onBookSelect} />
+    </BookshelfKeyboardProvider>,
+    { preloadedState: state },
+  );
   return { ...utils, onBookSelect, grid: screen.getByTestId("book-grid-container") };
 };
 
@@ -93,13 +104,15 @@ describe("BookGrid with a real store", () => {
 
   it("re-renders only the two cards a focus move touches", () => {
     const { grid } = renderGrid();
+    act(() => grid.focus());
     fireEvent.keyDown(grid, { key: "ArrowRight" }); // A (id 6)
     resetCounts();
 
     fireEvent.keyDown(grid, { key: "ArrowRight" }); // B (id 2)
 
     expect(toolbarRenders).toBe(0);
-    expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1, 2: 1 });
+    // Their tooltips open and close inside them, so count which cards rendered, not how often.
+    expect([...cardRenders.keys()].sort()).toEqual([2, 6]);
   });
 
   it("re-renders only the two cards a reading-book change touches", () => {
@@ -332,5 +345,39 @@ describe("BookGrid keys", () => {
     });
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(onBookSelect).toHaveBeenCalledWith(books[4]); // E, now last
+  });
+});
+
+describe("BookGrid focus ring", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  const ring = normalized(focusRingShadow(testTheme, null, null));
+  const cardOf = (name: string) =>
+    screen.getByAltText(name).closest(".MuiCard-root") as HTMLElement;
+
+  it("clicking a card keeps DOM focus on the grid and moves the focus there, without the ring", () => {
+    const { grid, onBookSelect } = renderGrid();
+    fireEvent.pointerDown(screen.getByAltText("C"));
+
+    expect(document.activeElement).toBe(grid);
+    expect(shadowOf(cardOf("C"))).not.toBe(ring);
+
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(books[2]);
+  });
+
+  it("the ring appears after a key and disappears when focus leaves the grid", () => {
+    const { grid } = renderGrid();
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    expect(shadowOf(cardOf("A"))).toBe(ring);
+
+    act(() => grid.blur());
+    expect(shadowOf(cardOf("A"))).not.toBe(ring);
+
+    act(() => grid.focus());
+    expect(shadowOf(cardOf("A"))).toBe(ring);
   });
 });

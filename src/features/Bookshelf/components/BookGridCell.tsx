@@ -24,6 +24,8 @@ export interface BookGridCellProps {
   onBookClick?: (book: BookWithState, event: React.MouseEvent | React.KeyboardEvent) => void;
   /** Callback for when a series is clicked. */
   onSeriesClick: (seriesId: number) => void;
+  /** Called on a pointer press on the cell at `index`, so the grid moves its focus there. */
+  onCellPointerDown: (index: number) => void;
   /** Horizontal offset (px) applied to each cell to center the grid. */
   horizontalOffset: number;
 }
@@ -39,6 +41,7 @@ function BookGridCellInner({
   enableAutoScroll,
   onBookClick,
   onSeriesClick,
+  onCellPointerDown,
   columnIndex,
   rowIndex,
   size,
@@ -69,6 +72,7 @@ function BookGridCellInner({
         onClick={onSeriesClick}
         style={cellStyle}
         isFocused={isFocused}
+        onPointerDown={() => onCellPointerDown(index)}
       />
     );
   }
@@ -82,6 +86,7 @@ function BookGridCellInner({
       onBookClick={onBookClick}
       style={cellStyle}
       isFocused={isFocused}
+      onPointerDown={() => onCellPointerDown(index)}
     />
   );
 }
@@ -117,7 +122,8 @@ export function areEqual(
     prevProps.enableAutoScroll !== nextProps.enableAutoScroll ||
     prevProps.horizontalOffset !== nextProps.horizontalOffset ||
     prevProps.onBookClick !== nextProps.onBookClick ||
-    prevProps.onSeriesClick !== nextProps.onSeriesClick
+    prevProps.onSeriesClick !== nextProps.onSeriesClick ||
+    prevProps.onCellPointerDown !== nextProps.onCellPointerDown
   ) {
     return false;
   }

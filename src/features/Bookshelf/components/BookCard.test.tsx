@@ -7,9 +7,16 @@ import {
   createMockBookWithState,
   createMockTag,
 } from "../../../test/factories";
+import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
-import BookCard from "./BookCard";
+import BookCard, { type BookCardProps } from "./BookCard";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import { focusRingShadow } from "./focusRing";
+
+/** The element's box-shadow, with the separators emotion drops normalized away. */
+const shadowOf = (element: HTMLElement) =>
+  getComputedStyle(element).boxShadow.replace(/,\s*/g, ",");
+const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
 
 describe("BookCard", () => {
   const user = userEvent.setup();
@@ -38,13 +45,13 @@ describe("BookCard", () => {
     onBookClick: vi.fn(),
   };
 
-  const bookCardElement = (props = defaultProps) => (
+  const bookCardElement = (props: BookCardProps = defaultProps) => (
     <BookshelfActionsContext.Provider value={mockActions}>
       <BookCard {...props} />
     </BookshelfActionsContext.Provider>
   );
 
-  const renderBookCard = (props = defaultProps) => {
+  const renderBookCard = (props: BookCardProps = defaultProps) => {
     return renderWithProviders(bookCardElement(props));
   };
 
@@ -84,8 +91,7 @@ describe("BookCard", () => {
     const onBookClick = vi.fn();
     renderBookCard({ ...defaultProps, onBookClick });
 
-    const actionArea = screen.getByRole("button");
-    await user.click(actionArea);
+    await user.click(screen.getByText("Test Book"));
 
     expect(onBookClick).toHaveBeenCalledWith(mockBook, expect.anything());
   });
@@ -93,8 +99,7 @@ describe("BookCard", () => {
   it("asks the grid's menu host to open the book menu when right-clicked", async () => {
     renderBookCard();
 
-    const actionArea = screen.getByRole("button");
-    await user.pointer({ keys: "[MouseRight]", target: actionArea });
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Test Book") });
 
     expect(mockActions.openBookMenu).toHaveBeenCalledWith(mockBook, expect.anything());
   });
@@ -195,5 +200,57 @@ describe("BookCard", () => {
 
     expect(screen.getByText("Reading")).toBeInTheDocument();
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
+  });
+
+  describe("keyboard focus", () => {
+    const card = (container: HTMLElement) =>
+      container.querySelector(".MuiCard-root") as HTMLElement;
+    const selected = {
+      bookshelfSelection: {
+        selectedIds: { [mockBook.id]: true as const },
+        selectedCount: 1,
+        anchorBookId: mockBook.id,
+      },
+    };
+
+    it("a focused card draws the N2 ring around its selection ring", () => {
+      const { container } = renderWithProviders(
+        bookCardElement({ ...defaultProps, isFocused: true }),
+        { preloadedState: selected },
+      );
+      expect(shadowOf(card(container))).toBe(
+        normalized(focusRingShadow(testTheme, testTheme.palette.primary.main, null)),
+      );
+    });
+
+    it("a focused reading card keeps its elevation", () => {
+      const state = createBasePreloadedState();
+      state.reader = { ...state.reader, book: mockBook };
+      const { container } = renderWithProviders(
+        bookCardElement({ ...defaultProps, isFocused: true }),
+        { preloadedState: state },
+      );
+      expect(shadowOf(card(container))).toBe(
+        normalized(
+          focusRingShadow(testTheme, testTheme.palette.secondary.main, testTheme.shadows[8]),
+        ),
+      );
+    });
+
+    it("the card has no transition", () => {
+      const { container } = renderBookCard();
+      expect(card(container)).toHaveStyle({ transition: "none" });
+    });
+
+    it("the card is not a button and not a Tab stop", () => {
+      const { container } = renderBookCard();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.querySelector("[tabindex]")).toBeNull();
+    });
+
+    it("the focused card shows its tooltip", async () => {
+      renderBookCard({ ...defaultProps, isFocused: true });
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Test Book");
+    });
   });
 });

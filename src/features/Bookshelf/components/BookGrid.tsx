@@ -246,7 +246,54 @@ export default function BookGrid({
     itemCountRef.current = filteredSortedItems.length;
     scrollToIndexRef.current = scrollToIndex;
   });
-  const { registerArea } = useBookshelfKeyboard();
+  const { registerArea, isKeyboardInUse } = useBookshelfKeyboard();
+
+  // The ring shows while the keyboard is in use and the container itself has DOM focus. Kept out
+  // of React state, so a focus change renders only the focused cell.
+  const containerHasFocus = useRef(false);
+  const isKeyboardInUseRef = useRef(isKeyboardInUse);
+  const syncRing = useCallback(() => {
+    focus.setRingShown(isKeyboardInUseRef.current && containerHasFocus.current);
+  }, [focus]);
+  useLayoutEffect(() => {
+    isKeyboardInUseRef.current = isKeyboardInUse;
+    syncRing();
+  }, [isKeyboardInUse, syncRing]);
+  const handleContainerFocus = useCallback(
+    (e: React.FocusEvent) => {
+      if (e.target === e.currentTarget) {
+        containerHasFocus.current = true;
+        syncRing();
+      }
+    },
+    [syncRing],
+  );
+  const handleContainerBlur = useCallback(
+    (e: React.FocusEvent) => {
+      if (e.target === e.currentTarget) {
+        containerHasFocus.current = false;
+        syncRing();
+      }
+    },
+    [syncRing],
+  );
+  const handleCellPointerDown = useCallback(
+    (index: number) => {
+      focus.setFocusedIndex(index);
+      containerRef.current?.focus({ preventScroll: true });
+    },
+    [focus],
+  );
+  const handleCellsRendered = useCallback(
+    (visible: { rowStartIndex: number; rowStopIndex: number }) => {
+      focus.setVisibleRange(
+        visible.rowStartIndex * columnCount,
+        (visible.rowStopIndex + 1) * columnCount - 1,
+      );
+    },
+    [focus, columnCount],
+  );
+
   useLayoutEffect(
     () =>
       registerArea("grid", {
@@ -376,6 +423,7 @@ export default function BookGrid({
       columnCount,
       onBookClick: handleBookClick,
       onSeriesClick: handleSeriesClick,
+      onCellPointerDown: handleCellPointerDown,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
       horizontalOffset,
     }),
@@ -386,6 +434,7 @@ export default function BookGrid({
       columnCount,
       handleBookClick,
       handleSeriesClick,
+      handleCellPointerDown,
       bookshelfSettings.enableAutoScroll,
       horizontalOffset,
     ],
@@ -408,6 +457,8 @@ export default function BookGrid({
           aria-label="book-grid-container"
           tabIndex={0}
           onKeyDown={isGridReady ? handleKeyDown : undefined}
+          onFocus={handleContainerFocus}
+          onBlur={handleContainerBlur}
           sx={{
             width: "100%",
             height: "100%",
@@ -465,6 +516,7 @@ export default function BookGrid({
                   rowHeight={rowHeight}
                   cellProps={cellProps}
                   overscanCount={2}
+                  onCellsRendered={handleCellsRendered}
                   // Its real size from the first render, so its first frame is laid out right.
                   defaultWidth={gridWidth}
                   defaultHeight={viewportHeight}
