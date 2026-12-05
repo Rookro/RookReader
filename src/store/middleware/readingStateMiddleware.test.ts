@@ -250,7 +250,10 @@ describe("readingStateMiddleware", () => {
 
   it("flush waits for a write in flight before sending the next", async () => {
     const first = deferred<null>();
-    vi.mocked(api.updateReadingProgress).mockReturnValueOnce(first.promise);
+    const second = deferred<null>();
+    vi.mocked(api.updateReadingProgress)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
     const instance = createReadingStateMiddleware();
     store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 10));
     runWith(instance, store, next, setImageIndex(10));
@@ -260,10 +263,18 @@ describe("readingStateMiddleware", () => {
     const flushed = instance.flush();
     await vi.advanceTimersByTimeAsync(0);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+    let done = false;
+    void flushed.then(() => {
+      done = true;
+    });
     first.resolve(null);
-    await flushed;
+    await vi.advanceTimersByTimeAsync(0);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
     expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null);
+    expect(done).toBe(false);
+    second.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
   });
 
   it("discard([id]) drops that book's pending write", async () => {
