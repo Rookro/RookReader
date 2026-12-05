@@ -9,15 +9,18 @@ import { useEffect, useRef } from "react";
  * @param props.onDrag - Callback triggered when a file drag enters or moves over the window.
  * @param props.onDrop - Callback triggered when files are dropped. Receives an array of file paths.
  * @param props.onLeave - Callback triggered when a file drag leaves the window or a drop brings no files.
+ * @param props.enabled - Whether to listen at all. Defaults to `true`.
  */
 export const useDragDropEvent = ({
   onDrag,
   onDrop,
   onLeave,
+  enabled = true,
 }: {
   onDrag?: () => void;
   onDrop?: (paths: string[]) => void;
   onLeave?: () => void;
+  enabled?: boolean;
 }) => {
   // On Windows, after a file drop wry sends `over` and an empty `drop` for in-app drags (a cover,
   // a page) without an `enter`, so only a drag that entered with files counts. Kept outside the
@@ -25,6 +28,11 @@ export const useDragDropEvent = ({
   const isFileDrag = useRef(false);
 
   useEffect(() => {
+    if (!enabled) {
+      // A drag cut off here never sends its leave or drop.
+      isFileDrag.current = false;
+      return;
+    }
     let unlisten: Promise<UnlistenFn> | undefined;
 
     const startDragDropListener = async () => {
@@ -58,5 +66,5 @@ export const useDragDropEvent = ({
     return () => {
       unlisten?.then((unlisten) => unlisten());
     };
-  }, [onDrag, onDrop, onLeave]);
+  }, [onDrag, onDrop, onLeave, enabled]);
 };

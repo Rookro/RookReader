@@ -39,4 +39,43 @@ describe("useWindowDrop", () => {
     expect(onDrop).toHaveBeenCalledWith(["/a.zip"]);
     expect(result.current).toBe(false);
   });
+
+  it("reports no drag while disabled", () => {
+    const seen: boolean[] = [];
+    const { rerender } = renderHook(
+      ({ enabled }) => {
+        const isDragging = useWindowDrop(vi.fn(), enabled);
+        seen.push(isDragging);
+        return isDragging;
+      },
+      { initialProps: { enabled: true } },
+    );
+    act(() => handlers().onDrag?.());
+    expect(seen.at(-1)).toBe(true);
+
+    seen.length = 0;
+    rerender({ enabled: false });
+
+    // The first render after disabling already reports no drag, before any effect resets it.
+    expect(seen[0]).toBe(false);
+    expect(seen.every((value) => value === false)).toBe(true);
+  });
+
+  it("forwards enabled to the window listener", () => {
+    renderHook(() => useWindowDrop(vi.fn(), false));
+
+    expect(handlers().enabled).toBe(false);
+  });
+
+  it("starts clean when re-enabled", () => {
+    const { result, rerender } = renderHook(({ enabled }) => useWindowDrop(vi.fn(), enabled), {
+      initialProps: { enabled: true },
+    });
+    act(() => handlers().onDrag?.());
+
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+
+    expect(result.current).toBe(false);
+  });
 });

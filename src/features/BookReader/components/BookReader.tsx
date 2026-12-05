@@ -92,15 +92,13 @@ export default function BookReader({ sx }: BookReaderProps) {
 
   const handleDropped = useCallback(
     (paths: string[]) => {
-      if (activeView === "reader") {
-        if (paths && paths.length > 0) {
-          dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
-        }
+      if (paths && paths.length > 0) {
+        dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
       }
     },
-    [activeView, dispatch],
+    [dispatch],
   );
-  const isDragging = useWindowDrop(handleDropped);
+  const isDragging = useWindowDrop(handleDropped, activeView === "reader");
 
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.
@@ -199,7 +197,7 @@ export default function BookReader({ sx }: BookReaderProps) {
                     )}
                     {historyIndex === -1 && !isRestoring && <ReaderEmptyState />}
                     <DropOverlay
-                      open={isDragging && activeView === "reader"}
+                      open={isDragging}
                       message={t("book-reader.drop-to-open")}
                       icon={MenuBookOutlined}
                     />

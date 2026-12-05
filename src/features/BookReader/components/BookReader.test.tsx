@@ -297,6 +297,7 @@ describe("BookReader", () => {
       act(() => lastHandlers().onDrag?.());
 
       expect(screen.queryByText("Drop to open in the reader")).not.toBeInTheDocument();
+      expect(lastHandlers().enabled).toBe(false);
     });
   });
 });

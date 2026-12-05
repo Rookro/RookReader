@@ -30,6 +30,7 @@ vi.mock("../../../hooks/useDragDropEvent", async () => {
   return {
     useDragDropEvent: (handlers: DragDropHandlers) => {
       useEffect(() => {
+        if (handlers.enabled === false) return;
         listeners.add(handlers);
         return () => {
           listeners.delete(handlers);
