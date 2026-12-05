@@ -164,6 +164,11 @@
     },
     "search-placeholder": "Search by title…",
     "search-label": "Search books",
+    "grid": {
+      "label": "Books",
+      "series-label_one": "Series: {{name}}, {{count}} book",
+      "series-label_other": "Series: {{name}}, {{count}} books"
+    },
     "breadcrumb-label": "Location",
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",

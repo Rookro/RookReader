@@ -164,6 +164,11 @@
     },
     "search-placeholder": "タイトルで検索…",
     "search-label": "本を検索",
+    "grid": {
+      "label": "本の一覧",
+      "series-label_one": "シリーズ：{{name}}（{{count}} 冊）",
+      "series-label_other": "シリーズ：{{name}}（{{count}} 冊）"
+    },
     "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",

@@ -1,6 +1,15 @@
 import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
@@ -36,6 +45,13 @@ import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
+
+/** Overrides react-window's own grid role and counts; the container carries them instead. */
+const SCROLLER_ONLY = {
+  role: "presentation",
+  "aria-colcount": undefined,
+  "aria-rowcount": undefined,
+} as const;
 
 /** Space below the last row, so the floating buttons and the action bar do not cover it. */
 const GRID_BOTTOM_PADDING = 60;
@@ -199,6 +215,13 @@ export default function BookGrid({
   useRevealReadingBook();
   const readingBookIndex = useReadingBookIndex(readingBook, filteredSortedItems);
   const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
+  const showsGridRef = useRef(showsGrid);
+  useLayoutEffect(() => {
+    showsGridRef.current = showsGrid;
+    if (!showsGrid) {
+      containerRef.current?.removeAttribute("aria-activedescendant");
+    }
+  }, [showsGrid]);
   const { defaultScrollTop, alreadyScrolled } = useGridScrollMemory({
     memory: scrollMemory ?? ownScrollMemory,
     levelKey,
@@ -284,14 +307,31 @@ export default function BookGrid({
     },
     [focus],
   );
+  // Screen readers follow the focused cell through `aria-activedescendant`, set here rather than
+  // as a prop so a move does not render the grid; it is dropped while that cell is not rendered.
+  const idPrefix = useId();
+  const updateActiveDescendant = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    const id = `${idPrefix}-${focus.getFocusedIndex()}`;
+    if (showsGridRef.current && document.getElementById(id)) {
+      container.setAttribute("aria-activedescendant", id);
+    } else {
+      container.removeAttribute("aria-activedescendant");
+    }
+  }, [focus, idPrefix]);
+  useEffect(() => focus.subscribe(updateActiveDescendant), [focus, updateActiveDescendant]);
   const handleCellsRendered = useCallback(
     (visible: { rowStartIndex: number; rowStopIndex: number }) => {
       focus.setVisibleRange(
         visible.rowStartIndex * columnCount,
         (visible.rowStopIndex + 1) * columnCount - 1,
       );
+      updateActiveDescendant();
     },
-    [focus, columnCount],
+    [focus, columnCount, updateActiveDescendant],
   );
 
   useLayoutEffect(
@@ -426,8 +466,10 @@ export default function BookGrid({
       onCellPointerDown: handleCellPointerDown,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
       horizontalOffset,
+      idPrefix,
     }),
     [
+      idPrefix,
       filteredSortedItems,
       availableTags,
       bookshelfSettings.gridSize,
@@ -454,7 +496,13 @@ export default function BookGrid({
         <Box
           ref={containerRef}
           data-testid="book-grid-container"
-          aria-label="book-grid-container"
+          aria-label={t("bookshelf.grid.label")}
+          {...(showsGrid && {
+            role: "grid",
+            "aria-multiselectable": true,
+            "aria-rowcount": rowCount,
+            "aria-colcount": columnCount,
+          })}
           tabIndex={0}
           onKeyDown={isGridReady ? handleKeyDown : undefined}
           onFocus={handleContainerFocus}
@@ -463,8 +511,10 @@ export default function BookGrid({
             width: "100%",
             height: "100%",
             overflow: "auto",
+            // Without cards to ring, the container shows the keyboard focus itself.
             "&:focus": {
-              outline: "none",
+              outline: !showsGrid && isKeyboardInUse ? "2px solid" : "none",
+              outlineColor: "text.primary",
             },
           }}
         >
@@ -509,6 +559,8 @@ export default function BookGrid({
               <GridFocusContext.Provider value={focus}>
                 <Grid
                   gridRef={setGrid}
+                  // The container above is the grid; this element only scrolls.
+                  {...SCROLLER_ONLY}
                   cellComponent={BookGridCell}
                   columnCount={columnCount}
                   columnWidth={columnWidth}

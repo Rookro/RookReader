@@ -58,6 +58,7 @@ describe("BookGridCell", () => {
     onSeriesClick: mockOnSeriesClick,
     onCellPointerDown: vi.fn(),
     horizontalOffset: 0,
+    idPrefix: "cell",
     ariaAttributes: {
       "aria-colindex": 1,
       role: "gridcell",
@@ -367,6 +368,10 @@ describe("BookGridCell", () => {
 
     it("returns false when onSeriesClick changes", () => {
       expect(areEqual(props, { ...props, onSeriesClick: vi.fn() })).toBe(false);
+    });
+
+    it("returns false when idPrefix changes", () => {
+      expect(areEqual(props, { ...props, idPrefix: "other" })).toBe(false);
     });
 
     it("returns false when onCellPointerDown changes", () => {

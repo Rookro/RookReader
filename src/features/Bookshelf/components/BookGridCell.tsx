@@ -28,6 +28,8 @@ export interface BookGridCellProps {
   onCellPointerDown: (index: number) => void;
   /** Horizontal offset (px) applied to each cell to center the grid. */
   horizontalOffset: number;
+  /** The prefix of the cells' ids; a cell's id is `${idPrefix}-${index}`. */
+  idPrefix: string;
 }
 
 /**
@@ -47,6 +49,8 @@ function BookGridCellInner({
   size,
   style,
   horizontalOffset,
+  idPrefix,
+  ariaAttributes,
 }: CellComponentProps<BookGridCellProps>) {
   const index = rowIndex * columnCount + columnIndex;
   const item = items[index];
@@ -62,6 +66,7 @@ function BookGridCellInner({
   // Use a px string: BookCard/SeriesCard spread this into MUI's `sx`, where a
   // bare number would be multiplied by the theme spacing scale (×8px).
   const cellStyle = horizontalOffset ? { ...style, marginLeft: `${horizontalOffset}px` } : style;
+  const cellAttributes = { ...ariaAttributes, id: `${idPrefix}-${index}` };
 
   if (item.type === "series") {
     return (
@@ -73,6 +78,7 @@ function BookGridCellInner({
         style={cellStyle}
         isFocused={isFocused}
         onPointerDown={() => onCellPointerDown(index)}
+        cellAttributes={cellAttributes}
       />
     );
   }
@@ -87,6 +93,7 @@ function BookGridCellInner({
       style={cellStyle}
       isFocused={isFocused}
       onPointerDown={() => onCellPointerDown(index)}
+      cellAttributes={cellAttributes}
     />
   );
 }
@@ -123,7 +130,8 @@ export function areEqual(
     prevProps.horizontalOffset !== nextProps.horizontalOffset ||
     prevProps.onBookClick !== nextProps.onBookClick ||
     prevProps.onSeriesClick !== nextProps.onSeriesClick ||
-    prevProps.onCellPointerDown !== nextProps.onCellPointerDown
+    prevProps.onCellPointerDown !== nextProps.onCellPointerDown ||
+    prevProps.idPrefix !== nextProps.idPrefix
   ) {
     return false;
   }

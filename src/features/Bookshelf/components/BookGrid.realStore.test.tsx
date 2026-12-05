@@ -46,6 +46,20 @@ vi.mock("./BookshelfToolbar", () => ({
   },
 }));
 vi.mock("../../../hooks/useElementSize");
+// Counts BookGrid's own renders: the hook runs once per render.
+let gridRenders = 0;
+vi.mock("../hooks/useGridKeyboardNavigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../hooks/useGridKeyboardNavigation")>();
+  return {
+    ...actual,
+    useGridKeyboardNavigation: (
+      options: Parameters<typeof actual.useGridKeyboardNavigation>[0],
+    ) => {
+      gridRenders += 1;
+      return actual.useGridKeyboardNavigation(options);
+    },
+  };
+});
 // Shows which dialog is open and on which books.
 vi.mock("./Dialog/BookshelfDialogs", () => ({
   default: ({
@@ -379,5 +393,82 @@ describe("BookGrid focus ring", () => {
 
     act(() => grid.focus());
     expect(shadowOf(cardOf("A"))).toBe(ring);
+  });
+});
+
+describe("BookGrid for screen readers", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  const withSeries = (state: RootState) => {
+    state.collection.books = books.map((book) =>
+      book.id === 9 || book.id === 1
+        ? { ...book, seriesId: 50 }
+        : book.id === 7
+          ? { ...book, seriesId: 60 }
+          : book,
+    );
+    state.series = {
+      ...state.series,
+      series: [createMockSeries({ id: 50, name: "S" }), createMockSeries({ id: 60, name: "T" })],
+    };
+  };
+
+  it("the grid is exposed as a multi-selectable grid with rows and cells", () => {
+    renderGrid();
+    const grid = screen.getByRole("grid", { name: "Books" });
+    expect(grid).toBe(screen.getByTestId("book-grid-container"));
+    expect(grid).toHaveAttribute("aria-multiselectable", "true");
+    expect(grid).toHaveAttribute("aria-rowcount", "2");
+    expect(grid).toHaveAttribute("aria-colcount", "5");
+    expect(screen.getAllByRole("grid")).toHaveLength(1);
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(screen.getAllByRole("gridcell")).toHaveLength(6);
+  });
+
+  it("a selected book cell is aria-selected; a series cell has no aria-selected and is named with its count", () => {
+    renderGrid(withSeries);
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+
+    expect(screen.getByRole("gridcell", { name: "A" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("gridcell", { name: "B" })).toHaveAttribute("aria-selected", "false");
+    const series = screen.getByRole("gridcell", { name: "Series: S, 2 books" });
+    expect(series).not.toHaveAttribute("aria-selected");
+    expect(screen.getByRole("gridcell", { name: "Series: T, 1 book" })).toBeInTheDocument();
+  });
+
+  it("aria-activedescendant follows the focus", () => {
+    const { grid } = renderGrid();
+    expect(grid).not.toHaveAttribute("aria-activedescendant");
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // B
+    const id = grid.getAttribute("aria-activedescendant");
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id ?? "")).toBe(screen.getByRole("gridcell", { name: "B" }));
+  });
+
+  it("aria-activedescendant is removed while the grid is loading", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(grid).toHaveAttribute("aria-activedescendant");
+
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r2", null));
+    });
+    expect(grid).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("moving the focus does not re-render BookGrid", () => {
+    const { grid } = renderGrid();
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    gridRenders = 0;
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+
+    expect(gridRenders).toBe(0);
   });
 });

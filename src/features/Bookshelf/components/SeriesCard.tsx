@@ -1,5 +1,6 @@
 import { Badge, Box, Card, CardContent, Tooltip } from "@mui/material";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import type { BookWithState, Series } from "../../../domain/entities";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
@@ -23,6 +24,8 @@ export interface SeriesCardProps {
   isFocused?: boolean;
   /** Called on a pointer press anywhere on the card. */
   onPointerDown?: (e: React.PointerEvent) => void;
+  /** The grid cell's role, column index and id, set on the card's root. */
+  cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
 /**
@@ -37,7 +40,9 @@ export default function SeriesCard({
   style,
   isFocused = false,
   onPointerDown,
+  cellAttributes,
 }: SeriesCardProps) {
+  const { t } = useTranslation();
   const { openSeriesMenu } = useBookshelfActions();
   const tooltip = useRowTooltip(isFocused);
 
@@ -62,6 +67,10 @@ export default function SeriesCard({
       }}
       onContextMenu={(e) => openSeriesMenu(series, e)}
       onPointerDown={onPointerDown}
+      {...(cellAttributes && {
+        ...cellAttributes,
+        "aria-label": t("bookshelf.grid.series-label", { name: series.name, count: books.length }),
+      })}
     >
       <Tooltip title={series.name} placement="right-start" {...tooltip}>
         <Card

@@ -31,6 +31,8 @@ export interface BookCardProps {
   isFocused?: boolean;
   /** Called on a pointer press anywhere on the card. */
   onPointerDown?: (e: React.PointerEvent) => void;
+  /** The grid cell's role, column index and id, set on the card's root. */
+  cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
 /**
@@ -46,6 +48,7 @@ export default function BookCard({
   style,
   isFocused = false,
   onPointerDown,
+  cellAttributes,
 }: BookCardProps) {
   const { t } = useTranslation();
   // A boolean, so only the cards gaining or losing the reading book render.
@@ -70,6 +73,11 @@ export default function BookCard({
       }}
       onContextMenu={(e) => openBookMenu(book, e)}
       onPointerDown={onPointerDown}
+      {...(cellAttributes && {
+        ...cellAttributes,
+        "aria-selected": isSelected,
+        "aria-label": book.displayName,
+      })}
     >
       <Tooltip title={book.displayName} placement="right-start" {...tooltip}>
         <Card
