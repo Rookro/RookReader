@@ -35,6 +35,9 @@ vi.mock("react-window", () => ({
     defaultScrollOffset?: number;
   } & React.HTMLAttributes<HTMLDivElement>) {
     const element = React.useRef<HTMLDivElement>(null);
+    // Like the real List, it reads its height and offset only when it mounts.
+    const [mountedHeight] = React.useState(defaultHeight);
+    const [mountedScrollOffset] = React.useState(defaultScrollOffset);
     React.useImperativeHandle(
       listRef,
       () => ({
@@ -49,8 +52,8 @@ vi.mock("react-window", () => ({
       <div
         ref={element}
         data-testid="virtualized-list"
-        data-default-height={defaultHeight}
-        data-default-scroll-offset={defaultScrollOffset}
+        data-default-height={mountedHeight}
+        data-default-scroll-offset={mountedScrollOffset}
         {...rest}
       >
         {Array.from({ length: rowCount }, (_, index) => index).map((value, index) => (

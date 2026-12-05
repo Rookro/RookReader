@@ -848,10 +848,169 @@ describe("FileNavigator", () => {
       finishLoad(store, "/dir", [file("a.zip"), file("book.zip"), folder("sub")]);
 
       expect(activeOption()).toBe(screen.getByRole("option", { name: "sub" }));
+      expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
       expect(mockScrollToRow).toHaveBeenLastCalledWith({
         align: "smart",
         behavior: "instant",
         index: 2,
+      });
+    });
+
+    describe("a folder moved to with the arrow keys", () => {
+      // The default sort does not group folders, so the `z-` folders come after `a01.zip`…`a50.zip`.
+      const aFiles = () =>
+        Array.from({ length: 50 }, (_, i) => file(`a${String(i + 1).padStart(2, "0")}.zip`));
+      // Index 50 of 51 rows, centred and clamped to the end of the list.
+      const AT_LAST_ROW = "1476";
+      const AT_A41 = "1278";
+
+      const withOpenBook = (
+        preloadedState: ReturnType<typeof createBasePreloadedState>,
+        openPath: string,
+      ) => {
+        preloadedState.reader.history = [openPath];
+        preloadedState.reader.historyIndex = 0;
+        return preloadedState;
+      };
+
+      it("starts the parent's list at the folder just left", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        mockScrollToRow.mockClear();
+        finishLoad(store, "/dir", [...aFiles(), folder("z-sub")]);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_LAST_ROW);
+        // The focus request, after the list has painted, lands on the same row.
+        expect(mockScrollToRow).toHaveBeenLastCalledWith({
+          align: "smart",
+          behavior: "instant",
+          index: 50,
+        });
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "z-sub" }));
+      });
+
+      it("starts the parent's list at the empty folder just left", async () => {
+        const listing = [...aFiles(), folder("z-empty")];
+        const { store } = renderInPane(withOpenBook(inFolder("/dir", listing), "/dir/a41.zip"));
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-empty", []);
+        await user.keyboard("{ArrowLeft}");
+        finishLoad(store, "/dir", listing);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_LAST_ROW);
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "z-empty" }));
+      });
+
+      it("starts a child's list at the top even when the open book is in it", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-sub", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "a01.zip" }));
+      });
+
+      it("falls back to the top when the folder just left is not listed", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        finishLoad(store, "/dir", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
+      });
+
+      it("does not apply a folder target to another folder", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/other/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        // Another folder is shown before the one entered has loaded.
+        act(() => {
+          store.dispatch(FileNavigatorSlice.directoryPathOpened("/other"));
+        });
+        finishLoad(store, "/other", aFiles());
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+
+        act(() => {
+          store.dispatch(ReadReducer.bookPathOpened({ path: "/dir/z-sub/a41.zip", origin: null }));
+          store.dispatch(FileNavigatorSlice.directoryPathOpened("/dir/z-sub"));
+        });
+        finishLoad(store, "/dir/z-sub", aFiles());
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      /** Reads `/dir/z-sub` again in the foreground, as Refresh does. */
+      const reload = (store: Store) => {
+        act(() => {
+          store.dispatch(FileNavigatorSlice.setIsDirEntriesLoading(true));
+        });
+        finishLoad(store, "/dir/z-sub", aFiles());
+      };
+
+      it("forgets the target of an empty folder", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-sub", []);
+        reload(store);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("forgets the target of a folder that failed to load", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        act(() => {
+          store.dispatch({
+            type: "fileNavigator/loadDirectory/rejected",
+            payload: { code: "path", message: "x" },
+            meta: { requestId: null, arg: { dirPath: "/dir/z-sub" } },
+            error: { message: "Rejected" },
+          });
+        });
+        reload(store);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("forgets the target once the keyboard is released during the load", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        await user.click(screen.getByTestId("reader"));
+        finishLoad(store, "/dir/z-sub", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("does not jump to the open book on Escape after a keyboard folder move", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a05.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        finishLoad(store, "/dir", [...aFiles(), folder("z-sub")]);
+        mockScrollToRow.mockClear();
+        await user.keyboard("{Escape}");
+
+        expect(mockScrollToRow).not.toHaveBeenCalled();
       });
     });
 

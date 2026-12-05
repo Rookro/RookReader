@@ -2,7 +2,7 @@ import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
 import { basename, dirname, join } from "@tauri-apps/api/path";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -42,6 +42,14 @@ const selectSortedEntries = createSelector(
   ],
   (entries, sortOrder) => entries.slice().sort((a, b) => sortBy(a, b, sortOrder)),
 );
+
+/** The row a keyboard move into or out of a folder asks that folder's list to start at. */
+interface FolderTarget {
+  /** The folder moved to. */
+  dirPath: string;
+  /** The name of the row to start at, or `null` for the first row. */
+  rowKey: string | null;
+}
 
 /** Props for the row component. */
 interface RowProps {
@@ -121,6 +129,8 @@ export default function FileListViewer() {
   const { isKeyboardInPane, returnToReader, requestPanelFocus } = useSidePaneFocus();
   // What the list last scrolled for, or found the open book missing for; see the scroll effect.
   const scrolledFor = useRef<string | null>(null);
+  // Set with the focus request of a keyboard folder move, whose row runs after the list paints.
+  const [folderTarget, setFolderTarget] = useState<FolderTarget | null>(null);
   const clickTimer = useRef<number | null>(null);
   const pendingIndex = useRef<number | null>(null);
   const doubleClickIntervalMs = 200;
@@ -163,6 +173,7 @@ export default function FileListViewer() {
       const path = await join(history[historyIndex], entry.name);
       dispatch(setSearchText(""));
       dispatch(loadDirectory({ dirPath: path }));
+      setFolderTarget({ dirPath: path, rowKey: null });
       requestPanelFocus("first");
     },
     [dispatch, history, historyIndex, requestPanelFocus],
@@ -183,6 +194,7 @@ export default function FileListViewer() {
       return;
     }
     dispatch(loadDirectory({ dirPath: parent }));
+    setFolderTarget({ dirPath: parent, rowKey: left });
     requestPanelFocus({ rowKey: left });
   }, [dispatch, history, historyIndex, requestPanelFocus]);
 
@@ -232,25 +244,31 @@ export default function FileListViewer() {
     refreshEntries();
   }, [refreshEntries, store, history, historyIndex]);
 
+  const isPanelReady = !isLoading && (filteredSortedEntries.length === 0 || list?.element != null);
   // A request made while the folder loads waits for its listing. Registered after the effect
   // above, so that a request pending at mount sees the reload that effect starts.
-  useRegisterSidePanel(
-    (request: PanelFocusRequest) => {
-      if (store.getState().fileNavigator.isLoading) {
-        focusAfterLoad.current = request;
-        return;
-      }
-      if (!nav.focusList(request)) {
-        focusEmptyTarget();
-      }
-    },
-    !isLoading && (filteredSortedEntries.length === 0 || list?.element != null),
-  );
+  useRegisterSidePanel((request: PanelFocusRequest) => {
+    if (store.getState().fileNavigator.isLoading) {
+      focusAfterLoad.current = request;
+      return;
+    }
+    if (!nav.focusList(request)) {
+      focusEmptyTarget();
+    }
+  }, isPanelReady);
 
   const dirPath = history[historyIndex];
-  // Scroll to make the selected item visible when the list is shown, the open book changes,
-  // or the search or sort moves it, before the browser paints. A background re-read of the
-  // folder moves rows too, but leaves the reader's scroll position alone.
+  const activeTarget = folderTarget?.dirPath === dirPath ? folderTarget : null;
+  // A missing row falls back to the first, as the focus request does.
+  const targetIndex = activeTarget
+    ? Math.max(
+        0,
+        filteredSortedEntries.findIndex((entry) => entry.name === activeTarget.rowKey),
+      )
+    : selectedIndex;
+  // Scroll to make the selected item (or a keyboard folder move's row) visible when the list is
+  // shown, the open book changes, or the search or sort moves it, before the browser paints. A
+  // background re-read of the folder moves rows too, but leaves the reader's scroll position alone.
   useLayoutEffect(() => {
     if (!list?.element) {
       // The list was taken down (loading, nothing to show): scroll again once it is back.
@@ -258,24 +276,32 @@ export default function FileListViewer() {
       return;
     }
     const scrollFor = JSON.stringify([dirPath, selectedName, searchText, sortOrder]);
-    if (selectedIndex === -1 || filteredSortedEntries.length === 0) {
+    if (targetIndex === -1 || filteredSortedEntries.length === 0) {
       // Recorded so that a search that hides the open book and is then cleared scrolls back.
       scrolledFor.current = scrollFor;
       return;
     }
-    if (keyboardHasList || scrolledFor.current === scrollFor) {
+    if (scrolledFor.current === scrollFor) {
+      return;
+    }
+    if (keyboardHasList) {
+      // The list started at the move's row: leaving the list later must not jump to the book.
+      if (activeTarget) {
+        scrolledFor.current = scrollFor;
+      }
       return;
     }
 
     scrolledFor.current = scrollFor;
     try {
-      list.scrollToRow({ align: "smart", behavior: "instant", index: selectedIndex });
+      list.scrollToRow({ align: "smart", behavior: "instant", index: targetIndex });
     } catch (e) {
-      error(`Failed to scroll to row ${selectedIndex}: ${e}`);
+      error(`Failed to scroll to row ${targetIndex}: ${e}`);
     }
   }, [
     list,
-    selectedIndex,
+    targetIndex,
+    activeTarget,
     filteredSortedEntries.length,
     dirPath,
     selectedName,
@@ -283,6 +309,13 @@ export default function FileListViewer() {
     sortOrder,
     keyboardHasList,
   ]);
+
+  // A target serves one listing of its folder; after the scroll above has used it.
+  useLayoutEffect(() => {
+    if (folderTarget && (folderTarget.dirPath !== dirPath || !isKeyboardInPane || isPanelReady)) {
+      setFolderTarget(null);
+    }
+  }, [folderTarget, dirPath, isKeyboardInPane, isPanelReady]);
 
   const handleListItemClicked = useCallback(
     (_e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, _index: number) => {
@@ -412,7 +445,7 @@ export default function FileListViewer() {
               overscanCount={5}
               defaultHeight={listHeight}
               defaultScrollOffset={initialScrollTop({
-                targetIndex: selectedIndex,
+                targetIndex,
                 rowHeight: 36,
                 rowCount: filteredSortedEntries.length,
                 viewportHeight: listHeight,
