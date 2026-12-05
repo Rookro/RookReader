@@ -1,13 +1,17 @@
-import { error } from "@tauri-apps/plugin-log";
+import { debug, error } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
+import { useElementSize } from "../../../../hooks/useElementSize";
+import { useAppSelector } from "../../../../store/store";
 import { createMockBookWithState } from "../../../../test/factories";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { fetchRecentlyReadBooks } from "../../../History/slice";
+import { setActiveView } from "../../../MainView/slice";
 import { useHistoryIndex } from "../../hooks/useHistoryIndex";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import * as ReadReducer from "../../slice";
@@ -20,6 +24,12 @@ vi.mock("../../../History/hooks/useHistoryEntriesUpdater", () => ({
 vi.mock("../../hooks/useHistoryIndex", () => ({
   useHistoryIndex: vi.fn(),
 }));
+const { useHistoryIndex: actualUseHistoryIndex } = await vi.importActual<
+  typeof import("../../hooks/useHistoryIndex")
+>("../../hooks/useHistoryIndex");
+
+// jsdom has no layout.
+vi.mock("../../../../hooks/useElementSize");
 
 // Mock SidePanelHeader
 vi.mock("../../../SidePane/components/SidePanelHeader", () => ({
@@ -40,12 +50,170 @@ vi.mock("../../slice", async () => {
   };
 });
 
+const books = (count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    createMockBookWithState({
+      id: i + 1,
+      filePath: `/b/${i + 1}.zip`,
+      displayName: `Book ${i + 1}`,
+    }),
+  );
+
+/** Calls `onEffect` from a passive effect whenever the open book changes. */
+function HistoryEffectProbe({ onEffect }: { onEffect: () => void }) {
+  const openPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per open book.
+  useEffect(() => {
+    onEffect();
+  }, [openPath, onEffect]);
+  return null;
+}
+
 describe("HistoryViewer", () => {
   const user = userEvent.setup();
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useHistoryIndex).mockReturnValue(-1);
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+  });
+
+  /** History of 50 books, with `openPath` open; selects it through the real `useHistoryIndex`. */
+  const withOpenBook = (openPath: string | null, count = 50) => {
+    vi.mocked(useHistoryIndex).mockImplementation(actualUseHistoryIndex);
+    const preloadedState = createBasePreloadedState();
+    preloadedState.history.recentlyReadBooks = books(count);
+    if (openPath !== null) {
+      preloadedState.reader.history = [openPath];
+      preloadedState.reader.historyIndex = 0;
+    }
+    return preloadedState;
+  };
+
+  it("measures the list's box by its height only, even while there is no history", () => {
+    renderWithProviders(<HistoryViewer />, { preloadedState: createBasePreloadedState() });
+
+    const [ref, , , requires] = vi.mocked(useElementSize).mock.calls[0];
+    expect(ref.current).toBeInstanceOf(HTMLElement);
+    expect(requires).toBe("height");
+  });
+
+  it.each([
+    ["centred when it is below the first screen", "/b/41.zip", "1278"],
+    ["at the top when it is on the first screen", "/b/4.zip", "0"],
+    ["at the top when no book is open", null, "0"],
+  ])("starts the list at the open book, %s", (_label, openPath, offset) => {
+    renderWithProviders(<HistoryViewer />, { preloadedState: withOpenBook(openPath) });
+
+    const list = screen.getByRole("listbox");
+    expect(list).toHaveAttribute("data-default-height", "360");
+    expect(list).toHaveAttribute("data-default-scroll-offset", offset);
+  });
+
+  it("starts the list at the open book once the history arrives", () => {
+    const { store } = renderWithProviders(<HistoryViewer />, {
+      preloadedState: withOpenBook("/b/41.zip", 0),
+    });
+
+    act(() => {
+      store.dispatch(fetchRecentlyReadBooks.fulfilled(books(50), "r1"));
+    });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
+  it("waits for the list's height before mounting the list", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+    const { rerender } = renderWithProviders(<HistoryViewer />, {
+      preloadedState: withOpenBook(null, 3),
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+    rerender(<HistoryViewer />);
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-height", "360");
+  });
+
+  it("mounts the list in a pane whose width is 0", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 360 });
+
+    renderWithProviders(<HistoryViewer />, { preloadedState: withOpenBook(null, 3) });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-height", "360");
+  });
+
+  it("scrolls to a newly opened book in the commit's layout phase", () => {
+    // Rendered before the panel: its passive effect runs after every layout effect of the
+    // commit, but before the panel's own passive effects.
+    const callsAtPassive: number[] = [];
+    const recordCalls = () => {
+      callsAtPassive.push(mockScrollToRow.mock.calls.length);
+    };
+    const { store } = renderWithProviders(
+      <>
+        <HistoryEffectProbe onEffect={recordCalls} />
+        <HistoryViewer />
+      </>,
+      { preloadedState: withOpenBook("/b/4.zip") },
+    );
+    mockScrollToRow.mockClear();
+    callsAtPassive.length = 0;
+
+    act(() => {
+      store.dispatch(ReadReducer.bookPathOpened({ path: "/b/31.zip", origin: null }));
+    });
+
+    expect(callsAtPassive).toEqual([1]);
+    expect(mockScrollToRow).toHaveBeenCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 30,
+    });
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it("follows the open book through a search without a timer", () => {
+    renderWithProviders(<HistoryViewer />, { preloadedState: withOpenBook("/b/41.zip") });
+    const search = screen.getByRole("searchbox");
+    mockScrollToRow.mockClear();
+
+    fireEvent.change(search, { target: { value: "41" } });
+    expect(mockScrollToRow).toHaveBeenLastCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 0,
+    });
+
+    fireEvent.change(search, { target: { value: "Book 1" } });
+    mockScrollToRow.mockClear();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(mockScrollToRow).toHaveBeenLastCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 40,
+    });
+  });
+
+  it("measures the list's box afresh when the reader is shown again", () => {
+    // Like the real hook: nothing is measured while disabled.
+    vi.mocked(useElementSize).mockImplementation((_ref, _debounce, enabled) =>
+      enabled ? { width: 300, height: 360 } : { width: 0, height: 0 },
+    );
+    const { store } = renderWithProviders(<HistoryViewer />, {
+      preloadedState: withOpenBook("/b/4.zip"),
+    });
+
+    act(() => {
+      store.dispatch(setActiveView("bookshelf"));
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(ReadReducer.bookPathOpened({ path: "/b/41.zip", origin: null }));
+      store.dispatch(setActiveView("reader"));
+    });
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
   it("should render SidePanelHeader and Search input", () => {
@@ -154,12 +322,10 @@ describe("HistoryViewer", () => {
 
     renderWithProviders(<HistoryViewer />, { preloadedState });
 
-    await waitFor(() => {
-      expect(mockScrollToRow).toHaveBeenCalledWith({
-        align: "smart",
-        behavior: "instant",
-        index: 1,
-      });
+    expect(mockScrollToRow).toHaveBeenCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 1,
     });
   });
 
@@ -177,9 +343,7 @@ describe("HistoryViewer", () => {
 
     renderWithProviders(<HistoryViewer />, { preloadedState });
 
-    await waitFor(() => {
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
-    });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
   });
 
   it("closes a row's context menu when a different book with the same name takes its place", async () => {
@@ -416,8 +580,6 @@ describe("HistoryViewer", () => {
       renderInPane();
 
       await user.keyboard("{F6}{ArrowDown}");
-      // Past the open book's 20 ms scroll.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
       expect(mockScrollToRow).toHaveBeenLastCalledWith({
         align: "smart",
@@ -444,8 +606,6 @@ describe("HistoryViewer", () => {
       const { rerender } = renderWithProviders(ui(false), { preloadedState });
       await user.keyboard("{F6}");
       rerender(ui(true));
-      // Past the open book's 20 ms scroll, which the focused list skips.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
       expect(screen.getByRole("listbox")).toHaveFocus();
       expect(mockScrollToRow).toHaveBeenCalledWith({
@@ -453,6 +613,27 @@ describe("HistoryViewer", () => {
         behavior: "instant",
         index: 40,
       });
+    });
+
+    it("focuses the list once it mounts when the pane is entered before its height is known", async () => {
+      vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+      const actions = createReaderActionSpies();
+      const ui = () => (
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <HistoryViewer />
+          </div>
+        </ReaderInputProvider>
+      );
+      const { rerender } = renderWithProviders(ui(), { preloadedState: withBooks() });
+      await user.keyboard("{F6}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+      vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+      rerender(ui());
+
+      expect(screen.getByRole("listbox")).toHaveFocus();
     });
 
     it("logs a failed keyboard scroll", async () => {
