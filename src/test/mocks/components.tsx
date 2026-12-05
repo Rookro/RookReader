@@ -20,6 +20,8 @@ vi.mock("react-window", () => ({
     overscanCount: _overscanCount,
     listRef,
     onRowsRendered: _onRowsRendered,
+    defaultHeight,
+    defaultScrollOffset,
     ...rest
   }: {
     rowComponent: ComponentType<Record<string, unknown>>;
@@ -29,6 +31,8 @@ vi.mock("react-window", () => ({
     overscanCount?: unknown;
     listRef?: React.Ref<{ scrollToRow: typeof mockScrollToRow; element: HTMLDivElement | null }>;
     onRowsRendered?: unknown;
+    defaultHeight?: number;
+    defaultScrollOffset?: number;
   } & React.HTMLAttributes<HTMLDivElement>) {
     const element = React.useRef<HTMLDivElement>(null);
     React.useImperativeHandle(
@@ -42,7 +46,13 @@ vi.mock("react-window", () => ({
       [],
     );
     return (
-      <div ref={element} data-testid="virtualized-list" {...rest}>
+      <div
+        ref={element}
+        data-testid="virtualized-list"
+        data-default-height={defaultHeight}
+        data-default-scroll-offset={defaultScrollOffset}
+        {...rest}
+      >
         {Array.from({ length: rowCount }, (_, index) => index).map((value, index) => (
           <div key={value} data-testid={`row-wrapper-${index}`}>
             <Row index={index} style={{}} {...rowProps} isScrolling={false} />

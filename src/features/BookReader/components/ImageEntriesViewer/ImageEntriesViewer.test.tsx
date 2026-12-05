@@ -1,11 +1,14 @@
 import { debug, error } from "@tauri-apps/plugin-log";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Profiler } from "react";
+import { Profiler, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useElementSize } from "../../../../hooks/useElementSize";
+import { useAppSelector } from "../../../../store/store";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { setActiveView } from "../../../MainView/slice";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import * as ReadReducer from "../../slice";
 import ImageEntriesViewer from "./ImageEntriesViewer";
@@ -14,6 +17,9 @@ import ImageEntriesViewer from "./ImageEntriesViewer";
 vi.mock("../../../SidePane/components/SidePanelHeader", () => ({
   default: ({ title }: { title: string }) => <div data-testid="side-panel-header">{title}</div>,
 }));
+
+// jsdom has no layout.
+vi.mock("../../../../hooks/useElementSize");
 
 // Mock actions
 vi.mock("../../slice", async () => {
@@ -24,11 +30,23 @@ vi.mock("../../slice", async () => {
   };
 });
 
+const pages = (count: number) => Array.from({ length: count }, (_, i) => `p${i + 1}.jpg`);
+
+/** Calls `onPageEffect` from a passive effect whenever the current page changes. */
+function PageEffectProbe({ onPageEffect }: { onPageEffect: (index: number) => void }) {
+  const index = useAppSelector((state) => state.reader.index);
+  useEffect(() => {
+    onPageEffect(index);
+  }, [index, onPageEffect]);
+  return null;
+}
+
 describe("ImageEntriesViewer", () => {
   const user = userEvent.setup();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
   });
 
   it("should render SidePanelHeader", () => {
@@ -209,8 +227,6 @@ describe("ImageEntriesViewer", () => {
       const { rerender } = renderWithProviders(ui(false), { preloadedState });
       await user.keyboard("{F6}");
       rerender(ui(true));
-      // Past the current page's 20 ms scroll, which the focused list skips.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
       expect(screen.getByRole("listbox")).toHaveFocus();
       expect(mockScrollToRow).toHaveBeenCalledWith({
@@ -224,14 +240,44 @@ describe("ImageEntriesViewer", () => {
       renderInPane();
 
       await user.keyboard("{F6}{ArrowDown}");
-      // Past the current page's 20 ms scroll.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
       expect(mockScrollToRow).toHaveBeenLastCalledWith({
         align: "smart",
         behavior: "instant",
         index: 2,
       });
+    });
+
+    it("does not follow a page turn while the keyboard is in the list", async () => {
+      const { store } = renderInPane();
+      await user.keyboard("{F6}{ArrowDown}");
+      mockScrollToRow.mockClear();
+
+      act(() => {
+        store.dispatch(ReadReducer.setImageIndex(0));
+      });
+
+      expect(mockScrollToRow).not.toHaveBeenCalled();
+    });
+
+    it("focuses the list once it mounts when the pane is entered before its height is known", async () => {
+      vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+      const actions = createReaderActionSpies();
+      const ui = () => (
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <ImageEntriesViewer />
+          </div>
+        </ReaderInputProvider>
+      );
+      const { rerender } = renderWithProviders(ui(), { preloadedState: threePages() });
+      await user.keyboard("{F6}");
+
+      vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+      rerender(ui());
+
+      expect(screen.getByRole("listbox")).toHaveFocus();
     });
 
     it("jumps to the active page with Enter and returns the keys to the reader", async () => {
@@ -341,6 +387,128 @@ describe("ImageEntriesViewer", () => {
     await waitFor(() => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
     });
+  });
+
+  it("measures the list's box by its height only, even while there are no pages", () => {
+    renderWithProviders(<ImageEntriesViewer />, { preloadedState: createBasePreloadedState() });
+
+    const [ref, , , requires] = vi.mocked(useElementSize).mock.calls[0];
+    expect(ref.current).toBeInstanceOf(HTMLElement);
+    expect(requires).toBe("height");
+  });
+
+  it("waits for the list's height before mounting the list", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(3);
+    const { rerender } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+    rerender(<ImageEntriesViewer />);
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-height", "360");
+  });
+
+  it("mounts the list in a pane whose width is 0", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 360 });
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(3);
+
+    renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["centred when it is below the first screen", 40, "1278"],
+    ["at the top when it is on the first screen", 3, "0"],
+  ])("starts the list at the current page, %s", (_label, index, offset) => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(50);
+    preloadedState.reader.index = index;
+
+    renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", offset);
+  });
+
+  it("starts a book loaded with the tab open at its page", () => {
+    const { store } = renderWithProviders(<ImageEntriesViewer />, {
+      preloadedState: createBasePreloadedState(),
+    });
+
+    act(() => {
+      store.dispatch(ReadReducer.setEntries(pages(50)));
+      store.dispatch(ReadReducer.setImageIndex(40));
+    });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
+  it("scrolls to a turned-to page without waiting on a timer", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(50);
+    const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+    mockScrollToRow.mockClear();
+
+    act(() => {
+      store.dispatch(ReadReducer.setImageIndex(30));
+    });
+
+    // No timers advanced, nothing awaited.
+    expect(mockScrollToRow).toHaveBeenCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 30,
+    });
+  });
+
+  it("scrolls in the commit's layout phase, before passive effects", () => {
+    // Rendered before the panel: its passive effect runs after every layout effect of the
+    // commit, but before the panel's own passive effects.
+    const callsAtPassive: number[] = [];
+    const recordCalls = () => {
+      callsAtPassive.push(mockScrollToRow.mock.calls.length);
+    };
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(50);
+    const { store } = renderWithProviders(
+      <>
+        <PageEffectProbe onPageEffect={recordCalls} />
+        <ImageEntriesViewer />
+      </>,
+      { preloadedState },
+    );
+    mockScrollToRow.mockClear();
+    callsAtPassive.length = 0;
+
+    act(() => {
+      store.dispatch(ReadReducer.setImageIndex(30));
+    });
+
+    expect(callsAtPassive).toEqual([1]);
+  });
+
+  it("measures the list's box afresh when the reader is shown again", () => {
+    // Like the real hook: nothing is measured while disabled.
+    vi.mocked(useElementSize).mockImplementation((_ref, _debounce, enabled) =>
+      enabled ? { width: 300, height: 360 } : { width: 0, height: 0 },
+    );
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = pages(50);
+    const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+
+    act(() => {
+      store.dispatch(setActiveView("bookshelf"));
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(ReadReducer.setImageIndex(40));
+      store.dispatch(setActiveView("reader"));
+    });
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
   it("marks the current page on its first commit", () => {
