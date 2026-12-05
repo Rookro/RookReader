@@ -15,7 +15,7 @@ import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
-import { clearBookSelection } from "../selectionSlice";
+import { clearBookSelection, toggleBookSelection } from "../selectionSlice";
 import BookGrid from "./BookGrid";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
@@ -533,9 +533,10 @@ describe("BookGrid", () => {
     fireEvent.keyDown(container, { key: "ArrowDown" }); // should go to 0
     fireEvent.keyDown(container, { key: "ArrowUp" }); // should go to 0
 
-    // Space key
+    // Space selects the focused book; it does not open it.
     fireEvent.keyDown(container, { key: " " });
-    expect(onBookSelect).toHaveBeenCalled();
+    expect(onBookSelect).not.toHaveBeenCalled();
+    expect(mockDispatch).toHaveBeenCalledWith(toggleBookSelection(1));
 
     // Other key
     fireEvent.keyDown(container, { key: "Escape" });
@@ -826,7 +827,7 @@ describe("BookGrid", () => {
     expect(screen.getByText("Series")).toBeInTheDocument();
   });
 
-  it("does not activate a stale focus index after the list shrinks", () => {
+  it("keeps the focus in range after the list shrinks", () => {
     const book1 = createMockBookWithState({ id: 1, displayName: "Apple" });
     const book2 = createMockBookWithState({ id: 2, displayName: "Banana" });
 
@@ -852,7 +853,7 @@ describe("BookGrid", () => {
     fireEvent.keyDown(container, { key: "ArrowRight" });
 
     // Shrink the list via search so only "Apple" (index 0) remains; the focus
-    // (index 1) is now out of range.
+    // (index 1) moves to the last item left.
     currentState = {
       ...currentState,
       collection: {
@@ -863,10 +864,8 @@ describe("BookGrid", () => {
     rerender(<BookGrid onBookSelect={onBookSelect} />);
     mockDispatch.mockClear();
 
-    // Pressing Enter must neither throw nor activate the stale index.
-    expect(() => fireEvent.keyDown(container, { key: "Enter" })).not.toThrow();
-    expect(onBookSelect).not.toHaveBeenCalled();
-    expect(mockDispatch).not.toHaveBeenCalled();
+    fireEvent.keyDown(container, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(book1);
   });
 
   it("calls useReadingBookIndex with the reading book from state", () => {

@@ -9,7 +9,7 @@ import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
-import { useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
+import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
@@ -223,22 +223,122 @@ export default function BookGrid({
   });
 
   const [focus] = useState(createGridFocusStore);
+
+  // Scrolls the cell at `index` into view, if any.
+  const scrollToIndex = useCallback(
+    (index: number) => {
+      if (index < 0) {
+        return;
+      }
+      grid?.scrollToCell({
+        rowIndex: Math.floor(index / columnCount),
+        columnIndex: index % columnCount,
+        rowAlign: "smart",
+        columnAlign: "smart",
+      });
+    },
+    [grid, columnCount],
+  );
+
+  const itemCountRef = useRef(filteredSortedItems.length);
+  const scrollToIndexRef = useRef(scrollToIndex);
+  useLayoutEffect(() => {
+    itemCountRef.current = filteredSortedItems.length;
+    scrollToIndexRef.current = scrollToIndex;
+  });
   const { registerArea } = useBookshelfKeyboard();
   useLayoutEffect(
     () =>
       registerArea("grid", {
         root: () => containerRef.current,
-        focus: () => containerRef.current?.focus(),
+        focus: (index) => {
+          if (index !== undefined) {
+            focus.setFocusedIndex(index);
+          } else if (focus.getFocusedIndex() === -1 && itemCountRef.current > 0) {
+            focus.setFocusedIndex(0);
+          }
+          containerRef.current?.focus();
+          scrollToIndexRef.current(focus.getFocusedIndex());
+        },
       }),
-    [registerArea],
+    [registerArea, focus],
   );
+
+  // Entering a series focuses its first volume; leaving one focuses its card.
+  const pendingFocus = useRef<{ key: string } | { index: number } | null>(null);
+  const previousSeriesId = useRef(seriesId);
+  useLayoutEffect(() => {
+    const previous = previousSeriesId.current;
+    previousSeriesId.current = seriesId;
+    if (previous === seriesId) {
+      return;
+    }
+    pendingFocus.current = seriesId === null ? { key: `series:${previous}` } : { index: 0 };
+  }, [seriesId]);
+  useLayoutEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending || filteredSortedItems.length === 0) {
+      return;
+    }
+    pendingFocus.current = null;
+    const index =
+      "index" in pending
+        ? pending.index
+        : filteredSortedItems.findIndex((item) => itemKey(item) === pending.key);
+    if (index >= 0) {
+      focus.setFocusedIndex(index);
+      scrollToIndex(index);
+    }
+  }, [filteredSortedItems, focus, scrollToIndex]);
+
+  const handleOpenBook = useCallback((book: BookWithState) => {
+    onBookSelectRef.current?.(book);
+  }, []);
+  const handleToggleBook = useCallback(
+    (book: BookWithState) => {
+      dispatch(toggleBookSelection(book.id));
+    },
+    [dispatch],
+  );
+  const handleRangeToBook = useCallback(
+    (book: BookWithState) => {
+      if (store.getState().bookshelfSelection.anchorBookId === null) {
+        dispatch(toggleBookSelection(book.id));
+        return;
+      }
+      const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
+      dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
+    },
+    [dispatch, store],
+  );
+  const handleLeaveSeries = useCallback(() => {
+    if (store.getState().series.selectedId === null) {
+      return false;
+    }
+    dispatch(setSelectedSeriesId(null));
+    return true;
+  }, [dispatch, store]);
+  const handleEscape = useCallback(() => {
+    if (store.getState().bookshelfSelection.selectedCount > 0) {
+      dispatch(clearBookSelection());
+      return true;
+    }
+    return handleLeaveSeries();
+  }, [dispatch, store, handleLeaveSeries]);
+
+  const pageRows = Math.max(1, Math.floor(viewportHeight / rowHeight));
   const { handleKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
     columnCount,
+    pageRows,
     grid,
     focus,
-    onBookActivate: handleBookClick,
-    onSeriesActivate: handleSeriesClick,
+    onOpenBook: handleOpenBook,
+    onEnterSeries: handleSeriesClick,
+    onToggleBook: handleToggleBook,
+    onRangeToBook: handleRangeToBook,
+    onEscape: handleEscape,
+    onLeaveSeries: handleLeaveSeries,
   });
 
   // The menus live in one host; the cards open them through these stable callbacks.

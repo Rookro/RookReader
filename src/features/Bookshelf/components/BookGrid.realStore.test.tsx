@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
-import { createMockBookWithState } from "../../../test/factories";
+import { createMockBookWithState, createMockSeries } from "../../../test/factories";
+import { mockScrollToCell } from "../../../test/mocks/components";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { loadBook } from "../../BookReader/slice";
+import { fetchBooksInSelectedCollection } from "../slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
 
@@ -215,5 +217,120 @@ describe("BookGrid with a real store", () => {
     await user.click(screen.getByRole("menuitem", { name: "Remove book" }));
 
     expect(screen.getByTestId("dialog")).toHaveTextContent("delete-books:7");
+  });
+});
+
+describe("BookGrid keys", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+    mockScrollToCell.mockClear();
+  });
+
+  /** Books A..F, with C and E in series 50 ("S"), so the top level is A B D F and the S card. */
+  const withSeries = (state: RootState) => {
+    state.collection.books = books.map((book) =>
+      book.id === 9 || book.id === 1 ? { ...book, seriesId: 50 } : book,
+    );
+    state.series = { ...state.series, series: [createMockSeries({ id: 50, name: "S" })] };
+  };
+
+  it("Enter opens the focused book while another book is selected", () => {
+    const { grid, onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true });
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // A
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(books[0]);
+  });
+
+  it("Space selects without opening", () => {
+    const { grid, onBookSelect } = renderGrid();
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: " " });
+    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+    expect(onBookSelect).not.toHaveBeenCalled();
+  });
+
+  it("Shift+Space with no selection selects the focused book", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // B, id 2
+    fireEvent.keyDown(grid, { key: " ", shiftKey: true });
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true });
+  });
+
+  it("Esc clears the selection first, then leaves the series and focuses its card", () => {
+    const { grid, store } = renderGrid((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+    });
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: " " });
+    expect(store.getState().bookshelfSelection.selectedCount).toBe(1);
+
+    fireEvent.keyDown(grid, { key: "Escape" });
+    expect(store.getState().bookshelfSelection.selectedCount).toBe(0);
+    expect(store.getState().series.selectedId).toBe(50);
+
+    fireEvent.keyDown(grid, { key: "Escape" });
+    expect(store.getState().series.selectedId).toBeNull();
+
+    // The focus is on the series card: Enter goes back in.
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(store.getState().series.selectedId).toBe(50);
+  });
+
+  it("entering a series with Enter focuses its first volume, and leaving it scrolls its card into view", () => {
+    const { grid, store, onBookSelect } = renderGrid(withSeries);
+    // Top level, name order: A, B, D, F, S.
+    fireEvent.keyDown(grid, { key: "End" });
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(store.getState().series.selectedId).toBe(50);
+
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
+
+    mockScrollToCell.mockClear();
+    fireEvent.keyDown(grid, { key: "Backspace" });
+    expect(store.getState().series.selectedId).toBeNull();
+    // 6 columns at 1000px, so the S card (index 4) is in row 0, column 4.
+    expect(mockScrollToCell).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rowIndex: 0, columnIndex: 4 }),
+    );
+  });
+
+  it("Page Down moves by the visible rows", () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      createMockBookWithState({
+        id: 100 + i,
+        displayName: `N${String(i).padStart(2, "0")}`,
+        seriesId: null,
+        tagIds: [],
+      }),
+    );
+    const { grid, onBookSelect } = renderGrid((state) => {
+      state.collection.books = many;
+    });
+    // 1000px wide at grid size 1 (190 x 300): 5 columns; 740px high: 2 full rows.
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // N00
+    fireEvent.keyDown(grid, { key: "PageDown" }); // 2 rows down: N10
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(many[10]);
+  });
+
+  it("removing the focused book keeps the focus at the same position", () => {
+    const { grid, store, onBookSelect } = renderGrid();
+    fireEvent.keyDown(grid, { key: "End" }); // F
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      store.dispatch(
+        fetchBooksInSelectedCollection.fulfilled(
+          books.filter((book) => book.id !== 7),
+          "r1",
+          null,
+        ),
+      );
+    });
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(books[4]); // E, now last
   });
 });
