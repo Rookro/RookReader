@@ -440,6 +440,15 @@ describe("BookGrid for screen readers", () => {
     expect(screen.getByRole("gridcell", { name: "Series: T, 1 book" })).toBeInTheDocument();
   });
 
+  it("the inner scroller is not a Tab stop and hands any focus back to the grid", () => {
+    const { grid } = renderGrid();
+    const scroller = grid.querySelector<HTMLElement>('[role="presentation"]');
+    expect(scroller).toHaveAttribute("tabindex", "-1");
+
+    act(() => scroller?.focus());
+    expect(document.activeElement).toBe(grid);
+  });
+
   it("aria-activedescendant follows the focus", () => {
     const { grid } = renderGrid();
 

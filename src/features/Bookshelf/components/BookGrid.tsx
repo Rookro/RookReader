@@ -47,11 +47,15 @@ import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
 
-/** Overrides react-window's own grid role and counts; the container carries them instead. */
+/**
+ * Overrides react-window's own grid role and counts; the container carries them instead. Not a
+ * Tab stop: Chromium makes a scroller without focusable content one.
+ */
 const SCROLLER_ONLY = {
   role: "presentation",
   "aria-colcount": undefined,
   "aria-rowcount": undefined,
+  tabIndex: -1,
 } as const;
 
 /** Space below the last row, so the floating buttons and the action bar do not cover it. */
@@ -309,6 +313,12 @@ export default function BookGrid({
     },
     [syncRing],
   );
+  // A focus that lands on the scroller itself (a click on its empty space) goes to the grid.
+  const handleScrollerFocus = useCallback((e: React.FocusEvent) => {
+    if (e.target === e.currentTarget) {
+      containerRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
   const handleCellPointerDown = useCallback(
     (index: number) => {
       focus.setFocusedIndex(index);
@@ -625,6 +635,7 @@ export default function BookGrid({
                   gridRef={setGrid}
                   // The container above is the grid; this element only scrolls.
                   {...SCROLLER_ONLY}
+                  onFocus={handleScrollerFocus}
                   cellComponent={BookGridCell}
                   columnCount={columnCount}
                   columnWidth={columnWidth}
