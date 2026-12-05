@@ -9,7 +9,12 @@ import {
   readingProgressChanged,
 } from "../../store/actions";
 import { createMockBookWithState, createMockCollection, createMockTag } from "../../test/factories";
-import { type AppStore, createBasePreloadedState, createTestStore } from "../../test/utils";
+import {
+  type AppStore,
+  createBasePreloadedState,
+  createTestStore,
+  deferred,
+} from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
 import seriesReducer, {
   addSeries,
@@ -569,6 +574,41 @@ describe("CollectionReducer", () => {
 
         expect(api.deleteBooks).toHaveBeenCalledTimes(1);
         expect(api.deleteBooks).toHaveBeenCalledWith([10, 11]);
+      });
+
+      it("deleting books from the library drops their pending write and waits first", async () => {
+        const discarded = deferred();
+        const readingState = {
+          flush: vi.fn(() => Promise.resolve()),
+          discard: vi.fn(() => discarded.promise),
+        };
+        vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
+
+        const deleting = createTestStore(undefined, { readingState }).dispatch(
+          deleteBooksFromCollection({ bookIds: [10, 11], collectionId: null }),
+        );
+        await Promise.resolve();
+        expect(readingState.discard).toHaveBeenCalledWith([10, 11]);
+        expect(api.deleteBooks).not.toHaveBeenCalled();
+
+        discarded.resolve();
+        await deleting;
+        expect(api.deleteBooks).toHaveBeenCalledWith([10, 11]);
+      });
+
+      // Passes on the old code too: it pins that a collection removal does not discard.
+      it("removing books from a collection leaves the pending write alone", async () => {
+        const readingState = {
+          flush: vi.fn(() => Promise.resolve()),
+          discard: vi.fn(() => Promise.resolve()),
+        };
+        vi.mocked(api.removeBooksFromCollection).mockResolvedValueOnce(null);
+
+        await createTestStore(undefined, { readingState }).dispatch(
+          deleteBooksFromCollection({ bookIds: [10, 11], collectionId: 1 }),
+        );
+
+        expect(readingState.discard).not.toHaveBeenCalled();
       });
 
       it("deleteBooksFromCollection should handle generic failure", async () => {
