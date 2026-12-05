@@ -459,6 +459,17 @@ describe("BookGrid for screen readers", () => {
     expect(document.getElementById(id ?? "")).toBe(screen.getByRole("gridcell", { name: "B" }));
   });
 
+  it("the empty or loading container is a named group, not a grid", () => {
+    const { store } = renderGrid();
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r3", null));
+    });
+    expect(screen.getByRole("group", { name: "Books" })).toBe(
+      screen.getByTestId("book-grid-container"),
+    );
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
   it("aria-activedescendant is removed while the grid is loading", () => {
     const { grid, store } = renderGrid();
     fireEvent.keyDown(grid, { key: "ArrowRight" });

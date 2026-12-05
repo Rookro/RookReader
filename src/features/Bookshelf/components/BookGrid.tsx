@@ -574,12 +574,14 @@ export default function BookGrid({
           ref={containerRef}
           data-testid="book-grid-container"
           aria-label={t("bookshelf.grid.label")}
-          {...(showsGrid && {
-            role: "grid",
-            "aria-multiselectable": true,
-            "aria-rowcount": rowCount,
-            "aria-colcount": columnCount,
-          })}
+          {...(showsGrid
+            ? {
+                role: "grid",
+                "aria-multiselectable": true,
+                "aria-rowcount": rowCount,
+                "aria-colcount": columnCount,
+              }
+            : { role: "group" })}
           tabIndex={0}
           onKeyDown={isGridReady ? handleKeyDown : undefined}
           onFocus={handleContainerFocus}
