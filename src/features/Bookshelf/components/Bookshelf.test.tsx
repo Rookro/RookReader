@@ -1,7 +1,7 @@
 import { error } from "@tauri-apps/plugin-log";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { JSX } from "react";
+import { type JSX, type ReactNode, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookWithState } from "../../../domain/entities";
 import { createMockBookWithState } from "../../../test/factories";
@@ -11,6 +11,31 @@ import * as ViewReducer from "../../MainView/slice";
 import * as CollectionReducer from "../slice";
 import * as TagReducer from "../tagSlice";
 import Bookshelf from "./Bookshelf";
+
+// Allotment as the shared mock has it, but with its latest `onChange` reachable, so a test can
+// lay the panes out again the way Allotment does when it is shown.
+const allotment = vi.hoisted(() => ({ onChange: null as null | ((sizes: number[]) => void) }));
+vi.mock("allotment", () => {
+  const Allotment = ({
+    children,
+    onChange,
+    defaultSizes,
+  }: {
+    children: ReactNode;
+    onChange?: (sizes: number[]) => void;
+    defaultSizes?: number[];
+  }) => {
+    allotment.onChange = onChange ?? null;
+    useEffect(() => {
+      onChange?.(defaultSizes ?? [100, 900]);
+    }, [onChange, defaultSizes]);
+    return <div data-testid="allotment">{children}</div>;
+  };
+  const Pane = ({ children }: { children: ReactNode }) => (
+    <div data-testid="allotment-pane">{children}</div>
+  );
+  return { Allotment: Object.assign(Allotment, { Pane }) };
+});
 
 // Mock sub-components
 vi.mock("./BookGrid", () => {
@@ -262,6 +287,75 @@ describe("Bookshelf", () => {
     renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
 
     await waitFor(() => {
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
+    });
+  });
+
+  describe("while hidden", () => {
+    /** Lays the bookshelf out `width` px wide. */
+    const layOutAt = (width: number) =>
+      vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValue({ width, height: 600 } as DOMRect);
+
+    it("renders no grid while inactive", () => {
+      renderWithProviders(<Bookshelf isActive={false} />, {
+        preloadedState: defaultPreloadedState,
+      });
+
+      expect(screen.queryByTestId("book-grid")).not.toBeInTheDocument();
+      expect(screen.getByTestId("allotment")).toBeInTheDocument();
+    });
+
+    it("mounts the grid when it becomes active", () => {
+      const { rerender } = renderWithProviders(<Bookshelf isActive={false} />, {
+        preloadedState: defaultPreloadedState,
+      });
+
+      rerender(<Bookshelf isActive={true} />);
+
+      expect(screen.getByTestId("book-grid")).toBeInTheDocument();
+    });
+
+    it("waits for Allotment again when the width changed while hidden", () => {
+      layOutAt(1000);
+      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+        preloadedState: defaultPreloadedState,
+      });
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
+
+      rerender(<Bookshelf isActive={false} />);
+      layOutAt(1200);
+      rerender(<Bookshelf isActive={true} />);
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "false");
+
+      act(() => allotment.onChange?.([200, 1000]));
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
+    });
+
+    it("does not wait when the width is unchanged", () => {
+      layOutAt(1000);
+      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+        preloadedState: defaultPreloadedState,
+      });
+
+      rerender(<Bookshelf isActive={false} />);
+      rerender(<Bookshelf isActive={true} />);
+
+      expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
+    });
+
+    // A minimised window, or no layout at all.
+    it("does not wait when it measures no width", () => {
+      layOutAt(1000);
+      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+        preloadedState: defaultPreloadedState,
+      });
+
+      rerender(<Bookshelf isActive={false} />);
+      layOutAt(0);
+      rerender(<Bookshelf isActive={true} />);
+
       expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
     });
   });

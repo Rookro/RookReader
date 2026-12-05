@@ -1,6 +1,6 @@
 import { ThemeProvider } from "@mui/material";
 import { render as baseRender, type RenderOptions, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
@@ -45,11 +45,18 @@ vi.mock("react-window", () => ({
     const { useState } = require("react");
     return useState(initial);
   },
-  Grid: ({ gridRef }: { gridRef: (handle: unknown) => void }) => {
+  Grid: ({
+    gridRef,
+    defaultScrollTop,
+  }: {
+    gridRef: (handle: unknown) => void;
+    defaultScrollTop?: number;
+  }) => {
+    const element = useRef<HTMLDivElement>(null);
     useEffect(() => {
-      gridRef({ scrollToCell: mockScrollToCell });
+      gridRef({ scrollToCell: mockScrollToCell, element: element.current });
     }, [gridRef]);
-    return <div data-testid="mock-grid" />;
+    return <div ref={element} data-testid="mock-grid" data-default-scroll-top={defaultScrollTop} />;
   },
 }));
 
@@ -143,33 +150,29 @@ describe("BookGrid auto-scroll latch", () => {
     });
   });
 
-  it("does not scroll (or latch) until the grid width is measured", async () => {
-    const otherBook = createMockBookWithState({ id: 1, displayName: "Other" });
-    const readingBook = createMockBookWithState({ id: 5, displayName: "Reading" });
-
-    const state = makeState([otherBook, readingBook], readingBook);
+  it("starts the first grid at the reading book once the size is measured", async () => {
+    // Twelve books, the reading book last.
+    const shelf = Array.from({ length: 12 }, (_, i) =>
+      createMockBookWithState({ id: i + 1, displayName: `Book ${String(i + 1).padStart(2, "0")}` }),
+    );
+    const state = makeState(shelf, shelf[11]);
     vi.mocked(useAppSelector).mockImplementation(
       <T,>(selector: (s: RootState) => T): T => selector(state as unknown as RootState),
     );
 
-    // Container width not measured yet (0): the effect must bail without scrolling
-    // and without latching.
+    // Not measured yet: no grid, no scroll, no latch.
     vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
-
     const { rerender } = render(<BookGrid />);
+    expect(screen.queryByTestId("mock-grid")).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.queryByTestId("mock-grid")).not.toBeInTheDocument();
-      expect(mockScrollToCell).not.toHaveBeenCalled();
-    });
-
-    // Width arrives; because the latch was not set, the scroll now runs.
-    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+    // 400 px wide less the 10 px scrollbar: 2 columns of 190, 6 rows of 300, a 740 px viewport.
+    // Row 5 centred is 1280, past the last offset, 1800 - 740 = 1060.
+    vi.mocked(useElementSize).mockReturnValue({ width: 400, height: 800 });
     rerender(<BookGrid />);
 
+    expect(screen.getByTestId("mock-grid")).toHaveAttribute("data-default-scroll-top", "1060");
     await waitFor(() => {
-      expect(screen.getByTestId("mock-grid")).toBeInTheDocument();
-      expect(mockScrollToCell).toHaveBeenCalled();
+      expect(mockScrollToCell).not.toHaveBeenCalled();
     });
   });
 

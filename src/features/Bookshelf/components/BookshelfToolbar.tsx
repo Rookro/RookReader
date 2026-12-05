@@ -102,11 +102,10 @@ export default function BookshelfToolbar() {
     [addBooks],
   );
 
-  const activeView = useAppSelector((state) => state.view.activeView);
   const collectionId = useAppSelector((state) => state.collection.selectedId);
   const collections = useAppSelector((state) => state.collection.collections);
   // While the Add books dialog is open, it takes the drop itself.
-  const takesDrop = activeView === "bookshelf" && !isAddBookDialogOpen;
+  const takesDrop = !isAddBookDialogOpen;
   const isDragging = useWindowDrop(handleAddBooks, takesDrop);
   const dropTargetName =
     collections.find((collection) => collection.id === collectionId)?.name ??

@@ -5,15 +5,15 @@ import { setSearchText } from "../slice";
 import { buildGridItems } from "../utils/BookshelfUtils";
 
 /**
- * Moves the bookshelf to the level that holds the book being read, once per visit: opens the
- * book's series, or returns to the top level when the book is not in a series.
+ * Moves the bookshelf to the level that holds the book being read, once per mount (the grid
+ * mounts once per visit to the bookshelf): opens the book's series, or returns to the top
+ * level when the book is not in a series.
  *
  * Only a book the top level shows under the current collection, tag and search is revealed,
  * so going back with the breadcrumb sticks until the user leaves the bookshelf.
  */
 export function useRevealReadingBook(): void {
   const dispatch = useAppDispatch();
-  const activeView = useAppSelector((state) => state.view.activeView);
   const readingBook = useAppSelector((state) => state.reader.book);
   const isReaderLoading = useAppSelector((state) => state.reader.isLoading);
   const books = useAppSelector((state) => state.collection.books);
@@ -28,13 +28,7 @@ export function useRevealReadingBook(): void {
   const hasRevealedRef = useRef(false);
 
   useEffect(() => {
-    if (activeView !== "bookshelf") {
-      hasRevealedRef.current = false;
-    }
-  }, [activeView]);
-
-  useEffect(() => {
-    if (activeView !== "bookshelf" || hasRevealedRef.current) {
+    if (hasRevealedRef.current) {
       return;
     }
     // Deciding on a list that is still loading would miss the book or its series.
@@ -75,7 +69,6 @@ export function useRevealReadingBook(): void {
     }
   }, [
     dispatch,
-    activeView,
     readingBook,
     books,
     booksStatus,

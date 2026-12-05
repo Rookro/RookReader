@@ -290,14 +290,6 @@ describe("BookshelfToolbar", () => {
       expect(api.registerBooks).not.toHaveBeenCalled();
     });
 
-    it("ignores drops while the reader is shown", async () => {
-      renderWithProviders(navigationBar, { preloadedState: createBasePreloadedState() });
-
-      await windowEvent("drop", ["/a.zip"]);
-
-      expect(api.registerBooks).not.toHaveBeenCalled();
-    });
-
     it("shows where a drop goes while something is dragged over the bookshelf", async () => {
       renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
 

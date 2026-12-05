@@ -18,8 +18,8 @@ vi.mock("../../BookReader/components/BookReader", () => {
 });
 
 vi.mock("../../Bookshelf/components/Bookshelf", () => {
-  const Bookshelf = ({ sx }: { sx: SxProps<Theme> }): JSX.Element => (
-    <div data-testid="bookshelf" style={sx as React.CSSProperties}>
+  const Bookshelf = ({ sx, isActive }: { sx: SxProps<Theme>; isActive?: boolean }): JSX.Element => (
+    <div data-testid="bookshelf" data-active={String(isActive)} style={sx as React.CSSProperties}>
       Bookshelf
     </div>
   );
@@ -42,6 +42,7 @@ describe("MainContent", () => {
     const bookReader = await screen.findByTestId("book-reader");
 
     expect(bookshelf).not.toHaveStyle("display: none");
+    expect(bookshelf).toHaveAttribute("data-active", "true");
     expect(bookReader).toHaveStyle("display: none");
   });
 
@@ -55,6 +56,7 @@ describe("MainContent", () => {
     const bookReader = await screen.findByTestId("book-reader");
 
     expect(bookshelf).toHaveStyle("display: none");
+    expect(bookshelf).toHaveAttribute("data-active", "false");
     expect(bookReader).not.toHaveStyle("display: none");
   });
 });
