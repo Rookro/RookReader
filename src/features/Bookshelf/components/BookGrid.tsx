@@ -7,6 +7,7 @@ import type { BookWithState, Series } from "../../../domain/entities";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
@@ -222,6 +223,15 @@ export default function BookGrid({
   });
 
   const [focus] = useState(createGridFocusStore);
+  const { registerArea } = useBookshelfKeyboard();
+  useLayoutEffect(
+    () =>
+      registerArea("grid", {
+        root: () => containerRef.current,
+        focus: () => containerRef.current?.focus(),
+      }),
+    [registerArea],
+  );
   const { handleKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
     columnCount,

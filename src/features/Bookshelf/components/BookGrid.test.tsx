@@ -11,6 +11,7 @@ import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
+import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
@@ -138,7 +139,11 @@ vi.mock("./Dialog/BookshelfDialogs", () => ({
 /** Renders under the app theme, which `BookGrid` reads its scrollbar size from. */
 const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
-    wrapper: ({ children }) => <ThemeProvider theme={testTheme}>{children}</ThemeProvider>,
+    wrapper: ({ children }) => (
+      <ThemeProvider theme={testTheme}>
+        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+      </ThemeProvider>
+    ),
     ...options,
   });
 

@@ -1,5 +1,5 @@
 import { error } from "@tauri-apps/plugin-log";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type JSX, type ReactNode, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -249,6 +249,22 @@ describe("Bookshelf", () => {
       origin: { kind: "bookshelf", collectionId: null, sortOrder: "date_desc" },
     });
     expect(ViewReducer.setActiveView).toHaveBeenCalledWith("reader");
+  });
+
+  it("pressing L returns to the reader with byKeyboard", () => {
+    renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
+
+    fireEvent.keyDown(document.body, { key: "l" });
+
+    expect(ViewReducer.setActiveView).toHaveBeenCalledWith("reader", true);
+  });
+
+  it("no listener is attached while the bookshelf is hidden", () => {
+    renderWithProviders(<Bookshelf isActive={false} />, { preloadedState: defaultPreloadedState });
+
+    fireEvent.keyDown(document.body, { key: "l" });
+
+    expect(ViewReducer.setActiveView).not.toHaveBeenCalled();
   });
 
   it("should save pane sizes to localStorage on change", async () => {

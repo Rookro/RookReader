@@ -23,7 +23,7 @@ import {
   Typography,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
-import { type ChangeEvent, memo, useCallback, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
@@ -31,6 +31,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import type { SortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { updateSettings } from "../../Settings/slice";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useAddBooksToBookshelf } from "../hooks/useAddBooksToBookshelf";
 import { setSelectedSeriesId } from "../seriesSlice";
 import { setSearchText } from "../slice";
@@ -116,6 +117,19 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   }, []);
 
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const { registerArea } = useBookshelfKeyboard();
+  useEffect(
+    () =>
+      registerArea("topBar", {
+        root: () => toolbarRef.current,
+        focus: () => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        },
+      }),
+    [registerArea],
+  );
 
   return (
     <Stack ref={toolbarRef}>
@@ -140,6 +154,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               <Search />
             </InputAdornment>
           }
+          inputRef={searchInputRef}
           onChange={handleSearchTextChanged}
           onContextMenu={handleContextMenu}
         />

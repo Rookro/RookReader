@@ -7,6 +7,7 @@ import type { ReactElement } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
+import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
 import translationEnUs from "../i18n/locales/en-US.json";
@@ -177,7 +178,9 @@ export function createTestWrapper({
         <ThemeProvider theme={testTheme}>
           <I18nextProvider i18n={testI18n}>
             <NotificationProvider>
-              <SidePaneFocusProvider tabCount={4}>{children}</SidePaneFocusProvider>
+              <SidePaneFocusProvider tabCount={4}>
+                <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+              </SidePaneFocusProvider>
             </NotificationProvider>
           </I18nextProvider>
         </ThemeProvider>
