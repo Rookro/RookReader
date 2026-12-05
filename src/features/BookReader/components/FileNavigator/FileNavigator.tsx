@@ -1,8 +1,8 @@
 import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
 import { basename, dirname, join } from "@tauri-apps/api/path";
-import { debug, error } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { error } from "@tauri-apps/plugin-log";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -11,6 +11,7 @@ import {
   useListCallbackRef,
 } from "react-window";
 import type { DirEntry } from "../../../../domain/entities";
+import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
 import {
@@ -20,6 +21,8 @@ import {
   useAppStore,
 } from "../../../../store/store";
 import { isNavigableArchiveName } from "../../../../utils/ArchivePathUtils";
+import { fileName } from "../../../../utils/PathUtils";
+import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
   type PanelFocusRequest,
@@ -27,7 +30,6 @@ import {
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
 import { isDirectoryReadyOrPending, loadDirectory, setSearchText } from "../../fileNavigatorSlice";
-import { useFileSelection } from "../../hooks/useFileSelection";
 import { openBook } from "../../slice";
 import { andSearch, sortBy } from "../../utils/FileNavigatorUtils";
 import { ItemRow } from "./ItemRow";
@@ -95,7 +97,10 @@ export default function FileListViewer() {
   const store = useAppStore();
 
   // The open book's name; its row follows it when a re-read of the folder moves it.
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const selectedName = useMemo(
+    () => (currentBookPath ? fileName(currentBookPath) : null),
+    [currentBookPath],
+  );
   const [list, setList] = useListCallbackRef(null);
   // `list` is still null in the effects of the first render, where a pending focus request runs.
   const listApiRef = useRef<ListImperativeAPI | null>(null);
@@ -107,6 +112,10 @@ export default function FileListViewer() {
     [setList],
   );
   const panelRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
+  const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
+  const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
   const { isKeyboardInPane, returnToReader, requestPanelFocus } = useSidePaneFocus();
@@ -132,7 +141,6 @@ export default function FileListViewer() {
     async (entry: DirEntry) => {
       const path = await join(history[historyIndex], entry.name);
       dispatch(openBook({ path, origin: { kind: "fileNavigator" } }));
-      setSelectedName(entry.name);
     },
     [dispatch, history, historyIndex],
   );
@@ -226,24 +234,25 @@ export default function FileListViewer() {
 
   // A request made while the folder loads waits for its listing. Registered after the effect
   // above, so that a request pending at mount sees the reload that effect starts.
-  useRegisterSidePanel((request: PanelFocusRequest) => {
-    if (store.getState().fileNavigator.isLoading) {
-      focusAfterLoad.current = request;
-      return;
-    }
-    if (!nav.focusList(request)) {
-      focusEmptyTarget();
-    }
-  }, !isLoading);
-
-  useFileSelection(currentBookPath, setSelectedName);
+  useRegisterSidePanel(
+    (request: PanelFocusRequest) => {
+      if (store.getState().fileNavigator.isLoading) {
+        focusAfterLoad.current = request;
+        return;
+      }
+      if (!nav.focusList(request)) {
+        focusEmptyTarget();
+      }
+    },
+    !isLoading && (filteredSortedEntries.length === 0 || list?.element != null),
+  );
 
   const dirPath = history[historyIndex];
   // Scroll to make the selected item visible when the list is shown, the open book changes,
-  // or the search or sort moves it. A background re-read of the folder moves rows too, but
-  // leaves the reader's scroll position alone.
-  useEffect(() => {
-    if (!list) {
+  // or the search or sort moves it, before the browser paints. A background re-read of the
+  // folder moves rows too, but leaves the reader's scroll position alone.
+  useLayoutEffect(() => {
+    if (!list?.element) {
       // The list was taken down (loading, nothing to show): scroll again once it is back.
       scrolledFor.current = null;
       return;
@@ -258,22 +267,12 @@ export default function FileListViewer() {
       return;
     }
 
-    // Use setTimeout to push the scroll command to the end of the event loop.
-    // This ensures that the virtualized list (react-window) has finished
-    // rendering and measuring item positions before attempting to scroll.
-    const timerId = setTimeout(() => {
-      scrolledFor.current = scrollFor;
-      try {
-        debug(`Scrolling to row ${selectedIndex}.`);
-        list.scrollToRow({ align: "smart", behavior: "instant", index: selectedIndex });
-      } catch (e) {
-        error(`Failed to scroll to row ${selectedIndex}: ${e}`);
-      }
-    }, 20);
-
-    return () => {
-      clearTimeout(timerId);
-    };
+    scrolledFor.current = scrollFor;
+    try {
+      list.scrollToRow({ align: "smart", behavior: "instant", index: selectedIndex });
+    } catch (e) {
+      error(`Failed to scroll to row ${selectedIndex}: ${e}`);
+    }
   }, [
     list,
     selectedIndex,
@@ -387,32 +386,44 @@ export default function FileListViewer() {
     >
       <SidePanelHeader title={t("book-reader.file-navigator.title")} />
       <NavBar searchInputRef={searchInputRef} />
-      {isLoading ? (
-        <Box sx={{ flexGrow: 1, display: "flex", justifyContent: "center", alignItems: "center" }}>
-          <CircularProgress />
-        </Box>
-      ) : filteredSortedEntries.length === 0 ? (
-        <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-          <Typography sx={{ overflowWrap: "anywhere" }}>
-            {searchText.length > 0
-              ? t("book-reader.file-navigator.no-search-results", { searchText })
-              : t("book-reader.file-navigator.no-files")}
-          </Typography>
-        </Box>
-      ) : (
-        <Box sx={{ flexGrow: 1, overflow: "auto" }}>
-          <List
-            rowComponent={Row}
-            rowProps={rowData}
-            rowCount={filteredSortedEntries.length}
-            rowHeight={36}
-            overscanCount={5}
-            listRef={handleListRef}
-            {...nav.listProps}
-            onRowsRendered={nav.onRowsRendered}
-          />
-        </Box>
-      )}
+      <Box ref={boxRef} sx={{ flexGrow: 1, overflow: "auto" }}>
+        {isLoading ? (
+          <Box
+            sx={{ height: "100%", display: "flex", justifyContent: "center", alignItems: "center" }}
+          >
+            <CircularProgress />
+          </Box>
+        ) : filteredSortedEntries.length === 0 ? (
+          <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+            <Typography sx={{ overflowWrap: "anywhere" }}>
+              {searchText.length > 0
+                ? t("book-reader.file-navigator.no-search-results", { searchText })
+                : t("book-reader.file-navigator.no-files")}
+            </Typography>
+          </Box>
+        ) : (
+          // The List reads its height and offset once, when it mounts.
+          listHeight > 0 && (
+            <List
+              rowComponent={Row}
+              rowProps={rowData}
+              rowCount={filteredSortedEntries.length}
+              rowHeight={36}
+              overscanCount={5}
+              defaultHeight={listHeight}
+              defaultScrollOffset={initialScrollTop({
+                targetIndex: selectedIndex,
+                rowHeight: 36,
+                rowCount: filteredSortedEntries.length,
+                viewportHeight: listHeight,
+              })}
+              listRef={handleListRef}
+              {...nav.listProps}
+              onRowsRendered={nav.onRowsRendered}
+            />
+          )
+        )}
+      </Box>
     </Stack>
   );
 }
