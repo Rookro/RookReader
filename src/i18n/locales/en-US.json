@@ -163,6 +163,8 @@
       }
     },
     "search-placeholder": "Search by title…",
+    "search-label": "Search books",
+    "breadcrumb-label": "Location",
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",
     "return-to-reader": "Return to reader (L)",

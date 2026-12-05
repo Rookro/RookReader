@@ -163,6 +163,8 @@
       }
     },
     "search-placeholder": "タイトルで検索…",
+    "search-label": "本を検索",
+    "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
     "return-to-reader": "読書に戻る (L)",

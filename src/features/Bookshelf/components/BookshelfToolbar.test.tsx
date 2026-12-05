@@ -1,9 +1,13 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
-import { createMockBookshelfActions, createMockCollection } from "../../../test/factories";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockCollection,
+} from "../../../test/factories";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
@@ -13,6 +17,22 @@ import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { setSettings } from "../../Settings/slice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
+
+const { requestGridFocus } = vi.hoisted(() => ({ requestGridFocus: vi.fn() }));
+vi.mock("../BookshelfKeyboardContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../BookshelfKeyboardContext")>();
+  return {
+    ...actual,
+    useBookshelfKeyboard: () => ({
+      isKeyboardInUse: false,
+      registerArea: () => () => {},
+      focusArea: vi.fn(),
+      requestGridFocus,
+      onUserInput: () => () => {},
+      visitMemory: { current: { lastSeenReadingBookId: undefined, focusedItemKey: null } },
+    }),
+  };
+});
 
 // Mock WindowOpener
 vi.mock("../../../utils/WindowOpener", () => ({
@@ -170,7 +190,7 @@ describe("BookshelfToolbar", () => {
     renderWithProviders(navigationBar, { preloadedState });
 
     const breadcrumbRow = screen
-      .getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") })
       .closest(".MuiToolbar-root");
     const editOrderRow = screen
       .getByRole("button", { name: i18n.t("bookshelf.series.edit-order.title") })
@@ -199,6 +219,94 @@ describe("BookshelfToolbar", () => {
     await user.click(bookshelfLink);
 
     expect(store.getState().series.selectedId).toBeNull();
+  });
+
+  describe("keyboard", () => {
+    const withBooks = () => {
+      const state = createBasePreloadedState();
+      state.collection = {
+        ...state.collection,
+        books: [createMockBookWithState({ id: 1, displayName: "A" })],
+        status: "succeeded",
+      };
+      return state;
+    };
+    const inSeries = () => {
+      const state = createBasePreloadedState();
+      state.series = {
+        series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
+        selectedId: 1,
+        books: [],
+        status: "idle",
+      };
+      return state;
+    };
+    const searchBox = () =>
+      screen.getByRole("searchbox", { name: i18n.t("bookshelf.search-label") });
+
+    it("Enter in the search box focuses the grid's first item", () => {
+      renderWithProviders(navigationBar, { preloadedState: withBooks() });
+      const event = fireEvent.keyDown(searchBox(), { key: "Enter" });
+      expect(requestGridFocus).toHaveBeenCalledWith(0);
+      expect(event).toBe(false);
+    });
+
+    it("Enter with nothing listed stays in the search box", () => {
+      renderWithProviders(navigationBar);
+      fireEvent.keyDown(searchBox(), { key: "Enter" });
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Enter while composing does nothing", () => {
+      renderWithProviders(navigationBar, { preloadedState: withBooks() });
+      fireEvent.keyDown(searchBox(), { key: "Enter", isComposing: true });
+      fireEvent.keyDown(searchBox(), { key: "Enter", keyCode: 229 });
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Esc clears the text first, then returns to the grid", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape" })).toBe(false);
+      expect(store.getState().collection.searchText).toBe("");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape" })).toBe(false);
+      expect(requestGridFocus).toHaveBeenCalledWith();
+    });
+
+    it("Esc while composing does nothing", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+      fireEvent.keyDown(searchBox(), { key: "Escape", isComposing: true });
+      expect(store.getState().collection.searchText).toBe("abc");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("the breadcrumb is a button reachable by Tab and leaves the series, focusing the grid", async () => {
+      const { store } = renderWithProviders(navigationBar, { preloadedState: inSeries() });
+      const back = screen.getByRole("button", { name: i18n.t("bookshelf.title") });
+      expect(back.tagName).toBe("BUTTON");
+      expect(back).not.toHaveAttribute("tabindex", "-1");
+
+      back.focus();
+      await user.keyboard("{Enter}");
+
+      expect(store.getState().series.selectedId).toBeNull();
+      expect(requestGridFocus).toHaveBeenCalledWith();
+    });
+
+    it("the search box, sort select and settings button have localized names", () => {
+      renderWithProviders(navigationBar);
+      expect(searchBox()).toBeInTheDocument();
+      expect(
+        screen.getByRole("combobox", { name: i18n.t("bookshelf.sort.title") }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: i18n.t("common.settings") })).toBeInTheDocument();
+    });
   });
 
   it("should hide sort controls and add button when a series is selected", () => {
