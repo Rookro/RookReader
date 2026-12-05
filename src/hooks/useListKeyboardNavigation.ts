@@ -318,10 +318,13 @@ export function useListKeyboardNavigation<K extends string | number>(
         case "Enter":
           if (active) onOpen(active.key, active.index);
           return;
+        // Moving to another folder: its listing starts at the row the move asks for.
         case "ArrowRight":
+          followCurrentRef.current = false;
           if (active && onEnterRow) onEnterRow(active.key, active.index);
           return;
         case "ArrowLeft":
+          followCurrentRef.current = false;
           onLeave?.();
           return;
         default:

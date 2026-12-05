@@ -9,8 +9,8 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { debug, error } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { error } from "@tauri-apps/plugin-log";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -21,10 +21,12 @@ import {
 import ConfirmDialog from "../../../../components/ui/ConfirmDialog";
 import { useContextMenuRegistry } from "../../../../components/ui/ContextMenu/useContextMenuRegistry";
 import type { BookWithState } from "../../../../domain/entities";
+import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
+import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import { clearAllHistory } from "../../../History/slice";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
@@ -98,6 +100,10 @@ export default function HistoryViewer() {
     [setList],
   );
   const panelRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
+  const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
+  const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
   const { isKeyboardInPane, returnToReader } = useSidePaneFocus();
@@ -138,35 +144,27 @@ export default function HistoryViewer() {
   });
   const keyboardHasList = nav.hasFocus && isKeyboardInPane;
 
-  useRegisterSidePanel((request: PanelFocusRequest) => {
-    if (!nav.focusList(request)) {
-      focusEmptyTarget();
-    }
-  }, true);
+  useRegisterSidePanel(
+    (request: PanelFocusRequest) => {
+      if (!nav.focusList(request)) {
+        focusEmptyTarget();
+      }
+    },
+    filteredEntries.length === 0 || list?.element != null,
+  );
 
-  // Scroll to make the selected item visible
-  useEffect(() => {
-    if (selectedIndex === -1 || filteredEntries.length === 0 || !list || keyboardHasList) {
+  // Scroll to make the selected item visible before the browser paints.
+  useLayoutEffect(() => {
+    if (selectedIndex === -1 || filteredEntries.length === 0 || !list?.element || keyboardHasList) {
       return;
     }
-
-    // Use setTimeout to push the scroll command to the end of the event loop.
-    // This ensures that the virtualized list (react-window) has finished
-    // rendering and measuring item positions before attempting to scroll.
-    const timerId = setTimeout(() => {
-      try {
-        debug(`Scrolling to row ${selectedIndex}.`);
-        list.scrollToRow({ align: "smart", behavior: "instant", index: selectedIndex });
-      } catch (e) {
-        error(
-          `Failed to scroll to row ${selectedIndex} (List length: ${filteredEntries.length}): ${e}`,
-        );
-      }
-    }, 20);
-
-    return () => {
-      clearTimeout(timerId);
-    };
+    try {
+      list.scrollToRow({ align: "smart", behavior: "instant", index: selectedIndex });
+    } catch (e) {
+      error(
+        `Failed to scroll to row ${selectedIndex} (List length: ${filteredEntries.length}): ${e}`,
+      );
+    }
   }, [selectedIndex, filteredEntries.length, list, keyboardHasList]);
 
   const { setActiveKey, rowId, isKeyboardActive } = nav;
@@ -267,28 +265,38 @@ export default function HistoryViewer() {
           </InputAdornment>
         }
       />
-      {filteredEntries.length === 0 ? (
-        <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-          <Typography sx={{ overflowWrap: "anywhere" }}>
-            {searchText.length > 0
-              ? t("book-reader.history-viewer.no-search-results", { searchText })
-              : t("book-reader.history-viewer.no-history")}
-          </Typography>
-        </Box>
-      ) : (
-        <Box sx={{ flexGrow: 1, overflow: "auto" }}>
-          <List
-            rowComponent={Row}
-            rowProps={rowProps}
-            rowCount={filteredEntries.length}
-            rowHeight={36}
-            overscanCount={5}
-            listRef={handleListRef}
-            {...nav.listProps}
-            onRowsRendered={nav.onRowsRendered}
-          />
-        </Box>
-      )}
+      <Box ref={boxRef} sx={{ flexGrow: 1, overflow: "auto" }}>
+        {filteredEntries.length === 0 ? (
+          <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+            <Typography sx={{ overflowWrap: "anywhere" }}>
+              {searchText.length > 0
+                ? t("book-reader.history-viewer.no-search-results", { searchText })
+                : t("book-reader.history-viewer.no-history")}
+            </Typography>
+          </Box>
+        ) : (
+          // The List reads its height and offset once, when it mounts.
+          listHeight > 0 && (
+            <List
+              rowComponent={Row}
+              rowProps={rowProps}
+              rowCount={filteredEntries.length}
+              rowHeight={36}
+              overscanCount={5}
+              defaultHeight={listHeight}
+              defaultScrollOffset={initialScrollTop({
+                targetIndex: selectedIndex,
+                rowHeight: 36,
+                rowCount: filteredEntries.length,
+                viewportHeight: listHeight,
+              })}
+              listRef={handleListRef}
+              {...nav.listProps}
+              onRowsRendered={nav.onRowsRendered}
+            />
+          )
+        )}
+      </Box>
       <ConfirmDialog
         open={isClearAllDialogOpen}
         title={t("book-reader.history-viewer.clear-all-dialog.title")}

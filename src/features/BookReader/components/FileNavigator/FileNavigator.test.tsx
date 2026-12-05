@@ -1,22 +1,23 @@
-import { error } from "@tauri-apps/plugin-log";
+import { debug, error } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { Profiler, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DirEntry } from "../../../../domain/entities";
+import { useElementSize } from "../../../../hooks/useElementSize";
+import { useAppSelector } from "../../../../store/store";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { setActiveView } from "../../../MainView/slice";
+import { setSettings } from "../../../Settings/slice";
 import * as FileNavigatorSlice from "../../fileNavigatorSlice";
-import { useFileSelection } from "../../hooks/useFileSelection";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import * as ReadReducer from "../../slice";
 import FileNavigator from "./FileNavigator";
 
-// Mock hooks
-vi.mock("../../hooks/useFileSelection", () => ({
-  useFileSelection: vi.fn(),
-}));
+// jsdom has no layout.
+vi.mock("../../../../hooks/useElementSize");
 
 // Mock SidePanelHeader
 vi.mock("../../../SidePane/components/SidePanelHeader", () => ({
@@ -51,11 +52,185 @@ vi.mock("../../fileNavigatorSlice", async () => {
   };
 });
 
+type Store = ReturnType<typeof renderWithProviders>["store"];
+
+/** The listing arriving; `requestId` matches the store's. */
+const finishLoad = (store: Store, path: string, entries: DirEntry[]) => {
+  act(() => {
+    store.dispatch({
+      type: "fileNavigator/loadDirectory/fulfilled",
+      payload: { path, entries },
+      meta: { requestId: null, arg: { dirPath: path } },
+    });
+  });
+};
+
+const fileRow = (name: string): DirEntry => ({ name, isDirectory: false, lastModified: 0 });
+
+/** `f01.zip` … `f50.zip`. */
+const fiftyFiles = () =>
+  Array.from({ length: 50 }, (_, i) => fileRow(`f${String(i + 1).padStart(2, "0")}.zip`));
+
+/** Lists `/dir` (loaded) with `openPath` as the open book. */
+const dirWithOpenBook = (entries: DirEntry[], openPath: string) => {
+  const preloadedState = createBasePreloadedState();
+  preloadedState.fileNavigator.history = ["/dir"];
+  preloadedState.fileNavigator.historyIndex = 0;
+  preloadedState.fileNavigator.loadedPath = "/dir";
+  preloadedState.fileNavigator.entries = entries;
+  preloadedState.reader.history = [openPath];
+  preloadedState.reader.historyIndex = 0;
+  return preloadedState;
+};
+
+/** Calls `onEffect` from a passive effect when the search, the sort or the open book changes. */
+function ListingEffectProbe({ onEffect }: { onEffect: () => void }) {
+  const searchText = useAppSelector((state) => state.fileNavigator.searchText);
+  const sortOrder = useAppSelector((state) => state.settings.fileNavigator.sortOrder);
+  const openPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per change of any of them.
+  useEffect(() => {
+    onEffect();
+  }, [searchText, sortOrder, openPath, onEffect]);
+  return null;
+}
+
 describe("FileNavigator", () => {
   const user = userEvent.setup();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+  });
+
+  it("selects the open book and starts the list at it on the first commit", () => {
+    const selectedAtMount: boolean[] = [];
+    renderWithProviders(
+      <Profiler
+        id="files"
+        onRender={(_id, phase) => {
+          if (phase === "mount") {
+            selectedAtMount.push(
+              screen.getByRole("option", { name: "f41.zip" }).classList.contains("Mui-selected"),
+            );
+          }
+        }}
+      >
+        <FileNavigator />
+      </Profiler>,
+      { preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f41.zip") },
+    );
+
+    expect(selectedAtMount).toEqual([true]);
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
+  it("measures the list's box by its height only, even while loading", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.fileNavigator.isLoading = true;
+    renderWithProviders(<FileNavigator />, { preloadedState });
+
+    const [ref, , , requires] = vi.mocked(useElementSize).mock.calls[0];
+    expect(requires).toBe("height");
+    expect(ref.current).toContainElement(screen.getByRole("progressbar"));
+  });
+
+  it("starts the list at the open book once its folder finishes loading", () => {
+    const preloadedState = dirWithOpenBook([], "/dir/f41.zip");
+    preloadedState.fileNavigator.loadedPath = null;
+    preloadedState.fileNavigator.pendingPath = "/dir";
+    preloadedState.fileNavigator.isLoading = true;
+    const { store } = renderWithProviders(<FileNavigator />, { preloadedState });
+
+    finishLoad(store, "/dir", fiftyFiles());
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
+  it("waits for the list's height before mounting the list", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+    const { rerender } = renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f41.zip"),
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+    rerender(<FileNavigator />);
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-height", "360");
+  });
+
+  it("mounts the list in a pane whose width is 0", () => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 360 });
+
+    renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f41.zip"),
+    });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-height", "360");
+  });
+
+  it("scrolls in the commit's layout phase when the search, the sort or the open book moves its row", () => {
+    // Rendered before the panel: its passive effect runs after every layout effect of the
+    // commit, but before the panel's own passive effects.
+    const callsAtPassive: number[] = [];
+    const recordCalls = () => {
+      callsAtPassive.push(mockScrollToRow.mock.calls.length);
+    };
+    const { store } = renderWithProviders(
+      <>
+        <ListingEffectProbe onEffect={recordCalls} />
+        <FileNavigator />
+      </>,
+      { preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f41.zip") },
+    );
+    mockScrollToRow.mockClear();
+    callsAtPassive.length = 0;
+    const search = (payload: string) =>
+      act(() => {
+        store.dispatch({ type: "fileNavigator/setSearchText", payload });
+      });
+
+    search("f41");
+    search("f0"); // Hides the open book.
+    search("");
+    act(() => {
+      const settings = store.getState().settings;
+      store.dispatch(
+        setSettings({
+          ...settings,
+          fileNavigator: { ...settings.fileNavigator, sortOrder: "name_desc" },
+        }),
+      );
+    });
+    act(() => {
+      store.dispatch(ReadReducer.bookPathOpened({ path: "/dir/f10.zip", origin: null }));
+    });
+
+    expect(callsAtPassive).toEqual([1, 1, 2, 3, 4]);
+    expect(mockScrollToRow.mock.calls.map(([{ index }]) => index)).toEqual([0, 40, 9, 40]);
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it("measures the list's box afresh when the reader is shown again", () => {
+    // Like the real hook: nothing is measured while disabled.
+    vi.mocked(useElementSize).mockImplementation((_ref, _debounce, enabled) =>
+      enabled ? { width: 300, height: 360 } : { width: 0, height: 0 },
+    );
+    const { store } = renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f04.zip"),
+    });
+
+    act(() => {
+      store.dispatch(setActiveView("bookshelf"));
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(ReadReducer.bookPathOpened({ path: "/dir/f41.zip", origin: null }));
+      store.dispatch(setActiveView("reader"));
+    });
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
   it("should render SidePanelHeader and NavBar", () => {
@@ -284,9 +459,6 @@ describe("FileNavigator", () => {
 
   it("should scroll to the open book's row", async () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
-    vi.mocked(useFileSelection).mockImplementationOnce((_currentFile, callback) => {
-      callback("book.zip");
-    });
 
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.entries = entries;
@@ -295,20 +467,15 @@ describe("FileNavigator", () => {
 
     renderWithProviders(<FileNavigator />, { preloadedState });
 
-    await waitFor(() => {
-      expect(mockScrollToRow).toHaveBeenCalledWith({
-        align: "smart",
-        behavior: "instant",
-        index: 0,
-      });
+    expect(mockScrollToRow).toHaveBeenCalledWith({
+      align: "smart",
+      behavior: "instant",
+      index: 0,
     });
   });
 
   it("should log error if scrollToRow fails", async () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
-    vi.mocked(useFileSelection).mockImplementationOnce((_currentFile, callback) => {
-      callback("book.zip");
-    });
 
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.entries = entries;
@@ -321,9 +488,7 @@ describe("FileNavigator", () => {
 
     renderWithProviders(<FileNavigator />, { preloadedState });
 
-    await waitFor(() => {
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
-    });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
   });
 
   describe("scrolling to the open book", () => {
@@ -331,9 +496,6 @@ describe("FileNavigator", () => {
 
     // Lists /dir with the open book book.zip selected, and waits for the first scroll.
     const renderWithOpenBook = async (entries: DirEntry[]) => {
-      vi.mocked(useFileSelection).mockImplementation((_currentFile, select) => {
-        useEffect(() => select("book.zip"), [select]);
-      });
       const preloadedState = createBasePreloadedState();
       preloadedState.fileNavigator.history = ["/dir"];
       preloadedState.fileNavigator.historyIndex = 0;
@@ -356,20 +518,12 @@ describe("FileNavigator", () => {
       meta: { requestId: null, arg: { dirPath: "/dir", background: true } },
     });
 
-    // Lets the scroll effect's timer run out.
-    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-
-    afterEach(() => {
-      vi.mocked(useFileSelection).mockReset();
-    });
-
     it("keeps the scroll position when a re-read moves the open book's row", async () => {
       const { store } = await renderWithOpenBook([row("a.zip"), row("book.zip")]);
 
       act(() => {
         store.dispatch(reread([row("0.zip"), row("a.zip"), row("book.zip")]));
       });
-      await settle();
 
       expect(mockScrollToRow).not.toHaveBeenCalled();
       // The selection follows the open book to its new row.
@@ -384,12 +538,10 @@ describe("FileNavigator", () => {
         store.dispatch({ type: "fileNavigator/setSearchText", payload: "book" });
       });
 
-      await waitFor(() => {
-        expect(mockScrollToRow).toHaveBeenCalledWith({
-          align: "smart",
-          behavior: "instant",
-          index: 0,
-        });
+      expect(mockScrollToRow).toHaveBeenCalledWith({
+        align: "smart",
+        behavior: "instant",
+        index: 0,
       });
     });
 
@@ -398,18 +550,15 @@ describe("FileNavigator", () => {
       act(() => {
         store.dispatch({ type: "fileNavigator/setSearchText", payload: "a" });
       });
-      await settle();
 
       act(() => {
         store.dispatch({ type: "fileNavigator/setSearchText", payload: "" });
       });
 
-      await waitFor(() => {
-        expect(mockScrollToRow).toHaveBeenCalledWith({
-          align: "smart",
-          behavior: "instant",
-          index: 1,
-        });
+      expect(mockScrollToRow).toHaveBeenCalledWith({
+        align: "smart",
+        behavior: "instant",
+        index: 1,
       });
     });
 
@@ -418,12 +567,10 @@ describe("FileNavigator", () => {
       act(() => {
         store.dispatch(reread([row("a.zip")]));
       });
-      await settle();
 
       act(() => {
         store.dispatch(reread([row("a.zip"), row("b.zip"), row("book.zip")]));
       });
-      await settle();
 
       expect(mockScrollToRow).not.toHaveBeenCalled();
     });
@@ -458,19 +605,6 @@ describe("FileNavigator", () => {
       return { ...view, actions };
     };
 
-    type Store = ReturnType<typeof renderInPane>["store"];
-
-    /** The listing arriving; `requestId` matches the store's. */
-    const finishLoad = (store: Store, path: string, entries: DirEntry[]) => {
-      act(() => {
-        store.dispatch({
-          type: "fileNavigator/loadDirectory/fulfilled",
-          payload: { path, entries },
-          meta: { requestId: null, arg: { dirPath: path } },
-        });
-      });
-    };
-
     const listbox = () => screen.getByRole("listbox", { name: "File Navigator" });
     const activeOption = () => {
       const id = listbox().getAttribute("aria-activedescendant");
@@ -490,7 +624,6 @@ describe("FileNavigator", () => {
 
     afterEach(() => {
       vi.mocked(FileNavigatorSlice.loadDirectory).mockReset();
-      vi.mocked(useFileSelection).mockReset();
     });
 
     it("opens the active file with Enter at once and returns the keys to the reader", async () => {
@@ -659,12 +792,10 @@ describe("FileNavigator", () => {
       expect(activeOption()).toBe(screen.getByRole("option", { name: "a.zip" }));
     });
 
-    it("lands on a row immediately on Ctrl+Tab when already loaded, then follows to the open book", async () => {
-      let select: (name: string | null) => void = () => {};
-      vi.mocked(useFileSelection).mockImplementation((_currentFile, set) => {
-        select = set;
-      });
+    it("lands on the open book at once on Ctrl+Tab, then follows a newly opened book", async () => {
       const preloadedState = inFolder("/dir", [file("a.zip"), file("b.zip")]);
+      preloadedState.reader.history = ["/dir/b.zip"];
+      preloadedState.reader.historyIndex = 0;
       const actions = createReaderActionSpies();
       const ui = (showPanel: boolean) => (
         <ReaderInputProvider>
@@ -672,16 +803,18 @@ describe("FileNavigator", () => {
           <div data-side-pane="">{showPanel && <FileNavigator />}</div>
         </ReaderInputProvider>
       );
-      const { rerender } = renderWithProviders(ui(false), { preloadedState });
+      const { store, rerender } = renderWithProviders(ui(false), { preloadedState });
       await user.keyboard("{F6}");
       rerender(ui(true));
 
       expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
       expect(listbox()).toHaveFocus();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "a.zip" }));
-
-      act(() => select("b.zip"));
       expect(activeOption()).toBe(screen.getByRole("option", { name: "b.zip" }));
+
+      act(() => {
+        store.dispatch(ReadReducer.bookPathOpened({ path: "/dir/a.zip", origin: null }));
+      });
+      expect(activeOption()).toBe(screen.getByRole("option", { name: "a.zip" }));
     });
 
     it("lands in the search field when the search hides every entry", async () => {
@@ -694,36 +827,198 @@ describe("FileNavigator", () => {
       expect(screen.getByRole("searchbox")).toHaveFocus();
     });
 
-    it("lands on the open book once its name resolves", async () => {
-      let select: (name: string | null) => void = () => {};
-      vi.mocked(useFileSelection).mockImplementation((_currentFile, set) => {
-        select = set;
-      });
-      renderInPane(inFolder("/dir", [file("a.zip"), file("b.zip")]));
+    it("lands on the open book at once on F6", async () => {
+      const preloadedState = inFolder("/dir", [file("a.zip"), file("b.zip")]);
+      preloadedState.reader.history = ["/dir/b.zip"];
+      preloadedState.reader.historyIndex = 0;
+      renderInPane(preloadedState);
 
       await user.keyboard("{F6}");
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "a.zip" }));
-      act(() => select("b.zip"));
 
       expect(activeOption()).toBe(screen.getByRole("option", { name: "b.zip" }));
     });
 
     it("does not scroll away from the folder just left", async () => {
-      vi.mocked(useFileSelection).mockImplementation((_currentFile, select) => {
-        useEffect(() => select("book.zip"), [select]);
-      });
-      const { store } = renderInPane(inFolder("/dir/sub", [file("x.zip")]));
+      const preloadedState = inFolder("/dir/sub", [file("x.zip")]);
+      preloadedState.reader.history = ["/dir/book.zip"];
+      preloadedState.reader.historyIndex = 0;
+      const { store } = renderInPane(preloadedState);
 
       await user.keyboard("{F6}{ArrowLeft}");
       finishLoad(store, "/dir", [file("a.zip"), file("book.zip"), folder("sub")]);
-      // Past the open book's 20 ms scroll.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
       expect(activeOption()).toBe(screen.getByRole("option", { name: "sub" }));
+      expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
       expect(mockScrollToRow).toHaveBeenLastCalledWith({
         align: "smart",
         behavior: "instant",
         index: 2,
+      });
+    });
+
+    describe("a folder moved to with the arrow keys", () => {
+      // The default sort does not group folders, so the `z-` folders come after `a01.zip`…`a50.zip`.
+      const aFiles = () =>
+        Array.from({ length: 50 }, (_, i) => file(`a${String(i + 1).padStart(2, "0")}.zip`));
+      // Index 50 of 51 rows, centred and clamped to the end of the list.
+      const AT_LAST_ROW = "1476";
+      const AT_A41 = "1278";
+
+      const withOpenBook = (
+        preloadedState: ReturnType<typeof createBasePreloadedState>,
+        openPath: string,
+      ) => {
+        preloadedState.reader.history = [openPath];
+        preloadedState.reader.historyIndex = 0;
+        return preloadedState;
+      };
+
+      it("starts the parent's list at the folder just left", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        mockScrollToRow.mockClear();
+        finishLoad(store, "/dir", [...aFiles(), folder("z-sub")]);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_LAST_ROW);
+        // F6 followed the open book; the move into the parent no longer does.
+        expect(mockScrollToRow).not.toHaveBeenCalledWith(expect.objectContaining({ index: 40 }));
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "z-sub" }));
+      });
+
+      it("starts the parent's list at the empty folder just left", async () => {
+        const listing = [...aFiles(), folder("z-empty")];
+        const { store } = renderInPane(withOpenBook(inFolder("/dir", listing), "/dir/a41.zip"));
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-empty", []);
+        await user.keyboard("{ArrowLeft}");
+        finishLoad(store, "/dir", listing);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_LAST_ROW);
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "z-empty" }));
+      });
+
+      it("starts a child's list at the top even when the open book is in it", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-sub", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "a01.zip" }));
+      });
+
+      it("falls back to the top when the folder just left is not listed", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        finishLoad(store, "/dir", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", "0");
+      });
+
+      it("does not apply a folder target to another folder", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/other/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        // Another folder is shown before the one entered has loaded.
+        act(() => {
+          store.dispatch(FileNavigatorSlice.directoryPathOpened("/other"));
+        });
+        finishLoad(store, "/other", aFiles());
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+
+        act(() => {
+          store.dispatch(ReadReducer.bookPathOpened({ path: "/dir/z-sub/a41.zip", origin: null }));
+          store.dispatch(FileNavigatorSlice.directoryPathOpened("/dir/z-sub"));
+        });
+        finishLoad(store, "/dir/z-sub", aFiles());
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("does not scroll the list it takes down when a double-clicked folder starts loading", async () => {
+        renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+        mockScrollToRow.mockClear();
+
+        await user.dblClick(screen.getByRole("option", { name: "z-sub" }));
+
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir/z-sub" });
+        expect(mockScrollToRow).not.toHaveBeenCalled();
+      });
+
+      /** Reads `/dir/z-sub` again in the foreground, as Refresh does. */
+      const reload = (store: Store) => {
+        act(() => {
+          store.dispatch(FileNavigatorSlice.setIsDirEntriesLoading(true));
+        });
+        finishLoad(store, "/dir/z-sub", aFiles());
+      };
+
+      it("forgets the target of an empty folder", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        finishLoad(store, "/dir/z-sub", []);
+        reload(store);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("forgets the target of a folder that failed to load", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        act(() => {
+          store.dispatch({
+            type: "fileNavigator/loadDirectory/rejected",
+            payload: { code: "path", message: "x" },
+            meta: { requestId: null, arg: { dirPath: "/dir/z-sub" } },
+            error: { message: "Rejected" },
+          });
+        });
+        reload(store);
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("forgets the target once the keyboard is released during the load", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
+        );
+
+        await user.keyboard("{F6}{End}{ArrowRight}");
+        await user.click(screen.getByTestId("reader"));
+        finishLoad(store, "/dir/z-sub", aFiles());
+
+        expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
+      });
+
+      it("does not jump to the open book on Escape after a keyboard folder move", async () => {
+        const { store } = renderInPane(
+          withOpenBook(inFolder("/dir/z-sub", [file("x.zip")]), "/dir/a05.zip"),
+        );
+
+        await user.keyboard("{F6}{ArrowLeft}");
+        finishLoad(store, "/dir", [...aFiles(), folder("z-sub")]);
+        mockScrollToRow.mockClear();
+        await user.keyboard("{Escape}");
+
+        expect(mockScrollToRow).not.toHaveBeenCalled();
       });
     });
 
@@ -751,6 +1046,29 @@ describe("FileNavigator", () => {
       await user.keyboard("{ArrowDown}");
 
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("focuses the list once it mounts when the pane is entered before its height is known", async () => {
+      vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
+      const actions = createReaderActionSpies();
+      const ui = () => (
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <FileNavigator />
+          </div>
+        </ReaderInputProvider>
+      );
+      const { rerender } = renderWithProviders(ui(), {
+        preloadedState: inFolder("/dir", [file("a.zip")]),
+      });
+      await user.keyboard("{F6}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+      vi.mocked(useElementSize).mockReturnValue({ width: 300, height: 360 });
+      rerender(ui());
+
+      expect(listbox()).toHaveFocus();
     });
 
     it("logs a failed keyboard scroll", async () => {

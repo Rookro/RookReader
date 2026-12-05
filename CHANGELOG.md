@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Turning pages takes less work: the reader no longer redraws its toolbar, side tabs or File Navigator for every page, so holding down a key or spinning the wheel turns pages more smoothly. (#450)
 * Switching to the bookshelf shows it in place at once, without a late jump to the book you are reading, and reading no longer keeps the hidden bookshelf busy. (#452)
 * With the Pages tab open, turning a page redraws only the pages it selects and deselects, and the tab shows the current page as soon as it opens, without a late jump. (#453)
+* The Files and History tabs show the open book as soon as they open, without a late jump, and moving between folders with the arrow keys shows the folder at the row the keys land on. (#455)
 
 ### Fixed
 

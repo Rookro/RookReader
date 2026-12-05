@@ -34,23 +34,28 @@ vi.mock("react-window", () => ({
     defaultHeight?: number;
     defaultScrollOffset?: number;
   } & React.HTMLAttributes<HTMLDivElement>) {
-    const element = React.useRef<HTMLDivElement>(null);
+    // Like the real List: its element is state, so an API handed out before an unmount still
+    // returns the detached element, and the API with the element comes one render after mount.
+    const [element, setElement] = React.useState<HTMLDivElement | null>(null);
+    // Like the real List, it reads its height and offset only when it mounts.
+    const [mountedHeight] = React.useState(defaultHeight);
+    const [mountedScrollOffset] = React.useState(defaultScrollOffset);
     React.useImperativeHandle(
       listRef,
       () => ({
         scrollToRow: mockScrollToRow,
         get element() {
-          return element.current;
+          return element;
         },
       }),
-      [],
+      [element],
     );
     return (
       <div
-        ref={element}
+        ref={setElement}
         data-testid="virtualized-list"
-        data-default-height={defaultHeight}
-        data-default-scroll-offset={defaultScrollOffset}
+        data-default-height={mountedHeight}
+        data-default-scroll-offset={mountedScrollOffset}
         {...rest}
       >
         {Array.from({ length: rowCount }, (_, index) => index).map((value, index) => (
