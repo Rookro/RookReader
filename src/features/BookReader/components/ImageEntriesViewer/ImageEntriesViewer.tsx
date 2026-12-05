@@ -17,15 +17,18 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
-import { setImageIndex } from "../../slice";
+import { type ReaderState, setImageIndex } from "../../slice";
 import { ItemRow } from "./ItemRow";
+
+// A spread puts the page after the current one on screen too, so both are selected.
+const isPageSelected = (reader: ReaderState, index: number): boolean =>
+  reader.entries.length > 0 &&
+  reader.index >= 0 &&
+  (index === reader.index || (reader.isSpreadDisplayed && index === reader.index + 1));
 
 /** Props for the row component. */
 interface RowProps {
   entries: string[];
-  selectedIndex: number;
-  /** Whether the selected page is displayed alongside the page after it. */
-  isSpreadSelected: boolean;
   onClick: (e: React.MouseEvent<HTMLDivElement>, index: number) => void;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
@@ -36,23 +39,19 @@ function Row({
   index,
   entries,
   style,
-  selectedIndex,
-  isSpreadSelected,
   onClick,
   rowId,
   isKeyboardActive,
-  ...others
 }: RowComponentProps<RowProps>) {
   const entry = entries[index];
-  // A spread puts the page after the selected one on screen too, so both are selected.
-  const isPaired = isSpreadSelected && selectedIndex >= 0 && index === selectedIndex + 1;
+  // Only the rows whose answer changes render on a page turn.
+  const selected = useAppSelector((state) => isPageSelected(state.reader, index));
   return (
     <ItemRow
-      {...others}
       key={entry}
       entry={entry}
       index={index}
-      selected={selectedIndex === index || isPaired}
+      selected={selected}
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
@@ -68,7 +67,6 @@ export default function ImageEntriesViewer() {
   const { t } = useTranslation();
   const entries = useAppSelector((state) => state.reader.entries);
   const index = useAppSelector((state) => state.reader.index);
-  const isSpreadDisplayed = useAppSelector((state) => state.reader.isSpreadDisplayed);
   const dispatch = useAppDispatch();
   const selectedIndex = entries.length > 0 ? index : -1;
   const [list, setList] = useListCallbackRef(null);
@@ -147,13 +145,11 @@ export default function ImageEntriesViewer() {
   const rowData: RowProps = useMemo(
     () => ({
       entries,
-      selectedIndex,
-      isSpreadSelected: isSpreadDisplayed,
       onClick: handleListItemClicked,
       rowId,
       isKeyboardActive,
     }),
-    [entries, selectedIndex, isSpreadDisplayed, handleListItemClicked, rowId, isKeyboardActive],
+    [entries, handleListItemClicked, rowId, isKeyboardActive],
   );
 
   return (
