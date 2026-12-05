@@ -6,6 +6,7 @@ import {
   type AppStore,
   createBasePreloadedState,
   createTestStore,
+  deferred,
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
@@ -340,6 +341,34 @@ describe("ReaderReducer", () => {
     });
 
     describe("loadBook thunk", () => {
+      it("waits for the recorded positions to be written before opening", async () => {
+        const flushed = deferred();
+        const order: string[] = [];
+        const readingState = {
+          flush: vi.fn(() =>
+            flushed.promise.then(() => {
+              order.push("flushed");
+            }),
+          ),
+          discard: vi.fn(() => Promise.resolve()),
+        };
+        const store = createTestStore(undefined, { readingState });
+        vi.mocked(api.openBook).mockImplementationOnce(async () => {
+          order.push("open");
+          return opened();
+        });
+
+        store.dispatch(bookPathOpened({ path: "a.zip", origin: null }));
+        const loading = store.dispatch(loadBook("a.zip"));
+        await Promise.resolve();
+        expect(readingState.flush).toHaveBeenCalledTimes(1);
+        expect(api.openBook).not.toHaveBeenCalled();
+
+        flushed.resolve();
+        await loading;
+        expect(order).toEqual(["flushed", "open"]);
+      });
+
       // Verify that container is opened and state is updated on success
       it("should open container and update state on success", async () => {
         const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 1 });

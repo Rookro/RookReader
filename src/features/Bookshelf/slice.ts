@@ -70,10 +70,14 @@ export const fetchBooksInSelectedCollection = createCommandThunk(
  */
 export const deleteBooksFromCollection = createCommandThunk(
   "collection/deleteBooksFromCollection",
-  async ({ bookIds, collectionId }: { bookIds: number[]; collectionId: number | null }) => {
+  async (
+    { bookIds, collectionId }: { bookIds: number[]; collectionId: number | null },
+    { extra },
+  ) => {
     if (collectionId !== null) {
       await api.removeBooksFromCollection(collectionId, bookIds);
     } else {
+      await extra.readingState.discard(bookIds);
       await api.deleteBooks(bookIds);
     }
   },

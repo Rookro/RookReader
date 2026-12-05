@@ -23,7 +23,8 @@ export const fetchRecentlyReadBooks = createCommandThunk(
  */
 export const clearHistory = createCommandThunk(
   "history/clearHistory",
-  async (bookId: number) => {
+  async (bookId: number, { extra }) => {
+    await extra.readingState.discard([bookId]);
     await api.clearReadingHistory(bookId);
   },
   (bookId) => `Failed to clear history of ${bookId}.`,
@@ -34,9 +35,10 @@ export const clearHistory = createCommandThunk(
  *
  * @returns A thunk that resolves when the history is successfully cleared.
  */
-export const clearAllHistory = createCommandThunk(
+export const clearAllHistory = createCommandThunk<void>(
   "history/clearAllHistory",
-  async () => {
+  async (_, { extra }) => {
+    await extra.readingState.discard();
     await api.clearAllReadingHistory();
   },
   () => "Failed to clear all history.",

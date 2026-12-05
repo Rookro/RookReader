@@ -22,7 +22,7 @@ import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigation
  */
 export const loadBook = createAppAsyncThunk(
   "reader/loadBook",
-  async (path: string, { dispatch, rejectWithValue, getState }) => {
+  async (path: string, { dispatch, rejectWithValue, getState, extra }) => {
     // The reducers ignore an answer for a book that is no longer the current one.
     const isSuperseded = () => {
       const { history, historyIndex } = getState().reader;
@@ -39,6 +39,8 @@ export const loadBook = createAppAsyncThunk(
     }
     info(`Loading the book: ${path}`);
     try {
+      // The book reopens at whatever position was just recorded for it.
+      await extra.readingState.flush();
       const [opened, dirPath] = await Promise.all([api.openBook(path), dirname(path)]);
 
       const isEpubNovel = opened.isNovel;

@@ -11,6 +11,7 @@ import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
 import translationEnUs from "../i18n/locales/en-US.json";
 import translationJaJp from "../i18n/locales/ja-JP.json";
+import type { ThunkExtra } from "../store/createCommandThunk";
 import { rootReducer } from "../store/rootReducer";
 import type { AppSettings } from "../types/AppSettings";
 import { mockTauri } from "./mocks/tauri";
@@ -97,13 +98,33 @@ export function createBasePreloadedState(): RootState {
   };
 }
 
-export function createTestStore(preloadedState?: Partial<RootState>) {
+/** A {@link ThunkExtra} with no reading-state write to wait for. */
+export const idleThunkExtra: ThunkExtra = {
+  readingState: { flush: () => Promise.resolve(), discard: () => Promise.resolve() },
+};
+
+export function createTestStore(
+  preloadedState?: Partial<RootState>,
+  extra: ThunkExtra = idleThunkExtra,
+) {
   const store = configureStore({
     reducer: rootReducer,
     preloadedState,
+    middleware: (getDefaultMiddleware) => getDefaultMiddleware({ thunk: { extraArgument: extra } }),
   });
-  // Tests build the store without the reading-state middleware; the flush is a no-op.
-  return Object.assign(store, { flushReadingState: () => Promise.resolve() });
+  // Tests build the store without the reading-state middleware; `extra` stands in for it.
+  return Object.assign(store, { flushReadingState: extra.readingState.flush });
+}
+
+/** A promise whose settling the test controls. */
+export function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
 /** Recursively merges `patch` into a clone of `base` (mirrors the backend deep-merge). */

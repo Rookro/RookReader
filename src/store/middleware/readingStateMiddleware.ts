@@ -2,6 +2,7 @@ import type { Middleware } from "@reduxjs/toolkit";
 import { error } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import { setImageIndex, setNovelLocation } from "../../features/BookReader/slice";
+import { setActiveView } from "../../features/MainView/slice";
 import type { RootState } from "../store";
 
 type PendingUpdate = {
@@ -20,31 +21,57 @@ const DEBOUNCE_MS = 500;
  * A factory rather than module state, so every store — the app's, and each test's — owns
  * its own pending write and timer.
  *
- * @returns The middleware, and `flush`, which writes whatever is still pending.
+ * Writes are sent one at a time, each after the previous one landed, so a caller that waits
+ * on `flush` or `discard` runs its own command after every write already sent.
+ *
+ * @returns The middleware; `flush`, which sends whatever is still pending; and `discard`, which
+ * drops the pending write (any, or only one for the given books). Both resolve once every write
+ * sent so far has landed.
  */
 export const createReadingStateMiddleware = () => {
   let pending: PendingUpdate | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let written: Promise<void> = Promise.resolve();
 
-  const flush = (): Promise<void> => {
+  const clearTimer = () => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
+  };
+
+  const send = (update: PendingUpdate) => {
+    // The handler sits on the outer promise, so even a call that throws synchronously
+    // leaves the chain resolved.
+    written = written
+      .then(() => api.updateReadingProgress(update.bookId, update.pageIndex, update.cfi))
+      .then(
+        () => undefined,
+        (e) => {
+          error(
+            `Failed to update the reading progress (book ${update.bookId}, page ${update.pageIndex}): ${e}`,
+          );
+        },
+      );
+  };
+
+  const flush = (): Promise<void> => {
+    clearTimer();
     const update = pending;
     pending = null;
     // Re-check at fire time: the user may have disabled history during the window.
-    if (!update?.shouldRecord()) {
-      return Promise.resolve();
+    if (update?.shouldRecord()) {
+      send(update);
     }
-    return api.updateReadingProgress(update.bookId, update.pageIndex, update.cfi).then(
-      () => undefined,
-      (e) => {
-        error(
-          `Failed to update the reading progress (book ${update.bookId}, page ${update.pageIndex}): ${e}`,
-        );
-      },
-    );
+    return written;
+  };
+
+  const discard = (bookIds?: readonly number[]): Promise<void> => {
+    if (pending && (bookIds === undefined || bookIds.includes(pending.bookId))) {
+      clearTimer();
+      pending = null;
+    }
+    return written;
   };
 
   const queue = (update: PendingUpdate) => {
@@ -64,6 +91,13 @@ export const createReadingStateMiddleware = () => {
     const result = next(action);
 
     if (typeof action !== "object" || action === null || !("type" in action)) {
+      return result;
+    }
+    // Leaving the reader shows the position elsewhere, so it is written now.
+    if (setActiveView.match(action)) {
+      if (action.payload !== "reader") {
+        void flush();
+      }
       return result;
     }
     switch (action.type) {
@@ -90,5 +124,5 @@ export const createReadingStateMiddleware = () => {
     return result;
   };
 
-  return { middleware, flush };
+  return { middleware, flush, discard };
 };

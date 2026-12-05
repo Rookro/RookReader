@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import { bookOpened, readingProgressChanged } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
-import { type AppStore, createTestStore } from "../../test/utils";
+import { type AppStore, createTestStore, deferred } from "../../test/utils";
 import { ErrorCode } from "../../types/Error";
 import historyReducer, { clearAllHistory, clearHistory, fetchRecentlyReadBooks } from "./slice";
 
@@ -191,6 +191,42 @@ describe("HistoryReducer", () => {
 
       const state = store.getState().history;
       expect(state.status).toBe("succeeded");
+    });
+
+    it("clearHistory drops the book's pending write and waits before clearing", async () => {
+      const discarded = deferred();
+      const readingState = {
+        flush: vi.fn(() => Promise.resolve()),
+        discard: vi.fn(() => discarded.promise),
+      };
+      vi.mocked(api.clearReadingHistory).mockResolvedValueOnce(null);
+
+      const clearing = createTestStore(undefined, { readingState }).dispatch(clearHistory(7));
+      await Promise.resolve();
+      expect(readingState.discard).toHaveBeenCalledWith([7]);
+      expect(api.clearReadingHistory).not.toHaveBeenCalled();
+
+      discarded.resolve();
+      await clearing;
+      expect(api.clearReadingHistory).toHaveBeenCalledWith(7);
+    });
+
+    it("clearAllHistory drops any pending write and waits before clearing", async () => {
+      const discarded = deferred();
+      const readingState = {
+        flush: vi.fn(() => Promise.resolve()),
+        discard: vi.fn(() => discarded.promise),
+      };
+      vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(null);
+
+      const clearing = createTestStore(undefined, { readingState }).dispatch(clearAllHistory());
+      await Promise.resolve();
+      expect(readingState.discard).toHaveBeenCalledWith();
+      expect(api.clearAllReadingHistory).not.toHaveBeenCalled();
+
+      discarded.resolve();
+      await clearing;
+      expect(api.clearAllReadingHistory).toHaveBeenCalledTimes(1);
     });
 
     describe("Error Handling", () => {
