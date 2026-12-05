@@ -116,6 +116,17 @@ describe("useGridScrollMemory", () => {
     expect(result.current.alreadyScrolled).toBe(false);
   });
 
+  // A render that never mounted a grid (it went to loading first) must not claim the scroll.
+  it("does not claim the reading book once the grid is no longer about to be shown", () => {
+    const memory = { current: null as GridScrollPosition | null };
+    const { result, rerender } = setup(options(memory, { readingBookIndex: 20 }));
+    expect(result.current.alreadyScrolled).toBe(true);
+
+    rerender(options(memory, { readingBookIndex: 20, showsGrid: false }));
+
+    expect(result.current).toEqual({ defaultScrollTop: 0, alreadyScrolled: false });
+  });
+
   it("offers no offset while no grid is shown", () => {
     const memory = { current: { levelKey: "k", scrollTop: 420 } };
 

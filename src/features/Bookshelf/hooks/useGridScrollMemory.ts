@@ -65,15 +65,15 @@ export function useGridScrollMemory({
   viewportHeight,
 }: GridScrollMemoryOptions): GridStart {
   const firstGridMounted = useRef(false);
-  const start = useRef<{ offset: number; targetedReadingBook: boolean } | null>(null);
   const lastScroll = useRef<GridScrollPosition | null>(null);
 
-  // Computed in render because react-window reads it on its first render; the same inputs
-  // give the same result, so a repeated render is harmless.
+  // Only for the renders that mount the first grid: react-window reads the offset on its first
+  // render, and the scroll hook latches on the first commit that says it is done.
+  let start: GridStart = { defaultScrollTop: 0, alreadyScrolled: false };
   if (showsGrid && !firstGridMounted.current) {
     const saved = memory.current?.levelKey === levelKey ? memory.current.scrollTop : 0;
-    start.current = {
-      offset: initialScrollTop({
+    start = {
+      defaultScrollTop: initialScrollTop({
         readingBookIndex,
         columnCount,
         rowHeight,
@@ -81,7 +81,7 @@ export function useGridScrollMemory({
         viewportHeight,
         saved,
       }),
-      targetedReadingBook: readingBookIndex >= 0 && !isReaderLoading,
+      alreadyScrolled: readingBookIndex >= 0 && !isReaderLoading,
     };
   }
 
@@ -117,8 +117,5 @@ export function useGridScrollMemory({
     [memory],
   );
 
-  return {
-    defaultScrollTop: showsGrid && !firstGridMounted.current ? (start.current?.offset ?? 0) : 0,
-    alreadyScrolled: start.current?.targetedReadingBook ?? false,
-  };
+  return start;
 }
