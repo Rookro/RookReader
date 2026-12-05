@@ -32,9 +32,14 @@ import {
  */
 export default function ReaderToolbar() {
   const { t } = useTranslation();
-  const readerSettings = useAppSelector((state) => state.settings.reader);
-  const history = useAppSelector((state) => state.reader.history);
-  const historyIndex = useAppSelector((state) => state.reader.historyIndex);
+  const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
+  const currentPath = useAppSelector(
+    (state) => state.reader.history[state.reader.historyIndex] ?? "",
+  );
+  const canGoBack = useAppSelector((state) => state.reader.historyIndex > 0);
+  const canGoForward = useAppSelector(
+    (state) => state.reader.history.length - state.reader.historyIndex > 1,
+  );
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const isSpreadShifted = useAppSelector((state) => state.reader.isSpreadShifted);
   const {
@@ -43,8 +48,6 @@ export default function ReaderToolbar() {
     toggle: toggleBookmark,
   } = useBookmarkToggle();
   const dispatch = useAppDispatch();
-
-  const currentPath = history[historyIndex] ?? "";
 
   // A novel reports its own direction and cannot be switched; comics follow the setting.
   const isRtl = useReadingDirection() === "rtl";
@@ -69,11 +72,11 @@ export default function ReaderToolbar() {
       dispatch(
         updateSettings({
           key: "reader",
-          value: { comic: { enableSpread: !readerSettings.comic.enableSpread } },
+          value: { comic: { enableSpread: !enableSpread } },
         }),
       );
     },
-    [dispatch, readerSettings.comic.enableSpread],
+    [dispatch, enableSpread],
   );
 
   const handleShiftSpreadClicked = useCallback(() => {
@@ -129,18 +132,14 @@ export default function ReaderToolbar() {
       </Tooltip>
       <Tooltip title={t("common.back")}>
         <span>
-          <IconButton onClick={handleBackClicked} disabled={historyIndex <= 0} aria-label="back">
+          <IconButton onClick={handleBackClicked} disabled={!canGoBack} aria-label="back">
             <ArrowBack />
           </IconButton>
         </span>
       </Tooltip>
       <Tooltip title={t("common.forward")}>
         <span>
-          <IconButton
-            onClick={handleForwardClicked}
-            disabled={history.length - historyIndex <= 1}
-            aria-label="forward"
-          >
+          <IconButton onClick={handleForwardClicked} disabled={!canGoForward} aria-label="forward">
             <ArrowForward />
           </IconButton>
         </span>
@@ -179,7 +178,7 @@ export default function ReaderToolbar() {
       </Tooltip>
       <Tooltip title={t("book-reader.toggle-spread")}>
         <IconButton onClick={handleSwitchTwoPagedClicked} aria-label="toggle-two-paged">
-          {readerSettings.comic.enableSpread ? <LooksTwo /> : <LooksOne />}
+          {enableSpread ? <LooksTwo /> : <LooksOne />}
         </IconButton>
       </Tooltip>
       <Tooltip
@@ -188,7 +187,7 @@ export default function ReaderToolbar() {
         <span>
           <IconButton
             onClick={handleShiftSpreadClicked}
-            disabled={!readerSettings.comic.enableSpread}
+            disabled={!enableSpread}
             color={isSpreadShifted ? "primary" : "default"}
             aria-label="shift-spread"
           >

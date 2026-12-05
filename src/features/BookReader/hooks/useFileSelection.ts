@@ -4,20 +4,17 @@ import { useEffect } from "react";
 /**
  * Custom hook to find the name of the open book, which the file list selects.
  *
- * @param fileHistory The history of file paths.
- * @param fileHistoryIndex The current index in the file history.
+ * @param currentFile The open book's path, or `undefined` when no book is open.
  * @param setSelectedName The function to set the selected entry's name; `null` when no book
  * is open.
  */
 export function useFileSelection(
-  fileHistory: string[],
-  fileHistoryIndex: number,
+  currentFile: string | undefined,
   setSelectedName: (name: string | null) => void,
 ) {
   useEffect(() => {
     let cancelled = false;
     const initSelected = async () => {
-      const currentFile = fileHistory[fileHistoryIndex];
       if (!currentFile) {
         if (!cancelled) {
           setSelectedName(null);
@@ -37,5 +34,5 @@ export function useFileSelection(
     return () => {
       cancelled = true;
     };
-  }, [fileHistory, fileHistoryIndex, setSelectedName]);
+  }, [currentFile, setSelectedName]);
 }

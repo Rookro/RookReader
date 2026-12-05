@@ -1,5 +1,5 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
@@ -10,6 +10,7 @@ import {
   renderWithProviders,
 } from "../../../test/utils";
 import * as SettingsReducer from "../../Settings/slice";
+import { bookPathOpened } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
 
 describe("ReaderToolbar", () => {
@@ -146,6 +147,21 @@ describe("ReaderToolbar", () => {
     await user.click(forwardButton);
 
     expect(store.getState().reader.historyIndex).toBe(1);
+  });
+
+  it("shows the path of a book opened elsewhere", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.history = ["/a.zip"];
+    preloadedState.reader.historyIndex = 0;
+    const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+    act(() => {
+      store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
+    });
+
+    expect(screen.getByLabelText("container-path-input")).toHaveValue("/b.zip");
+    expect(screen.getByLabelText("back")).toBeEnabled();
+    expect(screen.getByLabelText("forward")).toBeDisabled();
   });
 
   it("should disable forward button if historyIndex is at the end", () => {
