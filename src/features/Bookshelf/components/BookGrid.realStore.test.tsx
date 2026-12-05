@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
@@ -126,6 +127,19 @@ describe("BookGrid with a real store", () => {
     });
 
     expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1 });
+  });
+
+  it("re-renders only the card whose reading progress changed", () => {
+    const { store } = renderGrid();
+    resetCounts();
+
+    act(() => {
+      store.dispatch(
+        readingProgressChanged({ bookId: 9, lastReadPageIndex: 5, cfi: null, lastOpenedAt: null }),
+      );
+    });
+
+    expect(Object.fromEntries(cardRenders)).toEqual({ 9: 1 });
   });
 
   it("re-renders only the clicked card on a Ctrl+click", () => {
