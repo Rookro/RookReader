@@ -681,6 +681,42 @@ describe("BookGrid on return to the bookshelf", () => {
     expect(focusedName()).toBe("B");
   });
 
+  it("scrolling with the wheel ends following, so a later resize keeps the scroll", () => {
+    const { grid, leave, enter } = renderVisits(reading(null));
+    fireEvent.keyDown(grid(), { key: "End" }); // F
+    leave();
+    enter();
+    mockScrollToCell.mockClear();
+
+    fireEvent.wheel(grid());
+    vi.mocked(useElementSize).mockReturnValue({ width: 800, height: 800 });
+    enter();
+
+    expect(mockScrollToCell).not.toHaveBeenCalled();
+  });
+
+  it("a key pressed while the book is loading keeps the series and scroll from moving after the load", () => {
+    const { grid, store } = renderVisits((state) => {
+      withSeries(state);
+      state.reader = {
+        ...state.reader,
+        book: null,
+        isLoading: true,
+        history: ["/current"],
+        historyIndex: 0,
+      };
+    });
+    fireEvent.keyDown(grid(), { key: "ArrowRight" });
+    expect(focusedName()).toBe("A");
+    mockScrollToCell.mockClear();
+
+    read(store, books[2]); // C, in S
+
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(mockScrollToCell).not.toHaveBeenCalled();
+    expect(focusedName()).toBe("A");
+  });
+
   it("enters with DOM focus on the grid", () => {
     renderVisits(reading(null));
     expect(document.activeElement).toBe(screen.getByTestId("book-grid-container"));

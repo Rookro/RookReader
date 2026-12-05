@@ -220,7 +220,19 @@ export default function BookGrid({
   const { registerArea, isKeyboardInUse, visitMemory, onUserInput } = useBookshelfKeyboard();
   // Whether this visit goes to the reading book (it changed while away) or to the item left.
   const follow = useFollowReadingBook(visitMemory, readingBook?.id ?? null, isReaderLoading);
-  useRevealReadingBook(follow !== false);
+  // The visit follows its target until the user's first key, pointer press or wheel: the focus,
+  // and the reveal and scroll that may still be waiting for the reader.
+  const followingRef = useRef(true);
+  const [isFollowing, setIsFollowing] = useState(true);
+  useEffect(
+    () =>
+      onUserInput(() => {
+        followingRef.current = false;
+        setIsFollowing(false);
+      }),
+    [onUserInput],
+  );
+  useRevealReadingBook(follow !== false && isFollowing);
   const readingBookIndex = useReadingBookIndex(readingBook, filteredSortedItems);
   const restoredKey = visitMemory.current.focusedItemKey;
   const restoredIndex =
@@ -256,7 +268,7 @@ export default function BookGrid({
     gridWidth,
     isReaderLoading,
     alreadyScrolled,
-    enabled: follow !== false,
+    enabled: follow !== false && isFollowing,
   });
 
   const [focus] = useState(createGridFocusStore);
@@ -371,15 +383,6 @@ export default function BookGrid({
   );
 
   // Entering a series focuses its first volume; leaving one focuses its card.
-  // The focus follows its target on entry until the user's first key or pointer press.
-  const followingRef = useRef(true);
-  useEffect(
-    () =>
-      onUserInput(() => {
-        followingRef.current = false;
-      }),
-    [onUserInput],
-  );
   const target =
     follow === null
       ? -1

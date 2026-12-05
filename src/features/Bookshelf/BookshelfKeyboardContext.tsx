@@ -44,7 +44,7 @@ export interface BookshelfKeyboardApi {
   focusArea: (area: BookshelfArea) => void;
   /** Focuses the grid; with an index, also moves the grid's focus there. */
   requestGridFocus: (index?: number) => void;
-  /** Calls the listener on each user key press (not a repeat, not a modifier alone) or pointer press while active. */
+  /** Calls the listener on each user key press (not a repeat, not a modifier alone), pointer press or wheel scroll while active. */
   onUserInput: (listener: () => void) => () => void;
   /** Kept for as long as the bookshelf is mounted, across the grid's mounts. */
   visitMemory: RefObject<BookshelfVisitMemory>;
@@ -151,6 +151,9 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       setIsKeyboardInUse(false);
       notify();
     };
+    const onWheelCapture = () => {
+      notify();
+    };
     const run: Record<BookshelfAction, () => void> = {
       showReader: () => dispatch(setActiveView("reader", true)),
       nextArea: () => cycleArea(1),
@@ -167,10 +170,12 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
     };
     window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("pointerdown", onPointerDownCapture, true);
+    window.addEventListener("wheel", onWheelCapture, { capture: true, passive: true });
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("pointerdown", onPointerDownCapture, true);
+      window.removeEventListener("wheel", onWheelCapture, true);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [isActive, dispatch, cycleArea, focusArea]);

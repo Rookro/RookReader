@@ -114,7 +114,7 @@ describe("BookshelfKeyboardProvider", () => {
     expect(screen.getByTestId("in-use")).toHaveTextContent("true");
   });
 
-  it("onUserInput fires for a key and a pointer press, not for a repeat or a lone Shift", () => {
+  it("onUserInput fires for a key, a pointer press and the wheel, not for a repeat or a lone Shift", () => {
     renderAreas(["grid"]);
     const listener = vi.fn();
     let unsubscribe = () => {};
@@ -128,11 +128,12 @@ describe("BookshelfKeyboardProvider", () => {
 
     fireEvent.keyDown(document.body, { key: "ArrowDown" });
     fireEvent.pointerDown(document.body);
-    expect(listener).toHaveBeenCalledTimes(2);
+    fireEvent.wheel(document.body);
+    expect(listener).toHaveBeenCalledTimes(3);
 
     unsubscribe();
     fireEvent.keyDown(document.body, { key: "ArrowDown" });
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it("requestGridFocus calls the grid registration's focus with the index", () => {
