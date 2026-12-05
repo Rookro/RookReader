@@ -45,6 +45,20 @@ describe("findAction", () => {
 
   it("returns null for an unbound key", () => expect(findAction(c("Enter"))).toBeNull());
 
+  it("finds L as showBookshelf, with Shift and Caps Lock", () => {
+    expect(findAction(c("L"))).toBe("showBookshelf");
+    expect(findAction(c("Shift+L"))).toBe("showBookshelf");
+    expect(findAction(c("L"), SIDE_PANE_BINDINGS)).toBe("showBookshelf");
+    expect(findAction(c("Ctrl+L"))).toBeNull();
+  });
+
+  it("matches exactly when the Shift fallback is off", () => {
+    const table = [{ combo: "Enter", action: "open" }] as const;
+    expect(findAction(c("Shift+Enter"), table, { shiftFallback: false })).toBeNull();
+    expect(findAction(c("Enter"), table, { shiftFallback: false })).toBe("open");
+    expect(findAction(c("Shift+Enter"), table)).toBe("open");
+  });
+
   it("finds the side pane's bindings and the reader's F6", () => {
     expect(findAction(c("Ctrl+Tab"), SIDE_PANE_BINDINGS)).toBe("nextSidePanel");
     expect(findAction(c("Ctrl+Shift+Tab"), SIDE_PANE_BINDINGS)).toBe("previousSidePanel");

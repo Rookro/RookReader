@@ -60,8 +60,9 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
   } | null>(null);
 
   const handleReturnToReaderClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(setActiveView("reader"));
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      // A button pressed with Enter or Space clicks with detail 0.
+      dispatch(setActiveView("reader", e.detail === 0));
     },
     [dispatch],
   );

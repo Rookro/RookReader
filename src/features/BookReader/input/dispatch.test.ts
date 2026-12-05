@@ -33,6 +33,7 @@ const commonActions = (): Record<CommonAction, () => void> => ({
   focusReader: vi.fn(),
   nextSidePanel: vi.fn(),
   previousSidePanel: vi.fn(),
+  showBookshelf: vi.fn(),
 });
 
 const sidePane = (
@@ -82,6 +83,27 @@ const at = <T extends { event: Event }>(target: EventTarget, input: T): T => {
   Object.defineProperty(input.event, "target", { value: target });
   return input;
 };
+
+describe("dispatchReaderInput: L", () => {
+  it("switches to the bookshelf with L, once per press", () => {
+    const common = commonActions();
+    const input = key("l");
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    const repeat = key("l", { repeat: true });
+    expect(dispatchReaderInput(repeat, { ...ctx, common })).toBe(true);
+    expect(repeat.event.defaultPrevented).toBe(true);
+    expect(common.showBookshelf).toHaveBeenCalledOnce();
+  });
+
+  it("lets the loupe win over L in a comic", () => {
+    const r = reader();
+    const common = commonActions();
+    dispatchReaderInput(key("l"), { ...ctx, loupeToggle: parseCombo("L"), reader: r, common });
+    expect(r.toggleLoupe).toHaveBeenCalledOnce();
+    expect(common.showBookshelf).not.toHaveBeenCalled();
+  });
+});
 
 describe("dispatchReaderInput: page keys and clicks", () => {
   it("turns pages left/right by direction", () => {
@@ -461,13 +483,28 @@ describe("dispatchReaderInput: side pane", () => {
     }
   });
 
-  it("does not toggle the loupe from the side pane", () => {
+  it("switches to the bookshelf with L in the side pane, never toggling the loupe", () => {
     const r = reader();
+    const common = commonActions();
     const input = at(paneElement(), key("l"));
-    expect(dispatchReaderInput(input, { ...ctx, loupeToggle: parseCombo("L"), reader: r })).toBe(
-      false,
-    );
+    expect(
+      dispatchReaderInput(input, { ...ctx, loupeToggle: parseCombo("L"), reader: r, common }),
+    ).toBe(true);
+    expect(common.showBookshelf).toHaveBeenCalledOnce();
     expect(r.toggleLoupe).not.toHaveBeenCalled();
+  });
+
+  it("leaves an unbound key in the side pane alone", () => {
+    const input = at(paneElement(), key("k"));
+    expect(dispatchReaderInput(input, ctx)).toBe(false);
+  });
+
+  it("types L into a side-pane text field instead of switching", () => {
+    const common = commonActions();
+    const input = at(paneElement("input"), key("l"));
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(common.showBookshelf).not.toHaveBeenCalled();
   });
 
   it("enters the pane with F6 from the reader", () => {

@@ -44,6 +44,7 @@ export function createBasePreloadedState(): RootState {
     settings: structuredClone(defaultSettings),
     view: {
       activeView: "reader",
+      enteredByKeyboard: false,
     },
     reader: {
       history: [],

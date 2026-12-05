@@ -31,6 +31,17 @@ describe("ReaderToolbar", () => {
     expect(store.getState().view.activeView).toBe("bookshelf");
   });
 
+  it("tells the bookshelf whether its button was pressed from the keyboard", () => {
+    const { store } = renderWithProviders(<ReaderToolbar />);
+    const libraryButton = screen.getByRole("button", { name: "library" });
+
+    fireEvent.click(libraryButton, { detail: 0 });
+    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+
+    fireEvent.click(libraryButton, { detail: 1 });
+    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
+  });
+
   it("should dispatch goBackBookHistory when back button is clicked", async () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.history = ["/path/1", "/path/2"];

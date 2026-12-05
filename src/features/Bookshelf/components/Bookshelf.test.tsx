@@ -172,7 +172,11 @@ vi.mock("../../MainView/slice", async () => {
     ...actual,
     // `type` too: slices register the action creator in their extraReducers.
     setActiveView: Object.assign(
-      vi.fn((payload: string) => ({ type: "view/setActiveView", payload })),
+      vi.fn((payload: string, byKeyboard = false) => ({
+        type: "view/setActiveView",
+        payload,
+        meta: { byKeyboard },
+      })),
       { type: "view/setActiveView" },
     ),
   };

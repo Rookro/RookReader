@@ -46,23 +46,23 @@ describe("i18n configuration", () => {
 
   it("should translate keys correctly in en-US", async () => {
     await i18n.changeLanguage("en-US");
-    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("Move to Bookshelf");
+    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("Move to Bookshelf (L)");
   });
 
   it("should translate keys correctly in ja-JP", async () => {
     await i18n.changeLanguage("ja-JP");
-    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("本棚画面に移動する");
+    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("本棚画面に移動する (L)");
   });
 
   it("should fallback to en-US for unknown languages", async () => {
     // Using a language not defined in resources
     await i18n.changeLanguage("fr");
-    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("Move to Bookshelf");
+    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("Move to Bookshelf (L)");
   });
 
   it("should use ja-JP when language is set to 'ja'", async () => {
     await i18n.changeLanguage("ja");
-    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("本棚画面に移動する");
+    expect(i18n.t("book-reader.move-to-bookshelf")).toBe("本棚画面に移動する (L)");
   });
 });
 

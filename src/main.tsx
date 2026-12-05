@@ -45,6 +45,7 @@ const initializeAndRender = async () => {
       settings,
       view: {
         activeView: settings.startup.initialView,
+        enteredByKeyboard: false,
       },
     };
 

@@ -1,4 +1,5 @@
 import { useAppDispatch, useAppSelector } from "../../../store/store";
+import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
@@ -56,5 +57,8 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
     focusReader: returnToReader,
     nextSidePanel: () => switchPanel(1),
     previousSidePanel: () => switchPanel(-1),
+    showBookshelf: () => {
+      dispatch(setActiveView("bookshelf", true));
+    },
   };
 };

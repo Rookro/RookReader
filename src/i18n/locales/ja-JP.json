@@ -9,7 +9,7 @@
     "close": "閉じる"
   },
   "book-reader": {
-    "move-to-bookshelf": "本棚画面に移動する",
+    "move-to-bookshelf": "本棚画面に移動する (L)",
     "drop-to-open": "ドロップしてリーダーで開く",
     "empty-state": {
       "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
@@ -165,7 +165,7 @@
     "search-placeholder": "タイトルで検索…",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
-    "return-to-reader": "読書に戻る",
+    "return-to-reader": "読書に戻る (L)",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
       "small": "小",

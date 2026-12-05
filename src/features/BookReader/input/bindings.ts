@@ -22,15 +22,16 @@ export type CommonAction =
   | "focusSidePane"
   | "focusReader"
   | "nextSidePanel"
-  | "previousSidePanel";
+  | "previousSidePanel"
+  | "showBookshelf";
 
 /** An action the reader performs on a key or mouse button. */
 export type ReaderAction = PageAction | CommonAction;
 
 /** A key or button combo, in the loupe's notation, bound to an action. */
-export interface Binding {
+export interface Binding<A extends string = ReaderAction> {
   combo: string;
-  action: ReaderAction;
+  action: A;
 }
 
 /** The reader's built-in bindings. */
@@ -53,6 +54,7 @@ export const READER_BINDINGS: readonly Binding[] = [
   { combo: "MouseBack", action: "historyBack" },
   { combo: "MouseForward", action: "historyForward" },
   { combo: "F6", action: "focusSidePane" },
+  { combo: "L", action: "showBookshelf" },
 ];
 
 /** The bindings of keys pressed in the side pane, where no reader binding applies. */
@@ -61,6 +63,7 @@ export const SIDE_PANE_BINDINGS: readonly Binding[] = [
   { combo: "Escape", action: "focusReader" },
   { combo: "Ctrl+Tab", action: "nextSidePanel" },
   { combo: "Ctrl+Shift+Tab", action: "previousSidePanel" },
+  { combo: "L", action: "showBookshelf" },
 ];
 
 /** A click binding: a button, optionally limited to a horizontal range of the reading area. */
@@ -116,21 +119,21 @@ export const REPEATABLE_ACTIONS: ReadonlySet<ReaderAction> = new Set<ReaderActio
   "lastPage",
 ]);
 
-interface ParsedBinding {
+interface ParsedBinding<A extends string> {
   combo: Combo;
-  action: ReaderAction;
+  action: A;
 }
 
-const parseBindings = (bindings: readonly Binding[]): ParsedBinding[] =>
+const parseBindings = <A extends string>(bindings: readonly Binding<A>[]): ParsedBinding<A>[] =>
   bindings.flatMap(({ combo, action }) => {
     const parsed = parseCombo(combo);
     return parsed ? [{ combo: parsed, action }] : [];
   });
 
-const parsedTables = new Map<readonly Binding[], ParsedBinding[]>();
+const parsedTables = new WeakMap<readonly Binding<string>[], ParsedBinding<string>[]>();
 
-const parsedTable = (bindings: readonly Binding[]): ParsedBinding[] => {
-  let table = parsedTables.get(bindings);
+const parsedTable = <A extends string>(bindings: readonly Binding<A>[]): ParsedBinding<A>[] => {
+  let table = parsedTables.get(bindings) as ParsedBinding<A>[] | undefined;
   if (!table) {
     table = parseBindings(bindings);
     parsedTables.set(bindings, table);
@@ -140,24 +143,32 @@ const parsedTable = (bindings: readonly Binding[]): ParsedBinding[] => {
 
 /**
  * Finds the action bound to an input: an exact match first (so a Shift binding wins), then, for an
- * input with only Shift held, the binding without Shift.
+ * input with only Shift held and unless `shiftFallback` is false, the binding without Shift.
  *
  * @param input - The combo of a keydown or mousedown.
  * @param bindings - The table to search; the reader's built-in bindings by default.
+ * @param options - `shiftFallback`: whether Shift may be ignored (default true).
  * @returns The bound action, or null when nothing matches.
  */
-export const findAction = (
+export function findAction(input: Combo): ReaderAction | null;
+export function findAction<A extends string>(
   input: Combo,
-  bindings: readonly Binding[] = READER_BINDINGS,
-): ReaderAction | null => {
+  bindings: readonly Binding<A>[],
+  options?: { shiftFallback?: boolean },
+): A | null;
+export function findAction(
+  input: Combo,
+  bindings: readonly Binding<string>[] = READER_BINDINGS,
+  { shiftFallback = true }: { shiftFallback?: boolean } = {},
+): string | null {
   const table = parsedTable(bindings);
   const exact = table.find((b) => sameCombo(b.combo, input));
   if (exact) {
     return exact.action;
   }
-  if (!input.shift || input.ctrl || input.alt || input.meta) {
+  if (!shiftFallback || !input.shift || input.ctrl || input.alt || input.meta) {
     return null;
   }
   const unshifted = { ...input, shift: false };
   return table.find((b) => sameCombo(b.combo, unshifted))?.action ?? null;
-};
+}
