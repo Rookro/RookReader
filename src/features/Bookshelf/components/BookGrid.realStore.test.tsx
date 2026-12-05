@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
@@ -35,7 +35,7 @@ vi.mock("./BookshelfToolbar", () => ({
     return null;
   },
 }));
-vi.mock("../../../hooks/useResizeObserver");
+vi.mock("../../../hooks/useElementSize");
 // Shows which dialog is open and on which books.
 vi.mock("./Dialog/BookshelfDialogs", () => ({
   default: ({
@@ -86,7 +86,7 @@ const resetCounts = () => {
 describe("BookGrid with a real store", () => {
   beforeEach(() => {
     resetCounts();
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
   });
 
   it("re-renders only the two cards a focus move touches", () => {

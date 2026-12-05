@@ -2,7 +2,7 @@ import { ThemeProvider } from "@mui/material";
 import { render as baseRender, type RenderOptions, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
@@ -17,7 +17,7 @@ const mockScrollToCell = vi.fn();
 
 vi.mock("../../../store/store");
 vi.mock("../hooks/useBookshelfDialogs");
-vi.mock("../../../hooks/useResizeObserver");
+vi.mock("../../../hooks/useElementSize");
 vi.mock("../slice", async (importOriginal) => await importOriginal<typeof import("../slice")>());
 vi.mock("../seriesSlice", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../seriesSlice")>();
@@ -105,7 +105,7 @@ describe("BookGrid auto-scroll latch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
     vi.mocked(useBookshelfDialogs).mockReturnValue({
       dialogType: null,
       selectedBookIds: [],
@@ -154,7 +154,7 @@ describe("BookGrid auto-scroll latch", () => {
 
     // Container width not measured yet (0): the effect must bail without scrolling
     // and without latching.
-    vi.mocked(useResizeObserver).mockReturnValue(0);
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
 
     const { rerender } = render(<BookGrid />);
 
@@ -164,7 +164,7 @@ describe("BookGrid auto-scroll latch", () => {
     });
 
     // Width arrives; because the latch was not set, the scroll now runs.
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
     rerender(<BookGrid />);
 
     await waitFor(() => {

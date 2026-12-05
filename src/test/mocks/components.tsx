@@ -51,8 +51,14 @@ vi.mock("react-window", () => ({
   Grid: ({
     cellComponent: Cell,
     cellProps,
+    defaultWidth,
+    defaultHeight,
+    defaultScrollTop,
   }: {
     cellComponent: ComponentType<Record<string, unknown>>;
+    defaultWidth?: number;
+    defaultHeight?: number;
+    defaultScrollTop?: number;
     cellProps: {
       books?: BookWithState[];
       items?: { type: string; data: { id: number } }[];
@@ -61,7 +67,12 @@ vi.mock("react-window", () => ({
   }) => {
     const list = cellProps.items ?? cellProps.books ?? [];
     return (
-      <div data-testid="virtualized-grid">
+      <div
+        data-testid="virtualized-grid"
+        data-default-width={defaultWidth}
+        data-default-height={defaultHeight}
+        data-default-scroll-top={defaultScrollTop}
+      >
         {list.map((item, index: number) => {
           const id =
             typeof item === "object" && item !== null && "type" in item && item.type === "series"

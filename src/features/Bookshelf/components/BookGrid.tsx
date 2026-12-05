@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
-import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
@@ -34,6 +34,9 @@ import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
+
+/** Space below the last row, so the floating buttons and the action bar do not cover it. */
+const GRID_BOTTOM_PADDING = 60;
 
 const GRID_SIZES = [
   { width: 140, height: 220 },
@@ -100,8 +103,14 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
   const filteredSortedItems = useAppSelector(selectGridItems);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const containerWidth = useResizeObserver(containerRef, 100, isLayoutReady);
-  const isGridReady = isLayoutReady && containerWidth > 0;
+  const { width: containerWidth, height: containerHeight } = useElementSize(
+    containerRef,
+    100,
+    isLayoutReady,
+  );
+  // react-window measures its content box, which the bottom padding is not part of.
+  const viewportHeight = Math.max(containerHeight - GRID_BOTTOM_PADDING, 0);
+  const isGridReady = isLayoutReady && containerWidth > 0 && viewportHeight > 0;
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const {
@@ -327,10 +336,10 @@ export default function BookGrid({ onBookSelect, isLayoutReady = true }: BookGri
                   rowHeight={rowHeight}
                   cellProps={cellProps}
                   overscanCount={2}
-                  style={{
-                    // Prevent overlap with bottom floating buttons and action bar
-                    paddingBottom: "60px",
-                  }}
+                  // Its real size from the first render, so its first frame is laid out right.
+                  defaultWidth={gridWidth}
+                  defaultHeight={viewportHeight}
+                  style={{ paddingBottom: GRID_BOTTOM_PADDING }}
                 />
               </GridFocusContext.Provider>
             </Box>

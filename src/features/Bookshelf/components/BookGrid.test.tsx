@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { useGridCallbackRef } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useResizeObserver } from "../../../hooks/useResizeObserver";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
@@ -23,7 +23,7 @@ vi.mock("../../../store/store");
 vi.mock("../hooks/useBookshelfDialogs");
 vi.mock("../hooks/useReadingBookIndex");
 vi.mock("../hooks/useRevealReadingBook");
-vi.mock("../../../hooks/useResizeObserver");
+vi.mock("../../../hooks/useElementSize");
 vi.mock("../slice", async (importOriginal) => {
   return await importOriginal<typeof import("../slice")>();
 });
@@ -201,7 +201,7 @@ describe("BookGrid", () => {
     vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
       return selector(defaultState as unknown as RootState);
     });
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
     vi.mocked(useReadingBookIndex).mockReturnValue(-1);
     // The store BookGrid reads in its handlers is whatever state the selector mock serves.
     vi.mocked(useAppStore).mockReturnValue({
@@ -705,7 +705,7 @@ describe("BookGrid", () => {
     const book4 = createMockBookWithState({ id: 4, displayName: "D" });
 
     // 400px / 190px = 2 columns
-    vi.mocked(useResizeObserver).mockReturnValue(400);
+    vi.mocked(useElementSize).mockReturnValue({ width: 400, height: 800 });
 
     vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
       return selector({
@@ -903,17 +903,17 @@ describe("BookGrid", () => {
         collection: { ...defaultState.collection, books: [book] },
       } as unknown as RootState);
     });
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
 
     const { rerender } = render(<BookGrid isLayoutReady={false} />);
 
-    expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, false);
+    expect(useElementSize).toHaveBeenLastCalledWith(expect.any(Object), 100, false);
     expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
     expect(screen.queryByText("Deferred Book")).not.toBeInTheDocument();
 
     rerender(<BookGrid isLayoutReady={true} />);
 
-    expect(useResizeObserver).toHaveBeenLastCalledWith(expect.any(Object), 100, true);
+    expect(useElementSize).toHaveBeenLastCalledWith(expect.any(Object), 100, true);
     expect(screen.getByText("Deferred Book")).toBeInTheDocument();
   });
 
@@ -925,14 +925,14 @@ describe("BookGrid", () => {
         collection: { ...defaultState.collection, books: [book] },
       } as unknown as RootState);
     });
-    vi.mocked(useResizeObserver).mockReturnValue(0);
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
 
     const { rerender } = render(<BookGrid />);
 
     expect(screen.getByTestId("book-grid-container")).toBeInTheDocument();
     expect(screen.queryByText("Hidden Book")).not.toBeInTheDocument();
 
-    vi.mocked(useResizeObserver).mockReturnValue(1000);
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
     rerender(<BookGrid />);
 
     expect(screen.getByText("Hidden Book")).toBeInTheDocument();
@@ -946,15 +946,54 @@ describe("BookGrid", () => {
         collection: { ...defaultState.collection, books: [book] },
       } as unknown as RootState);
     });
-    vi.mocked(useResizeObserver).mockReturnValue(5);
+    vi.mocked(useElementSize).mockReturnValue({ width: 5, height: 800 });
 
     render(<BookGrid />);
 
     expect(screen.getByText("Narrow Book")).toBeInTheDocument();
   });
 
+  it("does not render the grid until the height leaves room below the padding", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Short Book" });
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 60 });
+
+    const { rerender } = render(<BookGrid />);
+    expect(screen.queryByText("Short Book")).not.toBeInTheDocument();
+
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+    rerender(<BookGrid />);
+    expect(screen.getByText("Short Book")).toBeInTheDocument();
+  });
+
+  it("gives the grid its measured viewport from the first render", () => {
+    const book = createMockBookWithState({ id: 1, displayName: "Sized Book" });
+    vi.mocked(useAppSelector).mockImplementation(<T,>(selector: (state: RootState) => T): T => {
+      return selector({
+        ...defaultState,
+        collection: { ...defaultState.collection, books: [book] },
+      } as unknown as RootState);
+    });
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+
+    render(<BookGrid />);
+
+    const grid = screen.getByTestId("virtualized-grid");
+    expect(grid).toHaveAttribute(
+      "data-default-width",
+      String(1000 - testTheme.customScrollbar.width),
+    );
+    // The bottom padding is outside react-window's content box.
+    expect(grid).toHaveAttribute("data-default-height", "740");
+  });
+
   it("still renders loading and empty states while layout or width is not ready", () => {
-    vi.mocked(useResizeObserver).mockReturnValue(0);
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
 
     const { rerender } = render(<BookGrid isLayoutReady={false} />);
     expect(screen.getByText("bookshelf.no-books")).toBeInTheDocument();
@@ -978,7 +1017,7 @@ describe("BookGrid", () => {
         collection: { ...defaultState.collection, books: [book] },
       } as unknown as RootState);
     });
-    vi.mocked(useResizeObserver).mockReturnValue(0);
+    vi.mocked(useElementSize).mockReturnValue({ width: 0, height: 0 });
 
     const mockedGridRef = vi.mocked(useGridCallbackRef);
     const previousImpl = mockedGridRef.getMockImplementation();

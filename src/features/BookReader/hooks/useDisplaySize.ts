@@ -32,9 +32,8 @@ const measure = (element: HTMLElement, ratio: number): DisplaySize => {
 /**
  * Measures the element the pages are drawn into, in device pixels.
  *
- * Separate from {@link useResizeObserver}, which reports CSS width only and is shared
- * with the bookshelf: a page is fitted on both axes, and it is device pixels that decide
- * whether the browser has to scale it.
+ * Separate from {@link useElementSize}, which reports CSS pixels and is shared with the
+ * bookshelf: it is device pixels that decide whether the browser has to scale a page.
  *
  * The whole area, in two-page view too, where each page gets half the width. Reporting
  * the half instead would halve the resolution of covers and landscape spreads, which
