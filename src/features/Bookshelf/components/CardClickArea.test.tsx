@@ -19,6 +19,20 @@ describe("CardClickArea", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it("starts no ripple for a right press, and a context menu ends a running one", () => {
+    const { container } = renderWithProviders(
+      <CardClickArea onClick={vi.fn()}>content</CardClickArea>,
+    );
+    const area = screen.getByText("content");
+
+    fireEvent.mouseDown(area, { button: 2 });
+    expect(container.querySelector(".MuiTouchRipple-ripple")).toBeNull();
+
+    fireEvent.mouseDown(area, { button: 0 });
+    fireEvent.contextMenu(area);
+    expect(container.querySelector(".MuiTouchRipple-childLeaving")).not.toBeNull();
+  });
+
   it("has no role and no tabIndex", () => {
     const { container } = renderWithProviders(
       <CardClickArea onClick={vi.fn()}>content</CardClickArea>,

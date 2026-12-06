@@ -28,9 +28,16 @@ export default function CardClickArea({ onClick, sx, children }: CardClickAreaPr
   return (
     <Box
       onClick={onClick}
-      onMouseDown={(e) => ripple.current?.start(e)}
+      // Only the primary button clicks; a context menu or a drag takes the release away.
+      onMouseDown={(e) => {
+        if (e.button === 0) {
+          ripple.current?.start(e);
+        }
+      }}
       onMouseUp={(e) => ripple.current?.stop(e)}
       onMouseLeave={(e) => ripple.current?.stop(e)}
+      onContextMenu={(e) => ripple.current?.stop(e)}
+      onDragLeave={(e) => ripple.current?.stop(e)}
       sx={[
         {
           position: "relative",
