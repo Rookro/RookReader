@@ -24,7 +24,7 @@ import { api } from "../../../../bindings/api";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
 import { sortBySeriesOrder } from "../../../../utils/BookSortUtils";
-import { markSyntheticKeyEvent } from "../../BookshelfKeyboardContext";
+import { markSyntheticKeyEvent } from "../../../../utils/syntheticKeyEvent";
 import { updateSeriesOrdersThunk } from "../../seriesSlice";
 import SortableBookItem from "./SortableBookItem";
 
