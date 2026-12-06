@@ -692,6 +692,40 @@ describe("BookGrid on return to the bookshelf", () => {
     expect(focusedName()).toBe("B");
   });
 
+  it("a changed reading book not on the bookshelf scrolls the item left into view", () => {
+    const { grid, store, leave, enter } = renderVisits(reading(null));
+    fireEvent.keyDown(grid(), { key: "End" }); // F, row 1, column 0 of 5
+    leave();
+    read(store, createMockBookWithState({ id: 999, displayName: "Elsewhere", seriesId: null }));
+    mockScrollToCell.mockClear();
+    enter();
+
+    expect(focusedName()).toBe("F");
+    expect(mockScrollToCell).toHaveBeenCalledWith(
+      expect.objectContaining({ rowIndex: 1, columnIndex: 0 }),
+    );
+  });
+
+  it("leaving a series that shows nothing scrolls its card into view once the grid is back", () => {
+    const { grid, store } = renderVisits((state) => {
+      withSeries(state);
+      reading(null)(state);
+      // "S" names the series but none of its volumes, so the open series shows nothing.
+      state.series.selectedId = 50;
+      state.collection.searchText = "S";
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    mockScrollToCell.mockClear();
+
+    fireEvent.keyDown(grid(), { key: "Backspace" });
+
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(focusedName()).toBe("Series: S, 2 books");
+    expect(mockScrollToCell).toHaveBeenCalledWith(
+      expect.objectContaining({ rowIndex: 0, columnIndex: 0 }),
+    );
+  });
+
   it("scrolling with the wheel ends following, so a later resize keeps the scroll", () => {
     const { grid, leave, enter } = renderVisits(reading(null));
     fireEvent.keyDown(grid(), { key: "End" }); // F

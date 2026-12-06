@@ -398,11 +398,12 @@ export default function BookGrid({
       return;
     }
     focus.setFocusedIndex(target);
-    // The saved offset may not show the item left; "smart" leaves a visible one alone.
-    if (follow === false) {
+    // The saved offset may not show the item left (or the first item, when the reading book is
+    // not listed); "smart" leaves a visible one alone.
+    if (follow === false || readingBookIndex < 0) {
       scrollToIndex(target);
     }
-  }, [target, follow, focus, scrollToIndex]);
+  }, [target, follow, readingBookIndex, focus, scrollToIndex]);
 
   // DOM focus goes to the grid on entry, by key or by mouse; only the ring depends on the keyboard.
   useEffect(() => {
@@ -437,7 +438,8 @@ export default function BookGrid({
   }, [seriesId]);
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
-    if (!pending || filteredSortedItems.length === 0) {
+    // Waits for the grid too: leaving a series that showed nothing mounts it a render later.
+    if (!pending || filteredSortedItems.length === 0 || !grid) {
       return;
     }
     pendingFocus.current = null;
@@ -453,7 +455,7 @@ export default function BookGrid({
       focus.setFocusedIndex(index);
       scrollToIndex(index);
     }
-  }, [filteredSortedItems, focus, scrollToIndex]);
+  }, [filteredSortedItems, grid, focus, scrollToIndex]);
 
   const handleOpenBook = useCallback((book: BookWithState) => {
     onBookSelectRef.current?.(book);

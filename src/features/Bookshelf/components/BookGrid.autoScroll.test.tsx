@@ -84,6 +84,9 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
     ...options,
   });
 
+// The reading book's scroll; the focus's own "smart" scrolls do not jump.
+const toReadingBook = expect.objectContaining({ behavior: "instant" });
+
 describe("BookGrid auto-scroll latch", () => {
   const mockDispatch = vi.fn();
   const baseState = {
@@ -140,9 +143,9 @@ describe("BookGrid auto-scroll latch", () => {
 
     const { rerender } = render(<BookGrid />);
 
-    // No scroll yet: the reading book has not resolved into the list.
+    // No scroll to the reading book yet: it has not resolved into the list.
     await waitFor(() => {
-      expect(mockScrollToCell).not.toHaveBeenCalled();
+      expect(mockScrollToCell).not.toHaveBeenCalledWith(toReadingBook);
     });
 
     // Books finish loading; the reading book now appears in the list.
@@ -151,7 +154,7 @@ describe("BookGrid auto-scroll latch", () => {
 
     // The latch was not set on the first run, so a later run scrolls to the book.
     await waitFor(() => {
-      expect(mockScrollToCell).toHaveBeenCalled();
+      expect(mockScrollToCell).toHaveBeenCalledWith(toReadingBook);
     });
   });
 
@@ -191,7 +194,7 @@ describe("BookGrid auto-scroll latch", () => {
     render(<BookGrid />);
 
     await waitFor(() => {
-      expect(mockScrollToCell).not.toHaveBeenCalled();
+      expect(mockScrollToCell).not.toHaveBeenCalledWith(toReadingBook);
     });
   });
 });
