@@ -14,7 +14,10 @@ const SelectionActionBar = memo(function SelectionActionBar() {
   const selectionCount = useAppSelector(selectSelectionCount);
 
   const openOnSelection = (type: BookDialogType) =>
-    openDialog(type, selectSelectedBooks(store.getState()));
+    openDialog(type, selectSelectedBooks(store.getState()), {
+      onSelection: true,
+      origin: { kind: "actionBar" },
+    });
 
   return (
     <FloatingActionBar

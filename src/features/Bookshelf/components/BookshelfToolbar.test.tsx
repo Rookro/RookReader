@@ -459,7 +459,7 @@ describe("BookshelfToolbar", () => {
     const editOrderButton = screen.getByText(i18n.t("bookshelf.series.edit-order.title"));
     await user.click(editOrderButton);
 
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1);
+    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1, { kind: "pointer" });
   });
   it("should reflect the stored sort order rather than only its initial value", () => {
     const preloadedState = createBasePreloadedState();

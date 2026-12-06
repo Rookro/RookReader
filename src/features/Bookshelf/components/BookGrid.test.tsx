@@ -54,7 +54,9 @@ vi.mock("./BookshelfToolbar", () => ({
         <button
           type="button"
           data-testid="context-open-dialog"
-          onClick={() => openDialog("set-collections", [])}
+          onClick={() =>
+            openDialog("set-collections", [], { onSelection: false, origin: { kind: "pointer" } })
+          }
         >
           Context Open
         </button>
@@ -118,7 +120,7 @@ vi.mock("./Dialog/BookshelfDialogs", () => ({
   }: {
     dialogType: string | null;
     editSeriesOrderSeriesId: number | null;
-    onBookDialogClose: () => void;
+    onBookDialogClose: (outcome: "confirmed" | "cancelled") => void;
     onEditSeriesOrderClose: () => void;
   }) => (
     <div
@@ -126,8 +128,19 @@ vi.mock("./Dialog/BookshelfDialogs", () => ({
       data-dialog-type={dialogType ?? ""}
       data-series-id={editSeriesOrderSeriesId ?? ""}
     >
-      <button type="button" data-testid="book-dialog-close" onClick={onBookDialogClose}>
-        Close
+      <button
+        type="button"
+        data-testid="book-dialog-cancel"
+        onClick={() => onBookDialogClose("cancelled")}
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        data-testid="book-dialog-confirm"
+        onClick={() => onBookDialogClose("confirmed")}
+      >
+        Confirm
       </button>
       <button type="button" data-testid="edit-series-order-close" onClick={onEditSeriesOrderClose}>
         Close
@@ -193,6 +206,8 @@ describe("BookGrid", () => {
     dialogBooks: [],
     dialogBookIds: [],
     editSeriesOrderSeriesId: null,
+    dialogOnSelection: false,
+    dialogOrigin: { kind: "pointer" },
     openDialog: mockOpenDialog,
     openEditSeriesOrderDialog: mockOpenEditSeriesOrderDialog,
     closeDialog: mockCloseDialog,
@@ -412,16 +427,17 @@ describe("BookGrid", () => {
     expect(mockDispatch).toHaveBeenCalledWith(clearBookSelection());
 
     fireEvent.click(screen.getByText("Add to Bookshelf"));
-    expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", [book]);
+    const fromBar = { onSelection: true, origin: { kind: "actionBar" } };
+    expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", [book], fromBar);
 
     fireEvent.click(screen.getByText("Set Tags"));
-    expect(mockOpenDialog).toHaveBeenCalledWith("set-tags", [book]);
+    expect(mockOpenDialog).toHaveBeenCalledWith("set-tags", [book], fromBar);
 
     fireEvent.click(screen.getByText("Set Series"));
-    expect(mockOpenDialog).toHaveBeenCalledWith("set-series", [book]);
+    expect(mockOpenDialog).toHaveBeenCalledWith("set-series", [book], fromBar);
 
     fireEvent.click(screen.getByText("Delete"));
-    expect(mockOpenDialog).toHaveBeenCalledWith("delete-books", [book]);
+    expect(mockOpenDialog).toHaveBeenCalledWith("delete-books", [book], fromBar);
   });
 
   it("handles keyboard navigation", () => {
@@ -585,17 +601,33 @@ describe("BookGrid", () => {
     expect(host.dataset.seriesId).toBe("10");
   });
 
-  it("closing a book dialog also clears the selection; closing the edit-order dialog does not", () => {
-    render(<BookGrid />);
+  it("a book dialog clears the selection only when confirmed on the selection", () => {
     const clears = () =>
       mockDispatch.mock.calls.filter(([action]) => clearBookSelection.match(action)).length;
+    vi.mocked(useBookshelfDialogs).mockReturnValue({
+      ...mockDialogsValue,
+      dialogOnSelection: true,
+    } as unknown as ReturnType<typeof useBookshelfDialogs>);
+    const { unmount } = render(<BookGrid />);
 
-    fireEvent.click(screen.getByTestId("book-dialog-close"));
+    fireEvent.click(screen.getByTestId("book-dialog-cancel"));
     expect(mockCloseDialog).toHaveBeenCalledTimes(1);
+    expect(clears()).toBe(0);
+
+    fireEvent.click(screen.getByTestId("book-dialog-confirm"));
+    expect(mockCloseDialog).toHaveBeenCalledTimes(2);
     expect(clears()).toBe(1);
 
     fireEvent.click(screen.getByTestId("edit-series-order-close"));
-    expect(mockCloseDialog).toHaveBeenCalledTimes(2);
+    expect(mockCloseDialog).toHaveBeenCalledTimes(3);
+    expect(clears()).toBe(1);
+    unmount();
+
+    vi.mocked(useBookshelfDialogs).mockReturnValue(
+      mockDialogsValue as unknown as ReturnType<typeof useBookshelfDialogs>,
+    );
+    render(<BookGrid />);
+    fireEvent.click(screen.getByTestId("book-dialog-confirm"));
     expect(clears()).toBe(1);
   });
 
@@ -635,7 +667,10 @@ describe("BookGrid", () => {
     render(<BookGrid />);
 
     fireEvent.click(screen.getByTestId("context-open-dialog"));
-    expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", []);
+    expect(mockOpenDialog).toHaveBeenCalledWith("set-collections", [], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
   });
 
   it("filters books by tag", () => {

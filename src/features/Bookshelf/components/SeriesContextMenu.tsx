@@ -43,7 +43,7 @@ export default function SeriesContextMenu({ series, anchor, onClose }: SeriesCon
   };
 
   const handleEditOrder = () => {
-    openEditSeriesOrderDialog(series.id);
+    openEditSeriesOrderDialog(series.id, { kind: "pointer" });
     onClose();
   };
 

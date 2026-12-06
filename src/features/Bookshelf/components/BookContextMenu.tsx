@@ -12,6 +12,8 @@ import { useBookshelfActions } from "./BookshelfActionsContext";
 export interface BookContextMenuProps {
   /** The books the menu acts on: the selection, or the one book right-clicked */
   books: BookWithState[];
+  /** Whether `books` is the selection, which a confirmed dialog then clears */
+  onSelection: boolean;
   /** Context menu anchor position */
   anchor: ContextMenuAnchor | null;
   /** Callback to close the menu */
@@ -21,16 +23,22 @@ export interface BookContextMenuProps {
 /**
  * Context menu for the books right-clicked in the bookshelf.
  */
-export default function BookContextMenu({ books, anchor, onClose }: BookContextMenuProps) {
+export default function BookContextMenu({
+  books,
+  onSelection,
+  anchor,
+  onClose,
+}: BookContextMenuProps) {
   const { t } = useTranslation();
   const { openDialog } = useBookshelfActions();
+  const options = { onSelection, origin: { kind: "pointer" } } as const;
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-collections", books);
+          openDialog("set-collections", books, options);
           onClose();
         }}
       >
@@ -42,7 +50,7 @@ export default function BookContextMenu({ books, anchor, onClose }: BookContextM
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-series", books);
+          openDialog("set-series", books, options);
           onClose();
         }}
       >
@@ -54,7 +62,7 @@ export default function BookContextMenu({ books, anchor, onClose }: BookContextM
       <MenuItem
         dense
         onClick={() => {
-          openDialog("set-tags", books);
+          openDialog("set-tags", books, options);
           onClose();
         }}
       >
@@ -67,7 +75,7 @@ export default function BookContextMenu({ books, anchor, onClose }: BookContextM
       <MenuItem
         dense
         onClick={() => {
-          openDialog("delete-books", books);
+          openDialog("delete-books", books, options);
           onClose();
         }}
       >

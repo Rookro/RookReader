@@ -107,7 +107,7 @@ describe("SetSeriesDialog", () => {
 
     expect(api.setSeriesForBooks).toHaveBeenCalledTimes(1);
     expect(api.setSeriesForBooks).toHaveBeenCalledWith([101, 102], 2);
-    expect(defaultProps.onClose).toHaveBeenCalled();
+    expect(defaultProps.onClose).toHaveBeenCalledWith("confirmed");
   });
 
   it("should clear series when 'No Series' is selected", async () => {
@@ -196,7 +196,7 @@ describe("SetSeriesDialog", () => {
 
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    expect(defaultProps.onClose).toHaveBeenCalled();
+    expect(defaultProps.onClose).toHaveBeenCalledWith("confirmed");
     expect(api.setSeriesForBooks).not.toHaveBeenCalled();
   });
 
@@ -248,7 +248,7 @@ describe("SetSeriesDialog", () => {
 
     await user.click(screen.getByRole("button", { name: /cancel/i }));
 
-    expect(defaultProps.onClose).toHaveBeenCalled();
+    expect(defaultProps.onClose).toHaveBeenCalledWith("cancelled");
   });
 
   it("should not reset state when open becomes false", async () => {

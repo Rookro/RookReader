@@ -17,7 +17,7 @@ export interface BookshelfContextMenusProps {
   /** Receives the handle that opens the menus. */
   ref: React.Ref<BookshelfContextMenusHandle>;
   /** The books a menu opened on `book` acts on: the selection when the book is in it, else the book. */
-  targetsOf: (book: BookWithState) => BookWithState[];
+  targetsOf: (book: BookWithState) => { books: BookWithState[]; onSelection: boolean };
 }
 
 /** Where a menu is open and what it acts on; the target outlives the close. */
@@ -33,7 +33,10 @@ interface OpenMenu<T> {
  * menu's ungroup confirmation, which stays open after the menu itself closes.
  */
 export default function BookshelfContextMenus({ ref, targetsOf }: BookshelfContextMenusProps) {
-  const [bookMenu, setBookMenu] = useState<OpenMenu<BookWithState[]> | null>(null);
+  const [bookMenu, setBookMenu] = useState<OpenMenu<{
+    books: BookWithState[];
+    onSelection: boolean;
+  }> | null>(null);
   const [seriesMenu, setSeriesMenu] = useState<OpenMenu<Series> | null>(null);
 
   useImperativeHandle(
@@ -57,7 +60,8 @@ export default function BookshelfContextMenus({ ref, targetsOf }: BookshelfConte
     <>
       {bookMenu && (
         <BookContextMenu
-          books={bookMenu.target}
+          books={bookMenu.target.books}
+          onSelection={bookMenu.target.onSelection}
           anchor={bookMenu.anchor}
           onClose={() => setBookMenu((open) => open && { ...open, anchor: null })}
         />

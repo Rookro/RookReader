@@ -46,7 +46,9 @@ describe("SeriesContextMenu", () => {
 
     await user.click(screen.getByText(/Edit Series Order/i));
 
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id);
+    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id, {
+      kind: "pointer",
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 

@@ -28,7 +28,12 @@ describe("BookshelfContextMenus", () => {
       stopPropagation: vi.fn(),
     }) as unknown as React.MouseEvent;
 
-  const renderHost = (targetsOf: (book: BookWithState) => BookWithState[] = (b) => [b]) => {
+  const renderHost = (
+    targetsOf: (book: BookWithState) => { books: BookWithState[]; onSelection: boolean } = (b) => ({
+      books: [b],
+      onSelection: false,
+    }),
+  ) => {
     const actions = createMockBookshelfActions();
     const ref = createRef<BookshelfContextMenusHandle>();
     renderWithProviders(
@@ -57,16 +62,25 @@ describe("BookshelfContextMenus", () => {
     expect(e.stopPropagation).toHaveBeenCalled();
     expect(screen.getByText("Remove book")).toBeInTheDocument();
     await user.click(screen.getByText("Set tags"));
-    expect(actions.openDialog).toHaveBeenCalledWith("set-tags", [book1]);
+    expect(actions.openDialog).toHaveBeenCalledWith("set-tags", [book1], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
   });
 
   it("acts on every target the book stands for", async () => {
-    const { actions, handle, user } = renderHost(() => [book1, book2]);
+    const { actions, handle, user } = renderHost(() => ({
+      books: [book1, book2],
+      onSelection: true,
+    }));
     act(() => handle().openBookMenu(book1, rightClick()));
 
     expect(screen.getByText("Remove books")).toBeInTheDocument();
     await user.click(screen.getByText("Remove books"));
-    expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2]);
+    expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
+      onSelection: true,
+      origin: { kind: "pointer" },
+    });
   });
 
   it("acts on the book opened last when a second opens before the first closes", async () => {
@@ -75,7 +89,10 @@ describe("BookshelfContextMenus", () => {
     act(() => handle().openBookMenu(book3, rightClick()));
 
     await user.click(screen.getByText("Set tags"));
-    expect(actions.openDialog).toHaveBeenCalledExactlyOnceWith("set-tags", [book3]);
+    expect(actions.openDialog).toHaveBeenCalledExactlyOnceWith("set-tags", [book3], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
   });
 
   it("keeps the series for its ungroup confirmation after the menu closes", async () => {

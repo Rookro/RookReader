@@ -17,7 +17,7 @@ import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
-import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
+import { type DialogOutcome, useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
 import {
   itemKey,
@@ -160,6 +160,7 @@ export default function BookGrid({
     dialogBooks,
     dialogBookIds,
     editSeriesOrderSeriesId,
+    dialogOnSelection,
     openDialog,
     openEditSeriesOrderDialog,
     closeDialog,
@@ -177,11 +178,16 @@ export default function BookGrid({
     [dispatch],
   );
 
-  // A book dialog has acted on the selection; the series-order dialog has not.
-  const handleCloseDialog = useCallback(() => {
-    closeDialog();
-    dispatch(clearBookSelection());
-  }, [closeDialog, dispatch]);
+  // A confirmed book dialog has acted on the selection; a cancelled one has not.
+  const handleCloseDialog = useCallback(
+    (outcome: DialogOutcome) => {
+      closeDialog();
+      if (outcome === "confirmed" && dialogOnSelection) {
+        dispatch(clearBookSelection());
+      }
+    },
+    [closeDialog, dispatch, dialogOnSelection],
+  );
 
   const onBookSelectRef = useRef(onBookSelect);
   useLayoutEffect(() => {
@@ -654,7 +660,9 @@ export default function BookGrid({
     (book: BookWithState) => {
       const state = store.getState();
       // Acting on a selected book means acting on the whole selection.
-      return selectIsBookSelected(state, book.id) ? selectSelectedBooks(state) : [book];
+      return selectIsBookSelected(state, book.id)
+        ? { books: selectSelectedBooks(state), onSelection: true }
+        : { books: [book], onSelection: false };
     },
     [store],
   );
@@ -811,6 +819,7 @@ export default function BookGrid({
           editSeriesOrderSeriesId={editSeriesOrderSeriesId}
           onBookDialogClose={handleCloseDialog}
           onEditSeriesOrderClose={closeDialog}
+          disableRestoreFocus={false}
         />
 
         <BookshelfContextMenus ref={menusRef} targetsOf={targetsOf} />
