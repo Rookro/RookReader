@@ -25,7 +25,7 @@ describe("RookReader E2E Tests - EPUB scripts", () => {
   it("does not run scripts inside an EPUB", async () => {
     const bookshelf = $('[data-testid="bookshelf"]');
     if (await bookshelf.isDisplayed()) {
-      const returnToReaderButton = $('button[aria-label="book-reader"]');
+      const returnToReaderButton = $('[data-testid="return-to-reader"]');
       await returnToReaderButton.waitForClickable();
       await returnToReaderButton.click();
     }

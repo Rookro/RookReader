@@ -53,13 +53,11 @@ type ItemType = "collection" | "tag";
 function SectionHeading({
   title,
   addLabel,
-  addAriaLabel,
   addRef,
   onAdd,
 }: {
   title: string;
   addLabel: string;
-  addAriaLabel: string;
   addRef: RefObject<HTMLButtonElement | null>;
   onAdd: () => void;
 }) {
@@ -80,7 +78,7 @@ function SectionHeading({
           edge="end"
           size="small"
           onClick={onAdd}
-          aria-label={addAriaLabel}
+          aria-label={addLabel}
           sx={{ color: "text.secondary" }}
         >
           <Add />
@@ -246,7 +244,12 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
         }}
       >
         <Tooltip title={t("bookshelf.return-to-reader")} color="primary">
-          <IconButton onClick={handleReturnToReaderClicked} aria-label="book-reader">
+          <IconButton
+            onClick={handleReturnToReaderClicked}
+            aria-label={t("bookshelf.return-to-reader-label")}
+            aria-keyshortcuts="L"
+            data-testid="return-to-reader"
+          >
             <AutoStories />
           </IconButton>
         </Tooltip>
@@ -267,7 +270,6 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           <SectionHeading
             title={t("bookshelf.collection.title")}
             addLabel={t("bookshelf.collection.create")}
-            addAriaLabel="add-bookshelf"
             addRef={addCollectionRef}
             onAdd={onClickAddCollection}
           />
@@ -290,7 +292,6 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           <SectionHeading
             title={t("bookshelf.tag.title")}
             addLabel={t("bookshelf.tag.create")}
-            addAriaLabel="add-tag"
             addRef={addTagRef}
             onAdd={onClickAddBookTag}
           />

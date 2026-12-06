@@ -93,7 +93,12 @@ export default function FloatingActionBar({
           {t("bookshelf.remove-book", { count: selectionCount })}
         </Button>
         <Tooltip title={t("bookshelf.selection.clear")}>
-          <IconButton size="small" color="inherit" onClick={onClear} aria-label="clear-selection">
+          <IconButton
+            size="small"
+            color="inherit"
+            onClick={onClear}
+            aria-label={t("bookshelf.selection.clear")}
+          >
             <Close fontSize="small" />
           </IconButton>
         </Tooltip>

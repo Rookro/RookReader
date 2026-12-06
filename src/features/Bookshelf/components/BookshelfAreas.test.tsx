@@ -228,19 +228,19 @@ describe("the left pane from the keyboard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(tagsList()).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "add-tag" })),
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "New tag" })),
     );
   });
 
   it("Tab order: return to reader, New collection, collections, New tag, tags", async () => {
     const { user } = renderShelf();
-    act(() => screen.getByRole("button", { name: "book-reader" }).focus());
+    act(() => screen.getByRole("button", { name: "Return to reader" }).focus());
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "add-bookshelf" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New collection" }));
     await user.tab();
     expect(document.activeElement).toBe(collectionsList());
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "add-tag" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New tag" }));
     await user.tab();
     expect(document.activeElement).toBe(tagsList());
   });
@@ -265,7 +265,7 @@ describe("the left pane from the keyboard", () => {
 
   it("after the New collection dialog closes, its + button has the focus", async () => {
     const { user } = renderShelf();
-    const add = screen.getByRole("button", { name: "add-bookshelf" });
+    const add = screen.getByRole("button", { name: "New collection" });
     act(() => add.focus());
     await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();

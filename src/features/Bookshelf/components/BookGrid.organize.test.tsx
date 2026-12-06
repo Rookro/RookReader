@@ -251,7 +251,7 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
   it("the action bar's Clear selection focuses the grid", async () => {
     const { grid, store, user } = renderShelf();
     fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
-    await user.click(screen.getByRole("button", { name: "clear-selection" }));
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.selection.clear") }));
     expect(selectedCount(store)).toBe(0);
     await waitFor(() => expect(document.activeElement).toBe(grid()));
   });
@@ -477,7 +477,7 @@ describe("BookGrid organize: the action bar in the F6 cycle", () => {
   it("Clear selection from the keyboard moves the focus to the grid", async () => {
     const { grid, store, user } = renderShelf();
     fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
-    act(() => screen.getByRole("button", { name: "clear-selection" }).focus());
+    act(() => screen.getByRole("button", { name: i18n.t("bookshelf.selection.clear") }).focus());
     await user.keyboard("{Enter}");
     expect(selectedCount(store)).toBe(0);
     await waitFor(() => expect(document.activeElement).toBe(grid()));

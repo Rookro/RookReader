@@ -173,6 +173,7 @@
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",
     "return-to-reader": "Return to reader (L)",
+    "return-to-reader-label": "Return to reader",
     "grid-size-change": "Change grid size",
     "grid-size": {
       "small": "Small",
