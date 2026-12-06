@@ -188,4 +188,127 @@ describe("EditSeriesOrderDialog", () => {
       screen.getByText(i18n.t("bookshelf.series.edit-order.instructions")),
     ).toBeInTheDocument();
   });
+
+  it("reorders books from the keyboard, announces moves and drops, and saves the new order", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+    const onClose = vi.fn();
+    renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={onClose} />);
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+
+    // Give the scrollable container and each list item vertical geometry so dnd-kit's
+    // sortableKeyboardCoordinates and restrictToFirstScrollableAncestor resolve moves.
+    const listContainer = screen.getByRole("list").parentElement;
+    if (listContainer) {
+      vi.spyOn(listContainer, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+        bottom: 400,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    }
+    const items = screen.getAllByRole("listitem");
+    items.forEach((item, index) => {
+      vi.spyOn(item, "getBoundingClientRect").mockReturnValue({
+        top: index * 100,
+        bottom: index * 100 + 80,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 80,
+        x: 0,
+        y: index * 100,
+        toJSON: () => ({}),
+      });
+    });
+
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard(" ");
+    await flushSensor();
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.picked-up", { name: books[0].displayName }),
+      ),
+    ).toBeInTheDocument();
+
+    // Move down to position 2 of 2
+    await user.keyboard("{ArrowDown}");
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.moved", {
+          name: books[0].displayName,
+          position: 2,
+          total: 2,
+        }),
+      ),
+    ).toBeInTheDocument();
+
+    // Move back up to position 1 of 2 (verifies return-to-origin announces after moving)
+    await user.keyboard("{ArrowUp}");
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.moved", {
+          name: books[0].displayName,
+          position: 1,
+          total: 2,
+        }),
+      ),
+    ).toBeInTheDocument();
+
+    // Move down again and drop at position 2 of 2
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard(" ");
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.dropped", {
+          name: books[0].displayName,
+          position: 2,
+          total: 2,
+        }),
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    expect(seriesSlice.updateSeriesOrdersThunk).toHaveBeenCalledWith([2, 1]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("detaches the keyboard drag sensor if the dialog closes mid-drag", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+    const onClose = vi.fn();
+    const { rerender } = renderWithProviders(
+      <EditSeriesOrderDialog open={true} seriesId={9} onClose={onClose} />,
+    );
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard(" ");
+    await flushSensor();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    rerender(<EditSeriesOrderDialog open={false} seriesId={9} onClose={onClose} />);
+
+    // If KeyboardSensor stayed attached on document, Space would be intercepted and preventDefault() called.
+    const probe = new KeyboardEvent("keydown", { key: " ", code: "Space", cancelable: true });
+    act(() => {
+      document.dispatchEvent(probe);
+    });
+    expect(probe.defaultPrevented).toBe(false);
+  });
 });

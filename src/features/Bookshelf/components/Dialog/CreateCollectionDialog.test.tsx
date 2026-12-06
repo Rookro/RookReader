@@ -100,6 +100,11 @@ describe("CreateCollectionDialog", () => {
     const { rerender } = renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
     await user.type(field, "Comics");
+    await user.tab();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.menu-book") }),
+    ).toBeChecked();
     await user.keyboard("{Escape}");
     expect(defaultProps.onClose).toHaveBeenCalled();
     rerender(<CreateCollectionDialog {...defaultProps} open={false} />);
@@ -107,6 +112,16 @@ describe("CreateCollectionDialog", () => {
     expect(
       screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
     ).toHaveValue("");
+    expect(
+      screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.book") }),
+    ).toBeChecked();
+  });
+
+  it("ignores Esc in the name field during IME composition", () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    expect(defaultProps.onClose).not.toHaveBeenCalled();
   });
 
   it("names the close button", () => {

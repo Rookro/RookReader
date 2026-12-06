@@ -150,8 +150,22 @@ export default function EditSeriesOrderDialog({
     }
   };
 
+  const cancelDragIfActive = () => {
+    if (isDragging) {
+      // MUI Modal calls stopPropagation() on Escape before onClose, and dnd-kit's KeyboardSensor
+      // does not detach on unmount; dispatch a non-bubbling Escape on document to cancel/detach.
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+    }
+  };
+
+  const handleClose = () => {
+    cancelDragIfActive();
+    onClose();
+  };
+
   const handleSave = () => {
     if (!orderedBooks) return;
+    cancelDragIfActive();
     const orderedIds = orderedBooks.map((b) => b.id);
     dispatch(updateSeriesOrdersThunk(orderedIds));
     onClose();
@@ -162,12 +176,10 @@ export default function EditSeriesOrderDialog({
       open={open}
       onClose={(_e, reason) => {
         if (reason === "escapeKeyDown" && isDragging) {
-          // MUI Modal calls stopPropagation() on Escape before onClose, preventing the event from
-          // bubbling past the portal root to `document` where dnd-kit's sensors listen.
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+          cancelDragIfActive();
           return;
         }
-        onClose();
+        handleClose();
       }}
       disableRestoreFocus={disableRestoreFocus}
       slotProps={{ paper: { sx: { minWidth: "40%" } } }}
@@ -202,7 +214,7 @@ export default function EditSeriesOrderDialog({
         </DndContext>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={handleClose} sx={{ color: "text.secondary" }}>
           {t("bookshelf.collection.cancel-button")}
         </Button>
         <Button variant="contained" onClick={handleSave} disabled={!orderedBooks}>

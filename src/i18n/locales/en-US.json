@@ -216,6 +216,7 @@
         "title": "Set Series",
         "none": "No series",
         "search-placeholder": "Search series…",
+        "search-label": "Search series",
         "no-search-results": "No results for \"{{searchText}}\"."
       },
       "ungroup-confirm": {

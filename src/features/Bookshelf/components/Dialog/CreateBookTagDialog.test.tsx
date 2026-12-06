@@ -87,6 +87,11 @@ describe("CreateBookTagDialog", () => {
     const { rerender } = renderWithProviders(<CreateBookTagDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"));
     await user.type(field, "Comics");
+    await user.tab();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red-dark") }),
+    ).toBeChecked();
     await user.keyboard("{Escape}");
     expect(defaultProps.onClose).toHaveBeenCalled();
     rerender(<CreateBookTagDialog {...defaultProps} open={false} />);
@@ -94,6 +99,14 @@ describe("CreateBookTagDialog", () => {
     expect(screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"))).toHaveValue(
       "",
     );
+    expect(screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red") })).toBeChecked();
+  });
+
+  it("ignores Esc in the name field during IME composition", () => {
+    renderWithProviders(<CreateBookTagDialog {...defaultProps} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"));
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    expect(defaultProps.onClose).not.toHaveBeenCalled();
   });
 
   it("names the close button", () => {

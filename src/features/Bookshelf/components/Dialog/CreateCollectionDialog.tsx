@@ -97,7 +97,11 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !isComposing(e.nativeEvent) && isCreateEnabled) {
+            if (isComposing(e.nativeEvent)) {
+              if (e.key === "Escape") e.stopPropagation();
+              return;
+            }
+            if (e.key === "Enter" && isCreateEnabled) {
               e.preventDefault();
               handleCreate();
             }

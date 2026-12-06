@@ -216,6 +216,7 @@
         "title": "シリーズを設定",
         "none": "シリーズなし",
         "search-placeholder": "シリーズ名で検索…",
+        "search-label": "シリーズを検索",
         "no-search-results": "\"{{searchText}}\" に一致するシリーズはありません。"
       },
       "ungroup-confirm": {

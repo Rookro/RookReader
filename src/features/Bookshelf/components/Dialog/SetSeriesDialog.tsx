@@ -54,10 +54,13 @@ export default function SetSeriesDialog({
   const radioGroupRef = useRef<HTMLDivElement>(null);
   const createNewButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterFieldRef = useRef<"created" | "cancelled" | null>(null);
+  const sessionIdRef = useRef(0);
+  const submittingSessionRef = useRef<number | null>(null);
 
   // Reset state when dialog opens, starting from the series the books are already in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: seed only when the dialog opens.
   useEffect(() => {
+    sessionIdRef.current += 1;
     focusAfterFieldRef.current = null;
     if (open) {
       const seriesIds = new Set(books.map((book) => book.seriesId));
@@ -124,13 +127,24 @@ export default function SetSeriesDialog({
   }, [books, selectedSeriesId, dispatch, onClose]);
 
   const handleCreateSeries = useCallback(async () => {
-    if (!newSeriesName.trim()) return;
-    const result = await dispatch(addSeries(newSeriesName.trim()));
-    if (addSeries.fulfilled.match(result)) {
-      focusAfterFieldRef.current = "created";
-      setSelectedSeriesId(result.payload.id);
-      setNewSeriesName("");
-      setIsCreating(false);
+    const trimmed = newSeriesName.trim();
+    if (!trimmed) return;
+    const session = sessionIdRef.current;
+    if (submittingSessionRef.current === session) return;
+    submittingSessionRef.current = session;
+    try {
+      const result = await dispatch(addSeries(trimmed));
+      if (sessionIdRef.current !== session) return;
+      if (addSeries.fulfilled.match(result)) {
+        focusAfterFieldRef.current = "created";
+        setSelectedSeriesId(result.payload.id);
+        setNewSeriesName("");
+        setIsCreating(false);
+      }
+    } finally {
+      if (submittingSessionRef.current === session) {
+        submittingSessionRef.current = null;
+      }
     }
   }, [newSeriesName, dispatch]);
 
@@ -147,10 +161,16 @@ export default function SetSeriesDialog({
         <Box sx={{ mb: 2, mt: 1 }}>
           <OutlinedInput
             placeholder={t("bookshelf.series.set.search-placeholder")}
+            slotProps={{ input: { "aria-label": t("bookshelf.series.set.search-label") } }}
             fullWidth
             size="small"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
+            onKeyDown={(e) => {
+              if (isComposing(e.nativeEvent) && e.key === "Escape") {
+                e.stopPropagation();
+              }
+            }}
           />
         </Box>
 
@@ -200,6 +220,9 @@ export default function SetSeriesDialog({
                 value={newSeriesName}
                 onChange={(e) => setNewSeriesName(e.target.value)}
                 placeholder={t("bookshelf.series.creation.name-placeholder")}
+                slotProps={{
+                  input: { "aria-label": t("bookshelf.series.creation.name-placeholder") },
+                }}
                 autoFocus
                 onKeyDown={(e) => {
                   if (isComposing(e.nativeEvent)) {
