@@ -1,9 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../../../i18n/config";
 import { renderWithProviders } from "../../../../test/utils";
-import CreateBookTagDialog from "./CreateBookTagDialog";
+import CreateBookTagDialog, { tagColors } from "./CreateBookTagDialog";
 
 describe("CreateBookTagDialog", () => {
   const user = userEvent.setup();
@@ -42,13 +42,7 @@ describe("CreateBookTagDialog", () => {
 
     await user.type(screen.getByLabelText(/Tag name/i), "Blue Tag");
 
-    // In MUI Dialog, we have:
-    // 1 close icon button
-    // 40 color icon buttons
-    // 2 action buttons (cancel, create)
-    const buttons = screen.getAllByRole("button");
-    // The 11th color button (index 1 + 10 = 11) is Blue 500
-    await user.click(buttons[11]);
+    await user.click(screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.blue") }));
 
     await user.click(screen.getByRole("button", { name: /create/i }));
 
@@ -103,5 +97,48 @@ describe("CreateBookTagDialog", () => {
   it("names the close button", () => {
     renderWithProviders(<CreateBookTagDialog {...defaultProps} />);
     expect(screen.getByRole("button", { name: i18n.t("common.close") })).toBeInTheDocument();
+  });
+
+  it("offers the colours as one labelled radio group moved with arrows", async () => {
+    renderWithProviders(<CreateBookTagDialog {...defaultProps} />);
+    const group = screen.getByRole("radiogroup", {
+      name: i18n.t("bookshelf.tag.creation.color-title"),
+    });
+    expect(within(group).getAllByRole("radio")).toHaveLength(tagColors.length);
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red") }),
+    ).toBeChecked();
+    await user.tab();
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red") }),
+    ).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red-dark") }),
+    ).toBeChecked();
+    const preview = screen
+      .getByText(i18n.t("bookshelf.tag.creation.preview-name"))
+      .closest(".MuiChip-root");
+    expect(preview).toHaveStyle({ backgroundColor: "#D32F2F" });
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.tag.creation.cancel-button") }),
+    ).toHaveFocus();
+    await user.type(
+      screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder")),
+      "X{Enter}",
+    );
+    expect(defaultProps.onCreate).toHaveBeenCalledWith("X", "#D32F2F");
+  });
+
+  it("has an English and a Japanese name for every colour", () => {
+    for (const { id } of tagColors) {
+      expect(i18n.exists(`bookshelf.tag.colors.${id}`, { lng: "en-US", fallbackLng: false })).toBe(
+        true,
+      );
+      expect(i18n.exists(`bookshelf.tag.colors.${id}`, { lng: "ja-JP", fallbackLng: false })).toBe(
+        true,
+      );
+    }
   });
 });

@@ -1,8 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../../../i18n/config";
 import { renderWithProviders } from "../../../../test/utils";
+import { CollectionIcons } from "../CollectionIcons";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
 
 describe("CreateCollectionDialog", () => {
@@ -111,5 +112,44 @@ describe("CreateCollectionDialog", () => {
   it("names the close button", () => {
     renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
     expect(screen.getByRole("button", { name: i18n.t("common.close") })).toBeInTheDocument();
+  });
+
+  it("offers the icons as one labelled radio group moved with arrows", async () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const group = screen.getByRole("radiogroup", {
+      name: i18n.t("bookshelf.collection.creation.icon-selection-title"),
+    });
+    expect(within(group).getAllByRole("radio")).toHaveLength(CollectionIcons.length);
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.collection.icons.book") }),
+    ).toBeChecked();
+    await user.tab();
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.collection.icons.book") }),
+    ).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      within(group).getByRole("radio", { name: i18n.t("bookshelf.collection.icons.menu-book") }),
+    ).toBeChecked();
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.collection.creation.cancel-button") }),
+    ).toHaveFocus();
+    await user.type(
+      screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
+      "X{Enter}",
+    );
+    expect(defaultProps.onCreate).toHaveBeenCalledWith("X", "menu-book");
+  });
+
+  it("has an English and a Japanese name for every icon", () => {
+    for (const { key } of CollectionIcons) {
+      expect(
+        i18n.exists(`bookshelf.collection.icons.${key}`, { lng: "en-US", fallbackLng: false }),
+      ).toBe(true);
+      expect(
+        i18n.exists(`bookshelf.collection.icons.${key}`, { lng: "ja-JP", fallbackLng: false }),
+      ).toBe(true);
+    }
   });
 });

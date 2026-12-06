@@ -6,16 +6,42 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Grid,
   IconButton,
+  Radio,
+  RadioGroup,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isComposing } from "../../../BookReader/input/guards";
 import { CollectionIcons } from "../CollectionIcons";
+
+/** Visual swatch for a collection icon radio option. */
+function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) {
+  return (
+    <Box
+      sx={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        p: 1.5,
+        border: "2px solid",
+        borderColor: selected ? "primary.main" : "divider",
+        color: selected ? "primary.contrastText" : "action.active",
+        backgroundColor: selected ? "primary.main" : "background.paper",
+        borderRadius: "12px",
+        "&:hover": {
+          backgroundColor: selected ? "primary.dark" : "action.hover",
+          borderColor: selected ? "primary.dark" : "text.primary",
+        },
+      }}
+    >
+      {icon}
+    </Box>
+  );
+}
 
 /** Props for the CreateCollectionDialog component */
 export interface CreateCollectionDialogProps {
@@ -31,18 +57,18 @@ export interface CreateCollectionDialogProps {
 export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollectionDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
-  const [selectedIconIndex, setSelectedIconIndex] = useState(0);
+  const [selectedIconKey, setSelectedIconKey] = useState(CollectionIcons[0].key);
 
   const handleCreate = useCallback(() => {
-    onCreate(name, CollectionIcons[selectedIconIndex].key);
+    onCreate(name, selectedIconKey);
     setName("");
-    setSelectedIconIndex(0);
+    setSelectedIconKey(CollectionIcons[0].key);
     onClose();
-  }, [name, onCreate, onClose, selectedIconIndex]);
+  }, [name, onCreate, onClose, selectedIconKey]);
 
   const handleCancelClicked = useCallback(() => {
     setName("");
-    setSelectedIconIndex(0);
+    setSelectedIconKey(CollectionIcons[0].key);
     onClose();
   }, [onClose]);
 
@@ -91,32 +117,35 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
             padding: 0.5,
           }}
         >
-          <Grid container spacing={1}>
-            {CollectionIcons.map(({ key, icon }, index) => {
-              const isSelected = selectedIconIndex === index;
-              return (
-                <Grid key={key}>
-                  <IconButton
-                    size="large"
-                    onClick={() => setSelectedIconIndex(index)}
-                    sx={{
-                      border: "2px solid",
-                      borderColor: isSelected ? "primary.main" : "divider",
-                      color: isSelected ? "primary.contrastText" : "action.active",
-                      backgroundColor: isSelected ? "primary.main" : "background.paper",
-                      borderRadius: "12px",
-                      "&:hover": {
-                        backgroundColor: isSelected ? "primary.dark" : "action.hover",
-                        borderColor: isSelected ? "primary.dark" : "text.primary",
-                      },
-                    }}
-                  >
-                    {icon}
-                  </IconButton>
-                </Grid>
-              );
-            })}
-          </Grid>
+          <RadioGroup
+            row
+            aria-label={t("bookshelf.collection.creation.icon-selection-title")}
+            value={selectedIconKey}
+            onChange={(_e, value) => setSelectedIconKey(value)}
+            sx={{ gap: 1 }}
+          >
+            {CollectionIcons.map(({ key, icon }) => (
+              <Radio
+                key={key}
+                value={key}
+                disableRipple
+                icon={<IconSwatch icon={icon} selected={false} />}
+                checkedIcon={<IconSwatch icon={icon} selected={true} />}
+                slotProps={{
+                  input: { "aria-label": t(`bookshelf.collection.icons.${key}`) },
+                }}
+                sx={{
+                  padding: 0,
+                  borderRadius: "12px",
+                  "&.Mui-focusVisible": {
+                    outline: "2px solid",
+                    outlineColor: "text.primary",
+                    outlineOffset: 2,
+                  },
+                }}
+              />
+            ))}
+          </RadioGroup>
         </Box>
       </DialogContent>
 
