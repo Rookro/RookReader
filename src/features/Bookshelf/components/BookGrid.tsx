@@ -19,14 +19,22 @@ import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
-import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
+import {
+  itemKey,
+  shiftRangeEnd,
+  useGridKeyboardNavigation,
+} from "../hooks/useGridKeyboardNavigation";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
 import {
   clearBookSelection,
+  effectiveAnchor,
+  endShiftRun,
+  extendBookRange,
   replaceBookSelection,
+  selectAllBooks,
   selectBookRange,
   toggleBookSelection,
 } from "../selectionSlice";
@@ -332,10 +340,14 @@ export default function BookGrid({
       if (e.target === e.currentTarget) {
         containerHasFocus.current = false;
         syncRing();
+        dispatch(endShiftRun());
       }
     },
-    [syncRing],
+    [syncRing, dispatch],
   );
+  const handleContainerPointerDown = useCallback(() => {
+    dispatch(endShiftRun());
+  }, [dispatch]);
   // A focus that lands on the scroller itself (a click on its empty space) goes to the grid.
   const handleScrollerFocus = useCallback((e: React.FocusEvent) => {
     if (e.target === e.currentTarget) {
@@ -586,6 +598,30 @@ export default function BookGrid({
     return handleLeaveSeries();
   }, [dispatch, store, handleLeaveSeries]);
 
+  const handleShiftMove = useCallback(
+    (from: number, to: number) => {
+      const state = store.getState();
+      const orderedBookIds = selectOrderedBooks(state).map((b) => b.id);
+      const fromItem = filteredSortedItems[from];
+      const fromBookId = fromItem?.type === "book" ? fromItem.data.id : null;
+      const anchor = effectiveAnchor(state.bookshelfSelection, orderedBookIds, fromBookId);
+      const end = shiftRangeEnd(filteredSortedItems, to, anchor);
+      if (end !== null) {
+        dispatch(extendBookRange({ anchorFallbackId: fromBookId, endBookId: end, orderedBookIds }));
+      }
+    },
+    [dispatch, store, filteredSortedItems],
+  );
+  const handleSelectAll = useCallback(() => {
+    dispatch(selectAllBooks(selectOrderedBooks(store.getState()).map((b) => b.id)));
+  }, [dispatch, store]);
+  const handleEndShiftRun = useCallback(() => {
+    dispatch(endShiftRun());
+  }, [dispatch]);
+  // Wired in later tasks.
+  const handleDelete = useCallback((_index: number) => {}, []);
+  const handleOpenMenu = useCallback((_index: number) => {}, []);
+
   const pageRows = Math.max(1, Math.floor(viewportHeight / rowHeight));
   const { handleKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
@@ -599,6 +635,11 @@ export default function BookGrid({
     onRangeToBook: handleRangeToBook,
     onEscape: handleEscape,
     onLeaveSeries: handleLeaveSeries,
+    onShiftMove: handleShiftMove,
+    onSelectAll: handleSelectAll,
+    onDelete: handleDelete,
+    onOpenMenu: handleOpenMenu,
+    onEndShiftRun: handleEndShiftRun,
   });
 
   // The menus live in one host; the cards open them through these stable callbacks.
@@ -682,6 +723,7 @@ export default function BookGrid({
           onKeyDown={isGridReady ? handleKeyDown : undefined}
           onFocus={handleContainerFocus}
           onBlur={handleContainerBlur}
+          onPointerDown={handleContainerPointerDown}
           sx={{
             width: "100%",
             height: "100%",

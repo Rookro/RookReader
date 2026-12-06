@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { createGridFocusStore } from "../components/GridFocusContext";
 import type { GridItem } from "../utils/BookshelfUtils";
-import { itemKey, pageTarget, useGridKeyboardNavigation } from "./useGridKeyboardNavigation";
+import {
+  itemKey,
+  pageTarget,
+  shiftRangeEnd,
+  useGridKeyboardNavigation,
+} from "./useGridKeyboardNavigation";
 
 describe("pageTarget", () => {
   it("moves by whole pages in the same column, stopping at the first and last rows", () => {
@@ -26,6 +31,29 @@ describe("itemKey", () => {
   });
 });
 
+describe("shiftRangeEnd", () => {
+  const book = (id: number): GridItem => ({ type: "book", data: createMockBookWithState({ id }) });
+  const series = (id: number): GridItem => ({
+    type: "series",
+    data: createMockSeries({ id }),
+    books: [],
+  });
+
+  it("returns the focused book, or skips series cards toward the anchor", () => {
+    const items = [book(1), series(9), series(8), book(2)];
+    expect(shiftRangeEnd(items, 3, 1)).toBe(2);
+    expect(shiftRangeEnd(items, 2, 1)).toBe(1);
+    expect(shiftRangeEnd(items, 1, 2)).toBe(2);
+  });
+
+  it("returns null with no anchor, an unlisted anchor, or no book toward it", () => {
+    const items = [book(1), series(9), series(8), book(2)];
+    expect(shiftRangeEnd(items, 1, null)).toBeNull();
+    expect(shiftRangeEnd(items, 1, 7)).toBeNull();
+    expect(shiftRangeEnd([series(9), book(2)], 0, null)).toBeNull();
+  });
+});
+
 describe("useGridKeyboardNavigation", () => {
   const books = [1, 2, 3, 4, 5].map((id) => createMockBookWithState({ id }));
   const items: GridItem[] = [
@@ -39,6 +67,11 @@ describe("useGridKeyboardNavigation", () => {
     onRangeToBook: vi.fn(),
     onEscape: vi.fn(() => false),
     onLeaveSeries: vi.fn(() => false),
+    onShiftMove: vi.fn(),
+    onSelectAll: vi.fn(),
+    onDelete: vi.fn(),
+    onOpenMenu: vi.fn(),
+    onEndShiftRun: vi.fn(),
   };
 
   const container = document.createElement("div");
@@ -193,7 +226,7 @@ describe("useGridKeyboardNavigation", () => {
     expect(onSeries.preventDefault).toHaveBeenCalled();
   });
 
-  it("Shift+Enter calls onRangeToBook, Shift+ArrowDown does nothing (exact match)", () => {
+  it("Shift+Enter and Shift+Space call onRangeToBook", () => {
     const { result } = setup();
 
     press(result, "ArrowRight");
@@ -201,10 +234,99 @@ describe("useGridKeyboardNavigation", () => {
     press(result, " ", { shiftKey: true });
     expect(callbacks.onRangeToBook).toHaveBeenCalledTimes(2);
     expect(callbacks.onOpenBook).not.toHaveBeenCalled();
+  });
 
-    const shiftDown = press(result, "ArrowDown", { shiftKey: true });
-    expect(result.current.focusedIndex).toBe(0);
-    expect(shiftDown.preventDefault).not.toHaveBeenCalled();
+  it("Shift+ArrowRight moves and reports the move; a plain key ends the run", () => {
+    const { result } = setup();
+    press(result, "ArrowRight"); // focus 0
+    vi.clearAllMocks();
+
+    const e = press(result, "ArrowRight", { shiftKey: true });
+    expect(result.current.focusedIndex).toBe(1);
+    expect(callbacks.onShiftMove).toHaveBeenCalledWith(0, 1);
+    expect(callbacks.onEndShiftRun).not.toHaveBeenCalled();
+    expect(e.preventDefault).toHaveBeenCalled();
+
+    press(result, "ArrowRight");
+    expect(callbacks.onEndShiftRun).toHaveBeenCalledTimes(1);
+    press(result, "X");
+    expect(callbacks.onEndShiftRun).toHaveBeenCalledTimes(2);
+  });
+
+  it("the Shift moves report from -1 when nothing is focused", () => {
+    const { result } = setup();
+    press(result, "ArrowDown", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenCalledWith(-1, 0);
+  });
+
+  it("Shift with the arrows, Home, End, Page Up and Page Down moves like the plain keys", () => {
+    const { result } = setup({ pageRows: 1 });
+    press(result, "ArrowRight"); // focus 0
+    press(result, "ArrowDown", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(0, 2);
+    press(result, "ArrowLeft", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(2, 1);
+    press(result, "ArrowUp", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(1, 0);
+    press(result, "End", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(0, 4);
+    press(result, "Home", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(4, 0);
+    press(result, "PageDown", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(0, 2);
+    press(result, "PageUp", { shiftKey: true });
+    expect(callbacks.onShiftMove).toHaveBeenLastCalledWith(2, 0);
+    expect(callbacks.onEndShiftRun).toHaveBeenCalledTimes(1); // the first plain ArrowRight
+  });
+
+  it("a held Shift+Arrow repeats; a held Ctrl+A, Delete or menu key acts once", () => {
+    const { result } = setup();
+    press(result, "ArrowRight");
+    press(result, "ArrowRight", { shiftKey: true, repeat: true });
+    press(result, "ArrowRight", { shiftKey: true, repeat: true });
+    expect(callbacks.onShiftMove).toHaveBeenCalledTimes(2);
+
+    for (const [key, init] of [
+      ["a", { ctrlKey: true }],
+      ["Delete", {}],
+      ["ContextMenu", {}],
+      ["F10", { shiftKey: true }],
+    ] as const) {
+      const e = press(result, key, { ...init, repeat: true });
+      expect(e.preventDefault).toHaveBeenCalled();
+    }
+    expect(callbacks.onSelectAll).not.toHaveBeenCalled();
+    expect(callbacks.onDelete).not.toHaveBeenCalled();
+    expect(callbacks.onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+A, Delete, ContextMenu and Shift+F10 call their callbacks with the focused index", () => {
+    const { result } = setup();
+    press(result, "End"); // the series card at 4
+    press(result, "a", { ctrlKey: true });
+    expect(callbacks.onSelectAll).toHaveBeenCalledTimes(1);
+    press(result, "Delete");
+    expect(callbacks.onDelete).toHaveBeenCalledWith(4);
+    press(result, "ContextMenu");
+    press(result, "F10", { shiftKey: true });
+    expect(callbacks.onOpenMenu).toHaveBeenCalledTimes(2);
+    expect(callbacks.onOpenMenu).toHaveBeenCalledWith(4);
+  });
+
+  it("Ctrl+A works with nothing focused; Delete and the menu key do not", () => {
+    const { result } = setup();
+    press(result, "a", { ctrlKey: true });
+    expect(callbacks.onSelectAll).toHaveBeenCalledTimes(1);
+    press(result, "Delete");
+    press(result, "ContextMenu");
+    expect(callbacks.onDelete).not.toHaveBeenCalled();
+    expect(callbacks.onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("Shift alone does not end the run", () => {
+    const { result } = setup();
+    press(result, "Shift", { shiftKey: true });
+    expect(callbacks.onEndShiftRun).not.toHaveBeenCalled();
   });
 
   it("Esc and Backspace still work with no items", () => {

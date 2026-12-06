@@ -33,7 +33,18 @@ export type GridAction =
   | "toggle"
   | "range"
   | "escape"
-  | "leaveSeries";
+  | "leaveSeries"
+  | "selectLeft"
+  | "selectRight"
+  | "selectUp"
+  | "selectDown"
+  | "selectFirst"
+  | "selectLast"
+  | "selectPageUp"
+  | "selectPageDown"
+  | "selectAll"
+  | "delete"
+  | "menu";
 
 /** The book grid's bindings; matched exactly (no Shift fallback). */
 export const GRID_BINDINGS: readonly Binding<GridAction>[] = [
@@ -55,6 +66,18 @@ export const GRID_BINDINGS: readonly Binding<GridAction>[] = [
   { combo: "Backspace", action: "leaveSeries" },
   { combo: "Alt+ArrowLeft", action: "leaveSeries" },
   { combo: "Alt+ArrowUp", action: "leaveSeries" },
+  { combo: "Shift+ArrowLeft", action: "selectLeft" },
+  { combo: "Shift+ArrowRight", action: "selectRight" },
+  { combo: "Shift+ArrowUp", action: "selectUp" },
+  { combo: "Shift+ArrowDown", action: "selectDown" },
+  { combo: "Shift+Home", action: "selectFirst" },
+  { combo: "Shift+End", action: "selectLast" },
+  { combo: "Shift+PageUp", action: "selectPageUp" },
+  { combo: "Shift+PageDown", action: "selectPageDown" },
+  { combo: "Ctrl+A", action: "selectAll" },
+  { combo: "Delete", action: "delete" },
+  { combo: "ContextMenu", action: "menu" },
+  { combo: "Shift+F10", action: "menu" },
 ];
 
 /** Actions that act again while their key is held. */
@@ -67,4 +90,12 @@ export const REPEATABLE_GRID_ACTIONS: ReadonlySet<GridAction> = new Set<GridActi
   "last",
   "pageUp",
   "pageDown",
+  "selectLeft",
+  "selectRight",
+  "selectUp",
+  "selectDown",
+  "selectFirst",
+  "selectLast",
+  "selectPageUp",
+  "selectPageDown",
 ]);

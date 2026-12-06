@@ -32,6 +32,16 @@ export interface GridKeyboardNavigationOptions {
   onEscape: () => boolean;
   /** Backspace, Alt+Left or Alt+Up; returns whether a series was open. */
   onLeaveSeries: () => boolean;
+  /** A Shift move, after the focus moved from `from` (-1 when nothing was focused) to `to`. */
+  onShiftMove: (from: number, to: number) => void;
+  /** Ctrl+A, also with nothing focused. */
+  onSelectAll: () => void;
+  /** Delete on the focused item. */
+  onDelete: (index: number) => void;
+  /** The menu key or Shift+F10 on the focused item. */
+  onOpenMenu: (index: number) => void;
+  /** Any other key that is not only a modifier: the Shift range in progress ends. */
+  onEndShiftRun: () => void;
 }
 
 /**
@@ -74,6 +84,56 @@ export const pageTarget = (
  * @returns Its key.
  */
 export const itemKey = (item: GridItem): string => `${item.type}:${item.data.id}`;
+
+/**
+ * The book a Shift move extends the range to: the focused book, or on a series card the nearest
+ * book from it toward the anchor.
+ *
+ * @param items - The grid items in display order.
+ * @param focusIndex - The focused index.
+ * @param anchorBookId - The book the range starts from.
+ * @returns The book's id, or null when there is none or the anchor is not listed.
+ */
+export const shiftRangeEnd = (
+  items: GridItem[],
+  focusIndex: number,
+  anchorBookId: number | null,
+): number | null => {
+  const focused = items[focusIndex];
+  if (!focused) {
+    return null;
+  }
+  if (focused.type === "book") {
+    return focused.data.id;
+  }
+  const anchorIndex =
+    anchorBookId === null
+      ? -1
+      : items.findIndex((item) => item.type === "book" && item.data.id === anchorBookId);
+  if (anchorIndex === -1) {
+    return null;
+  }
+  const step = anchorIndex < focusIndex ? -1 : 1;
+  for (let i = focusIndex; i !== anchorIndex + step; i += step) {
+    const item = items[i];
+    if (item.type === "book") {
+      return item.data.id;
+    }
+  }
+  return null;
+};
+
+/** The plain move each Shift move makes. */
+const SHIFT_MOVES: Partial<Record<GridAction, GridAction>> = {
+  selectLeft: "left",
+  selectRight: "right",
+  selectUp: "up",
+  selectDown: "down",
+  selectFirst: "first",
+  selectLast: "last",
+  selectPageUp: "pageUp",
+  selectPageDown: "pageDown",
+};
 
 const moveTarget = (
   action: GridAction,
@@ -121,6 +181,11 @@ export function useGridKeyboardNavigation({
   onRangeToBook,
   onEscape,
   onLeaveSeries,
+  onShiftMove,
+  onSelectAll,
+  onDelete,
+  onOpenMenu,
+  onEndShiftRun,
 }: GridKeyboardNavigationOptions) {
   // A removed item leaves the focus at the same position.
   useEffect(() => {
@@ -136,6 +201,10 @@ export function useGridKeyboardNavigation({
       }
       const combo = comboOf(e.nativeEvent);
       const action = combo && findAction(combo, GRID_BINDINGS, { shiftFallback: false });
+      const shiftMove = action ? SHIFT_MOVES[action] : undefined;
+      if (combo && !shiftMove) {
+        onEndShiftRun();
+      }
       if (!action) {
         return;
       }
@@ -153,9 +222,13 @@ export function useGridKeyboardNavigation({
         onLeaveSeries();
         return;
       }
+      if (action === "selectAll") {
+        onSelectAll();
+        return;
+      }
 
       const focusedIndex = focus.getFocusedIndex();
-      const next = moveTarget(action, focusedIndex, {
+      const next = moveTarget(shiftMove ?? action, focusedIndex, {
         columnCount,
         pageRows,
         count: items.length,
@@ -171,6 +244,9 @@ export function useGridKeyboardNavigation({
           rowAlign: "smart",
           columnAlign: "smart",
         });
+        if (shiftMove) {
+          onShiftMove(focusedIndex, next);
+        }
         return;
       }
 
@@ -178,7 +254,11 @@ export function useGridKeyboardNavigation({
       if (!item) {
         return;
       }
-      if (action === "open") {
+      if (action === "delete") {
+        onDelete(focusedIndex);
+      } else if (action === "menu") {
+        onOpenMenu(focusedIndex);
+      } else if (action === "open") {
         if (item.type === "book") {
           onOpenBook(item.data);
         } else {
@@ -204,6 +284,11 @@ export function useGridKeyboardNavigation({
       onRangeToBook,
       onEscape,
       onLeaveSeries,
+      onShiftMove,
+      onSelectAll,
+      onDelete,
+      onOpenMenu,
+      onEndShiftRun,
     ],
   );
 
