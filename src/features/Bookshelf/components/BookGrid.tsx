@@ -13,11 +13,16 @@ import {
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
+import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
-import { type DialogOutcome, useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
+import {
+  type DialogOutcome,
+  type GridOrigin,
+  useBookshelfDialogs,
+} from "../hooks/useBookshelfDialogs";
 import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
 import {
   itemKey,
@@ -161,6 +166,7 @@ export default function BookGrid({
     dialogBookIds,
     editSeriesOrderSeriesId,
     dialogOnSelection,
+    dialogOrigin,
     openDialog,
     openEditSeriesOrderDialog,
     closeDialog,
@@ -176,17 +182,6 @@ export default function BookGrid({
       dispatch(updateSettings({ key: "bookshelf", value: { gridSize: newValue } }));
     },
     [dispatch],
-  );
-
-  // A confirmed book dialog has acted on the selection; a cancelled one has not.
-  const handleCloseDialog = useCallback(
-    (outcome: DialogOutcome) => {
-      closeDialog();
-      if (outcome === "confirmed" && dialogOnSelection) {
-        dispatch(clearBookSelection());
-      }
-    },
-    [closeDialog, dispatch, dialogOnSelection],
   );
 
   const onBookSelectRef = useRef(onBookSelect);
@@ -237,7 +232,8 @@ export default function BookGrid({
   // width so the wheel scrolls everywhere, including the empty side strips.
   const horizontalOffset = Math.max((gridWidth - columnWidth * columnCount) / 2, 0);
 
-  const { registerArea, isKeyboardInUse, visitMemory, onUserInput } = useBookshelfKeyboard();
+  const { registerArea, isKeyboardInUse, visitMemory, onUserInput, requestGridFocus } =
+    useBookshelfKeyboard();
   // Whether this visit goes to the reading book (it changed while away) or to the item left.
   const follow = useFollowReadingBook(visitMemory, readingBook?.id ?? null, isReaderLoading);
   // The visit follows its target until the user's first key, pointer press or wheel: the focus,
@@ -624,8 +620,77 @@ export default function BookGrid({
   const handleEndShiftRun = useCallback(() => {
     dispatch(endShiftRun());
   }, [dispatch]);
-  // Wired in later tasks.
-  const handleDelete = useCallback((_index: number) => {}, []);
+
+  // The focus goes back to the item a dialog came from, found again by its key.
+  const afterCommit = useAfterCommit();
+  const gridOrigin = useCallback(
+    (index: number): GridOrigin => ({ kind: "grid", key: itemKey(itemsRef.current[index]), index }),
+    [],
+  );
+  const restoreGridFocus = useCallback(
+    (origin: GridOrigin) => {
+      afterCommit(() => {
+        const items = itemsRef.current;
+        if (items.length === 0) {
+          requestGridFocus();
+          return;
+        }
+        const found = items.findIndex((item) => itemKey(item) === origin.key);
+        requestGridFocus(found !== -1 ? found : Math.min(origin.index, items.length - 1));
+      });
+    },
+    [afterCommit, requestGridFocus],
+  );
+
+  // A confirmed book dialog has acted on the selection; a cancelled one has not.
+  const handleCloseDialog = useCallback(
+    (outcome: DialogOutcome) => {
+      closeDialog();
+      const clearsSelection = outcome === "confirmed" && dialogOnSelection;
+      if (clearsSelection) {
+        dispatch(clearBookSelection());
+      }
+      if (dialogOrigin.kind === "grid") {
+        restoreGridFocus(dialogOrigin);
+      } else if (dialogOrigin.kind === "actionBar" && clearsSelection) {
+        // The bar goes away with the selection.
+        afterCommit(() => requestGridFocus());
+      }
+    },
+    [
+      closeDialog,
+      dispatch,
+      dialogOnSelection,
+      dialogOrigin,
+      restoreGridFocus,
+      afterCommit,
+      requestGridFocus,
+    ],
+  );
+  const handleCloseEditOrder = useCallback(() => {
+    closeDialog();
+    if (dialogOrigin.kind === "grid") {
+      restoreGridFocus(dialogOrigin);
+    }
+  }, [closeDialog, dialogOrigin, restoreGridFocus]);
+
+  const handleDelete = useCallback(
+    (index: number) => {
+      const item = itemsRef.current[index];
+      if (item?.type !== "book") {
+        return;
+      }
+      const state = store.getState();
+      const origin = gridOrigin(index);
+      if (state.bookshelfSelection.selectedCount > 0) {
+        openDialog("delete-books", selectSelectedBooks(state), { onSelection: true, origin });
+      } else {
+        openDialog("delete-books", [item.data], { onSelection: false, origin });
+      }
+    },
+    [store, gridOrigin, openDialog],
+  );
+  // Wired in a later task.
   const handleOpenMenu = useCallback((_index: number) => {}, []);
 
   const pageRows = Math.max(1, Math.floor(viewportHeight / rowHeight));
@@ -818,8 +883,8 @@ export default function BookGrid({
           dialogBookIds={dialogBookIds}
           editSeriesOrderSeriesId={editSeriesOrderSeriesId}
           onBookDialogClose={handleCloseDialog}
-          onEditSeriesOrderClose={closeDialog}
-          disableRestoreFocus={false}
+          onEditSeriesOrderClose={handleCloseEditOrder}
+          disableRestoreFocus={dialogOrigin.kind === "grid"}
         />
 
         <BookshelfContextMenus ref={menusRef} targetsOf={targetsOf} />
