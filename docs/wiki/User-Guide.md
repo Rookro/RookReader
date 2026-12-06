@@ -205,6 +205,11 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - `Delete` and the menu key act on the selected books when there are any, and on the focused book otherwise. On a series, they act on the series.
 - After a menu or a dialog closes, the focus is back on the book it came from, or on the book now in its place if that book is gone.
 
+In the dialogs:
+- **Set series**, collection icons and tag colors: the arrow keys move the choice; `Tab` moves to the next control.
+- `Enter` in a name field creates the collection, tag or series. In **Set series**, `Esc` in the new series field cancels only the new series.
+- **Edit Series Order**: `Tab` to a book's handle, `Space` or `Enter` to pick it up, the arrow keys to move it, `Space` or `Enter` to drop it, `Esc` to cancel the move (a second `Esc` closes the dialog).
+
 ### Series
 
 Group the volumes of the same title into a **series** with **Set series** (create a new series or pick an existing one). A series appears as a single stacked cover on the bookshelf; open it to see its volumes, and use **Edit Series Order** (in the top bar while the series is open, or by right-clicking its cover) to drag the volumes into reading order. It lists every volume of the series, including volumes that are not in the collection shown. Opening a series volume from the bookshelf lets *Auto-open Adjacent Book* follow the correct volume order, regardless of file names. Right-click the cover and choose **Ungroup series** (after a confirmation) to show the books individually again without deleting them. Choosing a collection in the left pane, even the one already shown, or deleting the collection you are in closes the open series and returns to the top of the bookshelf. Choosing a tag keeps the series open and shows only its volumes that carry the tag.

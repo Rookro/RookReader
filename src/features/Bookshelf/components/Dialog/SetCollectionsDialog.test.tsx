@@ -518,4 +518,16 @@ describe("SetCollectionsDialog", () => {
     expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("labels each checkbox with its row's name", async () => {
+    renderWithProviders(
+      <SetCollectionsDialog
+        open={true}
+        bookIds={[]}
+        availableCollections={mockCollections}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("checkbox", { name: "Shelf 1" })).toBeInTheDocument();
+  });
 });

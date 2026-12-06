@@ -7,17 +7,17 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
+  FormControlLabel,
   OutlinedInput,
   Radio,
+  RadioGroup,
+  Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BookWithState, Series } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
+import { isComposing } from "../../../BookReader/input/guards";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addSeries, updateBooksSeries } from "../../seriesSlice";
 
@@ -51,10 +51,18 @@ export default function SetSeriesDialog({
   const [searchText, setSearchText] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [newSeriesName, setNewSeriesName] = useState("");
+  const radioGroupRef = useRef<HTMLDivElement>(null);
+  const createNewButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterFieldRef = useRef<"created" | "cancelled" | null>(null);
+  const sessionIdRef = useRef(0);
+  const isSubmittingRef = useRef(false);
 
   // Reset state when dialog opens, starting from the series the books are already in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: seed only when the dialog opens.
   useEffect(() => {
+    sessionIdRef.current += 1;
+    isSubmittingRef.current = false;
+    focusAfterFieldRef.current = null;
     if (open) {
       const seriesIds = new Set(books.map((book) => book.seriesId));
       setSelectedSeriesId(
@@ -72,8 +80,36 @@ export default function SetSeriesDialog({
     return availableSeries.filter((s) => s.name.toLowerCase().includes(lowerSearch));
   }, [availableSeries, searchText]);
 
-  const handleToggle = useCallback((seriesId: number | null) => {
-    setSelectedSeriesId(seriesId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: wait until the new series row has rendered in filteredSeries before focusing it.
+  useEffect(() => {
+    if (isCreating || focusAfterFieldRef.current === null) return;
+    const reason = focusAfterFieldRef.current;
+    focusAfterFieldRef.current = null;
+    if (reason === "created") {
+      const checked = radioGroupRef.current?.querySelector<HTMLInputElement>(
+        'input[type="radio"]:checked',
+      );
+      if (checked) {
+        checked.focus();
+        return;
+      }
+    }
+    createNewButtonRef.current?.focus();
+  }, [isCreating, filteredSeries]);
+
+  const radioValue =
+    selectedSeriesId === undefined
+      ? ""
+      : selectedSeriesId === null
+        ? "none"
+        : String(selectedSeriesId);
+
+  const handleRadioChange = useCallback((value: string) => {
+    if (value === "none") {
+      setSelectedSeriesId(null);
+    } else if (value !== "") {
+      setSelectedSeriesId(Number(value));
+    }
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -92,12 +128,23 @@ export default function SetSeriesDialog({
   }, [books, selectedSeriesId, dispatch, onClose]);
 
   const handleCreateSeries = useCallback(async () => {
-    if (!newSeriesName.trim()) return;
-    const result = await dispatch(addSeries(newSeriesName.trim()));
-    if (addSeries.fulfilled.match(result)) {
-      setSelectedSeriesId(result.payload.id);
-      setNewSeriesName("");
-      setIsCreating(false);
+    const trimmed = newSeriesName.trim();
+    if (!trimmed || isSubmittingRef.current) return;
+    const session = sessionIdRef.current;
+    isSubmittingRef.current = true;
+    try {
+      const result = await dispatch(addSeries(trimmed));
+      if (sessionIdRef.current !== session) return;
+      if (addSeries.fulfilled.match(result)) {
+        focusAfterFieldRef.current = "created";
+        setSelectedSeriesId(result.payload.id);
+        setNewSeriesName("");
+        setIsCreating(false);
+      }
+    } finally {
+      if (sessionIdRef.current === session) {
+        isSubmittingRef.current = false;
+      }
     }
   }, [newSeriesName, dispatch]);
 
@@ -114,10 +161,16 @@ export default function SetSeriesDialog({
         <Box sx={{ mb: 2, mt: 1 }}>
           <OutlinedInput
             placeholder={t("bookshelf.series.set.search-placeholder")}
+            slotProps={{ input: { "aria-label": t("bookshelf.series.set.search-label") } }}
             fullWidth
             size="small"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
+            onKeyDown={(e) => {
+              if (isComposing(e.nativeEvent) && e.key === "Escape") {
+                e.stopPropagation();
+              }
+            }}
           />
         </Box>
 
@@ -128,45 +181,34 @@ export default function SetSeriesDialog({
             overflowX: "hidden",
           }}
         >
-          <List disablePadding>
-            <ListItem component="div" onClick={() => handleToggle(null)} sx={{ cursor: "pointer" }}>
-              <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                <Radio
-                  edge="start"
-                  checked={selectedSeriesId === null}
-                  tabIndex={-1}
-                  disableRipple
-                />
-              </ListItemIcon>
-              <ListItemText primary={t("bookshelf.series.set.none")} />
-            </ListItem>
+          <RadioGroup
+            ref={radioGroupRef}
+            aria-label={t("bookshelf.series.set.title")}
+            value={radioValue}
+            onChange={(_e, value) => handleRadioChange(value)}
+          >
+            <FormControlLabel
+              value="none"
+              control={<Radio />}
+              label={t("bookshelf.series.set.none")}
+              sx={{ mx: 0, px: 1, py: 1 }}
+            />
             <Divider />
             {filteredSeries.map((series) => (
-              <ListItem
+              <FormControlLabel
                 key={series.id}
-                component="div"
-                onClick={() => handleToggle(series.id)}
-                sx={{ cursor: "pointer" }}
-              >
-                <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                  <Radio
-                    edge="start"
-                    checked={selectedSeriesId === series.id}
-                    tabIndex={-1}
-                    disableRipple
-                  />
-                </ListItemIcon>
-                <ListItemText primary={series.name} />
-              </ListItem>
+                value={String(series.id)}
+                control={<Radio />}
+                label={series.name}
+                sx={{ mx: 0, px: 1, py: 1 }}
+              />
             ))}
             {filteredSeries.length === 0 && searchText && (
-              <ListItem>
-                <ListItemText
-                  secondary={t("bookshelf.series.set.no-search-results", { searchText })}
-                />
-              </ListItem>
+              <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
+                {t("bookshelf.series.set.no-search-results", { searchText })}
+              </Typography>
             )}
-          </List>
+          </RadioGroup>
         </Box>
 
         <Box sx={{ mt: 2 }}>
@@ -178,10 +220,28 @@ export default function SetSeriesDialog({
                 value={newSeriesName}
                 onChange={(e) => setNewSeriesName(e.target.value)}
                 placeholder={t("bookshelf.series.creation.name-placeholder")}
+                slotProps={{
+                  input: { "aria-label": t("bookshelf.series.creation.name-placeholder") },
+                }}
                 autoFocus
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") handleCreateSeries();
-                  if (e.key === "Escape") setIsCreating(false);
+                  if (isComposing(e.nativeEvent)) {
+                    // MUI's Modal only skips Escape when `which === 229`; stop propagation so
+                    // the IME can close its candidate window without closing the dialog.
+                    if (e.key === "Escape") e.stopPropagation();
+                    return;
+                  }
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCreateSeries();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    sessionIdRef.current += 1;
+                    isSubmittingRef.current = false;
+                    focusAfterFieldRef.current = "cancelled";
+                    setIsCreating(false);
+                  }
                 }}
               />
               <Button
@@ -194,6 +254,7 @@ export default function SetSeriesDialog({
             </Box>
           ) : (
             <Button
+              ref={createNewButtonRef}
               startIcon={<Add />}
               fullWidth
               onClick={() => setIsCreating(true)}

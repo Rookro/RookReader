@@ -1,13 +1,21 @@
 import { error as logError } from "@tauri-apps/plugin-log";
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
 import type { Series } from "../../../../domain/entities";
+import i18n from "../../../../i18n/config";
+import { useAppSelector } from "../../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../../test/factories";
 import { renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
 import SetSeriesDialog, { type SetSeriesDialogProps } from "./SetSeriesDialog";
+
+/** Connects `SetSeriesDialog` to the Redux series list, matching `BookshelfDialogs`. */
+function ConnectedSetSeriesDialog(props: Omit<SetSeriesDialogProps, "availableSeries">) {
+  const availableSeries = useAppSelector((state) => state.series.series);
+  return <SetSeriesDialog {...props} availableSeries={availableSeries} />;
+}
 
 describe("SetSeriesDialog", () => {
   const user = userEvent.setup();
@@ -32,11 +40,7 @@ describe("SetSeriesDialog", () => {
   });
 
   /** The radio of a list row, by the row's label. */
-  const radioOf = (label: string) =>
-    screen
-      .getByText(label)
-      .closest("[class*=MuiListItem-root]")
-      ?.querySelector("input") as HTMLInputElement;
+  const radioOf = (label: string) => screen.getByRole("radio", { name: label });
 
   // Confirming the dialog unchanged must keep the book in its series
   it("starts from the series of a single book", () => {
@@ -263,5 +267,348 @@ describe("SetSeriesDialog", () => {
 
     // Since it's closed, it's not in the document anymore (usually Mui Dialog hides it)
     // but the point is hitting the branch.
+  });
+
+  it("offers the series as one radio group reachable with Tab and moved with arrows", async () => {
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    const group = screen.getByRole("radiogroup", { name: i18n.t("bookshelf.series.set.title") });
+    const none = within(group).getByRole("radio", { name: i18n.t("bookshelf.series.set.none") });
+    expect(none).toBeChecked();
+    act(() => {
+      screen.getByPlaceholderText(i18n.t("bookshelf.series.set.search-placeholder")).focus();
+    });
+    await user.tab();
+    expect(none).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(within(group).getByRole("radio", { name: "Series A" })).toBeChecked();
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    ).toHaveFocus();
+  });
+
+  it("reaches the group with Tab once when the books are in different series", async () => {
+    renderWithProviders(
+      <SetSeriesDialog
+        {...defaultProps}
+        books={[
+          createMockBookWithState({ id: 1, seriesId: 1 }),
+          createMockBookWithState({ id: 2, seriesId: 2 }),
+        ]}
+      />,
+    );
+    act(() => {
+      screen.getByPlaceholderText(i18n.t("bookshelf.series.set.search-placeholder")).focus();
+    });
+    await user.tab();
+    expect(screen.getAllByRole("radio")).toContain(document.activeElement);
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    ).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getAllByRole("radio")).toContain(document.activeElement);
+    await user.keyboard("{ArrowDown}");
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.collection.ok-button") }),
+    ).toBeEnabled();
+  });
+
+  it("creates a series with Enter in the new series field and focuses its radio", async () => {
+    const created = createMockSeries({ id: 99, name: "New" });
+    vi.mocked(api.createSeries).mockResolvedValue(created);
+
+    renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={defaultProps.open}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "New{Enter}");
+
+    expect(api.createSeries).toHaveBeenCalledWith("New");
+    await waitFor(() => expect(screen.getByRole("radio", { name: "New" })).toHaveFocus());
+  });
+
+  it("focuses the new series' radio when created with the Create button", async () => {
+    const created = createMockSeries({ id: 99, name: "New" });
+    vi.mocked(api.createSeries).mockResolvedValue(created);
+
+    renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={defaultProps.open}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "New");
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(screen.getByRole("radio", { name: "New" })).toHaveFocus());
+  });
+
+  it("does not create during IME composition", async () => {
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "New");
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+
+    expect(api.createSeries).not.toHaveBeenCalled();
+  });
+
+  it("closes only the new series field on Esc and focuses the create-new button", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<SetSeriesDialog {...defaultProps} onClose={onClose} />);
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    await user.keyboard("{Escape}");
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.queryByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder")),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    ).toHaveFocus();
+  });
+
+  it("ignores Esc in the new series field during IME composition", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<SetSeriesDialog {...defaultProps} onClose={onClose} />);
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field).toBeInTheDocument();
+  });
+
+  it("focuses the create-new button when the created series is hidden by the search", async () => {
+    const created = createMockSeries({ id: 99, name: "New" });
+    vi.mocked(api.createSeries).mockResolvedValue(created);
+    vi.mocked(api.setSeriesForBooks).mockResolvedValue(null);
+
+    renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={defaultProps.open}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.type(
+      screen.getByPlaceholderText(i18n.t("bookshelf.series.set.search-placeholder")),
+      "zzz",
+    );
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "New{Enter}");
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+      ).toHaveFocus(),
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.collection.ok-button") }),
+    );
+    expect(api.setSeriesForBooks).toHaveBeenCalledWith([101, 102], 99);
+  });
+
+  it("labels the search and new series inputs", async () => {
+    expect(
+      i18n.exists("bookshelf.series.set.search-label", { lng: "en-US", fallbackLng: false }),
+    ).toBe(true);
+    expect(
+      i18n.exists("bookshelf.series.set.search-label", { lng: "ja-JP", fallbackLng: false }),
+    ).toBe(true);
+
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    expect(
+      screen.getByRole("textbox", { name: i18n.t("bookshelf.series.set.search-label") }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    expect(
+      screen.getByRole("textbox", { name: i18n.t("bookshelf.series.creation.name-placeholder") }),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores Esc in the search field during IME composition", () => {
+    const onClose = vi.fn();
+    renderWithProviders(<SetSeriesDialog {...defaultProps} onClose={onClose} />);
+    const search = screen.getByPlaceholderText(i18n.t("bookshelf.series.set.search-placeholder"));
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("ignores a series creation that finishes after the dialog closed and reopened", async () => {
+    let resolveCreate: (series: Series) => void = () => {};
+    vi.mocked(api.createSeries).mockReturnValue(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    const { rerender } = renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={true}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    await user.type(
+      screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder")),
+      "Late{Enter}",
+    );
+
+    rerender(
+      <ConnectedSetSeriesDialog
+        open={false}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+    );
+    rerender(
+      <ConnectedSetSeriesDialog
+        open={true}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+    );
+
+    await act(async () => {
+      resolveCreate(createMockSeries({ id: 99, name: "Late" }));
+    });
+
+    expect(screen.getByRole("radio", { name: i18n.t("bookshelf.series.set.none") })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Late" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Late" })).not.toHaveFocus();
+  });
+
+  it("does not submit a second series creation while one is already in flight", async () => {
+    let resolveCreate: (series: Series) => void = () => {};
+    vi.mocked(api.createSeries).mockReturnValue(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "Once{Enter}{Enter}");
+
+    expect(api.createSeries).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveCreate(createMockSeries({ id: 99, name: "Once" }));
+    });
+  });
+
+  it("ignores a pending series creation if the inline field was cancelled with Esc", async () => {
+    let resolveCreate: (series: Series) => void = () => {};
+    vi.mocked(api.createSeries).mockReturnValue(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={true}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "Pending{Enter}");
+    await user.keyboard("{Escape}");
+
+    await act(async () => {
+      resolveCreate(createMockSeries({ id: 99, name: "Pending" }));
+    });
+
+    expect(screen.getByRole("radio", { name: i18n.t("bookshelf.series.set.none") })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Pending" })).not.toBeChecked();
+
+    const search = screen.getByRole("textbox", {
+      name: i18n.t("bookshelf.series.set.search-label"),
+    });
+    await user.click(search);
+    await user.type(search, "P");
+    expect(search).toHaveFocus();
+  });
+
+  it("gives each radio row vertical padding matching the original list rows", () => {
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    const noneRow = screen
+      .getByRole("radio", { name: i18n.t("bookshelf.series.set.none") })
+      .closest("label");
+    const seriesRow = screen.getByRole("radio", { name: "Series A" }).closest("label");
+    expect(noneRow).toHaveStyle({ paddingTop: "8px", paddingBottom: "8px" });
+    expect(seriesRow).toHaveStyle({ paddingTop: "8px", paddingBottom: "8px" });
   });
 });

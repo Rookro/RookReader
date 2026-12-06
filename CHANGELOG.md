@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * After a menu or a dialog closes, the focus is back on the book it came from.
   * Cancelling a dialog keeps the selection, also with the mouse; only a completed action clears it.
   * In the side pane, holding `Enter` opens the row once.
+* The bookshelf's dialogs can be used from the keyboard. (#462)
+  * Series, collection icons and tag colors are chosen with the arrow keys, and each choice is read out by screen readers.
+  * `Enter` creates a collection, tag or series from its name field; `Esc` in the new series field cancels only the new series.
+  * Books in a series can be reordered from the keyboard, and `Esc` during a move cancels only the move.
 
 ### Changed
 

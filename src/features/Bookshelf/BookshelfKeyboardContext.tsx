@@ -65,6 +65,19 @@ export interface BookshelfKeyboardApi {
 
 const BookshelfKeyboardContext = createContext<BookshelfKeyboardApi | null>(null);
 
+const ignoredSyntheticKeyEvents = new WeakSet<KeyboardEvent>();
+
+/**
+ * Marks a synthetic `KeyboardEvent` so {@link BookshelfKeyboardProvider}'s capture listener
+ * does not flip `isKeyboardInUse` back on (e.g. a synthetic Escape dispatched to detach a
+ * drag sensor when a dialog closes via the mouse).
+ *
+ * @param event - The synthetic keyboard event to ignore.
+ */
+export const markSyntheticKeyEvent = (event: KeyboardEvent): void => {
+  ignoredSyntheticKeyEvents.add(event);
+};
+
 const AREA_ORDER: readonly BookshelfArea[] = ["leftPane", "topBar", "grid", "actionBar"];
 
 /** Props for {@link BookshelfKeyboardProvider}. */
@@ -182,7 +195,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       }
     };
     const onKeyDownCapture = (e: KeyboardEvent) => {
-      if (!comboOf(e)) {
+      if (ignoredSyntheticKeyEvents.has(e) || !comboOf(e)) {
         return;
       }
       setIsKeyboardInUse(true);

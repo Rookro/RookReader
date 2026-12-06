@@ -1,19 +1,36 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import DragIndicator from "@mui/icons-material/DragIndicator";
-import { Avatar, Box, IconButton, ListItem, ListItemAvatar, ListItemText } from "@mui/material";
+import { Avatar, IconButton, ListItem, ListItemAvatar, ListItemText } from "@mui/material";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { useTranslation } from "react-i18next";
 import dummy_thumbnail from "../../../../assets/dummy_thumbnail.svg";
 import type { BookWithState } from "../../../../domain/entities";
 
+/** Props for the SortableBookItem component. */
 export interface SortableBookItemProps {
+  /** The book displayed in this row. */
   book: BookWithState;
+  /** Zero-based position of the book in the series list. */
   index: number;
 }
 
+/** A draggable series volume row with a keyboard-accessible handle. */
 export default function SortableBookItem({ book, index }: SortableBookItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { t } = useTranslation();
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: book.id,
+    attributes: {
+      roleDescription: t("bookshelf.series.edit-order.role-description"),
+    },
   });
 
   const style = {
@@ -36,11 +53,23 @@ export default function SortableBookItem({ book, index }: SortableBookItemProps)
         marginBottom: 1,
       }}
       secondaryAction={
-        <Box {...attributes} {...listeners} sx={{ display: "flex", alignItems: "center" }}>
-          <IconButton sx={{ cursor: "grab" }} disableRipple>
-            <DragIndicator />
-          </IconButton>
-        </Box>
+        <IconButton
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={t("bookshelf.series.edit-order.drag-handle", { name: book.displayName })}
+          sx={{
+            cursor: "grab",
+            "&.Mui-focusVisible": {
+              outline: "2px solid",
+              outlineColor: "text.primary",
+              outlineOffset: 2,
+            },
+          }}
+          disableRipple
+        >
+          <DragIndicator />
+        </IconButton>
       }
     >
       <ListItemAvatar>
