@@ -455,4 +455,16 @@ describe("SetBookTagsDialog", () => {
       expect(api.setTagsForBooks).toHaveBeenCalledWith([{ bookId: 123, tagIds: [] }]);
     });
   });
+
+  it("labels each checkbox with its row's name", () => {
+    renderWithProviders(
+      <SetBookTagsDialog
+        open={true}
+        books={[bookWithTags(123, [])]}
+        availableTags={mockTags}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("checkbox", { name: "Tag 1" })).toBeInTheDocument();
+  });
 });

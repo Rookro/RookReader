@@ -133,6 +133,9 @@ export default function SetCollectionsDialog({
                     onChange={() => toggle(collection.id)}
                     checked={stateOf(collection.id) === "checked"}
                     indeterminate={stateOf(collection.id) === "mixed"}
+                    slotProps={{
+                      input: { "aria-labelledby": `checkbox-collection-list-label-${collection.id}` },
+                    }}
                   />
                 </ListItem>
               );

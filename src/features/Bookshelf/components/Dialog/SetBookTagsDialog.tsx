@@ -116,6 +116,9 @@ export default function SetBookTagsDialog({
                     onChange={() => toggle(tag.id)}
                     checked={stateOf(tag.id) === "checked"}
                     indeterminate={stateOf(tag.id) === "mixed"}
+                    slotProps={{
+                      input: { "aria-labelledby": `checkbox-tag-list-label-${tag.id}` },
+                    }}
                   />
                 </ListItem>
               );
