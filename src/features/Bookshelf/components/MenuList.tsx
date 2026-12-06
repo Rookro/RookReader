@@ -179,7 +179,8 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
 
   const handleMenuClosed = (reason?: ContextMenuCloseReason) => {
     setContextMenu(null);
-    if (contextMenu?.fromKeyboard && (reason === "escapeKeyDown" || reason === "tabKeyDown")) {
+    // A keyboard menu that closes itself gives the focus back; Delete hands it to its dialog.
+    if (contextMenu?.fromKeyboard && reason !== undefined) {
       refocusList(contextMenu.type);
     }
   };

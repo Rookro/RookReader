@@ -164,6 +164,14 @@ describe("BookshelfContextMenus", () => {
     expect(restoreFocus).toHaveBeenCalledTimes(1);
   });
 
+  it("a keyboard menu closed by a click outside it also restores the focus", async () => {
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().openBookMenuAt({ books: [book1], onSelection: false }, cell(), origin));
+    const backdrop = document.querySelector(".MuiBackdrop-root") as HTMLElement;
+    await user.click(backdrop);
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+  });
+
   it("an item of a keyboard menu leaves the focus to the dialog it opens", async () => {
     const { handle, restoreFocus, user } = renderHost();
     act(() => handle().openBookMenuAt({ books: [book1], onSelection: false }, cell(), origin));

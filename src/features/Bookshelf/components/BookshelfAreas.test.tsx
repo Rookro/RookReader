@@ -198,6 +198,15 @@ describe("the left pane from the keyboard", () => {
     expect(activeRowOf(collectionsList())).toHaveTextContent("Comics");
   });
 
+  it("a keyboard menu closed by a click outside it returns to the row", async () => {
+    const { user } = renderShelf();
+    enterLeftPane();
+    const list = collectionsList();
+    fireEvent.keyDown(list, { key: "ContextMenu" });
+    await user.click(document.querySelector(".MuiBackdrop-root") as HTMLElement);
+    await waitFor(() => expect(document.activeElement).toBe(list));
+  });
+
   it("after a confirmed delete the focus is on the row now at its index", async () => {
     const { store, user } = renderShelf();
     enterLeftPane(); // Comics, index 1

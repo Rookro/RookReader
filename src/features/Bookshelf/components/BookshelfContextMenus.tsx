@@ -108,9 +108,9 @@ export default function BookshelfContextMenus({
     [targetsOf],
   );
 
-  /** A keyboard menu closed by Esc or Tab gives the focus back to its card. */
+  /** A keyboard menu that closes itself gives the focus back to its card; an item hands it on. */
   const restoreAfterClose = (origin: DialogOrigin, reason?: ContextMenuCloseReason) => {
-    if (origin.kind === "grid" && (reason === "escapeKeyDown" || reason === "tabKeyDown")) {
+    if (origin.kind === "grid" && reason !== undefined) {
       restoreFocus(origin);
     }
   };
