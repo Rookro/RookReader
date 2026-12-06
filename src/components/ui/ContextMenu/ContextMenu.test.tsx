@@ -137,8 +137,8 @@ describe("ContextMenu", () => {
     expect(outside).not.toHaveFocus();
   });
 
-  // These tests check ContextMenu's keyboard highlight; the single-item test pins its :focus rule
-  // where focus does not move, since jsdom's :focus-visible heuristic also matches arrow moves.
+  // jsdom's own :focus-visible heuristic also highlights an item reached with an arrow key, so only
+  // the single-item test, where focus does not move, pins ContextMenu's :focus rule.
   it("highlights the focused item of a menu opened from the keyboard", async () => {
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} />);
 
