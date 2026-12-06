@@ -12,6 +12,9 @@ const NON_INPUT_KEYS = new Set([
   "Super",
   "Hyper",
   "Fn",
+  "FnLock",
+  "Symbol",
+  "SymbolLock",
 ]);
 
 let installed: (() => void) | null = null;

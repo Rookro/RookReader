@@ -106,6 +106,9 @@ describe("focusVisibleShim", () => {
       "Super",
       "Hyper",
       "Fn",
+      "FnLock",
+      "Symbol",
+      "SymbolLock",
     ];
     for (const k of keys) {
       key({ key: k });
