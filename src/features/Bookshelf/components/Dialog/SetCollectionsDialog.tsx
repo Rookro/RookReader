@@ -134,7 +134,9 @@ export default function SetCollectionsDialog({
                     checked={stateOf(collection.id) === "checked"}
                     indeterminate={stateOf(collection.id) === "mixed"}
                     slotProps={{
-                      input: { "aria-labelledby": `checkbox-collection-list-label-${collection.id}` },
+                      input: {
+                        "aria-labelledby": `checkbox-collection-list-label-${collection.id}`,
+                      },
                     }}
                   />
                 </ListItem>

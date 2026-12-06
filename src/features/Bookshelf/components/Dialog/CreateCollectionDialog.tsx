@@ -57,7 +57,7 @@ export interface CreateCollectionDialogProps {
 export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollectionDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
-  const [selectedIconKey, setSelectedIconKey] = useState(CollectionIcons[0].key);
+  const [selectedIconKey, setSelectedIconKey] = useState<string>(CollectionIcons[0].key);
 
   const handleCreate = useCallback(() => {
     onCreate(name, selectedIconKey);

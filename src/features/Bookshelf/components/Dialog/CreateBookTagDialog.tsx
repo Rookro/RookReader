@@ -31,7 +31,7 @@ export interface CreateTagDialogProps {
 }
 
 /** Colors available for book tags, paired with their i18n key IDs. */
-export const tagColors: readonly { id: string; code: string }[] = [
+export const tagColors = [
   { id: "red", code: "#F44336" },
   { id: "red-dark", code: "#D32F2F" },
   { id: "pink", code: "#E91E63" },
@@ -71,7 +71,7 @@ export const tagColors: readonly { id: string; code: string }[] = [
   { id: "blue-grey", code: "#607D8B" },
   { id: "blue-grey-dark", code: "#455A64" },
   { id: "black", code: "#212121" },
-];
+] as const;
 
 /** Visual swatch for a tag colour radio option. */
 function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
@@ -106,7 +106,7 @@ function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
 export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDialogProps) {
   const { t } = useTranslation();
   const [tagName, setTagName] = useState("");
-  const [selectedColorId, setSelectedColorId] = useState(tagColors[0].id);
+  const [selectedColorId, setSelectedColorId] = useState<string>(tagColors[0].id);
 
   const selectedColorCode =
     tagColors.find((c) => c.id === selectedColorId)?.code ?? tagColors[0].code;

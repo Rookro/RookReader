@@ -91,7 +91,9 @@ describe("CreateBookTagDialog", () => {
     expect(defaultProps.onClose).toHaveBeenCalled();
     rerender(<CreateBookTagDialog {...defaultProps} open={false} />);
     rerender(<CreateBookTagDialog {...defaultProps} />);
-    expect(screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"))).toHaveValue("");
+    expect(screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"))).toHaveValue(
+      "",
+    );
   });
 
   it("names the close button", () => {

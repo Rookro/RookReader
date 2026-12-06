@@ -334,9 +334,7 @@ describe("SetSeriesDialog", () => {
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
     );
-    const field = screen.getByPlaceholderText(
-      i18n.t("bookshelf.series.creation.name-placeholder"),
-    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
     await user.type(field, "New{Enter}");
 
     expect(api.createSeries).toHaveBeenCalledWith("New");
@@ -363,9 +361,7 @@ describe("SetSeriesDialog", () => {
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
     );
-    const field = screen.getByPlaceholderText(
-      i18n.t("bookshelf.series.creation.name-placeholder"),
-    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
     await user.type(field, "New");
     await user.tab();
     await user.keyboard("{Enter}");
@@ -379,9 +375,7 @@ describe("SetSeriesDialog", () => {
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
     );
-    const field = screen.getByPlaceholderText(
-      i18n.t("bookshelf.series.creation.name-placeholder"),
-    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
     await user.type(field, "New");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
 
@@ -413,9 +407,7 @@ describe("SetSeriesDialog", () => {
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
     );
-    const field = screen.getByPlaceholderText(
-      i18n.t("bookshelf.series.creation.name-placeholder"),
-    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
 
     expect(onClose).not.toHaveBeenCalled();
@@ -446,9 +438,7 @@ describe("SetSeriesDialog", () => {
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
     );
-    const field = screen.getByPlaceholderText(
-      i18n.t("bookshelf.series.creation.name-placeholder"),
-    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
     await user.type(field, "New{Enter}");
 
     await waitFor(() =>

@@ -94,7 +94,11 @@ export default function SetSeriesDialog({
   }, [isCreating, filteredSeries]);
 
   const radioValue =
-    selectedSeriesId === undefined ? "" : selectedSeriesId === null ? "none" : String(selectedSeriesId);
+    selectedSeriesId === undefined
+      ? ""
+      : selectedSeriesId === null
+        ? "none"
+        : String(selectedSeriesId);
 
   const handleRadioChange = useCallback((value: string) => {
     if (value === "none") {
