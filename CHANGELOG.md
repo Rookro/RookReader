@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Series, collection icons and tag colors are chosen with the arrow keys, and each choice is read out by screen readers.
   * `Enter` creates a collection, tag or series from its name field; `Esc` in the new series field cancels only the new series.
   * Books in a series can be reordered from the keyboard, and `Esc` during a move cancels only the move.
+* The settings window can be used from the keyboard. (#463)
+  * `Ctrl+,` opens it from the reader or the bookshelf, or brings it to the front; it opens with the focus on the selected tab.
+  * `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and the arrow keys in the tab list show the tab they move to.
+  * `Esc` or `Ctrl+W` closes the window. `Esc` first closes an open drop-down, and saves a box you changed before closing on the next press.
+  * Screen readers announce which tab each settings page belongs to.
 
 ### Changed
 
