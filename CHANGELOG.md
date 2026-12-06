@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The arrow keys, `Home` / `End` and `Page Up` / `Page Down` move through the books, `Enter` opens the focused book or series, and `Space` selects it. `Esc` clears the selection, then leaves a series; `Backspace`, `Alt+Left` and `Alt+Up` leave a series.
   * `F6` moves between the left pane, the top bar and the books, and `Ctrl+F` goes to the search box.
   * The focused book is marked with a ring that stays visible on selected books and on the book being read.
+* **Go to reading book** on the bookshelf (or `R`) takes you to the book you are reading, opening its series or switching to All Books when needed. (#459)
 
 ### Changed
 
