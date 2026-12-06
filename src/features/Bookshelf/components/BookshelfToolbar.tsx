@@ -254,7 +254,8 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             </Typography>
           </Breadcrumbs>
         )}
-        <Tooltip title={t("bookshelf.go-to-reading-book-tooltip")}>
+        {/* describeChild: the span must not be named; the button has its own name. */}
+        <Tooltip title={t("bookshelf.go-to-reading-book-tooltip")} describeChild>
           {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
           <Box component="span" sx={{ flexShrink: 0, marginRight: 1 }}>
             <Button

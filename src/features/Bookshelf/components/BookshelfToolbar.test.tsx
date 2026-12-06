@@ -406,6 +406,20 @@ describe("BookshelfToolbar", () => {
       expect(goButton()).toBeDisabled();
     });
 
+    it("shows its tooltip while disabled, without naming the wrapper", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      const wrapper = goButton().parentElement as HTMLElement;
+      expect(wrapper).not.toHaveAttribute("aria-label");
+      await user.hover(wrapper);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        i18n.t("bookshelf.go-to-reading-book-tooltip"),
+      );
+    });
+
     it("announces R as its shortcut and calls goToReadingBook when clicked", async () => {
       renderWithProviders(navigationBar, { preloadedState: withReading() });
       expect(goButton()).toHaveAttribute("aria-keyshortcuts", "R");
