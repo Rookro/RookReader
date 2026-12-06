@@ -175,6 +175,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - **Keyboard**: see *Using the bookshelf from the keyboard* below.
 - **Delete a collection or tag** by right-clicking it in the left pane and choosing **Delete**. A confirmation dialog is shown first; deleting a collection keeps its books in your library.
 - The book you are currently reading is marked **Reading**. When you open the bookshelf for the first time, or after you started reading another book, the bookshelf goes to that book: it opens its series first if it is in one (a series left open is closed if it is not), and scrolls to it. This only happens when the book is shown in the current collection, tag and search, so going back with the breadcrumb stays put until you return to the reader. Otherwise, the bookshelf shows the book you left, where you left it.
+- **Go to reading book** in the top bar takes you to the book you are reading at any time: it opens its series if it is in one, and if the current collection, tag or search hides the book, it switches to *All Books* and clears the search and tag first.
 
 ### Using the bookshelf from the keyboard
 
@@ -189,6 +190,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 | `Backspace` / `Alt+Left Arrow` / `Alt+Up Arrow` | Leave the series |
 | `F6` / `Shift+F6` | Move between the left pane, the top bar and the books |
 | `Ctrl+F` | Go to the search box |
+| `R` | Go to the book you are reading (opens its series; switches to *All Books* and clears the search and tag if it is hidden) |
 
 - In the search box, `Enter` goes to the first result, and `Esc` first clears the text, then returns to the books. `Esc` on any other control returns to the books.
 - When you come back from the reader, the focus is on the book you left, or on the book you are reading if you started another one.

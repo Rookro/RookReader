@@ -11,9 +11,13 @@ import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { loadBook } from "../../BookReader/slice";
 import { setSettings } from "../../Settings/slice";
-import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
+import {
+  type BookshelfKeyboardApi,
+  BookshelfKeyboardProvider,
+  useBookshelfKeyboard,
+} from "../BookshelfKeyboardContext";
 import { setSelectedSeriesId } from "../seriesSlice";
-import { fetchBooksInSelectedCollection } from "../slice";
+import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
@@ -765,5 +769,204 @@ describe("BookGrid on return to the bookshelf", () => {
   it("enters with DOM focus on the grid", () => {
     renderVisits(reading(null));
     expect(document.activeElement).toBe(screen.getByTestId("book-grid-container"));
+  });
+});
+
+/** Exposes the bookshelf's keyboard API to the tests below. */
+let keyboard: BookshelfKeyboardApi | null = null;
+const Probe = () => {
+  keyboard = useBookshelfKeyboard();
+  return null;
+};
+const request = (key: string) => keyboard?.requestGridFocusOnItem(key);
+
+describe("BookGrid focus requests by item key", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+    mockScrollToCell.mockClear();
+  });
+
+  /** C (id 9) and E (id 1) in series 50 ("S"): the top level is A B D F S. */
+  const withSeries = (state: RootState) => {
+    state.collection.books = books.map((book) =>
+      book.id === 9 || book.id === 1 ? { ...book, seriesId: 50 } : book,
+    );
+    state.series = {
+      ...state.series,
+      series: [createMockSeries({ id: 50, name: "S" })],
+      status: "succeeded",
+    };
+  };
+
+  const renderRequests = (adjust: (state: RootState) => void = () => {}) => {
+    const state = createBasePreloadedState();
+    state.collection = {
+      ...state.collection,
+      books,
+      status: "succeeded",
+      booksCollection: { id: null },
+    };
+    state.series = { ...state.series, status: "succeeded" };
+    state.settings = {
+      ...state.settings,
+      bookshelf: { ...state.settings.bookshelf, sortOrder: "name_asc" },
+    };
+    state.view = { ...state.view, activeView: "bookshelf" };
+    adjust(state);
+    const utils = renderWithProviders(
+      <BookshelfKeyboardProvider isActive>
+        <Probe />
+        <BookGrid />
+      </BookshelfKeyboardProvider>,
+      { preloadedState: state },
+    );
+    return { ...utils, grid: screen.getByTestId("book-grid-container") };
+  };
+
+  /** The name of the cell the grid reports as focused, or null. */
+  const focusedName = () => {
+    const id = screen.getByTestId("book-grid-container").getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id)?.getAttribute("aria-label") : null;
+  };
+  const blur = () => act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  it("focuses a listed item and scrolls to it", () => {
+    const { grid } = renderRequests();
+    blur();
+    act(() => request("book:7")); // F, index 5: 5 columns at 1000px, so row 1, column 0
+    expect(document.activeElement).toBe(grid);
+    expect(focusedName()).toBe("F");
+    expect(mockScrollToCell).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rowIndex: 1, columnIndex: 0 }),
+    );
+  });
+
+  it("a requested key opened together with its series wins over the series' first volume", () => {
+    const { store } = renderRequests(withSeries);
+    act(() => {
+      store.dispatch(setSelectedSeriesId(50));
+      request("book:1"); // E, the second volume
+    });
+    expect(focusedName()).toBe("E");
+  });
+
+  it("leaving another series for a standalone book does not land on that series' card", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+    });
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null));
+      request("book:7");
+    });
+    expect(focusedName()).toBe("F");
+  });
+
+  it("waits for the selected collection's books before deciding", () => {
+    const { store } = renderRequests((state) => {
+      state.collection.selectedId = 3;
+      state.collection.booksCollection = { id: 3 };
+      state.collection.books = books.filter((book) => book.id !== 7);
+    });
+    act(() => {
+      store.dispatch(setSelectedCollection(null));
+      request("book:7");
+    });
+    expect(focusedName()).toBe("A");
+
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", null));
+    });
+    expect(focusedName()).toBe("F");
+  });
+
+  it("falls back to the first item when the loaded books do not list the key", () => {
+    const { grid } = renderRequests();
+    fireEvent.keyDown(grid, { key: "End" });
+    act(() => request("book:999"));
+    expect(focusedName()).toBe("A");
+  });
+
+  it("with no items, the container takes the focus", () => {
+    const { grid } = renderRequests((state) => {
+      state.collection.books = [];
+    });
+    blur();
+    act(() => request("book:7"));
+    expect(document.activeElement).toBe(grid);
+  });
+
+  it("a failed load focuses the container and drops the request", () => {
+    const { store, grid } = renderRequests((state) => {
+      state.collection.selectedId = 3;
+      state.collection.booksCollection = { id: 3 };
+    });
+    blur();
+    act(() => {
+      store.dispatch(setSelectedCollection(null));
+      request("book:7");
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.rejected(new Error("x"), "r1", null));
+    });
+    expect(document.activeElement).toBe(grid);
+
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r2", null));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r2", null));
+    });
+    expect(focusedName()).not.toBe("F");
+  });
+
+  it("a stale series id is corrected from the loaded books", () => {
+    const { store } = renderRequests(withSeries);
+    // The top level does not list E (id 1): it is a volume of S.
+    act(() => request("book:1"));
+    expect(store.getState().series.selectedId).toBe(50);
+    expect(focusedName()).toBe("E");
+  });
+
+  it("a request stops the entry follow, so a late reveal does not move the focus", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.reader = { ...state.reader, book: null, isLoading: true };
+    });
+    act(() => request("book:7"));
+    expect(focusedName()).toBe("F");
+
+    act(() => {
+      store.dispatch(
+        loadBook.fulfilled(
+          {
+            entries: [],
+            isDirectory: false,
+            isNovel: false,
+            hasPreviews: false,
+            book: { ...books[2], seriesId: 50 }, // C, in S
+            readingDirection: null,
+          },
+          "req",
+          "/current",
+        ),
+      );
+    });
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(focusedName()).toBe("F");
+  });
+
+  it("requesting the already focused key again re-focuses the grid", () => {
+    const { grid } = renderRequests();
+    act(() => request("book:7"));
+    blur();
+    act(() => request("book:7"));
+    expect(document.activeElement).toBe(grid);
   });
 });

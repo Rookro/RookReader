@@ -198,6 +198,10 @@ const collectionSlice = createSlice({
      * @param action - Payload containing the collection ID to select, or null for all books.
      */
     setSelectedCollection(state, action: PayloadAction<number | null>) {
+      // A failed load belongs to the collection left; the new one has not been fetched yet.
+      if (state.selectedId !== action.payload && state.status === "failed") {
+        state.status = "idle";
+      }
       state.selectedId = action.payload;
     },
   },

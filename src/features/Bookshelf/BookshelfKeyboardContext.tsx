@@ -9,11 +9,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAppDispatch, useAppSelector } from "../../store/store";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../store/store";
 import { comboOf } from "../BookReader/input/combo";
 import { setActiveView } from "../MainView/slice";
 import type { BookshelfAction } from "./input/bindings";
 import { dispatchBookshelfKey } from "./input/dispatch";
+import { readingBookTarget } from "./readingBookTarget";
+import { setSelectedSeriesId } from "./seriesSlice";
+import { setSearchText, setSelectedCollection } from "./slice";
+import { setSelectedTag } from "./tagSlice";
 
 /** A part of the bookshelf that `F6` moves between. */
 export type BookshelfArea = "leftPane" | "topBar" | "grid";
@@ -24,6 +28,8 @@ export interface BookshelfAreaRegistration {
   root: () => HTMLElement | null;
   /** Focuses the area; `index` is used only by the grid (see `requestGridFocus`). */
   focus: (index?: number) => void;
+  /** Focuses the item with this key once it is listed; only the grid has it. */
+  focusItem?: (key: string) => void;
 }
 
 /** What the bookshelf remembers between visits. */
@@ -44,6 +50,13 @@ export interface BookshelfKeyboardApi {
   focusArea: (area: BookshelfArea) => void;
   /** Focuses the grid; with an index, also moves the grid's focus there. */
   requestGridFocus: (index?: number) => void;
+  /** Focuses the grid on the item with this key (`itemKey`), once the grid lists it. */
+  requestGridFocusOnItem: (key: string) => void;
+  /**
+   * Focuses the reading book: in its series, under the current collection, tag and search when
+   * they show it, else under All Books with no search or tag. Does nothing with no reading book.
+   */
+  goToReadingBook: () => void;
   /** Calls the listener on each user key press (not a repeat, not a modifier alone), pointer press or wheel scroll while active. */
   onUserInput: (listener: () => void) => () => void;
   /** Kept for as long as the bookshelf is mounted, across the grid's mounts. */
@@ -67,6 +80,7 @@ export interface BookshelfKeyboardProviderProps {
  */
 export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeyboardProviderProps) {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const enteredByKeyboard = useAppSelector((state) => state.view.enteredByKeyboard);
   const [isKeyboardInUse, setIsKeyboardInUse] = useState(isActive && enteredByKeyboard);
   // Each activation starts from how the bookshelf was entered, before its first paint.
@@ -104,6 +118,35 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
   const requestGridFocus = useCallback((index?: number) => {
     areas.current.get("grid")?.focus(index);
   }, []);
+
+  const requestGridFocusOnItem = useCallback((key: string) => {
+    areas.current.get("grid")?.focusItem?.(key);
+  }, []);
+
+  const goToReadingBook = useCallback(() => {
+    const target = readingBookTarget(store.getState());
+    if (!target) {
+      return;
+    }
+    // Only what differs is changed: each change clears the selection.
+    if (target.resetFilters) {
+      const { collection, tag } = store.getState();
+      if (collection.selectedId !== null) {
+        dispatch(setSelectedCollection(null));
+      }
+      if (tag.selectedId !== null) {
+        dispatch(setSelectedTag(null));
+      }
+      if (collection.searchText !== "") {
+        dispatch(setSearchText(""));
+      }
+    }
+    // Read after the collection change, which closes the series.
+    if (store.getState().series.selectedId !== target.seriesId) {
+      dispatch(setSelectedSeriesId(target.seriesId));
+    }
+    requestGridFocusOnItem(target.key);
+  }, [store, dispatch, requestGridFocusOnItem]);
 
   const onUserInput = useCallback((listener: () => void) => {
     userInputListeners.current.add(listener);
@@ -160,6 +203,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       previousArea: () => cycleArea(-1),
       focusSearch: () => focusArea("topBar"),
       returnToGrid: () => focusArea("grid"),
+      goToReadingBook,
     };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchBookshelfKey(e, {
@@ -178,7 +222,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       window.removeEventListener("wheel", onWheelCapture, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [isActive, dispatch, cycleArea, focusArea]);
+  }, [isActive, dispatch, cycleArea, focusArea, goToReadingBook]);
 
   const value = useMemo<BookshelfKeyboardApi>(
     () => ({
@@ -186,10 +230,20 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       registerArea,
       focusArea,
       requestGridFocus,
+      requestGridFocusOnItem,
+      goToReadingBook,
       onUserInput,
       visitMemory,
     }),
-    [isKeyboardInUse, registerArea, focusArea, requestGridFocus, onUserInput],
+    [
+      isKeyboardInUse,
+      registerArea,
+      focusArea,
+      requestGridFocus,
+      requestGridFocusOnItem,
+      goToReadingBook,
+      onUserInput,
+    ],
   );
 
   return (
