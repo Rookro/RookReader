@@ -1,9 +1,11 @@
 import {
+  type Announcements,
   closestCenter,
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
+  type UniqueIdentifier,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -16,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, List } from "@mui/material";
 import { error as logError } from "@tauri-apps/plugin-log";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../../bindings/api";
 import type { BookWithState } from "../../../../domain/entities";
@@ -55,10 +57,15 @@ export default function EditSeriesOrderDialog({
   // Null while loading or after a failed read: saving then would renumber volumes the
   // dialog never saw.
   const [orderedBooks, setOrderedBooks] = useState<BookWithState[] | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  // dnd-kit fires onDragOver immediately on pick-up with over === active; skip that first
+  // self-over so the "picked up" announcement is not overwritten before the user moves.
+  const hasMovedRef = useRef(false);
 
   // Loaded once per opening, so a bookshelf refresh cannot discard a drag in progress.
   useEffect(() => {
     if (!open || seriesId === null) {
+      setIsDragging(false);
       return;
     }
     setOrderedBooks(null);
@@ -83,7 +90,54 @@ export default function EditSeriesOrderDialog({
     }),
   );
 
+  const nameOf = (id: UniqueIdentifier) =>
+    orderedBooks?.find((b) => b.id === id)?.displayName ?? "";
+
+  const positionOf = (id: UniqueIdentifier) => {
+    if (!orderedBooks) return -1;
+    return orderedBooks.findIndex((b) => b.id === id) + 1;
+  };
+
+  const announcements: Announcements = {
+    onDragStart({ active }) {
+      hasMovedRef.current = false;
+      return t("bookshelf.series.edit-order.picked-up", { name: nameOf(active.id) });
+    },
+    onDragOver({ active, over }) {
+      if (!over || !orderedBooks) return undefined;
+      if (!hasMovedRef.current && over.id === active.id) return undefined;
+      const position = positionOf(over.id);
+      if (position <= 0) return undefined;
+      hasMovedRef.current = true;
+      return t("bookshelf.series.edit-order.moved", {
+        name: nameOf(active.id),
+        position,
+        total: orderedBooks.length,
+      });
+    },
+    onDragEnd({ active, over }) {
+      hasMovedRef.current = false;
+      if (!over || !orderedBooks) {
+        return t("bookshelf.series.edit-order.cancelled", { name: nameOf(active.id) });
+      }
+      const position = positionOf(over.id);
+      if (position <= 0) {
+        return t("bookshelf.series.edit-order.cancelled", { name: nameOf(active.id) });
+      }
+      return t("bookshelf.series.edit-order.dropped", {
+        name: nameOf(active.id),
+        position,
+        total: orderedBooks.length,
+      });
+    },
+    onDragCancel({ active }) {
+      hasMovedRef.current = false;
+      return t("bookshelf.series.edit-order.cancelled", { name: nameOf(active.id) });
+    },
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setIsDragging(false);
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -106,7 +160,15 @@ export default function EditSeriesOrderDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={(_e, reason) => {
+        if (reason === "escapeKeyDown" && isDragging) {
+          // MUI Modal calls stopPropagation() on Escape before onClose, preventing the event from
+          // bubbling past the portal root to `document` where dnd-kit's sensors listen.
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+          return;
+        }
+        onClose();
+      }}
       disableRestoreFocus={disableRestoreFocus}
       slotProps={{ paper: { sx: { minWidth: "40%" } } }}
     >
@@ -115,7 +177,16 @@ export default function EditSeriesOrderDialog({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          onDragStart={() => setIsDragging(true)}
           onDragEnd={handleDragEnd}
+          onDragCancel={() => setIsDragging(false)}
+          onDragAbort={() => setIsDragging(false)}
+          accessibility={{
+            screenReaderInstructions: {
+              draggable: t("bookshelf.series.edit-order.instructions"),
+            },
+            announcements,
+          }}
           modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]}
         >
           <SortableContext

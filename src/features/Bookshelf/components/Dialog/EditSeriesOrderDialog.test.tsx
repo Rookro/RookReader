@@ -28,6 +28,8 @@ describe("EditSeriesOrderDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     i18n.changeLanguage("en-US");
+    // jsdom has no scrollIntoView, which dnd-kit's KeyboardSensor calls on pick-up.
+    Element.prototype.scrollIntoView = vi.fn();
     vi.mocked(api.getBooksBySeries).mockResolvedValue(volumes.slice(0, 3));
   });
 
@@ -125,5 +127,65 @@ describe("EditSeriesOrderDialog", () => {
       expect(logError).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch the books")),
     );
     expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
+  });
+
+  // KeyboardSensor attaches its keydown listener in setTimeout(0): flush it after picking up.
+  const flushSensor = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  it("cancels only the drag on Esc while a book is picked up, and closes on a second Esc", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+    const onClose = vi.fn();
+    renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={onClose} />);
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard(" ");
+    await flushSensor();
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.picked-up", { name: books[0].displayName }),
+      ),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        i18n.t("bookshelf.series.edit-order.cancelled", { name: books[0].displayName }),
+      ),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on Esc when nothing is being dragged", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+    const onClose = vi.fn();
+    renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={onClose} />);
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses localized screen reader instructions", async () => {
+    renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={vi.fn()} />);
+    await screen.findByText("Book 1");
+    expect(
+      screen.getByText(i18n.t("bookshelf.series.edit-order.instructions")),
+    ).toBeInTheDocument();
   });
 });

@@ -223,7 +223,13 @@
         "description": "「{{name}}」のまとまりを解除し、本を個別に表示します。本自体は削除されません。"
       },
       "edit-order": {
-        "title": "シリーズの並び替え"
+        "title": "シリーズの並び替え",
+        "drag-handle": "{{name}} を移動",
+        "instructions": "本を持ち上げるには Space か Enter を押します。矢印キーで動かし、もう一度 Space か Enter で置きます。Esc で取り消します。",
+        "picked-up": "{{name}} を持ち上げました。",
+        "moved": "{{name}} は {{total}} 冊中 {{position}} 番目です。",
+        "dropped": "{{name}} を {{total}} 冊中 {{position}} 番目に置きました。",
+        "cancelled": "{{name}} の移動を取り消しました。"
       }
     },
     "search-placeholder": "タイトルで検索…",

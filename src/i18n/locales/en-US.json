@@ -223,7 +223,13 @@
         "description": "\"{{name}}\" will be ungrouped and its books shown individually. The books themselves are not deleted."
       },
       "edit-order": {
-        "title": "Edit Series Order"
+        "title": "Edit Series Order",
+        "drag-handle": "Move {{name}}",
+        "instructions": "To pick up a book, press Space or Enter. Move it with the arrow keys, press Space or Enter again to drop it, or press Escape to cancel.",
+        "picked-up": "Picked up {{name}}.",
+        "moved": "{{name}} is at position {{position}} of {{total}}.",
+        "dropped": "{{name}} was dropped at position {{position}} of {{total}}.",
+        "cancelled": "Moving {{name}} was cancelled."
       }
     },
     "search-placeholder": "Search by title…",
