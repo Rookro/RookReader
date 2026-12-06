@@ -1,4 +1,5 @@
 import { error } from "@tauri-apps/plugin-log";
+import { platform } from "@tauri-apps/plugin-os";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { Provider } from "react-redux";
@@ -9,6 +10,7 @@ import { events } from "./bindings/bindings";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
+import { installFocusVisibleShim } from "./utils/focusVisibleShim";
 import { setPerfLogging } from "./utils/perf";
 import "./i18n/config";
 import "allotment/dist/style.css";
@@ -40,6 +42,11 @@ const initializeAndRender = async () => {
 
     const settings = await loadAllSettings();
     setPerfLogging(settings.general.log.level);
+
+    // WebKitGTK hides the keyboard highlight after a mouse click.
+    if (platform() === "linux") {
+      installFocusVisibleShim();
+    }
 
     const preloadedState = {
       settings,
