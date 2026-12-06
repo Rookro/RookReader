@@ -3,6 +3,7 @@ import { Box, ListItem, ListItemIcon, ListItemText, TextField } from "@mui/mater
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
+import { keyValueOf } from "../../../../BookReader/input/combo";
 import { useNumberSettingField } from "../../../hooks/useNumberSettingField";
 import { defaultSettings } from "../../../settingsStore";
 import { updateSettings } from "../../../slice";
@@ -42,7 +43,7 @@ export default function LoupeSettingsItem() {
         return;
       }
 
-      if (e.key === "Tab") {
+      if (keyValueOf(e.nativeEvent) === "Tab") {
         return; // Allow default tab behavior
       }
 

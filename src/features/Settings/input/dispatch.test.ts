@@ -45,6 +45,20 @@ describe("dispatchSettingsWindowKey", () => {
     );
   });
 
+  it("runs stepTab(-1) when Ctrl+Shift+Tab reports key Unidentified with code Tab", () => {
+    const ctx = context();
+    const e = new KeyboardEvent("keydown", {
+      key: "Unidentified",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+      cancelable: true,
+    });
+    expect(dispatchSettingsWindowKey(e, ctx)).toBe(true);
+    expect(e.defaultPrevented).toBe(true);
+    expect(ctx.run.stepTab).toHaveBeenCalledWith(-1);
+  });
+
   it("closes on Ctrl+W even with a pending edit", () => {
     const ctx = context({ commitPendingEdit: vi.fn(() => true) });
     const e = new KeyboardEvent("keydown", { key: "w", ctrlKey: true, cancelable: true });

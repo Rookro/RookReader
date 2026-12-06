@@ -71,6 +71,39 @@ describe("comboOf", () => {
   it("returns null for the primary mouse button", () => {
     expect(comboOf(new MouseEvent("mousedown", { button: 0 }))).toBeNull();
   });
+
+  it("maps Unidentified with code Tab to Tab without mapping other Unidentified keys", () => {
+    expect(
+      comboOf(
+        new KeyboardEvent("keydown", {
+          key: "Unidentified",
+          code: "Tab",
+          ctrlKey: true,
+          shiftKey: true,
+        }),
+      ),
+    ).toEqual({
+      ...none,
+      key: "Tab",
+      ctrl: true,
+      shift: true,
+    });
+    expect(
+      comboOf(
+        new KeyboardEvent("keydown", {
+          key: "Unidentified",
+          code: "KeyA",
+          ctrlKey: true,
+          shiftKey: true,
+        }),
+      ),
+    ).toEqual({
+      ...none,
+      key: "Unidentified",
+      ctrl: true,
+      shift: true,
+    });
+  });
 });
 
 describe("sameCombo", () => {

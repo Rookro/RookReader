@@ -66,6 +66,20 @@ export const mouseButtonName = (button: number): string | null => {
 };
 
 /**
+ * The key of a keyboard event, recovering `"Tab"` when WebKitGTK reports `"Unidentified"`.
+ *
+ * @param e - A keyboard event.
+ * @returns The event's `key`, or `"Tab"` when `key` is `"Unidentified"` and `code` is `"Tab"`.
+ */
+export const keyValueOf = (e: KeyboardEvent): string => {
+  // WebKitGTK reports Ctrl+Shift+Tab's key as "Unidentified".
+  if (e.key === "Unidentified" && e.code === "Tab") {
+    return "Tab";
+  }
+  return e.key;
+};
+
+/**
  * The combo of a keydown (null for a modifier-only key) or a mousedown (null for buttons 0 and 2).
  *
  * @param e - A keydown or mousedown event, possibly from an iframe's realm.
@@ -75,7 +89,8 @@ export const comboOf = (e: KeyboardEvent | MouseEvent): Combo | null => {
   // `instanceof` fails for events from an iframe, which belong to another realm.
   let key: string | null;
   if ("key" in e) {
-    key = MODIFIER_KEYS.includes(e.key) ? null : normalizeKey(e.key);
+    const rawKey = keyValueOf(e);
+    key = MODIFIER_KEYS.includes(rawKey) ? null : normalizeKey(rawKey);
   } else {
     key = mouseButtonName(e.button);
   }

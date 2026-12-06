@@ -629,6 +629,17 @@ describe("dispatchReaderInput: side pane", () => {
     expect(common.previousSidePanel).toHaveBeenCalledTimes(1);
   });
 
+  it("switches to the previous panel when Ctrl+Shift+Tab reports key Unidentified with code Tab", () => {
+    const common = commonActions();
+    const input = at(
+      paneElement(),
+      key("Unidentified", { code: "Tab", ctrlKey: true, shiftKey: true }),
+    );
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(common.previousSidePanel).toHaveBeenCalledOnce();
+  });
+
   it.each([
     { name: "F6", init: {}, k: "F6" },
     { name: "Ctrl+Tab", init: { ctrlKey: true }, k: "Tab" },

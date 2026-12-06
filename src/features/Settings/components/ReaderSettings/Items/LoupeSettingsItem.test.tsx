@@ -185,6 +185,41 @@ describe("LoupeSettingsItem", () => {
     expect(toggleKeyInput).toHaveFocus();
   });
 
+  it("lets WebKitGTK Ctrl+Shift+Tab (Unidentified + code Tab) through without recording it", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.loupe = { zoom: 2.0, radius: 150, toggleKey: "l" };
+
+    const { store } = renderWithProviders(<LoupeSettingsItem />, { preloadedState });
+
+    const toggleKeyInput = (await screen.findAllByRole("textbox")).find(
+      (el) => el.getAttribute("name") === "toggleKey",
+    );
+    expect(toggleKeyInput).toBeDefined();
+    if (!toggleKeyInput) {
+      return;
+    }
+
+    await act(async () => {
+      toggleKeyInput.focus();
+    });
+
+    const event = new KeyboardEvent("keydown", {
+      key: "Unidentified",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      toggleKeyInput.dispatchEvent(event);
+    });
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    expect(store.getState().settings.reader.comic.loupe.toggleKey).toBe("l");
+  });
+
   it("should ignore modifier-only keys", async () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.loupe = { zoom: 2.0, radius: 150, toggleKey: "l" };
