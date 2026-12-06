@@ -34,6 +34,8 @@ interface BookshelfDialogState {
   onSelection: boolean;
   /** Where the dialog was opened from; kept after close like the books. */
   origin: DialogOrigin;
+  /** Counts the openings, so a late result can tell its dialog has gone. */
+  session: number;
 }
 
 /** Owns which bookshelf dialog is open and what it targets. */
@@ -44,17 +46,32 @@ export function useBookshelfDialogs() {
     seriesId: null,
     onSelection: false,
     origin: { kind: "pointer" },
+    session: 0,
   });
 
   const openDialog = useCallback(
     (type: BookDialogType, books: BookWithState[], { onSelection, origin }: BookDialogOptions) => {
-      setState({ type, books, seriesId: null, onSelection, origin });
+      setState((prev) => ({
+        type,
+        books,
+        seriesId: null,
+        onSelection,
+        origin,
+        session: prev.session + 1,
+      }));
     },
     [],
   );
 
   const openEditSeriesOrderDialog = useCallback((seriesId: number, origin: DialogOrigin) => {
-    setState({ type: "edit-series-order", books: [], seriesId, onSelection: false, origin });
+    setState((prev) => ({
+      type: "edit-series-order",
+      books: [],
+      seriesId,
+      onSelection: false,
+      origin,
+      session: prev.session + 1,
+    }));
   }, []);
 
   const closeDialog = useCallback(() => {
@@ -70,6 +87,7 @@ export function useBookshelfDialogs() {
     editSeriesOrderSeriesId: state.seriesId,
     dialogOnSelection: state.onSelection,
     dialogOrigin: state.origin,
+    dialogSession: state.session,
     openDialog,
     openEditSeriesOrderDialog,
     closeDialog,

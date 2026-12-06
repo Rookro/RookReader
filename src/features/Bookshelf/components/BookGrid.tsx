@@ -167,6 +167,7 @@ export default function BookGrid({
     editSeriesOrderSeriesId,
     dialogOnSelection,
     dialogOrigin,
+    dialogSession,
     openDialog,
     openEditSeriesOrderDialog,
     closeDialog,
@@ -683,9 +684,17 @@ export default function BookGrid({
     }
   }, [filteredSortedItems, findOrigin, focus, scrollToIndex]);
 
+  // A save that finishes after its dialog was cancelled, or replaced, is not that dialog's close.
+  const openSessionRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    openSessionRef.current = dialogType === null ? null : dialogSession;
+  });
   // A confirmed book dialog has acted on the selection; a cancelled one has not.
   const handleCloseDialog = useCallback(
     (outcome: DialogOutcome) => {
+      if (openSessionRef.current !== dialogSession) {
+        return;
+      }
       closeDialog();
       const clearsSelection = outcome === "confirmed" && dialogOnSelection;
       if (clearsSelection) {
@@ -699,6 +708,7 @@ export default function BookGrid({
       }
     },
     [
+      dialogSession,
       closeDialog,
       dispatch,
       dialogOnSelection,
@@ -709,11 +719,14 @@ export default function BookGrid({
     ],
   );
   const handleCloseEditOrder = useCallback(() => {
+    if (openSessionRef.current !== dialogSession) {
+      return;
+    }
     closeDialog();
     if (dialogOrigin.kind === "grid") {
       restoreGridFocus(dialogOrigin);
     }
-  }, [closeDialog, dialogOrigin, restoreGridFocus]);
+  }, [dialogSession, closeDialog, dialogOrigin, restoreGridFocus]);
 
   // The menus live in one host; the cards open them through stable callbacks.
   const menusRef = useRef<BookshelfContextMenusHandle>(null);

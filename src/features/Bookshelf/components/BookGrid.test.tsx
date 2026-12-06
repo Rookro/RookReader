@@ -604,8 +604,11 @@ describe("BookGrid", () => {
   it("a book dialog clears the selection only when confirmed on the selection", () => {
     const clears = () =>
       mockDispatch.mock.calls.filter(([action]) => clearBookSelection.match(action)).length;
+    // A dialog is open; its results close it.
     vi.mocked(useBookshelfDialogs).mockReturnValue({
       ...mockDialogsValue,
+      dialogType: "set-tags",
+      dialogSession: 1,
       dialogOnSelection: true,
     } as unknown as ReturnType<typeof useBookshelfDialogs>);
     const { unmount } = render(<BookGrid />);
@@ -623,9 +626,11 @@ describe("BookGrid", () => {
     expect(clears()).toBe(1);
     unmount();
 
-    vi.mocked(useBookshelfDialogs).mockReturnValue(
-      mockDialogsValue as unknown as ReturnType<typeof useBookshelfDialogs>,
-    );
+    vi.mocked(useBookshelfDialogs).mockReturnValue({
+      ...mockDialogsValue,
+      dialogType: "set-tags",
+      dialogSession: 2,
+    } as unknown as ReturnType<typeof useBookshelfDialogs>);
     render(<BookGrid />);
     fireEvent.click(screen.getByTestId("book-dialog-confirm"));
     expect(clears()).toBe(1);

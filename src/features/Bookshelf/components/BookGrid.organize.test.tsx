@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../bindings/api";
 import { useElementSize } from "../../../hooks/useElementSize";
 import i18n from "../../../i18n/config";
 import type { RootState } from "../../../store/store";
@@ -552,5 +553,30 @@ describe("BookGrid organize: stale books and late dialog results", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
     expect(selectedCount(store)).toBe(0);
+  });
+
+  it("a save that finishes after the dialog was cancelled keeps the selection", async () => {
+    let finish: (value: null) => void = () => {};
+    vi.mocked(api.setTagsForBooks).mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { store, user } = renderShelf();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true });
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.tag.set-tags") }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: /ok/i }));
+    await user.keyboard("{Escape}");
+    await dialogGone();
+    expect(selectedCount(store)).toBe(2);
+
+    await act(async () => {
+      finish(null);
+    });
+    expect(selectedCount(store)).toBe(2);
   });
 });
