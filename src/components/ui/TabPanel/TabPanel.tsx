@@ -8,6 +8,9 @@ interface TabPanelProps {
   index: number;
   value: number;
   sx?: SxProps<Theme>;
+  id?: string;
+  role?: string;
+  "aria-labelledby"?: string;
 }
 
 /**

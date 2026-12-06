@@ -294,6 +294,7 @@
     "reading-chip-label": "読書中"
   },
   "settings": {
+    "tabs-label": "設定の項目",
     "ui": {
       "autocomplete": {
         "no-options": "候補が見つかりません"

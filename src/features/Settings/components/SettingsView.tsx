@@ -1,7 +1,9 @@
 import { Box, Tab, Tabs } from "@mui/material";
-import React, { type JSX, useCallback } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import React, { type JSX, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
+import { isTopDocumentRoot } from "../../BookReader/input/guards";
 import AboutPage from "./AboutPage/AboutPage";
 import BookshelfSettings from "./BookshelfSettings/BookshelfSettings";
 import DeveloperSettings from "./DeveloperSettings/DeveloperSettings";
@@ -16,6 +18,41 @@ import RenderingSettings from "./RenderingSettings/RenderingSettings";
 export default function SettingsView() {
   const { t } = useTranslation();
   const [value, setValue] = React.useState(0);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const focusSelectedTab = useCallback(() => {
+    document.getElementById(`settings-tab-${valueRef.current}`)?.focus();
+  }, []);
+
+  useEffect(() => {
+    focusSelectedTab();
+  }, [focusSelectedTab]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onFocusChanged(({ payload }) => {
+        if (disposed) {
+          return;
+        }
+        if (payload && (!document.activeElement || isTopDocumentRoot(document.activeElement))) {
+          focusSelectedTab();
+        }
+      })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [focusSelectedTab]);
 
   const handleChange = useCallback((_event: React.SyntheticEvent, newValue: number) => {
     setValue(newValue);
@@ -43,13 +80,19 @@ export default function SettingsView() {
       <Tabs
         orientation="vertical"
         variant="scrollable"
+        selectionFollowsFocus
         value={value}
         onChange={handleChange}
-        aria-label="settings tabs"
+        aria-label={t("settings.tabs-label")}
         sx={{ borderRight: 2, borderColor: "divider" }}
       >
-        {tabs.map((tab) => (
-          <Tab key={tab.label} label={tab.label} />
+        {tabs.map((tab, index) => (
+          <Tab
+            key={tab.label}
+            id={`settings-tab-${index}`}
+            aria-controls={`settings-tabpanel-${index}`}
+            label={tab.label}
+          />
         ))}
       </Tabs>
       <Box
@@ -62,7 +105,15 @@ export default function SettingsView() {
         }}
       >
         {tabs.map((tab, index) => (
-          <TabPanel value={value} index={index} key={tab.label} sx={{ minWidth: "650px" }}>
+          <TabPanel
+            value={value}
+            index={index}
+            key={tab.label}
+            id={`settings-tabpanel-${index}`}
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${index}`}
+            sx={{ minWidth: "650px" }}
+          >
             {tab.panel}
           </TabPanel>
         ))}
