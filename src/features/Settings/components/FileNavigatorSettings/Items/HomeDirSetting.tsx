@@ -4,9 +4,10 @@ import { Box, IconButton, ListItem, ListItemIcon, ListItemText, TextField } from
 import { homeDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
+import { registerPendingEdit } from "../../../pendingEdits";
 import { updateSettings } from "../../../slice";
 
 /**
@@ -17,6 +18,8 @@ export default function HomeDirSetting() {
   const fileNavigatorSettings = useAppSelector((store) => store.settings.fileNavigator);
   const dispatch = useAppDispatch();
   const [homeDirPath, setHomeDirPath] = useState<string>(fileNavigatorSettings.homeDirectory);
+  const [draft, setDraft] = useState<string>(fileNavigatorSettings.homeDirectory);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: mounted once
   useEffect(() => {
@@ -27,6 +30,10 @@ export default function HomeDirSetting() {
       })();
     }
   }, []);
+
+  useEffect(() => {
+    setDraft(homeDirPath);
+  }, [homeDirPath]);
 
   const handleFolderClicked = useCallback(
     async (_e: React.MouseEvent<HTMLButtonElement>) => {
@@ -49,10 +56,8 @@ export default function HomeDirSetting() {
     [dispatch],
   );
 
-  const formAction = useCallback(
-    async (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-
+  const savePath = useCallback(
+    (inputPath: string) => {
       if (inputPath && inputPath !== homeDirPath) {
         setHomeDirPath(inputPath);
         dispatch(updateSettings({ key: "fileNavigator", value: { homeDirectory: inputPath } }));
@@ -60,6 +65,49 @@ export default function HomeDirSetting() {
     },
     [dispatch, homeDirPath],
   );
+
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const homeDirPathRef = useRef(homeDirPath);
+  homeDirPathRef.current = homeDirPath;
+  const savePathRef = useRef(savePath);
+  savePathRef.current = savePath;
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) {
+      return;
+    }
+    return registerPendingEdit(input, () => {
+      const currentDraft = draftRef.current;
+      const currentSaved = homeDirPathRef.current;
+      if (currentDraft === currentSaved) {
+        return false;
+      }
+      if (!currentDraft) {
+        draftRef.current = currentSaved;
+        setDraft(currentSaved);
+        return true;
+      }
+      homeDirPathRef.current = currentDraft;
+      savePathRef.current(currentDraft);
+      return true;
+    });
+  }, []);
+
+  const formAction = useCallback(
+    async (formData: FormData) => {
+      const inputPath = formData.get("path")?.toString();
+      if (inputPath) {
+        savePath(inputPath);
+      }
+    },
+    [savePath],
+  );
+
+  const handleChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setDraft(e.target.value);
+  }, []);
 
   const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
     e.currentTarget.form?.requestSubmit();
@@ -78,9 +126,10 @@ export default function HomeDirSetting() {
       <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
         <TextField
           variant="standard"
-          key={homeDirPath}
           name="path"
-          defaultValue={homeDirPath}
+          inputRef={inputRef}
+          value={draft}
+          onChange={handleChange}
           onContextMenu={handleContextMenu}
           onBlur={handleBlur}
           size="small"

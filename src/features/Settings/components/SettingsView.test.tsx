@@ -1,8 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mockSettingsCommands, renderWithProviders } from "../../../test/utils";
+import { api } from "../../../bindings/api";
+import { mockTauri } from "../../../test/mocks/tauri";
+import {
+  createBasePreloadedState,
+  mockSettingsCommands,
+  renderWithProviders,
+} from "../../../test/utils";
 import SettingsView from "./SettingsView";
 
 describe("SettingsView", () => {
@@ -11,6 +17,7 @@ describe("SettingsView", () => {
   let close: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     mockSettingsCommands();
     onFocus = undefined;
     close = vi.fn(() => Promise.resolve());
@@ -22,6 +29,12 @@ describe("SettingsView", () => {
       }),
     } as unknown as ReturnType<typeof getCurrentWindow>);
   });
+
+  const renderSettings = () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+    return renderWithProviders(<SettingsView />, { preloadedState });
+  };
 
   it("should render all tabs", () => {
     renderWithProviders(<SettingsView />);
@@ -96,5 +109,162 @@ describe("SettingsView", () => {
     expect(field).toHaveFocus();
     act(() => onFocus?.({ payload: true }));
     expect(field).toHaveFocus();
+  });
+
+  describe("window keyboard shortcuts", () => {
+    it("switches tabs with Ctrl+Tab and Ctrl+Shift+Tab and wraps at the ends", () => {
+      renderSettings();
+
+      fireEvent.keyDown(window, { key: "Tab", ctrlKey: true });
+      expect(screen.getByRole("tab", { name: /Bookshelf/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+
+      fireEvent.keyDown(window, { key: "Tab", ctrlKey: true, shiftKey: true });
+      expect(screen.getByRole("tab", { name: /General/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+
+      fireEvent.keyDown(window, { key: "Tab", ctrlKey: true, shiftKey: true });
+      expect(screen.getByRole("tab", { name: /About/i })).toHaveAttribute("aria-selected", "true");
+
+      fireEvent.keyDown(window, { key: "Tab", ctrlKey: true });
+      expect(screen.getByRole("tab", { name: /General/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("moves focus to the newly selected tab when Ctrl+Tab is pressed from inside a panel", () => {
+      renderSettings();
+      const field = screen.getAllByRole("combobox")[0];
+      field.focus();
+      expect(field).toHaveFocus();
+
+      fireEvent.keyDown(field, { key: "Tab", ctrlKey: true });
+
+      const bookshelfTab = screen.getByRole("tab", { name: /Bookshelf/i });
+      expect(bookshelfTab).toHaveAttribute("aria-selected", "true");
+      expect(bookshelfTab).toHaveFocus();
+    });
+
+    it("saves an edited home folder on first Esc and closes on second Esc", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.type(input, "2");
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      expect(input).toHaveFocus();
+      await waitFor(() => {
+        expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path2");
+      });
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("saves an edited number field on first Esc and closes on second Esc", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /Reader/i }));
+      const fontSizeRow = screen.getByText("Font size").closest("li");
+      expect(fontSizeRow).not.toBeNull();
+      const input = within(fontSizeRow as HTMLElement).getByRole("textbox");
+      await user.clear(input);
+      await user.type(input, "20");
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      expect(input).toHaveFocus();
+      await waitFor(() => {
+        expect(store.getState().settings.reader.novel.fontSize).toBe(20);
+      });
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("closes an open Select menu on Esc, then closes the window on the next Esc", async () => {
+      renderSettings();
+      const initialViewRow = screen.getByText("Initial view on startup").closest("li");
+      expect(initialViewRow).not.toBeNull();
+      const selectButton = within(initialViewRow as HTMLElement).getByRole("combobox");
+      await user.click(selectButton);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("closes an open Autocomplete popup on Esc, then closes the window on the second Esc", async () => {
+      vi.mocked(api.getFonts).mockResolvedValue(["Arial", "Georgia"]);
+      renderSettings();
+      const fontRow = screen.getByText("Font family").closest("li");
+      expect(fontRow).not.toBeNull();
+      const input = within(fontRow as HTMLElement).getByRole("combobox");
+      await waitFor(() => expect(api.getFonts).toHaveBeenCalled());
+
+      await user.click(input);
+      await user.clear(input);
+      await user.type(input, "Geo");
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("closes the window on a single Esc after selecting an Autocomplete option", async () => {
+      vi.mocked(api.getFonts).mockResolvedValue(["Arial", "Georgia"]);
+      renderSettings();
+      const fontRow = screen.getByText("Font family").closest("li");
+      expect(fontRow).not.toBeNull();
+      const input = within(fontRow as HTMLElement).getByRole("combobox");
+      await waitFor(() => expect(api.getFonts).toHaveBeenCalled());
+
+      await user.click(input);
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("closes a confirmation Dialog on Esc without closing the window", async () => {
+      renderSettings();
+      await user.click(screen.getByRole("tab", { name: /Reader/i }));
+      await user.click(screen.getByRole("button", { name: /Clear all/i }));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("ignores Esc during IME composition on edited and unchanged fields", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+
+      fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+      expect(close).not.toHaveBeenCalled();
+
+      await user.type(input, "2");
+      mockTauri.invoke.mockClear();
+      fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+      expect(close).not.toHaveBeenCalled();
+      expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+      expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path");
+    });
   });
 });

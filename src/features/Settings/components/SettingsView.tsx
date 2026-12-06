@@ -4,6 +4,7 @@ import React, { type JSX, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
 import { isTopDocumentRoot } from "../../BookReader/input/guards";
+import { useSettingsWindowKeys } from "../hooks/useSettingsWindowKeys";
 import AboutPage from "./AboutPage/AboutPage";
 import BookshelfSettings from "./BookshelfSettings/BookshelfSettings";
 import DeveloperSettings from "./DeveloperSettings/DeveloperSettings";
@@ -20,14 +21,26 @@ export default function SettingsView() {
   const [value, setValue] = React.useState(0);
   const valueRef = useRef(value);
   valueRef.current = value;
+  const pendingTabFocusRef = useRef(false);
+
+  const focusTab = useCallback((index: number) => {
+    document.getElementById(`settings-tab-${index}`)?.focus();
+  }, []);
 
   const focusSelectedTab = useCallback(() => {
-    document.getElementById(`settings-tab-${valueRef.current}`)?.focus();
-  }, []);
+    focusTab(valueRef.current);
+  }, [focusTab]);
 
   useEffect(() => {
     focusSelectedTab();
   }, [focusSelectedTab]);
+
+  useEffect(() => {
+    if (pendingTabFocusRef.current) {
+      pendingTabFocusRef.current = false;
+      focusTab(value);
+    }
+  }, [value, focusTab]);
 
   useEffect(() => {
     let disposed = false;
@@ -67,6 +80,16 @@ export default function SettingsView() {
     { label: t("settings.developer.tab-name"), panel: <DeveloperSettings /> },
     { label: t("settings.about.tab-name"), panel: <AboutPage /> },
   ];
+
+  const tabCount = tabs.length;
+  const stepTab = useCallback(
+    (step: 1 | -1) => {
+      pendingTabFocusRef.current = true;
+      setValue((v) => (v + step + tabCount) % tabCount);
+    },
+    [tabCount],
+  );
+  useSettingsWindowKeys(stepTab);
 
   return (
     <Box
