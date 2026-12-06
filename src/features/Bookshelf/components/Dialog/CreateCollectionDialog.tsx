@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isComposing } from "../../../BookReader/input/guards";
 import { CollectionIcons } from "../CollectionIcons";
 
 /** Props for the CreateCollectionDialog component */
@@ -48,13 +49,13 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
   const isCreateEnabled = name.trim().length > 0;
 
   return (
-    <Dialog open={open} onClose={onClose}>
+    <Dialog open={open} onClose={handleCancelClicked}>
       <DialogTitle>{t("bookshelf.collection.creation.title")}</DialogTitle>
       <Tooltip title={t("common.close")}>
         <IconButton
           size="small"
           onClick={handleCancelClicked}
-          aria-label="close-dialog"
+          aria-label={t("common.close")}
           sx={{ position: "absolute", right: 8, top: 8, color: "text.secondary" }}
         >
           <Close fontSize="small" />
@@ -69,6 +70,12 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
           fullWidth
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !isComposing(e.nativeEvent) && isCreateEnabled) {
+              e.preventDefault();
+              handleCreate();
+            }
+          }}
           sx={{ marginBottom: 3, marginTop: 1 }}
         />
 

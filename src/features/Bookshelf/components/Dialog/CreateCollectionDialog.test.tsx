@@ -1,6 +1,6 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../../../i18n/config";
 import { renderWithProviders } from "../../../../test/utils";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
@@ -13,6 +13,10 @@ describe("CreateCollectionDialog", () => {
     onCreate: vi.fn(),
     onClose: vi.fn(),
   };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   // Verify that title and name input field are displayed correctly when the dialog is open
   it("should render correctly when open", () => {
@@ -64,5 +68,48 @@ describe("CreateCollectionDialog", () => {
     await user.click(cancelButton);
 
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("creates with Enter in the name field", async () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    await user.type(
+      screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
+      "Comics{Enter}",
+    );
+    expect(defaultProps.onCreate).toHaveBeenCalledWith("Comics", "book");
+    expect(defaultProps.onClose).toHaveBeenCalled();
+  });
+
+  it("does not create with Enter when the name is blank", async () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    await user.type(field, "   {Enter}");
+    expect(defaultProps.onCreate).not.toHaveBeenCalled();
+  });
+
+  it("does not create with Enter during IME composition", async () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    await user.type(field, "Comics");
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(defaultProps.onCreate).not.toHaveBeenCalled();
+  });
+
+  it("clears its fields when closed with Esc", async () => {
+    const { rerender } = renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    await user.type(field, "Comics");
+    await user.keyboard("{Escape}");
+    expect(defaultProps.onClose).toHaveBeenCalled();
+    rerender(<CreateCollectionDialog {...defaultProps} open={false} />);
+    rerender(<CreateCollectionDialog {...defaultProps} />);
+    expect(
+      screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
+    ).toHaveValue("");
+  });
+
+  it("names the close button", () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    expect(screen.getByRole("button", { name: i18n.t("common.close") })).toBeInTheDocument();
   });
 });

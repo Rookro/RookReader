@@ -17,6 +17,7 @@ import {
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getReadableTextColor } from "../../../../utils/ColorUtils";
+import { isComposing } from "../../../BookReader/input/guards";
 
 /** Props for the CreateTagDialog component */
 export interface CreateTagDialogProps {
@@ -56,7 +57,7 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
         <IconButton
           size="small"
           onClick={handleClose}
-          aria-label="close-dialog"
+          aria-label={t("common.close")}
           sx={{ position: "absolute", right: 8, top: 8, color: "text.secondary" }}
         >
           <Close fontSize="small" />
@@ -71,6 +72,12 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
           fullWidth
           value={tagName}
           onChange={(e) => setTagName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !isComposing(e.nativeEvent) && isCreateEnabled) {
+              e.preventDefault();
+              handleCreate();
+            }
+          }}
           sx={{ marginBottom: 3, marginTop: 1 }}
         />
 
