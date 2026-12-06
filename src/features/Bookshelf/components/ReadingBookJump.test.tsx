@@ -194,7 +194,9 @@ describe("going to the reading book", () => {
     expect(focusedName()).toBe("A");
     expect(shadowOf(cardOf("A"))).not.toBe(readingRing);
 
-    fireEvent.keyDown(grid(), { key: "End" });
+    // Back in pointer mode, on another card, so only the Enter brings the ring back.
+    await user.click(screen.getByAltText("F"));
+    expect(shadowOf(cardOf("A"))).not.toBe(readingRing);
     act(() => button.focus());
     await user.keyboard("{Enter}");
     expect(document.activeElement).toBe(grid());
@@ -207,14 +209,97 @@ describe("going to the reading book", () => {
     renderShelf(reading(bookA));
     const search = screen.getByRole("searchbox", { name: "Search books" });
     act(() => search.focus());
-    const stops: (string | null)[] = [];
+    const stops: Element[] = [];
     for (let i = 0; i < 4; i++) {
       await user.tab();
-      const active = document.activeElement as HTMLElement;
-      stops.push(active.getAttribute("aria-label") ?? active.textContent);
+      stops.push(document.activeElement as Element);
     }
-    expect(stops[0]).toBe("Settings");
-    expect(stops[1]).toBe("Go to reading book");
-    expect(stops[3]).toBe("Add books");
+    expect(stops).toEqual([
+      screen.getByRole("button", { name: "Settings" }),
+      screen.getByRole("button", { name: "Go to reading book" }),
+      screen.getByRole("combobox"),
+      screen.getByRole("button", { name: "Add books" }),
+    ]);
+  });
+
+  /** Collection 3 shows A and B only; the reading book C is not in it. */
+  const inComics = (state: RootState) => {
+    reading(bookC)(state);
+    state.collection.collections = [
+      createMockCollection({ id: 3, name: "Comics" }),
+      createMockCollection({ id: 5, name: "Novels" }),
+    ];
+    state.collection.selectedId = 3;
+    state.collection.booksCollection = { id: 3 };
+    state.collection.books = books.slice(0, 2);
+  };
+  const loadAllBooks = (store: { dispatch: (action: unknown) => unknown }, id = "r1") => {
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending(id, null));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, id, null));
+    });
+  };
+
+  it("a key pressed while All Books loads cancels the request, so the focus stays where the user moved it", () => {
+    const { store, grid } = renderShelf(inComics);
+    fireEvent.keyDown(grid(), { key: "r" });
+    fireEvent.keyDown(document.body, { key: "F6" }); // the left pane
+    const leftPane = document.activeElement;
+    loadAllBooks(store);
+    expect(document.activeElement).toBe(leftPane);
+  });
+
+  it("choosing another collection while All Books loads cancels the request", () => {
+    const { store, grid } = renderShelf(inComics);
+    fireEvent.keyDown(grid(), { key: "r" });
+    const novels = screen.getByText("Novels");
+    fireEvent.pointerDown(novels);
+    fireEvent.click(novels);
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r2", 5));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r2", 5));
+    });
+    expect(store.getState().series.selectedId).toBeNull();
+  });
+
+  it("R from a collection whose load failed waits for All Books", () => {
+    const { store, grid } = renderShelf((state) => {
+      reading(bookC)(state);
+      state.collection.selectedId = 3;
+      state.collection.status = "failed";
+      state.collection.booksCollection = null;
+      state.collection.books = [];
+    });
+    fireEvent.keyDown(grid(), { key: "r" });
+    loadAllBooks(store);
+    expect(store.getState().series.selectedId).toBe(50);
+    expect(focusedName()).toBe("C");
+  });
+
+  it("R with the reading book gone from the library lands on All Books' first item, not in its old series", () => {
+    const gone = createMockBookWithState({ id: 99, displayName: "Z", seriesId: 50 });
+    const { store, grid } = renderShelf((state) => {
+      reading(gone)(state);
+      state.tag.selectedId = 2;
+    });
+    fireEvent.keyDown(grid(), { key: "r" });
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(focusedName()).toBe("A");
+  });
+
+  it("R keeps the selection inside the reading book's open series", () => {
+    const { store, grid } = renderShelf((state) => {
+      reading(bookC)(state);
+      state.series.selectedId = 50;
+    });
+    fireEvent.keyDown(grid(), { key: "End" }); // E
+    fireEvent.keyDown(grid(), { key: " " });
+    fireEvent.keyDown(grid(), { key: "r" });
+    expect(focusedName()).toBe("C");
+    expect(store.getState().bookshelfSelection.selectedCount).toBe(1);
   });
 });

@@ -235,6 +235,11 @@ export default function BookGrid({
       onUserInput(() => {
         followingRef.current = false;
         setIsFollowing(false);
+        // The user moved on: a request still waiting for books must not take the focus back.
+        if (requestPendingRef.current) {
+          requestPendingRef.current = false;
+          setFocusRequest(null);
+        }
       }),
     [onUserInput],
   );
@@ -485,14 +490,18 @@ export default function BookGrid({
       done();
       return;
     }
-    // A stale series (the reader's copy of the book) is corrected once from the loaded books.
-    const book = focusRequest.seriesFixed
-      ? undefined
-      : store.getState().collection.books.find((b) => `book:${b.id}` === focusRequest.key);
-    if (book && (book.seriesId ?? null) !== seriesId) {
-      setFocusRequest({ ...focusRequest, seriesFixed: true });
-      dispatch(setSelectedSeriesId(book.seriesId ?? null));
-      return;
+    // The series comes from the loaded books once: the reader's copy may be stale, and a book
+    // gone from the library has no series to open.
+    if (!focusRequest.seriesFixed) {
+      const book = store
+        .getState()
+        .collection.books.find((b) => `book:${b.id}` === focusRequest.key);
+      const wanted = book?.seriesId ?? null;
+      if (wanted !== seriesId) {
+        setFocusRequest({ ...focusRequest, seriesFixed: true });
+        dispatch(setSelectedSeriesId(wanted));
+        return;
+      }
     }
     if (filteredSortedItems.length > 0) {
       if (!grid) {
