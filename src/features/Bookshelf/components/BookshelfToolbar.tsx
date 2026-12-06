@@ -89,16 +89,22 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
 
   const handleSearchKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
-      if (isComposing(e.nativeEvent)) {
+      if (isComposing(e.nativeEvent) || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) {
         return;
       }
       if (e.key === "Enter") {
         if (selectGridItems(store.getState()).length > 0) {
           e.preventDefault();
-          requestGridFocus(0);
+          if (!e.repeat) {
+            requestGridFocus(0);
+          }
         }
       } else if (e.key === "Escape") {
+        // Once per press: a held Esc clears the text but does not leave the box too.
         e.preventDefault();
+        if (e.repeat) {
+          return;
+        }
         if (store.getState().collection.searchText) {
           dispatch(setSearchText(""));
         } else {

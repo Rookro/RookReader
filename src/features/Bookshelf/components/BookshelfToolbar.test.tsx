@@ -277,6 +277,36 @@ describe("BookshelfToolbar", () => {
       expect(requestGridFocus).toHaveBeenCalledWith();
     });
 
+    it("a held Esc clears the text and stays in the search box", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      fireEvent.keyDown(searchBox(), { key: "Escape" });
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape", repeat: true })).toBe(false);
+
+      expect(store.getState().collection.searchText).toBe("");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Enter and Esc with a modifier are left alone", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      for (const init of [
+        { ctrlKey: true },
+        { altKey: true },
+        { shiftKey: true },
+        { metaKey: true },
+      ]) {
+        expect(fireEvent.keyDown(searchBox(), { key: "Enter", ...init })).toBe(true);
+        expect(fireEvent.keyDown(searchBox(), { key: "Escape", ...init })).toBe(true);
+      }
+      expect(store.getState().collection.searchText).toBe("abc");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
     it("Esc while composing does nothing", () => {
       const state = withBooks();
       state.collection.searchText = "abc";
