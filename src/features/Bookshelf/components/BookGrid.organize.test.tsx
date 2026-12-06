@@ -14,6 +14,7 @@ import { setSettings } from "../../Settings/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { fetchBooksInSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
+import MenuList from "./MenuList";
 
 // Organizing books with the real provider, top bar, dialogs, menus and store.
 
@@ -32,7 +33,10 @@ const books = [6, 2, 9, 4, 1, 7].map((id, i) =>
   }),
 );
 
-const renderShelf = (adjust: (state: RootState) => void = () => {}) => {
+const renderShelf = (
+  adjust: (state: RootState) => void = () => {},
+  { withLeftPane = false }: { withLeftPane?: boolean } = {},
+) => {
   mockSettingsCommands();
   const state = createBasePreloadedState();
   state.view = { ...state.view, activeView: "bookshelf" };
@@ -55,6 +59,7 @@ const renderShelf = (adjust: (state: RootState) => void = () => {}) => {
   adjust(state);
   const utils = renderWithProviders(
     <BookshelfKeyboardProvider isActive>
+      {withLeftPane && <MenuList onClickAddCollection={vi.fn()} onClickAddBookTag={vi.fn()} />}
       <BookGrid />
     </BookshelfKeyboardProvider>,
     { preloadedState: state },
@@ -414,5 +419,67 @@ describe("BookGrid organize: menus from the keyboard", () => {
     await dialogGone();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
     expect(focusedName()).toBe("D");
+  });
+});
+
+describe("BookGrid organize: the action bar in the F6 cycle", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  const pressF6 = (shiftKey = false) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "F6", shiftKey });
+  const bar = () =>
+    screen.getByText(i18n.t("bookshelf.selection.count", { count: 1 })).parentElement;
+  const firstBarButton = () => within(bar() as HTMLElement).getAllByRole("button")[0];
+
+  it("F6 from the grid goes to the action bar while books are selected, then to the left pane", () => {
+    const { grid } = renderShelf(undefined, { withLeftPane: true });
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    act(() => grid().focus());
+
+    pressF6();
+    expect(document.activeElement).toBe(firstBarButton());
+    pressF6();
+    expect(grid().contains(document.activeElement)).toBe(false);
+    expect(bar()?.contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("F6 skips the action bar when nothing is selected", () => {
+    const { grid } = renderShelf(undefined, { withLeftPane: true });
+    act(() => grid().focus());
+    pressF6();
+    expect(grid().contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.queryByText(i18n.t("bookshelf.selection.count", { count: 1 }))).toBeNull();
+  });
+
+  it("Shift+F6 from the left pane goes to the action bar's first button", () => {
+    const { grid } = renderShelf(undefined, { withLeftPane: true });
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    act(() => grid().focus());
+    pressF6(); // the bar
+    pressF6(); // the left pane
+    pressF6(true);
+    expect(document.activeElement).toBe(firstBarButton());
+  });
+
+  it("Esc on an action bar button returns to the grid without clearing the selection", () => {
+    const { grid, store } = renderShelf();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    act(() => firstBarButton().focus());
+    fireEvent.keyDown(firstBarButton(), { key: "Escape" });
+    expect(document.activeElement).toBe(grid());
+    expect(selectedCount(store)).toBe(1);
+  });
+
+  it("Clear selection from the keyboard moves the focus to the grid", async () => {
+    const { grid, store, user } = renderShelf();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    act(() => screen.getByRole("button", { name: "clear-selection" }).focus());
+    await user.keyboard("{Enter}");
+    expect(selectedCount(store)).toBe(0);
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
   });
 });

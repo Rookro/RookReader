@@ -93,6 +93,29 @@ describe("BookshelfKeyboardProvider", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "topBar" }));
   });
 
+  it("F6 cycles through the action bar after the grid, and Shift+F6 back from the left pane", () => {
+    renderAreas(["leftPane", "topBar", "grid", "actionBar"]);
+    screen.getByRole("button", { name: "grid" }).focus();
+
+    pressF6();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "actionBar" }));
+    pressF6();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "leftPane" }));
+    pressF6(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "actionBar" }));
+  });
+
+  it("with the action bar, F6 from outside still starts at the grid and Shift+F6 at the top bar", () => {
+    renderAreas(["leftPane", "topBar", "grid", "actionBar"]);
+    screen.getByRole("button", { name: "outside" }).focus();
+    pressF6();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "grid" }));
+
+    screen.getByRole("button", { name: "outside" }).focus();
+    pressF6(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "topBar" }));
+  });
+
   it("an unregistered area is skipped", () => {
     renderAreas(["leftPane", "grid"]);
     screen.getByRole("button", { name: "leftPane" }).focus();

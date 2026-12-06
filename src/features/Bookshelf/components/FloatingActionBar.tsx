@@ -7,6 +7,8 @@ import { Box, Button, Divider, IconButton, Paper, Tooltip, Typography } from "@m
 import { useTranslation } from "react-i18next";
 
 interface FloatingActionBarProps {
+  /** The bar itself, while it is shown */
+  ref?: React.Ref<HTMLDivElement>;
   /** Number of selected items */
   selectionCount: number;
   /** Callback to clear selection */
@@ -25,6 +27,7 @@ interface FloatingActionBarProps {
  * A floating action bar that appears when items are selected.
  */
 export default function FloatingActionBar({
+  ref,
   selectionCount,
   onClear,
   onSetCollections,
@@ -50,6 +53,7 @@ export default function FloatingActionBar({
       }}
     >
       <Paper
+        ref={ref}
         elevation={4}
         sx={{
           paddingX: 2,

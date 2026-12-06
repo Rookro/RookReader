@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
@@ -14,8 +14,21 @@ const SelectionActionBar = memo(function SelectionActionBar() {
   const store = useAppStore();
   const { openDialog } = useBookshelfActions();
   const selectionCount = useAppSelector(selectSelectionCount);
-  const { requestGridFocus } = useBookshelfKeyboard();
+  const { requestGridFocus, registerArea } = useBookshelfKeyboard();
   const afterCommit = useAfterCommit();
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // The bar is an F6 stop while it is shown.
+  const isShown = selectionCount > 0;
+  useLayoutEffect(() => {
+    if (!isShown) {
+      return;
+    }
+    return registerArea("actionBar", {
+      root: () => barRef.current,
+      focus: () => barRef.current?.querySelector("button")?.focus(),
+    });
+  }, [isShown, registerArea]);
 
   const openOnSelection = (type: BookDialogType) =>
     openDialog(type, selectSelectedBooks(store.getState()), {
@@ -25,6 +38,7 @@ const SelectionActionBar = memo(function SelectionActionBar() {
 
   return (
     <FloatingActionBar
+      ref={barRef}
       selectionCount={selectionCount}
       onClear={() => {
         dispatch(clearBookSelection());
