@@ -4,7 +4,7 @@ import { Box, IconButton, ListItem, ListItemIcon, ListItemText, TextField } from
 import { homeDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import { registerPendingEdit } from "../../../pendingEdits";
@@ -67,11 +67,14 @@ export default function HomeDirSetting() {
   );
 
   const draftRef = useRef(draft);
-  draftRef.current = draft;
   const homeDirPathRef = useRef(homeDirPath);
-  homeDirPathRef.current = homeDirPath;
   const savePathRef = useRef(savePath);
-  savePathRef.current = savePath;
+
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+    homeDirPathRef.current = homeDirPath;
+    savePathRef.current = savePath;
+  }, [draft, homeDirPath, savePath]);
 
   useEffect(() => {
     const input = inputRef.current;

@@ -5,7 +5,7 @@ import { SETTINGS_WINDOW_BINDINGS } from "./bindings";
 
 /** What the settings window's key dispatcher needs when a key arrives. */
 export interface SettingsKeyContext {
-  /** Saves a pending edit in the focused field; true when there was one (Esc then does not close). */
+  /** Saves a pending edit in the focused field; true when there was one (Esc then does not close; Ctrl+Tab still switches). */
   commitPendingEdit: (target: EventTarget | null) => boolean;
   /** Actions triggered by the settings window's keys. */
   run: { stepTab: (step: 1 | -1) => void; close: () => void };
@@ -41,9 +41,11 @@ export const dispatchSettingsWindowKey = (
   }
   switch (action) {
     case "nextTab":
+      ctx.commitPendingEdit(event.target);
       ctx.run.stepTab(1);
       break;
     case "previousTab":
+      ctx.commitPendingEdit(event.target);
       ctx.run.stepTab(-1);
       break;
     case "closeNow":

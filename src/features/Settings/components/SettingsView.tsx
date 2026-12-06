@@ -1,7 +1,7 @@
 import { Box, Tab, Tabs } from "@mui/material";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
-import React, { type JSX, useCallback, useEffect, useRef } from "react";
+import React, { type JSX, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
 import { isTopDocumentRoot } from "../../BookReader/input/guards";
@@ -21,8 +21,11 @@ export default function SettingsView() {
   const { t } = useTranslation();
   const [value, setValue] = React.useState(0);
   const valueRef = useRef(value);
-  valueRef.current = value;
   const pendingTabFocusRef = useRef(false);
+
+  useLayoutEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
   const focusTab = useCallback((index: number) => {
     document.getElementById(`settings-tab-${index}`)?.focus();
@@ -75,14 +78,18 @@ export default function SettingsView() {
     setValue(newValue);
   }, []);
 
-  const tabs: { label: string; panel: JSX.Element }[] = [
-    { label: t("settings.general.tab-name"), panel: <GeneralSettings /> },
-    { label: t("settings.bookshelf.tab-name"), panel: <BookshelfSettings /> },
-    { label: t("settings.file-navigator.tab-name"), panel: <FileNavigatorSettings /> },
-    { label: t("settings.reader.tab-name"), panel: <ReaderSettings /> },
-    { label: t("settings.rendering.tab-name"), panel: <RenderingSettings /> },
-    { label: t("settings.developer.tab-name"), panel: <DeveloperSettings /> },
-    { label: t("settings.about.tab-name"), panel: <AboutPage /> },
+  const tabs: { id: string; label: string; panel: JSX.Element }[] = [
+    { id: "general", label: t("settings.general.tab-name"), panel: <GeneralSettings /> },
+    { id: "bookshelf", label: t("settings.bookshelf.tab-name"), panel: <BookshelfSettings /> },
+    {
+      id: "file-navigator",
+      label: t("settings.file-navigator.tab-name"),
+      panel: <FileNavigatorSettings />,
+    },
+    { id: "reader", label: t("settings.reader.tab-name"), panel: <ReaderSettings /> },
+    { id: "rendering", label: t("settings.rendering.tab-name"), panel: <RenderingSettings /> },
+    { id: "developer", label: t("settings.developer.tab-name"), panel: <DeveloperSettings /> },
+    { id: "about", label: t("settings.about.tab-name"), panel: <AboutPage /> },
   ];
 
   const tabCount = tabs.length;
@@ -115,7 +122,7 @@ export default function SettingsView() {
       >
         {tabs.map((tab, index) => (
           <Tab
-            key={tab.label}
+            key={tab.id}
             id={`settings-tab-${index}`}
             aria-controls={`settings-tabpanel-${index}`}
             label={tab.label}
@@ -135,7 +142,7 @@ export default function SettingsView() {
           <TabPanel
             value={value}
             index={index}
-            key={tab.label}
+            key={tab.id}
             id={`settings-tabpanel-${index}`}
             role="tabpanel"
             aria-labelledby={`settings-tab-${index}`}

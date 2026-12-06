@@ -8,6 +8,7 @@ import {
   createBasePreloadedState,
   mockSettingsCommands,
   renderWithProviders,
+  testI18n,
 } from "../../../test/utils";
 import SettingsView from "./SettingsView";
 
@@ -344,6 +345,78 @@ describe("SettingsView", () => {
       await waitFor(() => {
         expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("listen failed"));
       });
+    });
+
+    it("saves an edited home folder when Ctrl+Tab switches to the next tab", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.type(input, "2");
+      mockTauri.invoke.mockClear();
+
+      fireEvent.keyDown(input, { key: "Tab", ctrlKey: true });
+
+      const readerTab = screen.getByRole("tab", { name: /Reader/i });
+      expect(readerTab).toHaveAttribute("aria-selected", "true");
+      expect(readerTab).toHaveFocus();
+      await waitFor(() => {
+        expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path2");
+      });
+      expect(mockTauri.invoke).toHaveBeenCalledWith("set_settings", {
+        patch: { fileNavigator: { homeDirectory: "/saved/path2" } },
+      });
+    });
+
+    it("saves an edited number field when Ctrl+Tab switches to the next tab", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /Reader/i }));
+      const fontSizeRow = screen.getByText("Font size").closest("li");
+      expect(fontSizeRow).not.toBeNull();
+      const input = within(fontSizeRow as HTMLElement).getByRole("textbox");
+      await user.clear(input);
+      await user.type(input, "20");
+      mockTauri.invoke.mockClear();
+
+      fireEvent.keyDown(input, { key: "Tab", ctrlKey: true });
+
+      const renderingTab = screen.getByRole("tab", { name: /Rendering/i });
+      expect(renderingTab).toHaveAttribute("aria-selected", "true");
+      expect(renderingTab).toHaveFocus();
+      await waitFor(() => {
+        expect(store.getState().settings.reader.novel.fontSize).toBe(20);
+      });
+      expect(mockTauri.invoke).toHaveBeenCalledWith("set_settings", {
+        patch: { reader: { novel: { fontSize: 20 } } },
+      });
+    });
+
+    it("keeps focus inside the General panel and keeps General selected when changing Language", async () => {
+      try {
+        renderSettings();
+        const languageRow = screen.getByText("Language").closest("li");
+        expect(languageRow).not.toBeNull();
+        const selectButton = within(languageRow as HTMLElement).getByRole("combobox");
+        selectButton.focus();
+        expect(selectButton).toHaveFocus();
+
+        await user.keyboard("{Enter}");
+        expect(await screen.findByRole("listbox")).toBeInTheDocument();
+        await user.keyboard("{ArrowDown}{Enter}");
+
+        await waitFor(() => expect(testI18n.language).toBe("ja-JP"));
+        await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+        expect(document.activeElement).not.toBe(document.body);
+        expect(screen.getByRole("tabpanel")).toContainElement(
+          document.activeElement as HTMLElement,
+        );
+        expect(selectButton).toHaveFocus();
+        expect(document.getElementById("settings-tab-0")).toHaveAttribute("aria-selected", "true");
+      } finally {
+        await act(async () => {
+          await testI18n.changeLanguage("en-US");
+        });
+      }
     });
   });
 });

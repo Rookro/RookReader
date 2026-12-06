@@ -18,12 +18,31 @@ describe("dispatchSettingsWindowKey", () => {
   it.each([
     [{ key: "Tab", ctrlKey: true }, 1],
     [{ key: "Tab", ctrlKey: true, shiftKey: true }, -1],
-  ] as const)("runs stepTab(%i) for %o", (init, step) => {
+  ] as const)("runs %o → stepTab(%i)", (init, step) => {
     const ctx = context();
     const e = new KeyboardEvent("keydown", { ...init, cancelable: true });
     expect(dispatchSettingsWindowKey(e, ctx)).toBe(true);
     expect(ctx.run.stepTab).toHaveBeenCalledWith(step);
     expect(e.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    [{ key: "Tab", ctrlKey: true }, 1],
+    [{ key: "Tab", ctrlKey: true, shiftKey: true }, -1],
+  ] as const)("commits a pending edit for %o before calling stepTab(%i)", (init, step) => {
+    const commitPendingEdit = vi.fn(() => true);
+    const stepTab = vi.fn();
+    const ctx = context({ commitPendingEdit, run: { stepTab, close: vi.fn() } });
+    const target = document.createElement("input");
+    const e = new KeyboardEvent("keydown", { ...init, cancelable: true });
+    Object.defineProperty(e, "target", { value: target });
+
+    expect(dispatchSettingsWindowKey(e, ctx)).toBe(true);
+    expect(commitPendingEdit).toHaveBeenCalledWith(target);
+    expect(stepTab).toHaveBeenCalledWith(step);
+    expect(commitPendingEdit.mock.invocationCallOrder[0]).toBeLessThan(
+      stepTab.mock.invocationCallOrder[0],
+    );
   });
 
   it("closes on Ctrl+W even with a pending edit", () => {
