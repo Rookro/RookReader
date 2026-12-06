@@ -197,7 +197,11 @@ export default function ReaderToolbar() {
         </span>
       </Tooltip>
       <Tooltip title={t("common.settings")}>
-        <IconButton onClick={handleSettingsClicked} aria-label="settings">
+        <IconButton
+          onClick={handleSettingsClicked}
+          aria-label="settings"
+          aria-keyshortcuts="Control+,"
+        >
           <Settings />
         </IconButton>
       </Tooltip>

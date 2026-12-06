@@ -23,7 +23,8 @@ export type CommonAction =
   | "focusReader"
   | "nextSidePanel"
   | "previousSidePanel"
-  | "showBookshelf";
+  | "showBookshelf"
+  | "openSettings";
 
 /** An action the reader performs on a key or mouse button. */
 export type ReaderAction = PageAction | CommonAction;
@@ -55,6 +56,7 @@ export const READER_BINDINGS: readonly Binding[] = [
   { combo: "MouseForward", action: "historyForward" },
   { combo: "F6", action: "focusSidePane" },
   { combo: "L", action: "showBookshelf" },
+  { combo: "Ctrl+,", action: "openSettings" },
 ];
 
 /** The bindings of keys pressed in the side pane, where no reader binding applies. */
@@ -64,6 +66,7 @@ export const SIDE_PANE_BINDINGS: readonly Binding[] = [
   { combo: "Ctrl+Tab", action: "nextSidePanel" },
   { combo: "Ctrl+Shift+Tab", action: "previousSidePanel" },
   { combo: "L", action: "showBookshelf" },
+  { combo: "Ctrl+,", action: "openSettings" },
 ];
 
 /** A click binding: a button, optionally limited to a horizontal range of the reading area. */

@@ -34,6 +34,7 @@ const commonActions = (): Record<CommonAction, () => void> => ({
   nextSidePanel: vi.fn(),
   previousSidePanel: vi.fn(),
   showBookshelf: vi.fn(),
+  openSettings: vi.fn(),
 });
 
 const sidePane = (
@@ -102,6 +103,40 @@ describe("dispatchReaderInput: L", () => {
     dispatchReaderInput(key("l"), { ...ctx, loupeToggle: parseCombo("L"), reader: r, common });
     expect(r.toggleLoupe).toHaveBeenCalledOnce();
     expect(common.showBookshelf).not.toHaveBeenCalled();
+  });
+});
+
+describe("dispatchReaderInput: Ctrl+,", () => {
+  it("opens settings with Ctrl+, when the reader is active", () => {
+    const common = commonActions();
+    const input = key(",", { ctrlKey: true });
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("opens settings with Ctrl+, from a side-pane text field", () => {
+    const common = commonActions();
+    const input = at(paneElement("input"), key(",", { ctrlKey: true }));
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("opens settings with Ctrl+, from a text field outside the side pane while ignoring other keys", () => {
+    const common = commonActions();
+    const pathBox = document.createElement("input");
+    document.body.appendChild(pathBox);
+
+    const openInput = at(pathBox, key(",", { ctrlKey: true }));
+    expect(dispatchReaderInput(openInput, { ...ctx, common })).toBe(true);
+    expect(openInput.event.defaultPrevented).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledOnce();
+
+    const otherInput = at(pathBox, key("s"));
+    expect(dispatchReaderInput(otherInput, { ...ctx, common })).toBe(false);
+    expect(otherInput.event.defaultPrevented).toBe(false);
+    expect(common.toggleSpread).not.toHaveBeenCalled();
   });
 });
 

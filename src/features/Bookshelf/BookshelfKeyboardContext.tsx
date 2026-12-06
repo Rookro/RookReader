@@ -9,7 +9,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../store/store";
+import { openSettingsWindow } from "../../utils/WindowOpener";
 import { comboOf } from "../BookReader/input/combo";
 import { setActiveView } from "../MainView/slice";
 import type { BookshelfAction } from "./input/bindings";
@@ -92,6 +94,7 @@ export interface BookshelfKeyboardProviderProps {
  * `F6` moves between, and the memory kept across visits.
  */
 export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeyboardProviderProps) {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const enteredByKeyboard = useAppSelector((state) => state.view.enteredByKeyboard);
@@ -217,6 +220,9 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       focusSearch: () => focusArea("topBar"),
       returnToGrid: () => focusArea("grid"),
       goToReadingBook,
+      openSettings: () => {
+        void openSettingsWindow(t("common.settings"));
+      },
     };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchBookshelfKey(e, {
@@ -235,7 +241,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       window.removeEventListener("wheel", onWheelCapture, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [isActive, dispatch, cycleArea, focusArea, goToReadingBook]);
+  }, [isActive, dispatch, cycleArea, focusArea, goToReadingBook, t]);
 
   const value = useMemo<BookshelfKeyboardApi>(
     () => ({
