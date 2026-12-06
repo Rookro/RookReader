@@ -42,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `F6` moves between the left pane, the top bar and the books, and `Ctrl+F` goes to the search box.
   * The focused book is marked with a ring that stays visible on selected books and on the book being read.
 * **Go to reading book** on the bookshelf (or `R`) takes you to the book you are reading, opening its series or switching to All Books when needed. (#459)
+* The bookshelf can be organized from the keyboard. (#461)
+  * `Shift` with the arrow keys, `Home` / `End` or `Page Up` / `Page Down` extends the selection, and moving back shrinks it. `Ctrl+A` selects every book shown.
+  * `Delete` asks to remove the selected books or the focused book, and on a series asks to ungroup it. The `Menu` key and `Shift+F10` open the menu of the focused book or series.
+  * `F6` also reaches the selection's action bar. In the left pane, the arrow keys move through the collections and tags, `Enter` or `Space` chooses one, and the `Menu` key offers **Delete**.
+  * After a menu or a dialog closes, the focus is back on the book it came from.
+  * Cancelling a dialog keeps the selection, also with the mouse; only a completed action clears it.
+  * In the side pane, holding `Enter` opens the row once.
 
 ### Changed
 
