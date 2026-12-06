@@ -13,7 +13,7 @@ import {
 } from "../../../test/utils";
 import { setSettings } from "../../Settings/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
-import { fetchBooksInSelectedCollection } from "../slice";
+import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
 import MenuList from "./MenuList";
 
@@ -530,5 +530,27 @@ describe("BookGrid organize: the action bar in the F6 cycle", () => {
     await user.keyboard("{Enter}");
     expect(selectedCount(store)).toBe(0);
     await waitFor(() => expect(document.activeElement).toBe(grid()));
+  });
+});
+
+describe("BookGrid organize: stale books and late dialog results", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  it("the grid's keys do nothing while another collection's books are loading", () => {
+    const { grid, store } = renderShelf();
+    act(() => grid().focus());
+    fireEvent.keyDown(grid(), { key: "Home" });
+    act(() => {
+      store.dispatch(setSelectedCollection(3));
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", 3));
+    });
+    fireEvent.keyDown(grid(), { key: "Delete" });
+    fireEvent.keyDown(grid(), { key: "a", ctrlKey: true });
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(selectedCount(store)).toBe(0);
   });
 });

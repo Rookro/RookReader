@@ -778,6 +778,12 @@ export default function BookGrid({
   useLayoutEffect(() => {
     tryOpenPendingMenuRef.current = tryOpenPendingMenu;
   });
+  // A menu asked for before another collection began to load belongs to the books left.
+  useEffect(() => {
+    if (status === "loading") {
+      pendingMenuKeyRef.current = null;
+    }
+  }, [status]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry whenever the items change.
   useEffect(() => {
     tryOpenPendingMenu();
@@ -901,7 +907,8 @@ export default function BookGrid({
               }
             : { role: "group" })}
           tabIndex={0}
-          onKeyDown={isGridReady ? handleKeyDown : undefined}
+          // While another collection loads, the store still holds the books left.
+          onKeyDown={isGridReady && status !== "loading" ? handleKeyDown : undefined}
           onFocus={handleContainerFocus}
           onBlur={handleContainerBlur}
           onPointerDown={handleContainerPointerDown}
