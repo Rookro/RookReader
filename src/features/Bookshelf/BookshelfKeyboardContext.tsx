@@ -24,6 +24,8 @@ export interface BookshelfAreaRegistration {
   root: () => HTMLElement | null;
   /** Focuses the area; `index` is used only by the grid (see `requestGridFocus`). */
   focus: (index?: number) => void;
+  /** Focuses the item with this key once it is listed; only the grid has it. */
+  focusItem?: (key: string) => void;
 }
 
 /** What the bookshelf remembers between visits. */
@@ -44,6 +46,8 @@ export interface BookshelfKeyboardApi {
   focusArea: (area: BookshelfArea) => void;
   /** Focuses the grid; with an index, also moves the grid's focus there. */
   requestGridFocus: (index?: number) => void;
+  /** Focuses the grid on the item with this key (`itemKey`), once the grid lists it. */
+  requestGridFocusOnItem: (key: string) => void;
   /** Calls the listener on each user key press (not a repeat, not a modifier alone), pointer press or wheel scroll while active. */
   onUserInput: (listener: () => void) => () => void;
   /** Kept for as long as the bookshelf is mounted, across the grid's mounts. */
@@ -103,6 +107,10 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
 
   const requestGridFocus = useCallback((index?: number) => {
     areas.current.get("grid")?.focus(index);
+  }, []);
+
+  const requestGridFocusOnItem = useCallback((key: string) => {
+    areas.current.get("grid")?.focusItem?.(key);
   }, []);
 
   const onUserInput = useCallback((listener: () => void) => {
@@ -186,10 +194,18 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       registerArea,
       focusArea,
       requestGridFocus,
+      requestGridFocusOnItem,
       onUserInput,
       visitMemory,
     }),
-    [isKeyboardInUse, registerArea, focusArea, requestGridFocus, onUserInput],
+    [
+      isKeyboardInUse,
+      registerArea,
+      focusArea,
+      requestGridFocus,
+      requestGridFocusOnItem,
+      onUserInput,
+    ],
   );
 
   return (
