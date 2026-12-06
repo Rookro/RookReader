@@ -32,7 +32,11 @@ vi.mock("../../MainView/slice", async () => {
   return {
     ...actual,
     setActiveView: Object.assign(
-      vi.fn((view) => ({ type: "setActiveView", payload: view })),
+      vi.fn((view, byKeyboard = false) => ({
+        type: "setActiveView",
+        payload: view,
+        meta: { byKeyboard },
+      })),
       { type: "setActiveView" },
     ),
   };
@@ -104,7 +108,7 @@ describe("MenuList", () => {
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
     const backButton = screen.getByRole("button", { name: "book-reader" });
     await user.click(backButton);
-    expect(setActiveView).toHaveBeenCalledWith("reader");
+    expect(setActiveView).toHaveBeenCalledWith("reader", false);
   });
 
   // Verify that context menu is shown for collection and delete operation is handled correctly

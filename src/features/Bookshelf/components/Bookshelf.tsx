@@ -6,6 +6,7 @@ import { usePaneSizes } from "../../../hooks/usePaneSizes";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openBook } from "../../BookReader/slice";
 import { setActiveView } from "../../MainView/slice";
+import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import type { GridScrollPosition } from "../hooks/useGridScrollMemory";
 import { addCollection } from "../slice";
 import { addTag } from "../tagSlice";
@@ -116,46 +117,48 @@ export default function Bookshelf({ sx, isActive = true }: BookshelfProps) {
   );
 
   return (
-    <Box ref={rootRef} sx={{ width: "100%", height: "100%", ...sx }} data-testid="bookshelf">
-      <Allotment
-        defaultSizes={paneSizes}
-        proportionalLayout={false}
-        onChange={handlePaneSizesChange}
-      >
-        <Allotment.Pane preferredSize={200} minSize={200}>
-          <MenuList
-            onClickAddCollection={handleOpenCreateCollectionDialog}
-            onClickAddBookTag={handleOpenCreateBookTagDialog}
-          />
-        </Allotment.Pane>
-        <Allotment.Pane>
-          <Box
-            sx={{
-              width: "100%",
-              height: "100%",
-              backgroundColor: (theme) => theme.palette.background.default,
-            }}
-          >
-            {isActive && (
-              <BookGrid
-                isLayoutReady={isPaneLayoutReady}
-                scrollMemory={scrollMemory}
-                onBookSelect={handleBookSelected}
-              />
-            )}
-          </Box>
-        </Allotment.Pane>
-      </Allotment>
-      <CreateCollectionDialog
-        open={isCreateCollectionDialogOpen}
-        onClose={handleCloseCreateCollectionDialog}
-        onCreate={handleCreateCollection}
-      />
-      <CreateBookTagDialog
-        open={isBookTagDialogOpen}
-        onClose={handleCloseCreateBookTagDialog}
-        onCreate={handleCreateBookTag}
-      />
-    </Box>
+    <BookshelfKeyboardProvider isActive={isActive}>
+      <Box ref={rootRef} sx={{ width: "100%", height: "100%", ...sx }} data-testid="bookshelf">
+        <Allotment
+          defaultSizes={paneSizes}
+          proportionalLayout={false}
+          onChange={handlePaneSizesChange}
+        >
+          <Allotment.Pane preferredSize={200} minSize={200}>
+            <MenuList
+              onClickAddCollection={handleOpenCreateCollectionDialog}
+              onClickAddBookTag={handleOpenCreateBookTagDialog}
+            />
+          </Allotment.Pane>
+          <Allotment.Pane>
+            <Box
+              sx={{
+                width: "100%",
+                height: "100%",
+                backgroundColor: (theme) => theme.palette.background.default,
+              }}
+            >
+              {isActive && (
+                <BookGrid
+                  isLayoutReady={isPaneLayoutReady}
+                  scrollMemory={scrollMemory}
+                  onBookSelect={handleBookSelected}
+                />
+              )}
+            </Box>
+          </Allotment.Pane>
+        </Allotment>
+        <CreateCollectionDialog
+          open={isCreateCollectionDialogOpen}
+          onClose={handleCloseCreateCollectionDialog}
+          onCreate={handleCreateCollection}
+        />
+        <CreateBookTagDialog
+          open={isBookTagDialogOpen}
+          onClose={handleCloseCreateBookTagDialog}
+          onCreate={handleCreateBookTag}
+        />
+      </Box>
+    </BookshelfKeyboardProvider>
   );
 }

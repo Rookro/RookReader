@@ -9,7 +9,7 @@
     "close": "Close"
   },
   "book-reader": {
-    "move-to-bookshelf": "Move to Bookshelf",
+    "move-to-bookshelf": "Move to Bookshelf (L)",
     "drop-to-open": "Drop to open in the reader",
     "empty-state": {
       "how-to-open": "Drop a file or folder here, or choose one from the File Navigator.",
@@ -163,9 +163,16 @@
       }
     },
     "search-placeholder": "Search by title…",
+    "search-label": "Search books",
+    "grid": {
+      "label": "Books",
+      "series-label_one": "Series: {{name}}, {{count}} book",
+      "series-label_other": "Series: {{name}}, {{count}} books"
+    },
+    "breadcrumb-label": "Location",
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",
-    "return-to-reader": "Return to reader",
+    "return-to-reader": "Return to reader (L)",
     "grid-size-change": "Change grid size",
     "grid-size": {
       "small": "Small",

@@ -1,9 +1,13 @@
-import { Badge, Box, Card, CardActionArea, CardContent, Tooltip } from "@mui/material";
+import { Badge, Box, Card, CardContent, Tooltip } from "@mui/material";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import type { BookWithState, Series } from "../../../domain/entities";
+import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { useBookshelfActions } from "./BookshelfActionsContext";
+import CardClickArea from "./CardClickArea";
 import CoverImage from "./CoverImage";
+import { focusRingShadow } from "./focusRing";
 
 export interface SeriesCardProps {
   /** The series to display */
@@ -16,8 +20,12 @@ export interface SeriesCardProps {
   onClick: (seriesId: number) => void;
   /** Styling for the container */
   style?: React.CSSProperties;
-  /** Whether the card is currently focused via keyboard navigation */
+  /** Whether the card shows the keyboard focus (the ring and its tooltip). */
   isFocused?: boolean;
+  /** Called on a pointer press anywhere on the card. */
+  onPointerDown?: (e: React.PointerEvent) => void;
+  /** The grid cell's role, column index and id, set on the card's root. */
+  cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
 /**
@@ -30,9 +38,13 @@ export default function SeriesCard({
   enableAutoScroll = true,
   onClick,
   style,
-  isFocused,
+  isFocused = false,
+  onPointerDown,
+  cellAttributes,
 }: SeriesCardProps) {
+  const { t } = useTranslation();
   const { openSeriesMenu } = useBookshelfActions();
+  const tooltip = useRowTooltip(isFocused);
 
   // Sort books by seriesOrder to ensure the first volume is on top if possible
   const sortedBooks = useMemo(() => {
@@ -54,18 +66,22 @@ export default function SeriesCard({
         ...style,
       }}
       onContextMenu={(e) => openSeriesMenu(series, e)}
+      onPointerDown={onPointerDown}
+      {...(cellAttributes && {
+        ...cellAttributes,
+        "aria-label": t("bookshelf.grid.series-label", { name: series.name, count: books.length }),
+      })}
     >
-      <Tooltip title={series.name} followCursor placement="right-start">
+      <Tooltip title={series.name} placement="right-start" {...tooltip}>
         <Card
-          sx={{
+          sx={(theme) => ({
             width: "100%",
             height: "100%",
-            outline: isFocused ? "3px solid" : "none",
-            outlineColor: "action.focus",
-            boxShadow: isFocused ? 8 : 1,
-          }}
+            transition: "none",
+            boxShadow: isFocused ? focusRingShadow(theme, null, null) : 1,
+          })}
         >
-          <CardActionArea
+          <CardClickArea
             onClick={handleCardClick}
             sx={{ height: "100%", display: "flex", flexDirection: "column" }}
           >
@@ -140,7 +156,7 @@ export default function SeriesCard({
                 sx={{ paddingTop: 1, paddingBottom: 1 }}
               />
             </CardContent>
-          </CardActionArea>
+          </CardClickArea>
         </Card>
       </Tooltip>
     </Box>

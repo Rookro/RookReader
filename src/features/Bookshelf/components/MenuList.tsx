@@ -19,12 +19,13 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import ContextMenu from "../../../components/ui/ContextMenu/ContextMenu";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { removeCollection, setSelectedCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
 import { CollectionIcons } from "./CollectionIcons";
@@ -59,9 +60,29 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     name: string;
   } | null>(null);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const collectionsRef = useRef<HTMLUListElement>(null);
+  const { registerArea } = useBookshelfKeyboard();
+  useEffect(
+    () =>
+      registerArea("leftPane", {
+        root: () => rootRef.current,
+        // The selected collection, else All Books (the first row).
+        focus: () => {
+          const list = collectionsRef.current;
+          const row =
+            list?.querySelector<HTMLElement>(".Mui-selected") ??
+            list?.querySelector<HTMLElement>(".MuiListItemButton-root");
+          row?.focus();
+        },
+      }),
+    [registerArea],
+  );
+
   const handleReturnToReaderClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(setActiveView("reader"));
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      // A button pressed with Enter or Space clicks with detail 0.
+      dispatch(setActiveView("reader", e.detail === 0));
     },
     [dispatch],
   );
@@ -112,7 +133,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
   };
 
   return (
-    <Stack direction="column" sx={{ width: "100%", height: "100%" }}>
+    <Stack ref={rootRef} direction="column" sx={{ width: "100%", height: "100%" }}>
       <Stack
         direction="row"
         sx={{
@@ -138,6 +159,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
       <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <Divider />
         <List
+          ref={collectionsRef}
           dense
           subheader={
             <ListSubheader

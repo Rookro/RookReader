@@ -34,6 +34,7 @@ describe("Store", () => {
     const preloadedState: Partial<RootState> = {
       view: {
         activeView: "bookshelf",
+        enteredByKeyboard: false,
       },
     };
 

@@ -6,6 +6,7 @@ import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
+import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import BookGrid from "./BookGrid";
 
@@ -75,9 +76,16 @@ vi.mock("./Dialog/EditSeriesOrderDialog", () => ({ default: () => null }));
 /** Renders under the app theme, which `BookGrid` reads its scrollbar size from. */
 const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
-    wrapper: ({ children }) => <ThemeProvider theme={testTheme}>{children}</ThemeProvider>,
+    wrapper: ({ children }) => (
+      <ThemeProvider theme={testTheme}>
+        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+      </ThemeProvider>
+    ),
     ...options,
   });
+
+// The reading book's scroll; the focus's own "smart" scrolls do not jump.
+const toReadingBook = expect.objectContaining({ behavior: "instant" });
 
 describe("BookGrid auto-scroll latch", () => {
   const mockDispatch = vi.fn();
@@ -135,9 +143,9 @@ describe("BookGrid auto-scroll latch", () => {
 
     const { rerender } = render(<BookGrid />);
 
-    // No scroll yet: the reading book has not resolved into the list.
+    // No scroll to the reading book yet: it has not resolved into the list.
     await waitFor(() => {
-      expect(mockScrollToCell).not.toHaveBeenCalled();
+      expect(mockScrollToCell).not.toHaveBeenCalledWith(toReadingBook);
     });
 
     // Books finish loading; the reading book now appears in the list.
@@ -146,7 +154,7 @@ describe("BookGrid auto-scroll latch", () => {
 
     // The latch was not set on the first run, so a later run scrolls to the book.
     await waitFor(() => {
-      expect(mockScrollToCell).toHaveBeenCalled();
+      expect(mockScrollToCell).toHaveBeenCalledWith(toReadingBook);
     });
   });
 
@@ -186,7 +194,7 @@ describe("BookGrid auto-scroll latch", () => {
     render(<BookGrid />);
 
     await waitFor(() => {
-      expect(mockScrollToCell).not.toHaveBeenCalled();
+      expect(mockScrollToCell).not.toHaveBeenCalledWith(toReadingBook);
     });
   });
 });

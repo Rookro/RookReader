@@ -22,6 +22,8 @@ export interface ScrollToReadingBookOptions {
   isReaderLoading: boolean;
   /** Whether the grid already started at the reading book, so there is nothing to scroll. */
   alreadyScrolled: boolean;
+  /** Whether this visit follows the reading book; false gives up for the mount. Defaults to true. */
+  enabled?: boolean;
 }
 
 /**
@@ -42,12 +44,13 @@ export function useScrollToReadingBook({
   gridWidth,
   isReaderLoading,
   alreadyScrolled,
+  enabled = true,
 }: ScrollToReadingBookOptions): void {
   const hasAutoScrolledRef = useRef(false);
 
   useLayoutEffect(() => {
     // Read here, not when the ref is created: the first render comes before the grid is measured.
-    if (alreadyScrolled) {
+    if (alreadyScrolled || !enabled) {
       hasAutoScrolledRef.current = true;
     }
     if (items.length === 0 || !grid || hasAutoScrolledRef.current || isReaderLoading) {
@@ -93,5 +96,6 @@ export function useScrollToReadingBook({
     gridWidth,
     isReaderLoading,
     alreadyScrolled,
+    enabled,
   ]);
 }

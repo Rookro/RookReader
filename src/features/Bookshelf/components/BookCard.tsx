@@ -1,25 +1,18 @@
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import MenuBook from "@mui/icons-material/MenuBook";
-import {
-  alpha,
-  Box,
-  Card,
-  CardActionArea,
-  CardContent,
-  Chip,
-  LinearProgress,
-  Stack,
-  Tooltip,
-} from "@mui/material";
+import { alpha, Box, Card, CardContent, Chip, LinearProgress, Stack, Tooltip } from "@mui/material";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { useAppSelector } from "../../../store/store";
 import { getReadableTextColor } from "../../../utils/ColorUtils";
 import { selectIsBookSelected } from "../selectors";
 import { useBookshelfActions } from "./BookshelfActionsContext";
+import CardClickArea from "./CardClickArea";
 import CoverImage from "./CoverImage";
+import { focusRingShadow } from "./focusRing";
 
 export interface BookCardProps {
   /** The book to display */
@@ -34,8 +27,12 @@ export interface BookCardProps {
   onBookClick?: (book: BookWithState, event: React.MouseEvent | React.KeyboardEvent) => void;
   /** Styling for the container */
   style?: React.CSSProperties;
-  /** Whether the card is currently focused via keyboard navigation */
+  /** Whether the card shows the keyboard focus (the ring and its tooltip). */
   isFocused?: boolean;
+  /** Called on a pointer press anywhere on the card. */
+  onPointerDown?: (e: React.PointerEvent) => void;
+  /** The grid cell's role, column index and id, set on the card's root. */
+  cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
 /**
@@ -49,7 +46,9 @@ export default function BookCard({
   enableAutoScroll,
   onBookClick,
   style,
-  isFocused,
+  isFocused = false,
+  onPointerDown,
+  cellAttributes,
 }: BookCardProps) {
   const { t } = useTranslation();
   // A boolean, so only the cards gaining or losing the reading book render.
@@ -63,6 +62,7 @@ export default function BookCard({
   }, [book?.tagIds, tags]);
 
   const isSelected = useAppSelector((state) => selectIsBookSelected(state, book.id));
+  const tooltip = useRowTooltip(isFocused);
 
   return (
     <Box
@@ -72,22 +72,38 @@ export default function BookCard({
         ...style,
       }}
       onContextMenu={(e) => openBookMenu(book, e)}
+      onPointerDown={onPointerDown}
+      {...(cellAttributes && {
+        ...cellAttributes,
+        "aria-selected": isSelected,
+        "aria-label": book.displayName,
+      })}
     >
-      <Tooltip title={book.displayName} followCursor placement="right-start">
+      <Tooltip title={book.displayName} placement="right-start" {...tooltip}>
         <Card
-          sx={(theme) => ({
-            width: "100%",
-            height: "100%",
-            bgcolor: isReading ? alpha(theme.palette.secondary.main, 0.3) : "primary.paper",
-            outline: isSelected || isFocused || isReading ? "3px solid" : "none",
-            outlineColor: isSelected
-              ? "primary.main"
+          sx={(theme) => {
+            const inner = isSelected
+              ? theme.palette.primary.main
               : isReading
-                ? "secondary.main"
-                : "action.focus",
-            position: "relative",
-            boxShadow: isFocused || isReading ? 8 : 1,
-          })}
+                ? theme.palette.secondary.main
+                : null;
+            return {
+              width: "100%",
+              height: "100%",
+              bgcolor: isReading ? alpha(theme.palette.secondary.main, 0.3) : "primary.paper",
+              position: "relative",
+              transition: "none",
+              ...(isFocused
+                ? {
+                    outline: "none",
+                    boxShadow: focusRingShadow(theme, inner, isReading ? theme.shadows[8] : null),
+                  }
+                : {
+                    outline: inner ? `3px solid ${inner}` : "none",
+                    boxShadow: isReading ? 8 : 1,
+                  }),
+            };
+          }}
         >
           {isReading && (
             <Chip
@@ -117,7 +133,7 @@ export default function BookCard({
               }}
             />
           )}
-          <CardActionArea
+          <CardClickArea
             onClick={(e) => onBookClick?.(book, e)}
             sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
           >
@@ -193,7 +209,7 @@ export default function BookCard({
                 }}
               />
             </CardContent>
-          </CardActionArea>
+          </CardClickArea>
         </Card>
       </Tooltip>
     </Box>

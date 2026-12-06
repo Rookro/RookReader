@@ -84,8 +84,9 @@ export default function ReaderToolbar() {
   );
 
   const handleLibraryClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(setActiveView("bookshelf"));
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      // A button pressed with Enter or Space clicks with detail 0.
+      dispatch(setActiveView("bookshelf", e.detail === 0));
     },
     [dispatch],
   );

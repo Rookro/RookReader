@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * After books are added, from the bookshelf or the **Add books** dialog, a notification tells how many were added and why any could not be.
 * A left-click can turn pages towards the side of the page you click. Choose **Click to turn pages → By side of the page** in **Settings → Reader**; the default is unchanged. (#419)
   * In EPUB books, clicks on the margins around the text turn pages too.
+* The bookshelf can be used from the keyboard to pick another book. (#458)
+  * `L` switches between the reader and the bookshelf. Back on the bookshelf, the book you left is focused, or the book you are reading if it changed.
+  * The arrow keys, `Home` / `End` and `Page Up` / `Page Down` move through the books, `Enter` opens the focused book or series, and `Space` selects it. `Esc` clears the selection, then leaves a series; `Backspace`, `Alt+Left` and `Alt+Up` leave a series.
+  * `F6` moves between the left pane, the top bar and the books, and `Ctrl+F` goes to the search box.
+  * The focused book is marked with a ring that stays visible on selected books and on the book being read.
 
 ### Changed
 

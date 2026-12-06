@@ -19,8 +19,8 @@ export interface GridScrollMemoryOptions {
   element: HTMLElement | null;
   /** Whether this render renders the grid. */
   showsGrid: boolean;
-  /** The reading book's index in the grid items, or -1 when it is not listed. */
-  readingBookIndex: number;
+  /** The item the first grid should show (the reading book, or the item left), or -1 for none. */
+  targetIndex: number;
   /** Whether the reader is opening a book, during which it has no reading book. */
   isReaderLoading: boolean;
   /** The number of columns in the grid. */
@@ -37,7 +37,7 @@ export interface GridScrollMemoryOptions {
 export interface GridStart {
   /** The offset to give the grid as `defaultScrollTop`; 0 after the first grid mounted. */
   defaultScrollTop: number;
-  /** Whether that offset already brought the reading book into view. */
+  /** Whether that offset already brought the target into view. */
   alreadyScrolled: boolean;
 }
 
@@ -57,7 +57,7 @@ export function useGridScrollMemory({
   levelKey,
   element,
   showsGrid,
-  readingBookIndex,
+  targetIndex,
   isReaderLoading,
   columnCount,
   rowHeight,
@@ -74,14 +74,14 @@ export function useGridScrollMemory({
     const saved = memory.current?.levelKey === levelKey ? memory.current.scrollTop : 0;
     start = {
       defaultScrollTop: initialScrollTop({
-        targetIndex: readingBookIndex,
+        targetIndex,
         columnCount,
         rowHeight,
         rowCount,
         viewportHeight,
         saved,
       }),
-      alreadyScrolled: readingBookIndex >= 0 && !isReaderLoading,
+      alreadyScrolled: targetIndex >= 0 && !isReaderLoading,
     };
   }
 

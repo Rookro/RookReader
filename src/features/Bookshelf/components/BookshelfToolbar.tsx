@@ -23,15 +23,28 @@ import {
   Typography,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
-import { type ChangeEvent, memo, useCallback, useMemo, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
-import { useAppDispatch, useAppSelector } from "../../../store/store";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { SortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { isComposing } from "../../BookReader/input/guards";
 import { updateSettings } from "../../Settings/slice";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useAddBooksToBookshelf } from "../hooks/useAddBooksToBookshelf";
+import { selectGridItems } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
 import { setSearchText } from "../slice";
 import { useBookshelfActions } from "./BookshelfActionsContext";
@@ -41,10 +54,14 @@ import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialo
 const BookshelfToolbar = memo(function BookshelfToolbar() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  // Read when a key needs it, so a progress event does not render the toolbar.
+  const store = useAppStore();
+  const sortLabelId = useId();
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
   const searchText = useAppSelector((state) => state.collection.searchText);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
   const { openEditSeriesOrderDialog } = useBookshelfActions();
+  const { registerArea, requestGridFocus } = useBookshelfKeyboard();
 
   const selectedSeries = useMemo(() => {
     return series.find((s) => s.id === selectedSeriesId);
@@ -64,8 +81,38 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
     (e: React.MouseEvent) => {
       e.preventDefault();
       dispatch(setSelectedSeriesId(null));
+      // This button goes with the series; the focus must not drop to the body.
+      requestGridFocus();
     },
-    [dispatch],
+    [dispatch, requestGridFocus],
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (isComposing(e.nativeEvent) || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) {
+        return;
+      }
+      if (e.key === "Enter") {
+        if (selectGridItems(store.getState()).length > 0) {
+          e.preventDefault();
+          if (!e.repeat) {
+            requestGridFocus(0);
+          }
+        }
+      } else if (e.key === "Escape") {
+        // Once per press: a held Esc clears the text but does not leave the box too.
+        e.preventDefault();
+        if (e.repeat) {
+          return;
+        }
+        if (store.getState().collection.searchText) {
+          dispatch(setSearchText(""));
+        } else {
+          requestGridFocus();
+        }
+      }
+    },
+    [dispatch, store, requestGridFocus],
   );
 
   const handleSearchTextChanged = useCallback(
@@ -116,6 +163,18 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   }, []);
 
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(
+    () =>
+      registerArea("topBar", {
+        root: () => toolbarRef.current,
+        focus: () => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        },
+      }),
+    [registerArea],
+  );
 
   return (
     <Stack ref={toolbarRef}>
@@ -140,11 +199,14 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               <Search />
             </InputAdornment>
           }
+          inputRef={searchInputRef}
+          inputProps={{ "aria-label": t("bookshelf.search-label") }}
+          onKeyDown={handleSearchKeyDown}
           onChange={handleSearchTextChanged}
           onContextMenu={handleContextMenu}
         />
         <Tooltip title={t("common.settings")}>
-          <IconButton onClick={handleSettingsClicked} aria-label="settings">
+          <IconButton onClick={handleSettingsClicked} aria-label={t("common.settings")}>
             <Settings />
           </IconButton>
         </Tooltip>
@@ -152,7 +214,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
       <Toolbar variant="dense" disableGutters sx={{ paddingBottom: 1, justifyContent: "flex-end" }}>
         {selectedSeriesId !== null && (
           <Breadcrumbs
-            aria-label="breadcrumb"
+            aria-label={t("bookshelf.breadcrumb-label")}
             sx={{
               flex: 1,
               minWidth: 0,
@@ -167,12 +229,15 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             }}
           >
             <Link
+              component="button"
+              type="button"
               underline="hover"
               sx={{
                 display: "flex",
                 alignItems: "center",
                 cursor: "pointer",
                 color: "inherit",
+                font: "inherit",
                 whiteSpace: "nowrap",
               }}
               onClick={handleBackToBookshelf}
@@ -187,10 +252,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
         )}
         {selectedSeriesId === null && (
           <>
-            <Typography variant="body2" sx={{ alignContent: "center" }}>
+            <Typography id={sortLabelId} variant="body2" sx={{ alignContent: "center" }}>
               {t("bookshelf.sort.title")}
             </Typography>
             <Select
+              labelId={sortLabelId}
               size="small"
               autoWidth
               sx={{ marginX: 1 }}

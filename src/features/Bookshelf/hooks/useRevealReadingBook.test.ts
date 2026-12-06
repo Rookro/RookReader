@@ -25,6 +25,7 @@ describe("useRevealReadingBook", () => {
     searchText = "",
     readerLoading = false,
     booksRefreshing = false,
+    enabled = true,
   }: {
     readingBook?: BookWithState | null;
     books?: BookWithState[];
@@ -34,6 +35,7 @@ describe("useRevealReadingBook", () => {
     searchText?: string;
     readerLoading?: boolean;
     booksRefreshing?: boolean;
+    enabled?: boolean;
   } = {}) => {
     const state = createBasePreloadedState();
     state.reader.book = readingBook;
@@ -51,9 +53,14 @@ describe("useRevealReadingBook", () => {
     state.series.selectedId = selectedSeriesId;
     state.tag.selectedId = tagId;
     const store = createTestStore(state);
-    renderHook(() => useRevealReadingBook(), { wrapper: createTestWrapper({ store }) });
+    renderHook(() => useRevealReadingBook(enabled), { wrapper: createTestWrapper({ store }) });
     return store;
   };
+
+  it("disabled: does not enter the reading book's series", () => {
+    const store = setup({ enabled: false });
+    expect(store.getState().series.selectedId).toBeNull();
+  });
 
   it("opens the series that holds the reading book", () => {
     const store = setup();
@@ -165,7 +172,7 @@ describe("useRevealReadingBook", () => {
     expect(store.getState().series.selectedId).toBeNull();
 
     // The next visit mounts it again.
-    renderHook(() => useRevealReadingBook(), { wrapper: createTestWrapper({ store }) });
+    renderHook(() => useRevealReadingBook(true), { wrapper: createTestWrapper({ store }) });
     expect(store.getState().series.selectedId).toBe(10);
   });
 

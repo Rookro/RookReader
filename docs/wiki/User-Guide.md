@@ -80,17 +80,18 @@ The window title shows the name of the open book (for a folder inside an archive
 | **Switch side panel** (while in the side panel) | Click a tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` (next / previous) |
 | **Back / Forward** through the books you opened | Back / Forward side buttons | — |
 | **Toggle the loupe** (comics) | The loupe's **Toggle key** (the middle button by default) | The loupe's **Toggle key**, when it is set to a key |
+| **Switch to the bookshelf** / back to the reader | **Move to Bookshelf** / **Return to reader** | `L` |
 
 Each notch of the mouse wheel turns one page, even when you spin it quickly. A touchpad turns one page for each notch's worth of scrolling within one swipe (a swipe ends after a pause of about 0.1 s), so a light swipe shorter than that turns nothing, and mostly sideways movement turns nothing. In novels pages turn at most about ten times a second, so a fast spin or a flick turns fewer pages. A scroll that reaches the first or last page stops there. While a dialog is open, clicks and the wheel on it do not turn the page behind it.
 
 The keys and the mouse side buttons work in the reader view, for comics and EPUB novels alike, except where the table says comics:
 
-- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B` and `P` act once per press.
+- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B`, `P` and `L` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
 - The keys do nothing while you type in the top app bar's path box. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys and the side buttons do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
 - Letter keys work with Caps Lock on. Holding `Shift` changes only `Space`, `S` and `Ctrl+Tab` (`Ctrl+Shift+Tab` switches the other way), so `Shift+Left Arrow` still turns the page. Apart from the loupe's **Toggle key** and `Ctrl+Tab` / `Ctrl+Shift+Tab`, keys pressed with `Ctrl`, `Alt` or `Meta` held are not shortcuts.
-- If the loupe's **Toggle key** is set to one of these keys or side buttons, it toggles the loupe instead while a comic is open (a mouse button only over the reading area). In a novel, or for a mouse button anywhere else, it keeps its shortcut.
+- If the loupe's **Toggle key** is set to one of these keys or side buttons, it toggles the loupe instead while a comic is open (a mouse button only over the reading area). In a novel, or for a mouse button anywhere else, it keeps its shortcut. With the **Toggle key** set to `L`, `L` in the side panel still switches to the bookshelf.
 - The keys go back to the reader when you leave the side panel with `F6` or `Esc`, click a row, a tab or a button in it, or close a row's menu opened with a right-click: `Space` then turns the page rather than pressing the row.
 
 > [!NOTE]
@@ -105,7 +106,7 @@ In the side panel:
 - In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader.
 - In History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list, except after **Open** or **Jump**, which return to the reader; a click on the menu or outside it also returns to the reader. The **Rename** dialog, used from the keyboard, also brings you back to the bookmark.
 - In the File Navigator, Pages and History, the highlighted entry shows the same tooltip as when you point at it.
-- The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page.
+- The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page. `L` still switches to the bookshelf, except while you type in a search or path box.
 
 ## Page Display
 
@@ -171,9 +172,27 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - **Sort and search**: type in the search box to filter by title (right-click the box for cut/copy/paste), and choose **Sort by** Name (A→Z / Z→A) or Date (Oldest / Newest first). **Change grid size** switches between small, medium and large covers.
 - **Select several books**: **Ctrl/Cmd+click** toggles a book, **Shift+click** selects a range. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or **Remove books** for the whole selection at once. Switching collection, tag, series or search clears the selection.
 - **Right-click a book** for the same actions on a single book.
-- **Keyboard**: the arrow keys move the focus through the grid, **Home** / **End** jump to the first / last item, and **Enter** or **Space** opens the focused book or series.
+- **Keyboard**: see *Using the bookshelf from the keyboard* below.
 - **Delete a collection or tag** by right-clicking it in the left pane and choosing **Delete**. A confirmation dialog is shown first; deleting a collection keeps its books in your library.
-- The book you are currently reading is marked **Reading** and the bookshelf scrolls to it when opened. If the book belongs to a series, the bookshelf opens that series first; if it doesn't, a series left open is closed. This only happens when the book is shown in the current collection, tag and search, and only once each time you open the bookshelf, so going back with the breadcrumb stays put until you return to the reader.
+- The book you are currently reading is marked **Reading**. When you open the bookshelf for the first time, or after you started reading another book, the bookshelf goes to that book: it opens its series first if it is in one (a series left open is closed if it is not), and scrolls to it. This only happens when the book is shown in the current collection, tag and search, so going back with the breadcrumb stays put until you return to the reader. Otherwise, the bookshelf shows the book you left, where you left it.
+
+### Using the bookshelf from the keyboard
+
+| Keys | What they do |
+| :--- | :--- |
+| `L` | Back to the reader |
+| Arrow keys, `Home` / `End`, `Page Up` / `Page Down` | Move through the books |
+| `Enter` | Open the book, or open the series |
+| `Space` / `Ctrl+Space` | Select or deselect the book |
+| `Shift+Enter` / `Shift+Space` | Select the range up to the book |
+| `Esc` | Clear the selection, then leave the series |
+| `Backspace` / `Alt+Left Arrow` / `Alt+Up Arrow` | Leave the series |
+| `F6` / `Shift+F6` | Move between the left pane, the top bar and the books |
+| `Ctrl+F` | Go to the search box |
+
+- In the search box, `Enter` goes to the first result, and `Esc` first clears the text, then returns to the books. `Esc` on any other control returns to the books.
+- When you come back from the reader, the focus is on the book you left, or on the book you are reading if you started another one.
+- The focused book is marked with a ring only while you use the keyboard; it stays visible on selected books and on the book being read.
 
 ### Series
 

@@ -83,6 +83,10 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
   if (action === "focusReader" && combo.key === "F6" && ctx.sidePane.isHidden) {
     action = "focusSidePane";
   }
+  // Side-pane bindings run from text fields, but a letter there is typed.
+  if (action === "showBookshelf" && isTextEntryTarget(event.target)) {
+    return false;
+  }
   if (!action) {
     // The focused element was lost: the key must not fall through to the page.
     if (
@@ -175,12 +179,16 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     sameCombo(combo, ctx.loupeToggle) &&
     (input.kind === "key" || input.inReadingArea)
   ) {
+    event.preventDefault();
+    // A held key toggles once, like the other one-shot keys.
+    if (input.kind === "key" && input.event.repeat) {
+      return true;
+    }
     if (input.kind === "button") {
       toggleLoupe({ clientX: input.event.clientX, clientY: input.event.clientY });
     } else {
       toggleLoupe();
     }
-    event.preventDefault();
     return true;
   }
 

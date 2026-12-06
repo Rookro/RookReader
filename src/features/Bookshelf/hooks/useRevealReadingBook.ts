@@ -11,8 +11,10 @@ import { buildGridItems } from "../utils/BookshelfUtils";
  *
  * Only a book the top level shows under the current collection, tag and search is revealed,
  * so going back with the breadcrumb sticks until the user leaves the bookshelf.
+ *
+ * @param enabled - Whether this visit follows the reading book; false gives up for the mount.
  */
-export function useRevealReadingBook(): void {
+export function useRevealReadingBook(enabled: boolean): void {
   const dispatch = useAppDispatch();
   const readingBook = useAppSelector((state) => state.reader.book);
   const isReaderLoading = useAppSelector((state) => state.reader.isLoading);
@@ -29,6 +31,10 @@ export function useRevealReadingBook(): void {
 
   useEffect(() => {
     if (hasRevealedRef.current) {
+      return;
+    }
+    if (!enabled) {
+      hasRevealedRef.current = true;
       return;
     }
     // Deciding on a list that is still loading would miss the book or its series.
@@ -68,6 +74,7 @@ export function useRevealReadingBook(): void {
       dispatch(setSearchText(""));
     }
   }, [
+    enabled,
     dispatch,
     readingBook,
     books,

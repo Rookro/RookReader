@@ -63,6 +63,12 @@ describe("ReaderInputProvider", () => {
     expect(moves()).toBe(1);
   });
 
+  it("switches to the bookshelf with L, marked as entered from the keyboard", () => {
+    const { store } = renderReader(withView("reader"));
+    fireEvent.keyDown(document.body, { key: "l" });
+    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+  });
+
   it("ignores every key press while the bookshelf view is active", () => {
     const { moves } = renderReader(withView("bookshelf"));
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });

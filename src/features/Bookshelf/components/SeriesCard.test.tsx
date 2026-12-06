@@ -3,9 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
+import { testTheme } from "../../../test/theme";
 import { renderWithProviders } from "../../../test/utils";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
-import SeriesCard from "./SeriesCard";
+import { focusRingShadow } from "./focusRing";
+import SeriesCard, { type SeriesCardProps } from "./SeriesCard";
+
+/** The element's box-shadow, with the separators emotion drops normalized away. */
+const shadowOf = (element: HTMLElement) =>
+  getComputedStyle(element).boxShadow.replace(/,\s*/g, ",");
+const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
 
 describe("SeriesCard", () => {
   const user = userEvent.setup();
@@ -29,13 +36,13 @@ describe("SeriesCard", () => {
     onClick: vi.fn(),
   };
 
-  const seriesCardElement = (props = defaultProps) => (
+  const seriesCardElement = (props: SeriesCardProps = defaultProps) => (
     <BookshelfActionsContext.Provider value={mockActions}>
       <SeriesCard {...props} />
     </BookshelfActionsContext.Provider>
   );
 
-  const renderSeriesCard = (props = defaultProps) => {
+  const renderSeriesCard = (props: SeriesCardProps = defaultProps) => {
     return renderWithProviders(seriesCardElement(props));
   };
 
@@ -68,8 +75,7 @@ describe("SeriesCard", () => {
     const onClick = vi.fn();
     renderSeriesCard({ ...defaultProps, onClick });
 
-    const actionArea = screen.getByRole("button");
-    await user.click(actionArea);
+    await user.click(screen.getByText("Test Series"));
 
     expect(onClick).toHaveBeenCalledWith(1);
   });
@@ -115,5 +121,27 @@ describe("SeriesCard", () => {
     );
     expect(screen.getByAltText("Book 1")).toHaveAttribute("src", dummy_thumbnail);
     expect(screen.getByAltText("Book 2")).toHaveAttribute("src", "asset://two.jpg");
+  });
+
+  describe("keyboard focus", () => {
+    const card = (container: HTMLElement) =>
+      container.querySelector(".MuiCard-root") as HTMLElement;
+
+    it("a focused card draws the N2 ring", () => {
+      const { container } = renderSeriesCard({ ...defaultProps, isFocused: true });
+      expect(shadowOf(card(container))).toBe(normalized(focusRingShadow(testTheme, null, null)));
+      expect(card(container)).toHaveStyle({ transition: "none" });
+    });
+
+    it("the card is not a button and not a Tab stop", () => {
+      const { container } = renderSeriesCard();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.querySelector("[tabindex]")).toBeNull();
+    });
+
+    it("the focused card shows its tooltip", async () => {
+      renderSeriesCard({ ...defaultProps, isFocused: true });
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Test Series");
+    });
   });
 });

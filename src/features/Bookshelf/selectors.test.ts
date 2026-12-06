@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rootReducer } from "../../store/rootReducer";
 import { createMockBookWithState, createMockSeries } from "../../test/factories";
 import { createBasePreloadedState } from "../../test/utils";
+import { setActiveView } from "../MainView/slice";
 import {
   selectGridItems,
   selectIsBookSelected,
@@ -39,7 +40,7 @@ describe("selectGridItems", () => {
     const first = selectGridItems(state);
 
     // A change elsewhere in the store must not rebuild the items.
-    const next = rootReducer(state, { type: "view/setActiveView", payload: "bookshelf" });
+    const next = rootReducer(state, setActiveView("bookshelf"));
     expect(selectGridItems(next)).toBe(first);
   });
 
