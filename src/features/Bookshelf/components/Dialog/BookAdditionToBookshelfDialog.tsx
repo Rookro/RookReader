@@ -18,7 +18,7 @@ import {
 } from "@mui/material";
 import { open as openFilePicker } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dropTargetActiveSx } from "../../../../components/ui/DropOverlay";
 import { useDragDropEvent } from "../../../../hooks/useDragDropEvent";
@@ -42,6 +42,21 @@ export default function BookAdditionToBookshelfDialog({
   const { t } = useTranslation();
   const [filePaths, setFilePaths] = useState<string[]>([]);
   const [isDragActive, setIsDragActive] = useState(false);
+  const selectButtonRef = useRef<HTMLButtonElement>(null);
+  const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const pendingFocusIndexRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const removedIndex = pendingFocusIndexRef.current;
+    if (removedIndex === null) return;
+    pendingFocusIndexRef.current = null;
+    if (filePaths.length === 0) {
+      selectButtonRef.current?.focus();
+      return;
+    }
+    const nextIndex = Math.min(removedIndex, filePaths.length - 1);
+    removeButtonRefs.current.get(filePaths[nextIndex])?.focus();
+  }, [filePaths]);
 
   const handleOpenDialog = useCallback(async () => {
     try {
@@ -87,6 +102,7 @@ export default function BookAdditionToBookshelfDialog({
   useDragDropEvent({ onDrag: handleDragged, onDrop: handleDropped, onLeave: handleLeft });
 
   const handleClose = useCallback(() => {
+    pendingFocusIndexRef.current = null;
     setFilePaths([]);
     setIsDragActive(false);
     onClose();
@@ -97,7 +113,8 @@ export default function BookAdditionToBookshelfDialog({
     handleClose();
   }, [filePaths, onAddBooks, handleClose]);
 
-  const handleRemoveFile = useCallback((pathToRemove: string) => {
+  const handleRemoveFile = useCallback((pathToRemove: string, index: number) => {
+    pendingFocusIndexRef.current = index;
     setFilePaths((prev) => prev.filter((path) => path !== pathToRemove));
   }, []);
 
@@ -131,6 +148,7 @@ export default function BookAdditionToBookshelfDialog({
             {t("bookshelf.book-addition.or")}
           </Typography>
           <Button
+            ref={selectButtonRef}
             variant="contained"
             onClick={handleOpenDialog}
             disableElevation
@@ -154,42 +172,52 @@ export default function BookAdditionToBookshelfDialog({
               }}
             >
               <List dense disablePadding>
-                {filePaths.map((path) => (
-                  <ListItem
-                    key={path}
-                    divider
-                    secondaryAction={
-                      <IconButton
-                        edge="end"
-                        size="small"
-                        onClick={() => handleRemoveFile(path)}
-                        aria-label="delete"
-                      >
-                        <DeleteOutlined fontSize="small" />
-                      </IconButton>
-                    }
-                  >
-                    <ListItemIcon sx={{ minWidth: 36 }}>
-                      <InsertDriveFileOutlined fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={path.split(/[/\\]/).pop()}
-                      secondary={path}
-                      slotProps={{
-                        primary: {
-                          variant: "body2",
-                          noWrap: true,
-                          title: path.split(/[/\\]/).pop(),
-                        },
-                        secondary: {
-                          variant: "caption",
-                          noWrap: true,
-                          title: path,
-                        },
-                      }}
-                    />
-                  </ListItem>
-                ))}
+                {filePaths.map((path, index) => {
+                  const fileName = path.split(/[/\\]/).pop() || path;
+                  return (
+                    <ListItem
+                      key={path}
+                      divider
+                      secondaryAction={
+                        <IconButton
+                          ref={(el) => {
+                            if (el) {
+                              removeButtonRefs.current.set(path, el);
+                            } else {
+                              removeButtonRefs.current.delete(path);
+                            }
+                          }}
+                          edge="end"
+                          size="small"
+                          onClick={() => handleRemoveFile(path, index)}
+                          aria-label={t("bookshelf.book-addition.remove-file", { name: fileName })}
+                        >
+                          <DeleteOutlined fontSize="small" />
+                        </IconButton>
+                      }
+                    >
+                      <ListItemIcon sx={{ minWidth: 36 }}>
+                        <InsertDriveFileOutlined fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={fileName}
+                        secondary={path}
+                        slotProps={{
+                          primary: {
+                            variant: "body2",
+                            noWrap: true,
+                            title: fileName,
+                          },
+                          secondary: {
+                            variant: "caption",
+                            noWrap: true,
+                            title: path,
+                          },
+                        }}
+                      />
+                    </ListItem>
+                  );
+                })}
               </List>
             </Paper>
           </Box>

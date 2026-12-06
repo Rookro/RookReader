@@ -261,6 +261,7 @@
       "or": "or",
       "select-file": "Select files",
       "selected-files": "Selected files ({{count}}):",
+      "remove-file": "Remove {{name}}",
       "result": {
         "added_one": "Added {{count}} book.",
         "added_other": "Added {{count}} books.",

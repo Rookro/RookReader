@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDragDropEvent } from "../../../../hooks/useDragDropEvent";
@@ -75,7 +75,9 @@ describe("BookAdditionToBookshelfDialog", () => {
       expect(screen.getByText("book1.epub")).toBeInTheDocument();
     });
 
-    const removeButton = screen.getByRole("button", { name: /delete/i });
+    const removeButton = screen.getByRole("button", {
+      name: i18n.t("bookshelf.book-addition.remove-file", { name: "book1.epub" }),
+    });
     await user.click(removeButton);
 
     expect(screen.queryByText("book1.epub")).not.toBeInTheDocument();
@@ -146,5 +148,54 @@ describe("BookAdditionToBookshelfDialog", () => {
     await waitFor(() => {
       expect(screen.getByText("single.epub")).toBeInTheDocument();
     });
+  });
+
+  it("names each remove button after its file", async () => {
+    vi.mocked(open).mockResolvedValue(["/path/a.zip", "/path/b.zip", "/path/c.zip"]);
+    renderWithProviders(
+      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: i18n.t("bookshelf.book-addition.remove-file", { name: "a.zip" }),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the focus on a remove button, then on Select files, as files are removed", async () => {
+    vi.mocked(open).mockResolvedValue(["/path/a.zip", "/path/b.zip", "/path/c.zip"]);
+    renderWithProviders(
+      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
+    );
+    const removeButton = (name: string) =>
+      screen.getByRole("button", {
+        name: i18n.t("bookshelf.book-addition.remove-file", { name }),
+      });
+
+    const removeA = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.book-addition.remove-file", { name: "a.zip" }),
+    });
+    act(() => {
+      removeA.focus();
+    });
+    await user.keyboard("{Enter}");
+    expect(removeButton("b.zip")).toHaveFocus();
+
+    act(() => {
+      removeButton("c.zip").focus();
+    });
+    await user.keyboard("{Enter}");
+    expect(removeButton("b.zip")).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
+    ).toHaveFocus();
   });
 });

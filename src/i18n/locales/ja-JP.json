@@ -261,6 +261,7 @@
       "or": "または",
       "select-file": "ファイルを選択する",
       "selected-files": "選択されたファイル ({{count}}):",
+      "remove-file": "{{name}} を外す",
       "result": {
         "added_one": "{{count}} 冊を追加しました。",
         "added_other": "{{count}} 冊を追加しました。",
