@@ -116,7 +116,8 @@ export default function BookshelfContextMenus({
   };
 
   const closeUngroup = (confirmed: boolean) => {
-    if (!ungroup) return;
+    // A second click while the confirmation fades out does nothing.
+    if (!ungroup || !isUngroupOpen) return;
     setIsUngroupOpen(false);
     if (confirmed) {
       dispatch(removeSeries(ungroup.series.id));

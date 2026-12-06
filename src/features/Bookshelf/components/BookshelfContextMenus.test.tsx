@@ -1,5 +1,5 @@
 import { error } from "@tauri-apps/plugin-log";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,6 +189,17 @@ describe("BookshelfContextMenus", () => {
     await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
     expect(api.deleteSeries).toHaveBeenCalledWith(10);
     expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+  });
+
+  it("a second click on Ungroup while the confirmation fades out ungroups once", async () => {
+    vi.mocked(api.deleteSeries).mockResolvedValue(null);
+    const { handle, restoreFocus } = renderHost();
+    act(() => handle().confirmUngroup(series, origin));
+    const confirm = screen.getByRole("button", { name: /Ungroup series/i });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(api.deleteSeries).toHaveBeenCalledTimes(1);
+    expect(restoreFocus).toHaveBeenCalledTimes(1);
   });
 
   it("cancelling the ungroup changes nothing and restores the focus", async () => {
