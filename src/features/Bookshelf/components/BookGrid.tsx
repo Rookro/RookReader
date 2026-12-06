@@ -406,7 +406,8 @@ export default function BookGrid({
   }, [target, follow, readingBookIndex, focus, scrollToIndex]);
 
   // DOM focus goes to the grid on entry, by key or by mouse; only the ring depends on the keyboard.
-  useEffect(() => {
+  // Before the first paint, so a keyboard entry paints with the ring at once.
+  useLayoutEffect(() => {
     containerRef.current?.focus({ preventScroll: true });
   }, []);
 
