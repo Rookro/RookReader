@@ -137,7 +137,8 @@ describe("ContextMenu", () => {
     expect(outside).not.toHaveFocus();
   });
 
-  // These tests check the :focus background that ContextMenu draws itself while the keyboard is in use.
+  // These tests check ContextMenu's keyboard highlight; the single-item test pins its :focus rule
+  // where focus does not move, since jsdom's :focus-visible heuristic also matches arrow moves.
   it("highlights the focused item of a menu opened from the keyboard", async () => {
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} />);
 
@@ -151,6 +152,7 @@ describe("ContextMenu", () => {
   });
 
   it("highlights the focused item of a mouse-opened menu only once a key is pressed", async () => {
+    fireEvent.mouseDown(document.body);
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
 
     expect(screen.getByRole("menuitem", { name: "First" })).toHaveFocus();
@@ -181,12 +183,14 @@ describe("ContextMenu", () => {
   });
 
   it("forgets the keyboard when the menu is opened again with the mouse", async () => {
+    fireEvent.mouseDown(document.body);
     const { rerender } = render(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
     await user.keyboard("{ArrowDown}");
     expect(backgroundOf("Second")).toBe(focusBackground);
 
     rerender(<TwoItems anchor={null} />);
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    fireEvent.mouseDown(document.body);
     rerender(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
     expect(screen.getByRole("menuitem", { name: "First" })).toHaveFocus();
     expect(backgroundOf("First")).not.toBe(focusBackground);
