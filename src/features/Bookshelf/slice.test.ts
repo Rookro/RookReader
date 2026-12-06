@@ -926,7 +926,12 @@ describe("TagReducer", () => {
     it("removeTag of the selected tag clears the book selection", async () => {
       store = createTestStore({
         tag: structuredClone({ ...tagInitialState, selectedId: 1 }),
-        bookshelfSelection: { selectedIds: { 5: true }, selectedCount: 1, anchorBookId: 5 },
+        bookshelfSelection: {
+          selectedIds: { 5: true },
+          selectedCount: 1,
+          anchorBookId: 5,
+          shiftRun: null,
+        },
       });
       vi.mocked(api.deleteTag).mockResolvedValue(null);
       vi.mocked(api.getAllTags).mockResolvedValue([]);
@@ -940,7 +945,12 @@ describe("TagReducer", () => {
     it("removeTag of another tag keeps the book selection", async () => {
       store = createTestStore({
         tag: structuredClone({ ...tagInitialState, selectedId: 2 }),
-        bookshelfSelection: { selectedIds: { 5: true }, selectedCount: 1, anchorBookId: 5 },
+        bookshelfSelection: {
+          selectedIds: { 5: true },
+          selectedCount: 1,
+          anchorBookId: 5,
+          shiftRun: null,
+        },
       });
       vi.mocked(api.deleteTag).mockResolvedValue(null);
 

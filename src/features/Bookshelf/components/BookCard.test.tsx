@@ -115,6 +115,7 @@ describe("BookCard", () => {
           selectedIds: { [mockBook.id]: true },
           selectedCount: 1,
           anchorBookId: null,
+          shiftRun: null,
         },
       },
     });
@@ -210,6 +211,7 @@ describe("BookCard", () => {
         selectedIds: { [mockBook.id]: true as const },
         selectedCount: 1,
         anchorBookId: mockBook.id,
+        shiftRun: null,
       },
     };
 

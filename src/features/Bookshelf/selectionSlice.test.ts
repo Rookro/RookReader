@@ -3,7 +3,11 @@ import { setActiveView } from "../MainView/slice";
 import selectionReducer, {
   type BookshelfSelectionState,
   clearBookSelection,
+  effectiveAnchor,
+  endShiftRun,
+  extendBookRange,
   replaceBookSelection,
+  selectAllBooks,
   selectBookRange,
   toggleBookSelection,
 } from "./selectionSlice";
@@ -11,14 +15,26 @@ import { setSelectedSeriesId } from "./seriesSlice";
 import { setSearchText, setSelectedCollection } from "./slice";
 import { setSelectedTag } from "./tagSlice";
 
-const empty: BookshelfSelectionState = { selectedIds: {}, selectedCount: 0, anchorBookId: null };
+const empty: BookshelfSelectionState = {
+  selectedIds: {},
+  selectedCount: 0,
+  anchorBookId: null,
+  shiftRun: null,
+};
 
 /** A selection of `ids` with `anchor`. */
 const selected = (ids: number[], anchor: number | null): BookshelfSelectionState => ({
   selectedIds: Object.fromEntries(ids.map((id) => [id, true as const])),
   selectedCount: ids.length,
   anchorBookId: anchor,
+  shiftRun: null,
 });
+
+/** The selected ids, sorted. */
+const ids = (state: BookshelfSelectionState) =>
+  Object.keys(state.selectedIds)
+    .map(Number)
+    .sort((a, b) => a - b);
 
 describe("selectionSlice", () => {
   it("toggles a book on and off and anchors on it", () => {
@@ -87,5 +103,115 @@ describe("selectionSlice", () => {
   it("keeps the selection when the reader is shown", () => {
     const start = selected([1, 2], 1);
     expect(selectionReducer(start, setActiveView("reader"))).toBe(start);
+  });
+
+  describe("Shift runs", () => {
+    const order = [1, 2, 3, 4, 5];
+
+    it("a run grows from the focused book and shrinks when it moves back", () => {
+      let s = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: 2, endBookId: 3, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([2, 3]);
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 3, endBookId: 4, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([2, 3, 4]);
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 4, endBookId: 2, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([2]);
+      expect(s.selectedCount).toBe(1);
+      expect(s.anchorBookId).toBe(2);
+    });
+
+    it("a run keeps the selection it started from and uses its anchor", () => {
+      let s = selectionReducer(empty, toggleBookSelection(5));
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 1, endBookId: 3, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([3, 4, 5]);
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 3, endBookId: 5, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([5]);
+    });
+
+    it("a new run after endShiftRun never undoes the earlier one", () => {
+      let s = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: 1, endBookId: 2, orderedBookIds: order }),
+      );
+      s = selectionReducer(s, endShiftRun());
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 4, endBookId: 5, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([1, 2, 3, 4, 5]);
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 5, endBookId: 1, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([1, 2]);
+    });
+
+    it("effectiveAnchor ignores an anchor left by a selection that is now empty", () => {
+      let s = selectionReducer(empty, toggleBookSelection(4));
+      s = selectionReducer(s, toggleBookSelection(4));
+      expect(effectiveAnchor(s, order, 2)).toBe(2);
+    });
+
+    it("effectiveAnchor uses the run's anchor, then a listed anchor, then the fallback", () => {
+      const running = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: 3, endBookId: 4, orderedBookIds: order }),
+      );
+      expect(effectiveAnchor(running, order, 1)).toBe(3);
+      expect(effectiveAnchor(selected([2], 2), order, 1)).toBe(2);
+      expect(effectiveAnchor(selected([9], 9), order, 1)).toBe(1);
+    });
+
+    it("starts from endBookId when there is no anchor and no fallback", () => {
+      const s = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: null, endBookId: 4, orderedBookIds: order }),
+      );
+      expect(ids(s)).toEqual([4]);
+    });
+
+    it("selectAllBooks selects the shown books and ends the run; other actions end it too", () => {
+      const started = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: 1, endBookId: 2, orderedBookIds: order }),
+      );
+      const all = selectionReducer(started, selectAllBooks(order));
+      expect(ids(all)).toEqual(order);
+      expect(all.selectedCount).toBe(5);
+      expect(all.anchorBookId).toBe(1);
+      expect(all.shiftRun).toBeNull();
+      for (const action of [
+        toggleBookSelection(1),
+        replaceBookSelection(1),
+        clearBookSelection(),
+        selectBookRange({ bookId: 3, orderedBookIds: order }),
+        selectBookRange({ bookId: 9, orderedBookIds: order }),
+        setSelectedCollection(2),
+        setSelectedTag(4),
+        setSelectedSeriesId(10),
+        setSearchText("abc"),
+        setActiveView("bookshelf"),
+      ]) {
+        expect(selectionReducer(started, action).shiftRun).toBeNull();
+      }
+    });
+
+    it("endShiftRun without a run returns the same state", () => {
+      expect(selectionReducer(empty, endShiftRun())).toBe(empty);
+    });
   });
 });

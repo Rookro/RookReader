@@ -72,6 +72,7 @@ describe("selection selectors", () => {
       selectedIds: Object.fromEntries(selectedIds.map((id) => [id, true as const])),
       selectedCount: selectedIds.length,
       anchorBookId: null,
+      shiftRun: null,
     };
     return s;
   };
