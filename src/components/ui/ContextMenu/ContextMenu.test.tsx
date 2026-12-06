@@ -137,8 +137,7 @@ describe("ContextMenu", () => {
     expect(outside).not.toHaveFocus();
   });
 
-  // jsdom never matches :focus-visible, so MUI's Mui-focusVisible highlight is absent here, as on
-  // WebKitGTK after a mouse click.
+  // These tests check the :focus background that ContextMenu draws itself while the keyboard is in use.
   it("highlights the focused item of a menu opened from the keyboard", async () => {
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} />);
 
@@ -161,6 +160,24 @@ describe("ContextMenu", () => {
     expect(screen.getByRole("menuitem", { name: "Second" })).toHaveFocus();
     expect(backgroundOf("Second")).toBe(focusBackground);
     expect(backgroundOf("First")).not.toBe(focusBackground);
+  });
+
+  it("highlights the only item of a mouse-opened menu once a key is pressed", async () => {
+    // The mouse press that opened the menu; without it, jsdom's :focus-visible heuristic
+    // matches the item focused on mount when this test runs alone.
+    fireEvent.mouseDown(document.body);
+    render(
+      <ContextMenu anchor={{ mouseX: 1, mouseY: 1 }} onClose={vi.fn()}>
+        <MenuItem>Only</MenuItem>
+      </ContextMenu>,
+    );
+
+    expect(screen.getByRole("menuitem", { name: "Only" })).toHaveFocus();
+    expect(backgroundOf("Only")).not.toBe(focusBackground);
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Only" })).toHaveFocus();
+    expect(backgroundOf("Only")).toBe(focusBackground);
   });
 
   it("forgets the keyboard when the menu is opened again with the mouse", async () => {

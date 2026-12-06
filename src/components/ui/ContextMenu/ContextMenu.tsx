@@ -56,8 +56,8 @@ export default function ContextMenu({
       anchorPosition={anchor !== null ? { top: anchor.mouseY, left: anchor.mouseX } : undefined}
       slotProps={{ list: { dense: true } }}
       disableRestoreFocus={anchor?.fromKeyboard === true}
-      // WebKitGTK never matches :focus-visible after a mouse click, so MUI's Mui-focusVisible
-      // highlight is drawn here from :focus instead.
+      // Pressing a key on the already-focused item fires no focus event, so MUI never re-checks
+      // :focus-visible for it; highlight the focused item from :focus while the keyboard is in use.
       sx={[
         keyboardInUse && {
           [`& .${menuItemClasses.root}:focus`]: { backgroundColor: "action.focus" },
