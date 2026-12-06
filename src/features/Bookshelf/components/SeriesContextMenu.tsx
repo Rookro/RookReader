@@ -1,14 +1,13 @@
 import LinkOff from "@mui/icons-material/LinkOff";
 import Sort from "@mui/icons-material/Sort";
 import { ListItemIcon, ListItemText, MenuItem } from "@mui/material";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import ConfirmDialog from "../../../components/ui/ConfirmDialog";
-import ContextMenu from "../../../components/ui/ContextMenu/ContextMenu";
+import ContextMenu, {
+  type ContextMenuCloseReason,
+} from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { Series } from "../../../domain/entities";
-import { useAppDispatch } from "../../../store/store";
-import { removeSeries } from "../seriesSlice";
+import type { DialogOrigin } from "../hooks/useBookshelfDialogs";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
 export interface SeriesContextMenuProps {
@@ -16,61 +15,52 @@ export interface SeriesContextMenuProps {
   series: Series;
   /** Context menu anchor position */
   anchor: ContextMenuAnchor | null;
-  /** Callback to close the menu */
-  onClose: () => void;
+  /** Where the menu was opened from, passed on to the dialogs it opens */
+  origin: DialogOrigin;
+  /** Callback to close the menu, with the reason when the menu itself asked to close */
+  onClose: (reason?: ContextMenuCloseReason) => void;
+  /** Asks to confirm ungrouping the series */
+  onUngroupRequested: () => void;
 }
 
 /**
  * Context menu for a series card.
  * Handles series-specific actions like removing the series relationship.
  */
-export default function SeriesContextMenu({ series, anchor, onClose }: SeriesContextMenuProps) {
+export default function SeriesContextMenu({
+  series,
+  anchor,
+  origin,
+  onClose,
+  onUngroupRequested,
+}: SeriesContextMenuProps) {
   const { t } = useTranslation();
-  const dispatch = useAppDispatch();
   const { openEditSeriesOrderDialog } = useBookshelfActions();
 
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-
-  // Ungrouping cannot be undone, so confirm before calling the backend.
   const handleRemoveSeriesRequested = () => {
-    setIsConfirmOpen(true);
+    onUngroupRequested();
     onClose();
   };
 
-  const handleRemoveSeriesConfirmed = () => {
-    setIsConfirmOpen(false);
-    dispatch(removeSeries(series.id));
-  };
-
   const handleEditOrder = () => {
-    openEditSeriesOrderDialog(series.id, { kind: "pointer" });
+    openEditSeriesOrderDialog(series.id, origin);
     onClose();
   };
 
   return (
-    <>
-      <ContextMenu anchor={anchor} onClose={onClose}>
-        <MenuItem dense onClick={handleEditOrder}>
-          <ListItemIcon>
-            <Sort />
-          </ListItemIcon>
-          <ListItemText>{t("bookshelf.series.edit-order.title")}</ListItemText>
-        </MenuItem>
-        <MenuItem dense onClick={handleRemoveSeriesRequested}>
-          <ListItemIcon>
-            <LinkOff />
-          </ListItemIcon>
-          <ListItemText>{t("bookshelf.series.ungroup-series")}</ListItemText>
-        </MenuItem>
-      </ContextMenu>
-      <ConfirmDialog
-        open={isConfirmOpen}
-        title={t("bookshelf.series.ungroup-confirm.title")}
-        description={t("bookshelf.series.ungroup-confirm.description", { name: series.name })}
-        confirmLabel={t("bookshelf.series.ungroup-series")}
-        onConfirm={handleRemoveSeriesConfirmed}
-        onCancel={() => setIsConfirmOpen(false)}
-      />
-    </>
+    <ContextMenu anchor={anchor} onClose={onClose}>
+      <MenuItem dense onClick={handleEditOrder}>
+        <ListItemIcon>
+          <Sort />
+        </ListItemIcon>
+        <ListItemText>{t("bookshelf.series.edit-order.title")}</ListItemText>
+      </MenuItem>
+      <MenuItem dense onClick={handleRemoveSeriesRequested}>
+        <ListItemIcon>
+          <LinkOff />
+        </ListItemIcon>
+        <ListItemText>{t("bookshelf.series.ungroup-series")}</ListItemText>
+      </MenuItem>
+    </ContextMenu>
   );
 }

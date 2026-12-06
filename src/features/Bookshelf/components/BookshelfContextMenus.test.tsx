@@ -1,7 +1,8 @@
-import { act, screen } from "@testing-library/react";
+import { error } from "@tauri-apps/plugin-log";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import type { BookWithState } from "../../../domain/entities";
 import {
@@ -10,10 +11,16 @@ import {
   createMockSeries,
 } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
+import { ErrorCode } from "../../../types/Error";
+import type { GridOrigin } from "../hooks/useBookshelfDialogs";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfContextMenus, { type BookshelfContextMenusHandle } from "./BookshelfContextMenus";
 
 describe("BookshelfContextMenus", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   const book1 = createMockBookWithState({ id: 1, displayName: "Book 1" });
   const book2 = createMockBookWithState({ id: 2, displayName: "Book 2" });
   const book3 = createMockBookWithState({ id: 3, displayName: "Book 3" });
@@ -36,16 +43,17 @@ describe("BookshelfContextMenus", () => {
   ) => {
     const actions = createMockBookshelfActions();
     const ref = createRef<BookshelfContextMenusHandle>();
-    renderWithProviders(
+    const restoreFocus = vi.fn();
+    const utils = renderWithProviders(
       <BookshelfActionsContext.Provider value={actions}>
-        <BookshelfContextMenus ref={ref} targetsOf={targetsOf} />
+        <BookshelfContextMenus ref={ref} targetsOf={targetsOf} restoreFocus={restoreFocus} />
       </BookshelfActionsContext.Provider>,
     );
     const handle = () => {
       if (!ref.current) throw new Error("not mounted");
       return ref.current;
     };
-    return { actions, handle, user: userEvent.setup() };
+    return { ...utils, actions, handle, restoreFocus, user: userEvent.setup() };
   };
 
   it("renders no menu before the first open", () => {
@@ -106,5 +114,105 @@ describe("BookshelfContextMenus", () => {
 
     await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
     expect(api.deleteSeries).toHaveBeenCalledWith(10);
+  });
+
+  /** A cell whose box starts at (120, 200) and ends at y 500. */
+  const cell = () => {
+    const element = document.createElement("div");
+    element.getBoundingClientRect = () =>
+      ({ left: 120, top: 200, right: 310, bottom: 500, width: 190, height: 300 }) as DOMRect;
+    return element;
+  };
+  const origin: GridOrigin = { kind: "grid", key: "book:1", index: 3 };
+  const menuPaper = () => screen.getByRole("menu").closest(".MuiPaper-root") as HTMLElement;
+
+  it("opens a book menu at the cell's lower left corner and gives its dialogs the origin", async () => {
+    const { actions, handle, user } = renderHost();
+    act(() =>
+      handle().openBookMenuAt({ books: [book1, book2], onSelection: true }, cell(), origin),
+    );
+
+    expect(menuPaper().style.left).toBe("120px");
+    expect(menuPaper().style.top).toBe("500px");
+    await user.click(screen.getByText("Remove books"));
+    expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
+      onSelection: true,
+      origin,
+    });
+  });
+
+  it("opens a series menu at the cell and gives the edit-order dialog the origin", async () => {
+    const { actions, handle, user } = renderHost();
+    act(() => handle().openSeriesMenuAt(series, cell(), { ...origin, key: "series:10" }));
+
+    expect(menuPaper().style.left).toBe("120px");
+    await user.click(screen.getByText("Edit Series Order"));
+    expect(actions.openEditSeriesOrderDialog).toHaveBeenCalledWith(10, {
+      ...origin,
+      key: "series:10",
+    });
+  });
+
+  it("Esc in a keyboard menu restores the focus to its origin; a right-click menu does not", async () => {
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().openBookMenuAt({ books: [book1], onSelection: false }, cell(), origin));
+    await user.keyboard("{Escape}");
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+
+    act(() => handle().openBookMenu(book1, rightClick()));
+    await user.keyboard("{Escape}");
+    expect(restoreFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it("an item of a keyboard menu leaves the focus to the dialog it opens", async () => {
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().openBookMenuAt({ books: [book1], onSelection: false }, cell(), origin));
+    await user.click(screen.getByText("Set tags"));
+    expect(restoreFocus).not.toHaveBeenCalled();
+  });
+
+  it("confirmUngroup asks without a menu; confirming ungroups and restores the focus", async () => {
+    vi.mocked(api.deleteSeries).mockResolvedValue(null);
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().confirmUngroup(series, origin));
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByText("Ungroup this series?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
+    expect(api.deleteSeries).toHaveBeenCalledWith(10);
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+  });
+
+  it("cancelling the ungroup changes nothing and restores the focus", async () => {
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().confirmUngroup(series, origin));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.deleteSeries).not.toHaveBeenCalled();
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+  });
+
+  it("an ungroup asked from a right-click menu does not restore the focus", async () => {
+    const { handle, restoreFocus, user } = renderHost();
+    act(() => handle().openSeriesMenu(series, rightClick()));
+    await user.click(screen.getByText("Ungroup series"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.deleteSeries).not.toHaveBeenCalled();
+    expect(restoreFocus).not.toHaveBeenCalled();
+  });
+
+  it("reports an ungroup failure", async () => {
+    vi.mocked(api.deleteSeries).mockRejectedValue(new Error("Delete failed"));
+    const { handle, store, user } = renderHost();
+    act(() => handle().confirmUngroup(series, origin));
+    await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to remove series")),
+    );
+    expect(store.getState().errorNotification.pending).toEqual([
+      { context: "series", code: ErrorCode.other },
+    ]);
   });
 });

@@ -277,3 +277,142 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(add));
   });
 });
+
+describe("BookGrid organize: menus from the keyboard", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  /** Renders the shelf with the grid focused on the item at `index` (top level: A B D F S). */
+  const renderFocused = (index: number, adjust?: (state: RootState) => void) => {
+    const utils = renderShelf(adjust);
+    act(() => utils.grid().focus());
+    fireEvent.keyDown(utils.grid(), { key: "Home" });
+    for (let i = 0; i < index; i++) {
+      fireEvent.keyDown(utils.grid(), { key: "ArrowRight" });
+    }
+    return utils;
+  };
+  const removeItem = (count: number) =>
+    screen.getByRole("menuitem", { name: i18n.t("bookshelf.remove-book", { count }) });
+  const menuGone = () => waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  /** The books with B (id 2) and the series' books regrouped as given. */
+  const refetch = (store: { dispatch: (action: unknown) => unknown }, next: typeof books) =>
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(next, "r1", null));
+    });
+
+  it("the menu key opens the focused book's menu, for the selection when there is one", async () => {
+    const { grid, user } = renderFocused(1); // B
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    expect(removeItem(1)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await menuGone();
+
+    fireEvent.click(screen.getByAltText("D"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("F"), { ctrlKey: true });
+    act(() => grid().focus());
+    fireEvent.keyDown(grid(), { key: "Home" }); // A, not selected
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    expect(removeItem(2)).toBeInTheDocument();
+  });
+
+  it("Shift+F10 on a series card opens the series menu", () => {
+    const { grid } = renderFocused(4); // S
+    fireEvent.keyDown(grid(), { key: "F10", shiftKey: true });
+    expect(
+      screen.getByRole("menuitem", { name: i18n.t("bookshelf.series.ungroup-series") }),
+    ).toBeInTheDocument();
+  });
+
+  it("Esc in a keyboard menu returns the focus to the grid on the same card", async () => {
+    const { grid, user } = renderFocused(1);
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await waitFor(() => expect(document.activeElement).not.toBe(grid()));
+    await user.keyboard("{Escape}");
+    await menuGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("B");
+  });
+
+  it("a dialog opened from a keyboard menu returns the focus to the card when it closes", async () => {
+    const { grid, user } = renderFocused(1);
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await user.click(screen.getByRole("menuitem", { name: i18n.t("bookshelf.tag.set-tags") }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await dialogGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("B");
+  });
+
+  it("ungroup confirmed from a keyboard menu focuses the item now at the series' index", async () => {
+    const { grid, store, user } = renderFocused(4); // S
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await user.click(
+      screen.getByRole("menuitem", { name: i18n.t("bookshelf.series.ungroup-series") }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.ungroup-series") }),
+    );
+    refetch(
+      store,
+      books.map((book) => ({ ...book, seriesId: null })),
+    ); // A B C D E F
+    await dialogGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("E");
+  });
+
+  it("Delete on a series card asks to ungroup it, also with books selected; Cancel returns to the card", async () => {
+    const { grid, store, user } = renderShelf();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    act(() => grid().focus());
+    fireEvent.keyDown(grid(), { key: "End" }); // S
+    fireEvent.keyDown(grid(), { key: "Delete" });
+    expect(
+      screen.getByRole("dialog", { name: i18n.t("bookshelf.series.ungroup-confirm.title") }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: i18n.t("common.cancel") }));
+    await dialogGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toMatch(/^S/);
+    expect(selectedCount(store)).toBe(1);
+  });
+
+  it("a held Delete on a series card opens one confirmation", () => {
+    const { grid } = renderFocused(4);
+    fireEvent.keyDown(grid(), { key: "Delete", repeat: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(grid(), { key: "Delete" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("a right-click menu does not move the focus to the grid when it closes", async () => {
+    const { user } = renderShelf();
+    const search = screen.getByLabelText(i18n.t("bookshelf.search-label"));
+    act(() => search.focus());
+    fireEvent.contextMenu(screen.getByAltText("B"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await menuGone();
+    await waitFor(() => expect(document.activeElement).toBe(search));
+  });
+
+  it("Set series from a keyboard menu returns the focus to the grid after the list regroups", async () => {
+    const { grid, store, user } = renderFocused(1); // B, index 1
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await user.click(screen.getByRole("menuitem", { name: i18n.t("bookshelf.series.set-series") }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByText("S"));
+    await user.click(within(dialog).getByRole("button", { name: /ok/i }));
+    refetch(
+      store,
+      books.map((book) => (book.id === 2 ? { ...book, seriesId: 50 } : book)),
+    ); // A D F S
+    await dialogGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("D");
+  });
+});

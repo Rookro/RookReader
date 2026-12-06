@@ -4,9 +4,12 @@ import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
 import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import ContextMenu from "../../../components/ui/ContextMenu/ContextMenu";
+import ContextMenu, {
+  type ContextMenuCloseReason,
+} from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState } from "../../../domain/entities";
+import type { DialogOrigin } from "../hooks/useBookshelfDialogs";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
 export interface BookContextMenuProps {
@@ -16,8 +19,10 @@ export interface BookContextMenuProps {
   onSelection: boolean;
   /** Context menu anchor position */
   anchor: ContextMenuAnchor | null;
-  /** Callback to close the menu */
-  onClose: () => void;
+  /** Where the menu was opened from, passed on to the dialogs it opens */
+  origin: DialogOrigin;
+  /** Callback to close the menu, with the reason when the menu itself asked to close */
+  onClose: (reason?: ContextMenuCloseReason) => void;
 }
 
 /**
@@ -27,11 +32,12 @@ export default function BookContextMenu({
   books,
   onSelection,
   anchor,
+  origin,
   onClose,
 }: BookContextMenuProps) {
   const { t } = useTranslation();
   const { openDialog } = useBookshelfActions();
-  const options = { onSelection, origin: { kind: "pointer" } } as const;
+  const options = { onSelection, origin };
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>

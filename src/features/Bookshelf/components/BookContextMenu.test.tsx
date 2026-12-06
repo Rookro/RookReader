@@ -18,6 +18,7 @@ describe("BookContextMenu", () => {
     books: [mockBook1],
     onSelection: false,
     anchor: { mouseX: 100, mouseY: 100 },
+    origin: { kind: "pointer" },
     onClose: vi.fn(),
   };
 
