@@ -166,5 +166,19 @@ describe("CreateCollectionDialog", () => {
         i18n.exists(`bookshelf.collection.icons.${key}`, { lng: "ja-JP", fallbackLng: false }),
       ).toBe(true);
     }
+    expect(i18n.t("bookshelf.collection.icons.bookmarks", { lng: "ja-JP" })).toBe("しおり（複数）");
+  });
+
+  it("applies hover styles on the radio root rather than the covered swatch", () => {
+    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const radioInput = screen.getByRole("radio", {
+      name: i18n.t("bookshelf.collection.icons.book"),
+    });
+    const radioRoot = radioInput.closest(".MuiRadio-root");
+    expect(radioRoot?.querySelector(":scope > .swatch")).not.toBeNull();
+    const cssText = [...document.querySelectorAll("style")]
+      .map((s) => s.textContent ?? "")
+      .join("\n");
+    expect(cssText).toMatch(/:hover\s*>\s*\.swatch/);
   });
 });

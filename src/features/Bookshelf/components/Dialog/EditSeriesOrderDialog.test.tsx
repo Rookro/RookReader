@@ -1,14 +1,35 @@
 import { error as logError } from "@tauri-apps/plugin-log";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
 import i18n from "../../../../i18n/config";
 import { createMockBookWithState } from "../../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { BookshelfKeyboardProvider, useBookshelfKeyboard } from "../../BookshelfKeyboardContext";
 import * as seriesSlice from "../../seriesSlice";
 import { fetchBooksInSelectedCollection } from "../../slice";
 import EditSeriesOrderDialog from "./EditSeriesOrderDialog";
+
+/** Host component owning the dialog's open state and an opener button. */
+function EditSeriesOrderHost() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open order
+      </button>
+      <EditSeriesOrderDialog open={open} seriesId={9} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** Exposes `isKeyboardInUse` from `BookshelfKeyboardProvider` for assertions. */
+function KeyboardProbe() {
+  const { isKeyboardInUse } = useBookshelfKeyboard();
+  return <span data-testid="keyboard-in-use">{String(isKeyboardInUse)}</span>;
+}
 
 // Mock the seriesSlice module to intercept thunk calls
 vi.mock("../../seriesSlice", async (importOriginal) => {
@@ -310,5 +331,67 @@ describe("EditSeriesOrderDialog", () => {
       document.dispatchEvent(probe);
     });
     expect(probe.defaultPrevented).toBe(false);
+  });
+
+  it("restores focus to the opener when closed with Cancel during a keyboard drag", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+
+    renderWithProviders(<EditSeriesOrderHost />);
+    const opener = screen.getByRole("button", { name: "Open order" });
+    await user.click(opener);
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard(" ");
+    await flushSensor();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+
+    expect(opener).toHaveFocus();
+  });
+
+  it("keeps keyboard-in-use false when closing mid-drag with the mouse", async () => {
+    const books = volumes.slice(0, 2);
+    vi.mocked(api.getBooksBySeries).mockResolvedValue(books);
+
+    renderWithProviders(
+      <BookshelfKeyboardProvider isActive>
+        <KeyboardProbe />
+        <EditSeriesOrderDialog open={true} seriesId={9} onClose={vi.fn()} />
+      </BookshelfKeyboardProvider>,
+    );
+
+    const handle0 = await screen.findByRole("button", {
+      name: i18n.t("bookshelf.series.edit-order.drag-handle", { name: books[0].displayName }),
+    });
+    act(() => {
+      handle0.focus();
+    });
+    await user.keyboard(" ");
+    await flushSensor();
+    expect(screen.getByTestId("keyboard-in-use")).toHaveTextContent("true");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("keyboard-in-use")).toHaveTextContent("false");
+  });
+
+  it("renders the screen reader instructions and live region inside the dialog", async () => {
+    renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={vi.fn()} />);
+    await screen.findByText("Book 1");
+    const dialog = screen.getByRole("dialog");
+    const instructions = screen.getByText(i18n.t("bookshelf.series.edit-order.instructions"));
+    const liveRegion = screen.getByRole("status");
+    expect(dialog.contains(instructions)).toBe(true);
+    expect(dialog.contains(liveRegion)).toBe(true);
   });
 });

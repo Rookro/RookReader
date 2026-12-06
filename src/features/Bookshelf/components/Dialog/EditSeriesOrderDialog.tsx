@@ -24,6 +24,7 @@ import { api } from "../../../../bindings/api";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
 import { sortBySeriesOrder } from "../../../../utils/BookSortUtils";
+import { markSyntheticKeyEvent } from "../../BookshelfKeyboardContext";
 import { updateSeriesOrdersThunk } from "../../seriesSlice";
 import SortableBookItem from "./SortableBookItem";
 
@@ -58,6 +59,7 @@ export default function EditSeriesOrderDialog({
   // dialog never saw.
   const [orderedBooks, setOrderedBooks] = useState<BookWithState[] | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [dialogContentEl, setDialogContentEl] = useState<HTMLDivElement | null>(null);
   // dnd-kit fires onDragOver immediately on pick-up with over === active; skip that first
   // self-over so the "picked up" announcement is not overwritten before the user moves.
   const hasMovedRef = useRef(false);
@@ -153,8 +155,12 @@ export default function EditSeriesOrderDialog({
   const cancelDragIfActive = () => {
     if (isDragging) {
       // MUI Modal calls stopPropagation() on Escape before onClose, and dnd-kit's KeyboardSensor
-      // does not detach on unmount; dispatch a non-bubbling Escape on document to cancel/detach.
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+      // does not detach on unmount; dispatch a marked non-bubbling Escape on document so sensors
+      // cancel/detach without BookshelfKeyboardProvider's window capture listener turning
+      // keyboard-in-use back on after a mouse click.
+      const escapeEvent = new KeyboardEvent("keydown", { key: "Escape", code: "Escape" });
+      markSyntheticKeyEvent(escapeEvent);
+      document.dispatchEvent(escapeEvent);
     }
   };
 
@@ -185,7 +191,7 @@ export default function EditSeriesOrderDialog({
       slotProps={{ paper: { sx: { minWidth: "40%" } } }}
     >
       <DialogTitle>{t("bookshelf.series.edit-order.title")}</DialogTitle>
-      <DialogContent sx={{ padding: 1, overflowX: "hidden" }}>
+      <DialogContent ref={setDialogContentEl} sx={{ padding: 1, overflowX: "hidden" }}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -194,6 +200,8 @@ export default function EditSeriesOrderDialog({
           onDragCancel={() => setIsDragging(false)}
           onDragAbort={() => setIsDragging(false)}
           accessibility={{
+            restoreFocus: open,
+            container: dialogContentEl ?? undefined,
             screenReaderInstructions: {
               draggable: t("bookshelf.series.edit-order.instructions"),
             },

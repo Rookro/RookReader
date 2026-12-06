@@ -22,6 +22,7 @@ import { CollectionIcons } from "../CollectionIcons";
 function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) {
   return (
     <Box
+      className="swatch"
       sx={{
         display: "inline-flex",
         alignItems: "center",
@@ -32,10 +33,6 @@ function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) 
         color: selected ? "primary.contrastText" : "action.active",
         backgroundColor: selected ? "primary.main" : "background.paper",
         borderRadius: "12px",
-        "&:hover": {
-          backgroundColor: selected ? "primary.dark" : "action.hover",
-          borderColor: selected ? "primary.dark" : "text.primary",
-        },
       }}
     >
       {icon}
@@ -141,6 +138,14 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
                 sx={{
                   padding: 0,
                   borderRadius: "12px",
+                  "&:hover > .swatch": {
+                    backgroundColor: "action.hover",
+                    borderColor: "text.primary",
+                  },
+                  "&.Mui-checked:hover > .swatch": {
+                    backgroundColor: "primary.dark",
+                    borderColor: "primary.dark",
+                  },
                   "&.Mui-focusVisible": {
                     outline: "2px solid",
                     outlineColor: "text.primary",

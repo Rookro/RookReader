@@ -77,6 +77,7 @@ export const tagColors = [
 function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
   return (
     <Box
+      className="swatch"
       sx={{
         width: 48,
         height: 48,
@@ -85,9 +86,6 @@ function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        "&:hover": {
-          opacity: 0.8,
-        },
       }}
     >
       {selected && (
@@ -194,6 +192,9 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
                 sx={{
                   padding: 0,
                   borderRadius: "50%",
+                  "&:hover > .swatch": {
+                    opacity: 0.8,
+                  },
                   "&.Mui-focusVisible": {
                     outline: "2px solid",
                     outlineColor: "text.primary",

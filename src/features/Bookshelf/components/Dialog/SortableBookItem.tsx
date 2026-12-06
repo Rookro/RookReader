@@ -18,8 +18,19 @@ export interface SortableBookItemProps {
 /** A draggable series volume row with a keyboard-accessible handle. */
 export default function SortableBookItem({ book, index }: SortableBookItemProps) {
   const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: book.id,
+    attributes: {
+      roleDescription: t("bookshelf.series.edit-order.role-description"),
+    },
   });
 
   const style = {
@@ -43,6 +54,7 @@ export default function SortableBookItem({ book, index }: SortableBookItemProps)
       }}
       secondaryAction={
         <IconButton
+          ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
           aria-label={t("bookshelf.series.edit-order.drag-handle", { name: book.displayName })}

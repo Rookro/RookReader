@@ -558,4 +558,57 @@ describe("SetSeriesDialog", () => {
       resolveCreate(createMockSeries({ id: 99, name: "Once" }));
     });
   });
+
+  it("ignores a pending series creation if the inline field was cancelled with Esc", async () => {
+    let resolveCreate: (series: Series) => void = () => {};
+    vi.mocked(api.createSeries).mockReturnValue(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={true}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+      {
+        preloadedState: {
+          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+        },
+      },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByPlaceholderText(i18n.t("bookshelf.series.creation.name-placeholder"));
+    await user.type(field, "Pending{Enter}");
+    await user.keyboard("{Escape}");
+
+    await act(async () => {
+      resolveCreate(createMockSeries({ id: 99, name: "Pending" }));
+    });
+
+    expect(screen.getByRole("radio", { name: i18n.t("bookshelf.series.set.none") })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Pending" })).not.toBeChecked();
+
+    const search = screen.getByRole("textbox", {
+      name: i18n.t("bookshelf.series.set.search-label"),
+    });
+    await user.click(search);
+    await user.type(search, "P");
+    expect(search).toHaveFocus();
+  });
+
+  it("gives each radio row vertical padding matching the original list rows", () => {
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    const noneRow = screen
+      .getByRole("radio", { name: i18n.t("bookshelf.series.set.none") })
+      .closest("label");
+    const seriesRow = screen.getByRole("radio", { name: "Series A" }).closest("label");
+    expect(noneRow).toHaveStyle({ paddingTop: "8px", paddingBottom: "8px" });
+    expect(seriesRow).toHaveStyle({ paddingTop: "8px", paddingBottom: "8px" });
+  });
 });

@@ -55,12 +55,13 @@ export default function SetSeriesDialog({
   const createNewButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterFieldRef = useRef<"created" | "cancelled" | null>(null);
   const sessionIdRef = useRef(0);
-  const submittingSessionRef = useRef<number | null>(null);
+  const isSubmittingRef = useRef(false);
 
   // Reset state when dialog opens, starting from the series the books are already in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: seed only when the dialog opens.
   useEffect(() => {
     sessionIdRef.current += 1;
+    isSubmittingRef.current = false;
     focusAfterFieldRef.current = null;
     if (open) {
       const seriesIds = new Set(books.map((book) => book.seriesId));
@@ -128,10 +129,9 @@ export default function SetSeriesDialog({
 
   const handleCreateSeries = useCallback(async () => {
     const trimmed = newSeriesName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSubmittingRef.current) return;
     const session = sessionIdRef.current;
-    if (submittingSessionRef.current === session) return;
-    submittingSessionRef.current = session;
+    isSubmittingRef.current = true;
     try {
       const result = await dispatch(addSeries(trimmed));
       if (sessionIdRef.current !== session) return;
@@ -142,8 +142,8 @@ export default function SetSeriesDialog({
         setIsCreating(false);
       }
     } finally {
-      if (submittingSessionRef.current === session) {
-        submittingSessionRef.current = null;
+      if (sessionIdRef.current === session) {
+        isSubmittingRef.current = false;
       }
     }
   }, [newSeriesName, dispatch]);
@@ -191,7 +191,7 @@ export default function SetSeriesDialog({
               value="none"
               control={<Radio />}
               label={t("bookshelf.series.set.none")}
-              sx={{ mx: 0, px: 1 }}
+              sx={{ mx: 0, px: 1, py: 1 }}
             />
             <Divider />
             {filteredSeries.map((series) => (
@@ -200,7 +200,7 @@ export default function SetSeriesDialog({
                 value={String(series.id)}
                 control={<Radio />}
                 label={series.name}
-                sx={{ mx: 0, px: 1 }}
+                sx={{ mx: 0, px: 1, py: 1 }}
               />
             ))}
             {filteredSeries.length === 0 && searchText && (
@@ -237,6 +237,8 @@ export default function SetSeriesDialog({
                   } else if (e.key === "Escape") {
                     e.preventDefault();
                     e.stopPropagation();
+                    sessionIdRef.current += 1;
+                    isSubmittingRef.current = false;
                     focusAfterFieldRef.current = "cancelled";
                     setIsCreating(false);
                   }

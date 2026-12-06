@@ -131,7 +131,7 @@
         "collections-bookmark": "しおり付きコレクション",
         "collections": "画像",
         "bookmark": "しおり",
-        "bookmarks": "2 本のしおり",
+        "bookmarks": "しおり（複数）",
         "bookmark-add": "しおりを追加",
         "category": "図形",
         "style": "カード",
@@ -226,6 +226,7 @@
       "edit-order": {
         "title": "シリーズの並び替え",
         "drag-handle": "{{name}} を移動",
+        "role-description": "並べ替えできる本",
         "instructions": "本を持ち上げるには Space か Enter を押します。矢印キーで動かし、もう一度 Space か Enter で置きます。Esc で取り消します。",
         "picked-up": "{{name}} を持ち上げました。",
         "moved": "{{name}} は {{total}} 冊中 {{position}} 番目です。",

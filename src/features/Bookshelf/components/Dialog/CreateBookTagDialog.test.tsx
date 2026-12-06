@@ -156,4 +156,15 @@ describe("CreateBookTagDialog", () => {
       );
     }
   });
+
+  it("applies hover styles on the radio root rather than the covered swatch", () => {
+    renderWithProviders(<CreateBookTagDialog {...defaultProps} />);
+    const radioInput = screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.red") });
+    const radioRoot = radioInput.closest(".MuiRadio-root");
+    expect(radioRoot?.querySelector(":scope > .swatch")).not.toBeNull();
+    const cssText = [...document.querySelectorAll("style")]
+      .map((s) => s.textContent ?? "")
+      .join("\n");
+    expect(cssText).toMatch(/:hover\s*>\s*\.swatch/);
+  });
 });
