@@ -8,6 +8,7 @@ const runs = (): Record<BookshelfAction, () => void> => ({
   previousArea: vi.fn(),
   focusSearch: vi.fn(),
   returnToGrid: vi.fn(),
+  goToReadingBook: vi.fn(),
 });
 
 const context = (overrides: Partial<BookshelfKeyContext> = {}): BookshelfKeyContext => ({
@@ -126,6 +127,23 @@ describe("dispatchBookshelfKey", () => {
     expect(dispatchBookshelfKey(event, ctx)).toBe(true);
     expect(event.defaultPrevented).toBe(true);
     expect(ctx.run.showReader).not.toHaveBeenCalled();
+  });
+
+  it("R and Shift+R go to the reading book once per press", () => {
+    const ctx = context();
+    expect(dispatchBookshelfKey(keyAt(button(), "r"), ctx)).toBe(true);
+    expect(dispatchBookshelfKey(keyAt(button(), "R", { shiftKey: true }), ctx)).toBe(true);
+    expect(dispatchBookshelfKey(keyAt(button(), "r", { repeat: true }), ctx)).toBe(true);
+    expect(ctx.run.goToReadingBook).toHaveBeenCalledTimes(2);
+  });
+
+  it("Ctrl+R and R in the search box do not go to the reading book", () => {
+    const ctx = context();
+    expect(dispatchBookshelfKey(keyAt(button(), "r", { ctrlKey: true }), ctx)).toBe(false);
+    const typed = keyAt(searchBox(), "r");
+    expect(dispatchBookshelfKey(typed, ctx)).toBe(false);
+    expect(typed.defaultPrevented).toBe(false);
+    expect(ctx.run.goToReadingBook).not.toHaveBeenCalled();
   });
 
   it("an F6 the grid already prevented is ignored", () => {
