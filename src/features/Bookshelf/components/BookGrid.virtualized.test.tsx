@@ -136,6 +136,14 @@ describe("BookGrid with the real react-window", () => {
       spy.mockRestore();
     });
 
+    it("keeps the waiting menu while the menu key is held", () => {
+      const { grid, scroller } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      fireEvent.keyDown(grid, { key: "ContextMenu", repeat: true });
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
     it("drops the waiting menu when the grid loses focus", () => {
       const { grid, scroller } = scrolledAway();
       fireEvent.keyDown(grid, { key: "ContextMenu" });

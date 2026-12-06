@@ -814,7 +814,10 @@ export default function BookGrid({
   // Any other key drops a menu still waiting for its card.
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      pendingMenuKeyRef.current = null;
+      // A held key repeats; the press it repeats may be the one that asked for the menu.
+      if (!e.repeat) {
+        pendingMenuKeyRef.current = null;
+      }
       handleGridKeyDown(e);
     },
     [handleGridKeyDown],
