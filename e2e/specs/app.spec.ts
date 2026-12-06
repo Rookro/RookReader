@@ -49,7 +49,7 @@ describe("RookReader Application E2E Tests", () => {
     await settingsContainer.waitForExist();
     await expect(settingsContainer).toExist();
 
-    const settingsTabs = $('[aria-label="settings tabs"]');
+    const settingsTabs = settingsContainer.$('[role="tablist"]');
     await settingsTabs.waitForExist();
     await expect(settingsTabs).toExist();
 
