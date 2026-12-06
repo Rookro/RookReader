@@ -239,6 +239,8 @@ export default function BookGrid({
   // The visit follows its target until the user's first key, pointer press or wheel: the focus,
   // and the reveal and scroll that may still be waiting for the reader.
   const followingRef = useRef(true);
+  // The item a dialog or menu came from; a later refetch finds it again until the next input.
+  const restoredOriginRef = useRef<GridOrigin | null>(null);
   const [isFollowing, setIsFollowing] = useState(true);
   useEffect(
     () =>
@@ -246,6 +248,7 @@ export default function BookGrid({
         followingRef.current = false;
         setIsFollowing(false);
         // The user moved on: a request still waiting for books must not take the focus back.
+        restoredOriginRef.current = null;
         if (requestPendingRef.current) {
           requestPendingRef.current = false;
           setFocusRequest(null);
@@ -633,20 +636,49 @@ export default function BookGrid({
     (index: number): GridOrigin => ({ kind: "grid", key: itemKey(itemsRef.current[index]), index }),
     [],
   );
+  /** Where the origin's item is now: its key, else for a book the series card that holds it. */
+  const findOrigin = useCallback(
+    (origin: GridOrigin) => {
+      const items = itemsRef.current;
+      const found = items.findIndex((item) => itemKey(item) === origin.key);
+      if (found !== -1 || !origin.key.startsWith("book:")) {
+        return found;
+      }
+      const book = store.getState().collection.books.find((b) => `book:${b.id}` === origin.key);
+      return book?.seriesId == null
+        ? -1
+        : items.findIndex((item) => itemKey(item) === `series:${book.seriesId}`);
+    },
+    [store],
+  );
   const restoreGridFocus = useCallback(
     (origin: GridOrigin) => {
       afterCommit(() => {
+        restoredOriginRef.current = origin;
         const items = itemsRef.current;
         if (items.length === 0) {
           requestGridFocus();
           return;
         }
-        const found = items.findIndex((item) => itemKey(item) === origin.key);
+        const found = findOrigin(origin);
         requestGridFocus(found !== -1 ? found : Math.min(origin.index, items.length - 1));
       });
     },
-    [afterCommit, requestGridFocus],
+    [afterCommit, requestGridFocus, findOrigin],
   );
+  // The books-changed refetch lands after the restore: the focus follows the item.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-resolved whenever the items change.
+  useEffect(() => {
+    const origin = restoredOriginRef.current;
+    if (!origin) {
+      return;
+    }
+    const found = findOrigin(origin);
+    if (found !== -1 && found !== focus.getFocusedIndex()) {
+      focus.setFocusedIndex(found);
+      scrollToIndex(found);
+    }
+  }, [filteredSortedItems, findOrigin, focus, scrollToIndex]);
 
   // A confirmed book dialog has acted on the selection; a cancelled one has not.
   const handleCloseDialog = useCallback(
