@@ -5,6 +5,7 @@ import { useElementSize } from "../../../hooks/useElementSize";
 import i18n from "../../../i18n/config";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
+import { mockScrollToCell } from "../../../test/mocks/components";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
@@ -246,6 +247,17 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
     await waitFor(() => expect(selectedCount(store)).toBe(0));
     await dialogGone();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
+  });
+
+  it("clearing the selection with the mouse does not scroll the grid", async () => {
+    const { grid, user } = renderShelf();
+    const card = screen.getByAltText("F");
+    fireEvent.pointerDown(card);
+    fireEvent.click(card, { ctrlKey: true });
+    mockScrollToCell.mockClear();
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.selection.clear") }));
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(mockScrollToCell).not.toHaveBeenCalled();
   });
 
   it("the action bar's Clear selection focuses the grid", async () => {

@@ -410,7 +410,10 @@ export default function BookGrid({
             focus.setFocusedIndex(0);
           }
           containerRef.current?.focus();
-          scrollToIndexRef.current(focus.getFocusedIndex());
+          // After a mouse action the grid stays where the user scrolled it.
+          if (isKeyboardInUseRef.current) {
+            scrollToIndexRef.current(focus.getFocusedIndex());
+          }
         },
         focusItem: (key) => {
           // A request is a user action: the entry's follow must not undo it.
