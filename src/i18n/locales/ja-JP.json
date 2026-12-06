@@ -180,6 +180,8 @@
       "large": "大"
     },
     "add-books": "本を追加",
+    "go-to-reading-book": "読書中の本へ",
+    "go-to-reading-book-tooltip": "読書中の本へ (R)",
     "book-addition": {
       "title": "追加したいファイルを選択してください",
       "ok-button": "決定",

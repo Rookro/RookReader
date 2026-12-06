@@ -2,6 +2,7 @@ import AccessTime from "@mui/icons-material/AccessTime";
 import Add from "@mui/icons-material/Add";
 import Home from "@mui/icons-material/Home";
 import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
+import MenuBook from "@mui/icons-material/MenuBook";
 import Search from "@mui/icons-material/Search";
 import Settings from "@mui/icons-material/Settings";
 import Sort from "@mui/icons-material/Sort";
@@ -61,7 +62,10 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const searchText = useAppSelector((state) => state.collection.searchText);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
   const { openEditSeriesOrderDialog } = useBookshelfActions();
-  const { registerArea, requestGridFocus } = useBookshelfKeyboard();
+  const { registerArea, requestGridFocus, goToReadingBook } = useBookshelfKeyboard();
+  const hasReadingBook = useAppSelector(
+    (state) => state.reader.book !== null && !state.reader.isLoading,
+  );
 
   const selectedSeries = useMemo(() => {
     return series.find((s) => s.id === selectedSeriesId);
@@ -250,6 +254,23 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             </Typography>
           </Breadcrumbs>
         )}
+        <Tooltip title={t("bookshelf.go-to-reading-book-tooltip")}>
+          {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
+          <Box component="span" sx={{ flexShrink: 0, marginRight: 1 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              color="secondary"
+              startIcon={<MenuBook />}
+              sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
+              disabled={!hasReadingBook}
+              aria-keyshortcuts="R"
+              onClick={goToReadingBook}
+            >
+              {t("bookshelf.go-to-reading-book")}
+            </Button>
+          </Box>
+        </Tooltip>
         {selectedSeriesId === null && (
           <>
             <Typography id={sortLabelId} variant="body2" sx={{ alignContent: "center" }}>

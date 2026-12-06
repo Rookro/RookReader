@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import type { RootState } from "../../../store/store";
@@ -180,5 +181,40 @@ describe("going to the reading book", () => {
     fireEvent.keyDown(grid(), { key: "r" });
     expect(focusedName()).toBe("Series: S, 2 books");
     expect(store.getState().series.selectedId).toBeNull();
+  });
+
+  it("the button goes to the reading book: a click shows no ring, Enter does", async () => {
+    const user = userEvent.setup();
+    const { grid } = renderShelf(reading(bookA));
+    fireEvent.keyDown(grid(), { key: "End" });
+    const button = screen.getByRole("button", { name: "Go to reading book" });
+
+    await user.click(button);
+    expect(document.activeElement).toBe(grid());
+    expect(focusedName()).toBe("A");
+    expect(shadowOf(cardOf("A"))).not.toBe(readingRing);
+
+    fireEvent.keyDown(grid(), { key: "End" });
+    act(() => button.focus());
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(grid());
+    expect(focusedName()).toBe("A");
+    expect(shadowOf(cardOf("A"))).toBe(readingRing);
+  });
+
+  it("Tab order in the top bar: search, settings, Go to reading book, Sort by, Add books", async () => {
+    const user = userEvent.setup();
+    renderShelf(reading(bookA));
+    const search = screen.getByRole("searchbox", { name: "Search books" });
+    act(() => search.focus());
+    const stops: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      await user.tab();
+      const active = document.activeElement as HTMLElement;
+      stops.push(active.getAttribute("aria-label") ?? active.textContent);
+    }
+    expect(stops[0]).toBe("Settings");
+    expect(stops[1]).toBe("Go to reading book");
+    expect(stops[3]).toBe("Add books");
   });
 });

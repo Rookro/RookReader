@@ -180,6 +180,8 @@
       "large": "Large"
     },
     "add-books": "Add books",
+    "go-to-reading-book": "Go to reading book",
+    "go-to-reading-book-tooltip": "Go to reading book (R)",
     "book-addition": {
       "title": "Select files to add",
       "ok-button": "OK",

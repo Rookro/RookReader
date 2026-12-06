@@ -18,7 +18,10 @@ import { setSettings } from "../../Settings/slice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
 
-const { requestGridFocus } = vi.hoisted(() => ({ requestGridFocus: vi.fn() }));
+const { requestGridFocus, goToReadingBook } = vi.hoisted(() => ({
+  requestGridFocus: vi.fn(),
+  goToReadingBook: vi.fn(),
+}));
 vi.mock("../BookshelfKeyboardContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../BookshelfKeyboardContext")>();
   return {
@@ -28,6 +31,7 @@ vi.mock("../BookshelfKeyboardContext", async (importOriginal) => {
       registerArea: () => () => {},
       focusArea: vi.fn(),
       requestGridFocus,
+      goToReadingBook,
       onUserInput: () => () => {},
       visitMemory: { current: { lastSeenReadingBookId: undefined, focusedItemKey: null } },
     }),
@@ -336,6 +340,78 @@ describe("BookshelfToolbar", () => {
         screen.getByRole("combobox", { name: i18n.t("bookshelf.sort.title") }),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: i18n.t("common.settings") })).toBeInTheDocument();
+    });
+  });
+
+  describe("Go to reading book", () => {
+    const withReading = (
+      adjust: (state: ReturnType<typeof createBasePreloadedState>) => void = () => {},
+    ) => {
+      const state = createBasePreloadedState();
+      state.reader = {
+        ...state.reader,
+        book: createMockBookWithState({ id: 5 }),
+        isLoading: false,
+      };
+      adjust(state);
+      return state;
+    };
+    const goButton = () =>
+      screen.getByRole("button", { name: i18n.t("bookshelf.go-to-reading-book") });
+    const precedes = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it("comes first in the second row, before Sort by and Add books", () => {
+      renderWithProviders(navigationBar, { preloadedState: withReading() });
+      const sortLabel = screen.getByText(i18n.t("bookshelf.sort.title"));
+      const add = screen.getByRole("button", { name: i18n.t("bookshelf.add-books") });
+      expect(goButton().closest(".MuiToolbar-root")).toBe(sortLabel.closest(".MuiToolbar-root"));
+      expect(precedes(goButton(), sortLabel)).toBe(true);
+      expect(precedes(sortLabel, add)).toBe(true);
+    });
+
+    it("sits between the breadcrumb and Edit Series Order in a series", () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.series = {
+            ...state.series,
+            series: [{ id: 1, name: "S", createdAt: "2026-03-01T15:30:00Z" }],
+            selectedId: 1,
+          };
+        }),
+      });
+      const breadcrumb = screen.getByRole("navigation", {
+        name: i18n.t("bookshelf.breadcrumb-label"),
+      });
+      const editOrder = screen.getByRole("button", {
+        name: i18n.t("bookshelf.series.edit-order.title"),
+      });
+      expect(precedes(breadcrumb, goButton())).toBe(true);
+      expect(precedes(goButton(), editOrder)).toBe(true);
+    });
+
+    it("is disabled, in place, with no reading book or while it loads", () => {
+      const { unmount } = renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+      unmount();
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.isLoading = true;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+    });
+
+    it("announces R as its shortcut and calls goToReadingBook when clicked", async () => {
+      renderWithProviders(navigationBar, { preloadedState: withReading() });
+      expect(goButton()).toHaveAttribute("aria-keyshortcuts", "R");
+      expect(goButton()).toBeEnabled();
+      await user.click(goButton());
+      expect(goToReadingBook).toHaveBeenCalledOnce();
     });
   });
 
