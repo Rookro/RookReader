@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import i18n from "../../../i18n/config";
 import {
   createMockBookshelfActions,
   createMockCollection,
@@ -205,6 +206,17 @@ describe("the left pane from the keyboard", () => {
     fireEvent.keyDown(list, { key: "ContextMenu" });
     await user.click(document.querySelector(".MuiBackdrop-root") as HTMLElement);
     await waitFor(() => expect(document.activeElement).toBe(list));
+  });
+
+  it("a tag's deletion dialog keeps its text while it closes", async () => {
+    const { user } = renderShelf();
+    act(() => tagsList()?.focus());
+    fireEvent.keyDown(tagsList() as HTMLElement, { key: "ContextMenu" });
+    await user.click(deleteItem());
+    const title = i18n.t("bookshelf.tag.deletion.title");
+    expect(screen.getByText(title)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(i18n.t("bookshelf.collection.deletion.title"))).toBeNull();
   });
 
   it("after a confirmed delete the focus is on the row now at its index", async () => {

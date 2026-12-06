@@ -112,6 +112,8 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     name: string;
     fromKeyboard: boolean;
   } | null>(null);
+  // Apart from `pendingDelete`, which outlives the close so the fading dialog keeps its text.
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const collectionsRef = useRef<LeftPaneListHandle>(null);
@@ -196,12 +198,13 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
         name,
         fromKeyboard: contextMenu.fromKeyboard === true,
       });
+      setIsDeleteOpen(true);
     }
     setContextMenu(null);
   };
 
   const closeDelete = (confirmed: boolean) => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || !isDeleteOpen) return;
     if (confirmed && pendingDelete.type === "collection") {
       dispatch(removeCollection(pendingDelete.id));
     } else if (confirmed) {
@@ -210,7 +213,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     if (pendingDelete.fromKeyboard) {
       refocusList(pendingDelete.type);
     }
-    setPendingDelete(null);
+    setIsDeleteOpen(false);
   };
 
   const collectionRows = useMemo<LeftPaneRow<number | "all">[]>(
@@ -317,7 +320,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
         </MenuItem>
       </ContextMenu>
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={isDeleteOpen}
         title={t(
           pendingDelete?.type === "tag"
             ? "bookshelf.tag.deletion.title"
