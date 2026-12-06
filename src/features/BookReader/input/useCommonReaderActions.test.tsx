@@ -10,8 +10,13 @@ import {
   mockSettingsCommands,
   type RootState,
 } from "../../../test/utils";
+import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
 import { useCommonReaderActions } from "./useCommonReaderActions";
+
+vi.mock("../../../utils/WindowOpener", () => ({
+  openSettingsWindow: vi.fn(() => Promise.resolve()),
+}));
 
 const renderActions = (preloadedState: RootState) => {
   const store = createTestStore(preloadedState);
@@ -134,6 +139,14 @@ describe("useCommonReaderActions", () => {
     act(() => actions.toggleSidePane());
 
     expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: true, tabIndex: 2 });
+  });
+
+  it("opens the settings window with the localized title", () => {
+    const { actions } = renderActions(createBasePreloadedState());
+
+    act(() => actions.openSettings());
+
+    expect(openSettingsWindow).toHaveBeenCalledWith("Settings");
   });
 });
 

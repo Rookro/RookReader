@@ -124,30 +124,100 @@ describe("LoupeSettingsItem", () => {
     });
   });
 
-  it("should blur and not update when Escape is pressed", async () => {
+  it("keeps the focus and records nothing when Escape is pressed", async () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.loupe = { zoom: 2.0, radius: 150, toggleKey: "l" };
 
-    renderWithProviders(<LoupeSettingsItem />, { preloadedState });
+    const { store } = renderWithProviders(<LoupeSettingsItem />, { preloadedState });
 
     const toggleKeyInput = (await screen.findAllByRole("textbox")).find(
       (el) => el.getAttribute("name") === "toggleKey",
     );
-    if (toggleKeyInput) {
-      // Focus the input
-      await act(async () => {
-        toggleKeyInput.focus();
-      });
-      expect(toggleKeyInput).toHaveFocus();
-
-      // Press Escape
-      fireEvent.keyDown(toggleKeyInput, { key: "Escape" });
-
-      // Should be blurred
-      await waitFor(() => {
-        expect(toggleKeyInput).not.toHaveFocus();
-      });
+    expect(toggleKeyInput).toBeDefined();
+    if (!toggleKeyInput) {
+      return;
     }
+
+    await act(async () => {
+      toggleKeyInput.focus();
+    });
+    expect(toggleKeyInput).toHaveFocus();
+
+    const esc = fireEvent.keyDown(toggleKeyInput, { key: "Escape" });
+    expect(esc).toBe(false);
+    expect(toggleKeyInput).toHaveFocus();
+    expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    expect(store.getState().settings.reader.comic.loupe.toggleKey).toBe("l");
+  });
+
+  it("lets Ctrl+Tab through to the window, records Ctrl+W and keeps the focus", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.loupe = { zoom: 2.0, radius: 150, toggleKey: "l" };
+
+    const { store } = renderWithProviders(<LoupeSettingsItem />, { preloadedState });
+
+    const toggleKeyInput = (await screen.findAllByRole("textbox")).find(
+      (el) => el.getAttribute("name") === "toggleKey",
+    );
+    expect(toggleKeyInput).toBeDefined();
+    if (!toggleKeyInput) {
+      return;
+    }
+
+    await act(async () => {
+      toggleKeyInput.focus();
+    });
+    expect(toggleKeyInput).toHaveFocus();
+
+    const tab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    toggleKeyInput.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+
+    expect(fireEvent.keyDown(toggleKeyInput, { key: "w", ctrlKey: true })).toBe(false);
+    await waitFor(() => {
+      expect(store.getState().settings.reader.comic.loupe.toggleKey).toBe("Ctrl+W");
+    });
+    expect(toggleKeyInput).toHaveFocus();
+  });
+
+  it("lets WebKitGTK Ctrl+Shift+Tab (Unidentified + code Tab) through without recording it", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.loupe = { zoom: 2.0, radius: 150, toggleKey: "l" };
+
+    const { store } = renderWithProviders(<LoupeSettingsItem />, { preloadedState });
+
+    const toggleKeyInput = (await screen.findAllByRole("textbox")).find(
+      (el) => el.getAttribute("name") === "toggleKey",
+    );
+    expect(toggleKeyInput).toBeDefined();
+    if (!toggleKeyInput) {
+      return;
+    }
+
+    await act(async () => {
+      toggleKeyInput.focus();
+    });
+
+    const event = new KeyboardEvent("keydown", {
+      key: "Unidentified",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      toggleKeyInput.dispatchEvent(event);
+    });
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    expect(store.getState().settings.reader.comic.loupe.toggleKey).toBe("l");
   });
 
   it("should ignore modifier-only keys", async () => {

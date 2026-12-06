@@ -17,12 +17,14 @@ const FROM_TEXT_FIELDS: ReadonlySet<BookshelfAction> = new Set<BookshelfAction>(
   "nextArea",
   "previousArea",
   "focusSearch",
+  "openSettings",
 ]);
 
 /**
  * Runs the bookshelf's window-level binding for a key. Nothing acts while a modal is open, during
- * IME composition, or when a component already handled the key; only `F6`, `Shift+F6` and
- * `Ctrl+F` act from a text field. A handled key gets `preventDefault()`, and a held one acts once.
+ * IME composition, or when a component already handled the key; only `F6`, `Shift+F6`, `Ctrl+F`
+ * and `Ctrl+,` act from a text field. A handled key gets `preventDefault()`, and a held one acts
+ * once.
  *
  * @param event - The keydown.
  * @param ctx - The bookshelf's state and actions.

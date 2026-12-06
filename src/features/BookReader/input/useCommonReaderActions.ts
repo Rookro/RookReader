@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
+import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
@@ -19,6 +21,7 @@ import type { CommonAction } from "./bindings";
  * @returns The action for each common binding.
  */
 export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
@@ -59,6 +62,9 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
     previousSidePanel: () => switchPanel(-1),
     showBookshelf: () => {
       dispatch(setActiveView("bookshelf", true));
+    },
+    openSettings: () => {
+      void openSettingsWindow(t("common.settings"));
     },
   };
 };

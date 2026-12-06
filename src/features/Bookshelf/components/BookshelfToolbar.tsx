@@ -210,7 +210,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           onContextMenu={handleContextMenu}
         />
         <Tooltip title={t("common.settings")}>
-          <IconButton onClick={handleSettingsClicked} aria-label={t("common.settings")}>
+          <IconButton
+            onClick={handleSettingsClicked}
+            aria-label={t("common.settings")}
+            aria-keyshortcuts="Control+,"
+          >
             <Settings />
           </IconButton>
         </Tooltip>

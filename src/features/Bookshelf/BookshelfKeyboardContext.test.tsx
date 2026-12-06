@@ -2,12 +2,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createBasePreloadedState, renderWithProviders } from "../../test/utils";
+import { openSettingsWindow } from "../../utils/WindowOpener";
 import {
   type BookshelfArea,
   type BookshelfKeyboardApi,
   BookshelfKeyboardProvider,
   useBookshelfKeyboard,
 } from "./BookshelfKeyboardContext";
+
+vi.mock("../../utils/WindowOpener", () => ({
+  openSettingsWindow: vi.fn(() => Promise.resolve()),
+}));
 
 /** A fake area: a div with one button, registered under `area`. */
 function Area({ area, onFocus }: { area: BookshelfArea; onFocus?: (index?: number) => void }) {
@@ -172,6 +177,14 @@ describe("BookshelfKeyboardProvider", () => {
     screen.getByRole("button", { name: "leftPane" }).focus();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "grid" }));
+  });
+
+  it("opens the settings window on Ctrl+, while active", () => {
+    vi.mocked(openSettingsWindow).mockClear();
+    renderAreas(["grid"]);
+    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
+    expect(openSettingsWindow).toHaveBeenCalledWith("Settings");
   });
 
   it("throws outside its provider", () => {

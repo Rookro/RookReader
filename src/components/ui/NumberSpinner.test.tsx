@@ -1,6 +1,7 @@
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { commitPendingEdit } from "../../features/Settings/pendingEdits";
 import { renderWithProviders } from "../../test/utils";
 import NumberSpinner from "./NumberSpinner";
 
@@ -130,5 +131,95 @@ describe("NumberSpinner", () => {
     const formControl = container.querySelector(".MuiFormControl-root");
     expect(formControl).toHaveStyle("margin-top: 20px");
     expect(formControl).toHaveStyle("margin-left: 10px");
+  });
+
+  describe("pending edits", () => {
+    it("returns false when untouched without calling onValueCommitted", () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox");
+      input.focus();
+
+      expect(commitPendingEdit(input)).toBe(false);
+      expect(onValueCommitted).not.toHaveBeenCalled();
+    });
+
+    it("commits typed input once, keeps focus, and returns false on a second call even after reformatting", async () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox");
+      await user.clear(input);
+      await user.type(input, "012");
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      expect(onValueCommitted).toHaveBeenCalledWith(12, expect.anything());
+      expect(input).toHaveFocus();
+
+      expect(commitPendingEdit(input)).toBe(false);
+      expect(onValueCommitted).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns false after ArrowUp because Base UI already committed it", async () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox");
+      await user.click(input);
+      await user.keyboard("{ArrowUp}");
+      expect(onValueCommitted).toHaveBeenCalledWith(11, expect.anything());
+
+      expect(commitPendingEdit(input)).toBe(false);
+    });
+
+    it("returns true once then false for an unparseable minus without committing null", async () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox");
+      await user.clear(input);
+      await user.type(input, "-");
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      expect(input).toHaveFocus();
+      expect(onValueCommitted).not.toHaveBeenCalledWith(null, expect.anything());
+
+      expect(commitPendingEdit(input)).toBe(false);
+    });
+
+    it("tracks a direct replacement with an unparseable minus as dirty once", async () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox") as HTMLInputElement;
+      await user.click(input);
+      input.select();
+      await user.keyboard("-");
+      expect(input).toHaveValue("-");
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      expect(input).toHaveFocus();
+      expect(onValueCommitted).not.toHaveBeenCalledWith(null, expect.anything());
+
+      expect(commitPendingEdit(input)).toBe(false);
+    });
   });
 });

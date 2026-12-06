@@ -9,6 +9,7 @@ const runs = (): Record<BookshelfAction, () => void> => ({
   focusSearch: vi.fn(),
   returnToGrid: vi.fn(),
   goToReadingBook: vi.fn(),
+  openSettings: vi.fn(),
 });
 
 const context = (overrides: Partial<BookshelfKeyContext> = {}): BookshelfKeyContext => ({
@@ -152,5 +153,32 @@ describe("dispatchBookshelfKey", () => {
     event.preventDefault();
     expect(dispatchBookshelfKey(event, ctx)).toBe(false);
     expect(ctx.run.nextArea).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+, opens settings from the grid", () => {
+    const grid = button();
+    const ctx = context({ isInGrid: (target) => target === grid });
+    const event = keyAt(grid, ",", { ctrlKey: true });
+    expect(dispatchBookshelfKey(event, ctx)).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
+    expect(ctx.run.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("Ctrl+, opens settings from the search box", () => {
+    const ctx = context();
+    const event = keyAt(searchBox(), ",", { ctrlKey: true });
+    expect(dispatchBookshelfKey(event, ctx)).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
+    expect(ctx.run.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("Ctrl+, does nothing while a dialog is open", () => {
+    const dialog = append(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    const ctx = context();
+    const event = keyAt(button(), ",", { ctrlKey: true });
+    expect(dispatchBookshelfKey(event, ctx)).toBe(false);
+    expect(event.defaultPrevented).toBe(false);
+    expect(ctx.run.openSettings).not.toHaveBeenCalled();
   });
 });

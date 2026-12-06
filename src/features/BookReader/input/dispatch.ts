@@ -53,6 +53,9 @@ const PAGE_ACTIONS: Record<PageAction, true> = {
 
 const isPageAction = (action: ReaderAction): action is PageAction => action in PAGE_ACTIONS;
 
+// Reader keys that act from a text field outside the side pane too.
+const FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>(["openSettings"]);
+
 const runAction = (action: ReaderAction, { direction, reader, common }: DispatchContext): void => {
   if (!isPageAction(action)) {
     common[action]();
@@ -116,9 +119,10 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  * Keys and mouse buttons are ignored outside the reader view, while a modal is open, when a
  * component already handled them, and (keys only) during IME composition. A key pressed in the
  * side pane, or on the body while the keyboard is in the pane, runs only the side pane's
- * bindings, also from a text field. Any other key typed into a text field is ignored. The loupe
- * toggle wins over the reader's bindings where the loupe can act. A handled key or button gets
- * `preventDefault()`.
+ * bindings, also from a text field (except `L`, which is typed there). Outside the side pane,
+ * only `Ctrl+,` acts from a text field; any other key typed into a text field is ignored. The
+ * loupe toggle wins over the reader's bindings where the loupe can act. A handled key or button
+ * gets `preventDefault()`.
  *
  * @param input - The received input.
  * @param ctx - The reader's state when the input arrived.
@@ -160,6 +164,7 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     return false;
   }
 
+  let inTextField = false;
   if (input.kind === "key") {
     const target = input.event.target;
     const inPane =
@@ -167,13 +172,12 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     if (inPane) {
       return dispatchSidePaneKey(input.event, combo, ctx);
     }
-    if (isTextEntryTarget(target)) {
-      return false;
-    }
+    inTextField = isTextEntryTarget(target);
   }
 
   const toggleLoupe = ctx.reader?.toggleLoupe;
   if (
+    !inTextField &&
     toggleLoupe &&
     ctx.loupeToggle &&
     sameCombo(combo, ctx.loupeToggle) &&
@@ -193,7 +197,7 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
   }
 
   const action = findAction(combo);
-  if (!action) {
+  if (!action || (inTextField && !FROM_TEXT_FIELDS.has(action))) {
     return false;
   }
   event.preventDefault();

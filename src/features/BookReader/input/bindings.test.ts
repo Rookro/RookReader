@@ -65,6 +65,11 @@ describe("findAction", () => {
     expect(findAction(c("Escape"), SIDE_PANE_BINDINGS)).toBe("focusReader");
     expect(findAction(c("F6"), READER_BINDINGS)).toBe("focusSidePane");
   });
+
+  it("binds Ctrl+, to openSettings in the reader and the side pane", () => {
+    expect(findAction(c("Ctrl+,"))).toBe("openSettings");
+    expect(findAction(c("Ctrl+,"), SIDE_PANE_BINDINGS)).toBe("openSettings");
+  });
 });
 
 describe("findClickAction", () => {

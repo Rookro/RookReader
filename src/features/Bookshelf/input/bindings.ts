@@ -7,7 +7,8 @@ export type BookshelfAction =
   | "previousArea"
   | "focusSearch"
   | "returnToGrid"
-  | "goToReadingBook";
+  | "goToReadingBook"
+  | "openSettings";
 
 /** The bookshelf's window-level bindings, active while the bookshelf is shown. */
 export const BOOKSHELF_BINDINGS: readonly Binding<BookshelfAction>[] = [
@@ -17,6 +18,7 @@ export const BOOKSHELF_BINDINGS: readonly Binding<BookshelfAction>[] = [
   { combo: "Ctrl+F", action: "focusSearch" },
   { combo: "Escape", action: "returnToGrid" },
   { combo: "R", action: "goToReadingBook" },
+  { combo: "Ctrl+,", action: "openSettings" },
 ];
 
 /** An action the book grid performs on a key pressed while it has focus. */

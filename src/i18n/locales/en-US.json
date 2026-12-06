@@ -294,6 +294,7 @@
     "reading-chip-label": "Reading"
   },
   "settings": {
+    "tabs-label": "Settings sections",
     "ui": {
       "autocomplete": {
         "no-options": "No options"
