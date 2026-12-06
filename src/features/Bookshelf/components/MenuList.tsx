@@ -8,9 +8,6 @@ import {
   Box,
   Divider,
   IconButton,
-  List,
-  ListItem,
-  ListItemButton,
   ListItemIcon,
   ListItemText,
   ListSubheader,
@@ -19,16 +16,28 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
-import ContextMenu from "../../../components/ui/ContextMenu/ContextMenu";
+import ContextMenu, {
+  type ContextMenuCloseReason,
+} from "../../../components/ui/ContextMenu/ContextMenu";
+import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { removeCollection, setSelectedCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
 import { CollectionIcons } from "./CollectionIcons";
+import LeftPaneList, { type LeftPaneListHandle, type LeftPaneRow } from "./LeftPaneList";
 
 /** Props for the MenuList of bookshelf component */
 export interface MenuListProps {
@@ -36,6 +45,49 @@ export interface MenuListProps {
   onClickAddCollection: () => void;
   /** Callback for clicking the menu item to add a book tag */
   onClickAddBookTag: () => void;
+}
+
+type ItemType = "collection" | "tag";
+
+/** A section heading with its + button, outside the list so the list holds only rows. */
+function SectionHeading({
+  title,
+  addLabel,
+  addAriaLabel,
+  addRef,
+  onAdd,
+}: {
+  title: string;
+  addLabel: string;
+  addAriaLabel: string;
+  addRef: RefObject<HTMLButtonElement | null>;
+  onAdd: () => void;
+}) {
+  return (
+    <ListSubheader
+      component="div"
+      sx={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingRight: 1,
+      }}
+    >
+      <Typography variant="body1">{title}</Typography>
+      <Tooltip title={addLabel}>
+        <IconButton
+          ref={addRef}
+          edge="end"
+          size="small"
+          onClick={onAdd}
+          aria-label={addAriaLabel}
+          sx={{ color: "text.secondary" }}
+        >
+          <Add />
+        </IconButton>
+      </Tooltip>
+    </ListSubheader>
+  );
 }
 
 /** Menu list of bookshelf component */
@@ -46,22 +98,28 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
   const selectedCollectionId = useAppSelector((state) => state.collection.selectedId);
   const tags = useAppSelector((state) => state.tag.tags);
   const selectedTagId = useAppSelector((state) => state.tag.selectedId);
+  const afterCommit = useAfterCommit();
 
   const [contextMenu, setContextMenu] = useState<{
     mouseX: number;
     mouseY: number;
-    type: "collection" | "tag";
+    fromKeyboard?: boolean;
+    type: ItemType;
     id: number;
   } | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<{
-    type: "collection" | "tag";
+    type: ItemType;
     id: number;
     name: string;
+    fromKeyboard: boolean;
   } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const collectionsRef = useRef<HTMLUListElement>(null);
+  const collectionsRef = useRef<LeftPaneListHandle>(null);
+  const tagsRef = useRef<LeftPaneListHandle>(null);
+  const addCollectionRef = useRef<HTMLButtonElement>(null);
+  const addTagRef = useRef<HTMLButtonElement>(null);
   const { registerArea } = useBookshelfKeyboard();
   useEffect(
     () =>
@@ -69,14 +127,24 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
         root: () => rootRef.current,
         // The selected collection, else All Books (the first row).
         focus: () => {
-          const list = collectionsRef.current;
-          const row =
-            list?.querySelector<HTMLElement>(".Mui-selected") ??
-            list?.querySelector<HTMLElement>(".MuiListItemButton-root");
-          row?.focus();
+          collectionsRef.current?.focusList("current");
         },
       }),
     [registerArea],
+  );
+
+  /** Gives the focus back to the list a keyboard menu or deletion came from. */
+  const refocusList = useCallback(
+    (type: ItemType) => {
+      afterCommit(() => {
+        const [list, add] =
+          type === "collection" ? [collectionsRef, addCollectionRef] : [tagsRef, addTagRef];
+        if (!list.current?.focusList("active")) {
+          add.current?.focus();
+        }
+      });
+    },
+    [afterCommit],
   );
 
   const handleReturnToReaderClicked = useCallback(
@@ -87,30 +155,35 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     [dispatch],
   );
 
-  const handleCollectionClicked = useCallback(
-    (id: number | null) => {
-      dispatch(setSelectedCollection(id));
+  const handleCollectionChosen = useCallback(
+    (key: number | "all") => {
+      dispatch(setSelectedCollection(key === "all" ? null : key));
     },
     [dispatch],
   );
 
-  const handleTagClicked = useCallback(
-    (id: number | null) => {
+  const handleTagChosen = useCallback(
+    (id: number) => {
       dispatch(setSelectedTag(selectedTagId === id ? null : id));
     },
     [dispatch, selectedTagId],
   );
 
-  const handleContextMenu = useCallback(
-    (event: React.MouseEvent, type: "collection" | "tag", id: number) => {
-      event.preventDefault();
-      setContextMenu({ mouseX: event.clientX, mouseY: event.clientY, type, id });
-    },
-    [],
-  );
+  const handleContextMenu = useCallback((event: React.MouseEvent, type: ItemType, id: number) => {
+    event.preventDefault();
+    setContextMenu({ mouseX: event.clientX, mouseY: event.clientY, type, id });
+  }, []);
 
-  const handleClose = () => {
+  const openMenuAtRow = useCallback((type: ItemType, id: number, row: HTMLElement) => {
+    const rect = row.getBoundingClientRect();
+    setContextMenu({ mouseX: rect.left, mouseY: rect.bottom, fromKeyboard: true, type, id });
+  }, []);
+
+  const handleMenuClosed = (reason?: ContextMenuCloseReason) => {
     setContextMenu(null);
+    if (contextMenu?.fromKeyboard && (reason === "escapeKeyDown" || reason === "tabKeyDown")) {
+      refocusList(contextMenu.type);
+    }
   };
 
   // Deleting a collection or a tag is not undoable, so confirm before dispatching.
@@ -118,19 +191,51 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     if (contextMenu) {
       const items = contextMenu.type === "collection" ? collections : tags;
       const name = items.find((item) => item.id === contextMenu.id)?.name ?? "";
-      setPendingDelete({ type: contextMenu.type, id: contextMenu.id, name });
+      setPendingDelete({
+        type: contextMenu.type,
+        id: contextMenu.id,
+        name,
+        fromKeyboard: contextMenu.fromKeyboard === true,
+      });
     }
-    handleClose();
+    setContextMenu(null);
   };
 
-  const handleDeleteConfirmed = () => {
-    if (pendingDelete?.type === "collection") {
+  const closeDelete = (confirmed: boolean) => {
+    if (!pendingDelete) return;
+    if (confirmed && pendingDelete.type === "collection") {
       dispatch(removeCollection(pendingDelete.id));
-    } else if (pendingDelete?.type === "tag") {
+    } else if (confirmed) {
       dispatch(removeTag(pendingDelete.id));
+    }
+    if (pendingDelete.fromKeyboard) {
+      refocusList(pendingDelete.type);
     }
     setPendingDelete(null);
   };
+
+  const collectionRows = useMemo<LeftPaneRow<number | "all">[]>(
+    () => [
+      { key: "all", name: t("bookshelf.collection.all-books"), icon: <MenuBook /> },
+      ...collections.map((item) => ({
+        key: item.id,
+        name: item.name,
+        icon: (CollectionIcons.find((icon) => icon.key === item.iconId)?.icon ?? (
+          <FolderOutlined />
+        )) as ReactNode,
+      })),
+    ],
+    [collections, t],
+  );
+  const tagRows = useMemo<LeftPaneRow<number>[]>(
+    () =>
+      tags.map((item) => ({
+        key: item.id,
+        name: item.name,
+        icon: <LocalOffer sx={{ color: item.colorCode }} />,
+      })),
+    [tags],
+  );
 
   return (
     <Stack ref={rootRef} direction="column" sx={{ width: "100%", height: "100%" }}>
@@ -158,113 +263,50 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
       </Stack>
       <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <Divider />
-        <List
-          ref={collectionsRef}
-          dense
-          subheader={
-            <ListSubheader
-              sx={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                paddingRight: 1,
-              }}
-            >
-              <Typography variant="body1">{t("bookshelf.collection.title")}</Typography>
-              <Tooltip title={t("bookshelf.collection.create")}>
-                <IconButton
-                  edge="end"
-                  size="small"
-                  onClick={onClickAddCollection}
-                  aria-label="add-bookshelf"
-                  sx={{ color: "text.secondary" }}
-                >
-                  <Add />
-                </IconButton>
-              </Tooltip>
-            </ListSubheader>
-          }
-          sx={{ height: "50%", overflow: "auto" }}
-        >
-          <Tooltip title={t("bookshelf.collection.all-books")} followCursor placement="right-start">
-            <ListItem disablePadding>
-              <ListItemButton
-                selected={selectedCollectionId === null}
-                onClick={() => handleCollectionClicked(null)}
-              >
-                <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                  <MenuBook />
-                </ListItemIcon>
-                <ListItemText primary={t("bookshelf.collection.all-books")} />
-              </ListItemButton>
-            </ListItem>
-          </Tooltip>
-          {collections.map((item) => (
-            <Tooltip key={item.id} title={item.name} followCursor placement="right-start">
-              <ListItem disablePadding key={item.id}>
-                <ListItemButton
-                  selected={selectedCollectionId === item.id}
-                  onClick={() => handleCollectionClicked(item.id)}
-                  onContextMenu={(e) => handleContextMenu(e, "collection", item.id)}
-                >
-                  <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                    {CollectionIcons.find((icon) => icon.key === item.iconId)?.icon ?? (
-                      <FolderOutlined />
-                    )}
-                  </ListItemIcon>
-                  <ListItemText primary={item.name} slotProps={{ primary: { noWrap: true } }} />
-                </ListItemButton>
-              </ListItem>
-            </Tooltip>
-          ))}
-        </List>
+        <Box sx={{ height: "50%", display: "flex", flexDirection: "column" }}>
+          <SectionHeading
+            title={t("bookshelf.collection.title")}
+            addLabel={t("bookshelf.collection.create")}
+            addAriaLabel="add-bookshelf"
+            addRef={addCollectionRef}
+            onAdd={onClickAddCollection}
+          />
+          <LeftPaneList
+            ref={collectionsRef}
+            label={t("bookshelf.collection.title")}
+            rows={collectionRows}
+            currentKey={selectedCollectionId ?? "all"}
+            onChoose={handleCollectionChosen}
+            onOpenMenu={(key, row) => {
+              if (key !== "all") openMenuAtRow("collection", key, row);
+            }}
+            onRowContextMenu={(key, e) => {
+              if (key !== "all") handleContextMenu(e, "collection", key);
+            }}
+          />
+        </Box>
         <Divider />
-        <List
-          dense
-          subheader={
-            <ListSubheader
-              sx={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                paddingRight: 1,
-              }}
-            >
-              <Typography variant="body1">{t("bookshelf.tag.title")}</Typography>
-              <Tooltip title={t("bookshelf.tag.create")}>
-                <IconButton
-                  edge="end"
-                  size="small"
-                  onClick={onClickAddBookTag}
-                  aria-label="add-tag"
-                  sx={{ color: "text.secondary" }}
-                >
-                  <Add />
-                </IconButton>
-              </Tooltip>
-            </ListSubheader>
-          }
-          sx={{ height: "50%", overflow: "auto" }}
-        >
-          {tags.map((item) => (
-            <Tooltip key={item.id} title={item.name} followCursor placement="right-start">
-              <ListItem disablePadding key={item.id}>
-                <ListItemButton
-                  selected={selectedTagId === item.id}
-                  onClick={() => handleTagClicked(item.id)}
-                  onContextMenu={(e) => handleContextMenu(e, "tag", item.id)}
-                >
-                  <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                    <LocalOffer sx={{ color: item.colorCode }} />
-                  </ListItemIcon>
-                  <ListItemText primary={item.name} slotProps={{ primary: { noWrap: true } }} />
-                </ListItemButton>
-              </ListItem>
-            </Tooltip>
-          ))}
-        </List>
+        <Box sx={{ height: "50%", display: "flex", flexDirection: "column" }}>
+          <SectionHeading
+            title={t("bookshelf.tag.title")}
+            addLabel={t("bookshelf.tag.create")}
+            addAriaLabel="add-tag"
+            addRef={addTagRef}
+            onAdd={onClickAddBookTag}
+          />
+          <LeftPaneList
+            ref={tagsRef}
+            label={t("bookshelf.tag.title")}
+            rows={tagRows}
+            currentKey={selectedTagId}
+            onChoose={handleTagChosen}
+            onOpenMenu={(key, row) => openMenuAtRow("tag", key, row)}
+            onRowContextMenu={(key, e) => handleContextMenu(e, "tag", key)}
+            onBecameEmpty={() => addTagRef.current?.focus()}
+          />
+        </Box>
       </Box>
-      <ContextMenu anchor={contextMenu} onClose={handleClose}>
+      <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
         <MenuItem dense onClick={handleDeleteRequested}>
           <ListItemIcon>
             <Delete color="error" />
@@ -286,8 +328,9 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           { name: pendingDelete?.name ?? "" },
         )}
         confirmLabel={t("bookshelf.delete")}
-        onConfirm={handleDeleteConfirmed}
-        onCancel={() => setPendingDelete(null)}
+        disableRestoreFocus={pendingDelete?.fromKeyboard === true}
+        onConfirm={() => closeDelete(true)}
+        onCancel={() => closeDelete(false)}
       />
     </Stack>
   );

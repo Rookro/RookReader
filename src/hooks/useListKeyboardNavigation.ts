@@ -52,6 +52,10 @@ export interface ListKeyboardNavigationOptions<K extends string | number> {
   onBecameEmpty?: () => void;
   /** Whether the keyboard, not the mouse, is in use (draws the active row as focused). */
   isKeyboardInUse: boolean;
+  /** Whether Space opens the active row, as Enter does (default false). */
+  activateOnSpace?: boolean;
+  /** Whether a pointer press that focuses the list blurs it again (default true). */
+  releasePointerFocus?: boolean;
 }
 
 /** What {@link useListKeyboardNavigation} returns. */
@@ -88,6 +92,8 @@ export interface ListKeyboardNavigation<K extends string | number> {
     allRows: { startIndex: number; stopIndex: number },
   ) => void;
 }
+
+const noop = () => {};
 
 interface ActiveRow<K> {
   key: K;
@@ -165,6 +171,8 @@ export function useListKeyboardNavigation<K extends string | number>(
     onLeave,
     onOpenMenu,
     isKeyboardInUse,
+    activateOnSpace = false,
+    releasePointerFocus: releasesPointerFocus = true,
   } = options;
   const listId = useId();
   const [active, setActive] = useState<ActiveRow<K> | null>(null);
@@ -282,6 +290,8 @@ export function useListKeyboardNavigation<K extends string | number>(
       const isMenuKey = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey);
       if ((e.key === "F10" && !e.shiftKey) || (isMenuKey && !onOpenMenu)) return;
       e.preventDefault();
+      // Opening and the menu act once per press.
+      if (e.repeat && (isMenuKey || e.key === "Enter" || e.key === " ")) return;
 
       if (isMenuKey) {
         if (active) {
@@ -318,6 +328,9 @@ export function useListKeyboardNavigation<K extends string | number>(
         case "Enter":
           if (active) onOpen(active.key, active.index);
           return;
+        case " ":
+          if (activateOnSpace && active) onOpen(active.key, active.index);
+          return;
         // Moving to another folder: its listing starts at the row the move asks for.
         case "ArrowRight":
           followCurrentRef.current = false;
@@ -345,12 +358,13 @@ export function useListKeyboardNavigation<K extends string | number>(
       onOpenMenu,
       scrollToIndex,
       tryOpenPendingMenu,
+      activateOnSpace,
     ],
   );
 
   const onFocus = useCallback(
     (e: React.FocusEvent<HTMLElement>) => {
-      if (releasePointerFocus(e) || e.target !== e.currentTarget) return;
+      if ((releasesPointerFocus && releasePointerFocus(e)) || e.target !== e.currentTarget) return;
       focusedRef.current = true;
       setHasFocus(true);
       // Tab lands on the current row, as entering the pane does.
@@ -361,7 +375,7 @@ export function useListKeyboardNavigation<K extends string | number>(
         scrollToIndex(index);
       }
     },
-    [releasePointerFocus, active, rowKeys, currentIndex, scrollToIndex],
+    [releasesPointerFocus, releasePointerFocus, active, rowKeys, currentIndex, scrollToIndex],
   );
 
   const onBlur = useCallback((e: React.FocusEvent<HTMLElement>) => {
@@ -416,7 +430,7 @@ export function useListKeyboardNavigation<K extends string | number>(
       onKeyDown,
       onFocus,
       onBlur,
-      onPointerDown,
+      onPointerDown: releasesPointerFocus ? onPointerDown : noop,
     },
     onRowsRendered,
   };
