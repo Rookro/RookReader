@@ -266,5 +266,24 @@ describe("SettingsView", () => {
       expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
       expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path");
     });
+
+    it("does not close the window and keeps focus when Esc is pressed in the loupe toggle key field", async () => {
+      renderSettings();
+      await user.click(screen.getByRole("tab", { name: /Reader/i }));
+      const toggleKeyInput = (await screen.findAllByRole("textbox")).find(
+        (el) => el.getAttribute("name") === "toggleKey",
+      );
+      expect(toggleKeyInput).toBeDefined();
+      if (!toggleKeyInput) {
+        return;
+      }
+
+      await user.click(toggleKeyInput);
+      expect(toggleKeyInput).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+      expect(close).not.toHaveBeenCalled();
+      expect(toggleKeyInput).toHaveFocus();
+    });
   });
 });

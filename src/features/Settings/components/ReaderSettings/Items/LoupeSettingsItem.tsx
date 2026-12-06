@@ -37,9 +37,6 @@ export default function LoupeSettingsItem() {
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Escape") {
-        if (e.target instanceof HTMLInputElement) {
-          e.target.blur();
-        }
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -177,7 +174,6 @@ export default function LoupeSettingsItem() {
         <Box component="form" sx={{ display: "flex", justifyContent: "flex-end" }}>
           <TextField
             variant="standard"
-            key={toggleKey}
             name="toggleKey"
             value={formatKeyCombo(toggleKey)}
             onChange={() => {}} // dummy to avoid React warning
