@@ -100,9 +100,11 @@ export default function HomeDirSetting() {
       const inputPath = formData.get("path")?.toString();
       if (inputPath) {
         savePath(inputPath);
+      } else {
+        setDraft(homeDirPath);
       }
     },
-    [savePath],
+    [savePath, homeDirPath],
   );
 
   const handleChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {

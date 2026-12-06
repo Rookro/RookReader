@@ -1,5 +1,6 @@
 import { Box, Tab, Tabs } from "@mui/material";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { error } from "@tauri-apps/plugin-log";
 import React, { type JSX, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
@@ -60,6 +61,9 @@ export default function SettingsView() {
         } else {
           unlisten = fn;
         }
+      })
+      .catch((e) => {
+        error(`Failed to listen for settings window focus changes: ${e}`);
       });
     return () => {
       disposed = true;

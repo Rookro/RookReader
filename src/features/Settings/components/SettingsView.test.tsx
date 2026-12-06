@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
-import { mockTauri } from "../../../test/mocks/tauri";
+import { mockLog, mockTauri } from "../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
@@ -284,6 +284,66 @@ describe("SettingsView", () => {
       await user.keyboard("{Escape}");
       expect(close).not.toHaveBeenCalled();
       expect(toggleKeyInput).toHaveFocus();
+    });
+
+    it("closes immediately on Ctrl+W even with a pending edit", async () => {
+      renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.type(input, "2");
+      mockTauri.invoke.mockClear();
+
+      fireEvent.keyDown(input, { key: "w", ctrlKey: true });
+      expect(close).toHaveBeenCalledOnce();
+      expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    });
+
+    it("logs an error when closing the window fails", async () => {
+      close.mockRejectedValueOnce(new Error("close failed"));
+      renderSettings();
+
+      await user.keyboard("{Escape}");
+      await waitFor(() => {
+        expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("close failed"));
+      });
+    });
+
+    it("unlistens if unmounted before onFocusChanged resolves and ignores focus loss", async () => {
+      let resolveListen: ((unlisten: () => void) => void) | undefined;
+      const unlisten = vi.fn();
+      vi.mocked(getCurrentWindow).mockReturnValue({
+        close,
+        onFocusChanged: vi.fn((cb) => {
+          onFocus = cb;
+          return new Promise<() => void>((resolve) => {
+            resolveListen = resolve;
+          });
+        }),
+      } as unknown as ReturnType<typeof getCurrentWindow>);
+
+      const { unmount } = renderSettings();
+      (document.activeElement as HTMLElement).blur();
+      act(() => onFocus?.({ payload: false }));
+      expect(document.activeElement).toBe(document.body);
+
+      unmount();
+      await act(async () => {
+        resolveListen?.(unlisten);
+      });
+      expect(unlisten).toHaveBeenCalledOnce();
+    });
+
+    it("logs an error when subscribing to window focus changes fails", async () => {
+      vi.mocked(getCurrentWindow).mockReturnValue({
+        close,
+        onFocusChanged: vi.fn(() => Promise.reject(new Error("listen failed"))),
+      } as unknown as ReturnType<typeof getCurrentWindow>);
+
+      renderSettings();
+
+      await waitFor(() => {
+        expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("listen failed"));
+      });
     });
   });
 });

@@ -11,6 +11,56 @@ import OutlinedInput from "@mui/material/OutlinedInput";
 import * as React from "react";
 import { registerPendingEdit } from "../../features/Settings/pendingEdits";
 
+interface NumberSpinnerInputProps {
+  inputProps: React.ComponentPropsWithRef<"input">;
+  inputValue: string;
+  min?: number;
+  dirtyRef: React.RefObject<boolean>;
+}
+
+function NumberSpinnerInput({ inputProps, inputValue, min, dirtyRef }: NumberSpinnerInputProps) {
+  const sawInputChangeRef = React.useRef(false);
+  const prevInputValueRef = React.useRef(inputValue);
+
+  React.useEffect(() => {
+    if (prevInputValueRef.current !== inputValue && sawInputChangeRef.current) {
+      dirtyRef.current = true;
+    }
+    prevInputValueRef.current = inputValue;
+    sawInputChangeRef.current = false;
+  }, [inputValue, dirtyRef]);
+
+  const { onBlur, onChange, ...restProps } = inputProps;
+  return (
+    <OutlinedInput
+      inputRef={inputProps.ref}
+      value={inputValue}
+      onKeyUp={inputProps.onKeyUp}
+      onKeyDown={inputProps.onKeyDown}
+      onFocus={inputProps.onFocus}
+      slotProps={{
+        input: {
+          ...restProps,
+          onBlur: (e) => {
+            dirtyRef.current = false;
+            sawInputChangeRef.current = false;
+            onBlur?.(e);
+          },
+          onChange: (e) => {
+            sawInputChangeRef.current = true;
+            onChange?.(e);
+          },
+          size: Math.max((min?.toString() || "").length, inputValue.length || 1) + 1,
+          sx: {
+            textAlign: "center",
+          },
+        },
+      }}
+      sx={{ pr: 0, borderRadius: 0, flex: 1 }}
+    />
+  );
+}
+
 export default function NumberSpinner({
   id: idProp,
   label,
@@ -35,8 +85,6 @@ export default function NumberSpinner({
   }
   const inputRef = React.useRef<HTMLInputElement>(null);
   const dirtyRef = React.useRef(false);
-  const sawInputChangeRef = React.useRef(false);
-  const prevInputValueRef = React.useRef<string | null>(null);
 
   const handleValueChange = React.useCallback(
     (value: number | null, eventDetails: BaseNumberField.Root.ChangeEventDetails) => {
@@ -158,49 +206,14 @@ export default function NumberSpinner({
         <BaseNumberField.Input
           id={id}
           ref={inputRef}
-          render={(props, state) => {
-            if (
-              prevInputValueRef.current !== null &&
-              prevInputValueRef.current !== state.inputValue &&
-              sawInputChangeRef.current
-            ) {
-              dirtyRef.current = true;
-            }
-            prevInputValueRef.current = state.inputValue;
-            sawInputChangeRef.current = false;
-
-            const { onBlur, onChange, ...restProps } = props;
-            return (
-              <OutlinedInput
-                inputRef={props.ref}
-                value={state.inputValue}
-                onKeyUp={props.onKeyUp}
-                onKeyDown={props.onKeyDown}
-                onFocus={props.onFocus}
-                slotProps={{
-                  input: {
-                    ...restProps,
-                    onBlur: (e) => {
-                      dirtyRef.current = false;
-                      sawInputChangeRef.current = false;
-                      onBlur?.(e);
-                    },
-                    onChange: (e) => {
-                      sawInputChangeRef.current = true;
-                      onChange?.(e);
-                    },
-                    size:
-                      Math.max((other.min?.toString() || "").length, state.inputValue.length || 1) +
-                      1,
-                    sx: {
-                      textAlign: "center",
-                    },
-                  },
-                }}
-                sx={{ pr: 0, borderRadius: 0, flex: 1 }}
-              />
-            );
-          }}
+          render={(props, state) => (
+            <NumberSpinnerInput
+              inputProps={props}
+              inputValue={state.inputValue}
+              min={other.min}
+              dirtyRef={dirtyRef}
+            />
+          )}
         />
 
         <BaseNumberField.Increment

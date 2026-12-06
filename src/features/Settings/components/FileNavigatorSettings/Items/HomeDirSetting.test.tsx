@@ -189,5 +189,21 @@ describe("HomeDirSetting", () => {
       const input = await screen.findByDisplayValue("/saved/path");
       expect(commitPendingEdit(input)).toBe(false);
     });
+
+    it("reverts an empty field on blur without saving", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+
+      renderWithProviders(<HomeDirSetting />, { preloadedState });
+
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+      await user.tab();
+
+      await waitFor(() => {
+        expect(input).toHaveValue("/saved/path");
+      });
+      expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    });
   });
 });

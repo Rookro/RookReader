@@ -138,6 +138,34 @@ describe("dispatchReaderInput: Ctrl+,", () => {
     expect(otherInput.event.defaultPrevented).toBe(false);
     expect(common.toggleSpread).not.toHaveBeenCalled();
   });
+
+  it("opens settings once when Ctrl+, is held", () => {
+    const common = commonActions();
+    expect(dispatchReaderInput(key(",", { ctrlKey: true }), { ...ctx, common })).toBe(true);
+    const repeat = key(",", { ctrlKey: true, repeat: true });
+    expect(dispatchReaderInput(repeat, { ...ctx, common })).toBe(true);
+    expect(repeat.event.defaultPrevented).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("lets the loupe win over Ctrl+, in a comic, but opens settings in the path box and side pane", () => {
+    const r = reader();
+    const common = commonActions();
+    const loupeCtx = { ...ctx, loupeToggle: parseCombo("Ctrl+,"), reader: r, common };
+
+    expect(dispatchReaderInput(key(",", { ctrlKey: true }), loupeCtx)).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledOnce();
+    expect(common.openSettings).not.toHaveBeenCalled();
+
+    const pathBox = document.createElement("input");
+    document.body.appendChild(pathBox);
+    expect(dispatchReaderInput(at(pathBox, key(",", { ctrlKey: true })), loupeCtx)).toBe(true);
+    expect(dispatchReaderInput(at(paneElement(), key(",", { ctrlKey: true })), loupeCtx)).toBe(
+      true,
+    );
+    expect(r.toggleLoupe).toHaveBeenCalledOnce();
+    expect(common.openSettings).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("dispatchReaderInput: page keys and clicks", () => {

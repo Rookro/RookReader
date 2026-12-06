@@ -199,5 +199,27 @@ describe("NumberSpinner", () => {
 
       expect(commitPendingEdit(input)).toBe(false);
     });
+
+    it("tracks a direct replacement with an unparseable minus as dirty once", async () => {
+      const onValueCommitted = vi.fn();
+      renderWithProviders(
+        <NumberSpinner label="Test Label" defaultValue={10} onValueCommitted={onValueCommitted} />,
+      );
+      const input = screen.getByRole("textbox") as HTMLInputElement;
+      await user.click(input);
+      input.select();
+      await user.keyboard("-");
+      expect(input).toHaveValue("-");
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      expect(input).toHaveFocus();
+      expect(onValueCommitted).not.toHaveBeenCalledWith(null, expect.anything());
+
+      expect(commitPendingEdit(input)).toBe(false);
+    });
   });
 });

@@ -242,7 +242,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 
 Open the settings window with the **Settings** button in the reader's or bookshelf's top app bar, or press `Ctrl+,`. Settings are grouped into tabs: **General, Bookshelf, File Navigator, Reader, Rendering & Performance, Developer,** and **About**. Settings apply immediately and are shared between windows.
 
-From the keyboard, `Ctrl+,` opens the settings window or brings it to the front. `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs, and `Up Arrow` / `Down Arrow` / `Home` / `End` in the tab list show the tab they move to. `Esc` closes an open drop-down or dialog first; in a box with an unsaved change (a number field or **Home folder**), `Esc` saves it and keeps the focus, and otherwise closes the window. `Ctrl+W` closes the window at once. In **Loupe → Toggle key**, `Esc` is not recorded and the field keeps the focus.
+From the keyboard, `Ctrl+,` opens the settings window or brings it to the front. `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs, and `Up Arrow` / `Down Arrow` / `Home` / `End` in the tab list show the tab they move to. `Esc` closes an open drop-down or dialog first; in a box with an unsaved change (a number field or **Home folder**), `Esc` saves it and keeps the focus; otherwise `Esc` closes the window. `Ctrl+W` closes the window at once. In **Loupe → Toggle key**, `Esc` is not recorded and the field keeps the focus.
 
 ### General
 - **Language**: English / 日本語.

@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { error } from "@tauri-apps/plugin-log";
 import { useEffect } from "react";
 import { dispatchSettingsWindowKey } from "../input/dispatch";
 import { commitPendingEdit } from "../pendingEdits";
@@ -11,7 +12,11 @@ import { commitPendingEdit } from "../pendingEdits";
 export const useSettingsWindowKeys = (stepTab: (step: 1 | -1) => void): void => {
   useEffect(() => {
     const close = () => {
-      void getCurrentWindow().close();
+      void getCurrentWindow()
+        .close()
+        .catch((e) => {
+          error(`Failed to close the settings window: ${e}`);
+        });
     };
     const onKeyDown = (event: KeyboardEvent) => {
       dispatchSettingsWindowKey(event, {
