@@ -33,6 +33,8 @@ export interface EditSeriesOrderDialogProps {
   seriesId: number | null;
   /** Called when the dialog closes. */
   onClose: () => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export default function EditSeriesOrderDialog({
   open,
   seriesId,
   onClose,
+  disableRestoreFocus,
 }: EditSeriesOrderDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
@@ -101,7 +104,12 @@ export default function EditSeriesOrderDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} slotProps={{ paper: { sx: { minWidth: "40%" } } }}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      disableRestoreFocus={disableRestoreFocus}
+      slotProps={{ paper: { sx: { minWidth: "40%" } } }}
+    >
       <DialogTitle>{t("bookshelf.series.edit-order.title")}</DialogTitle>
       <DialogContent sx={{ padding: 1, overflowX: "hidden" }}>
         <DndContext

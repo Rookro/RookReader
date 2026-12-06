@@ -368,6 +368,90 @@ describe("BookGrid keys", () => {
   });
 });
 
+describe("BookGrid Shift ranges and Ctrl+A", () => {
+  beforeEach(() => {
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  /** Books A..F, with C and E in series 50, so the top level is A B D F and the S card. */
+  const withSeries = (state: RootState) => {
+    state.collection.books = books.map((book) =>
+      book.id === 9 || book.id === 1 ? { ...book, seriesId: 50 } : book,
+    );
+    state.series = { ...state.series, series: [createMockSeries({ id: 50, name: "S" })] };
+  };
+  const selectedIds = (store: { getState: () => RootState }) =>
+    Object.keys(store.getState().bookshelfSelection.selectedIds)
+      .map(Number)
+      .sort((a, b) => a - b);
+
+  it("Shift+ArrowRight selects from the focused book and Shift+ArrowLeft shrinks it", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "Home" }); // A (6)
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // B (2)
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // C (9)
+    expect(selectedIds(store)).toEqual([2, 6, 9]);
+    fireEvent.keyDown(grid, { key: "ArrowLeft", shiftKey: true });
+    expect(selectedIds(store)).toEqual([2, 6]);
+  });
+
+  it("a run started on a series card anchors at the first book it reaches", () => {
+    const { grid, store } = renderGrid(withSeries);
+    fireEvent.keyDown(grid, { key: "End" }); // the S card
+    fireEvent.keyDown(grid, { key: "ArrowLeft", shiftKey: true }); // F (7)
+    expect(selectedIds(store)).toEqual([7]);
+    fireEvent.keyDown(grid, { key: "ArrowLeft", shiftKey: true }); // D (4)
+    expect(selectedIds(store)).toEqual([4, 7]);
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // F
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // S: the range stays at F
+    expect(selectedIds(store)).toEqual([7]);
+  });
+
+  it("Ctrl+A selects every shown book and no series", () => {
+    const { grid, store } = renderGrid(withSeries);
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
+    expect(selectedIds(store)).toEqual([2, 4, 6, 7]);
+  });
+
+  it("Ctrl+A works with no focused item", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
+    expect(selectedIds(store)).toEqual([1, 2, 4, 6, 7, 9]);
+  });
+
+  it("a plain arrow between Shift moves starts a new run that keeps the earlier range", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "Home" }); // A
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // B
+    fireEvent.keyDown(grid, { key: "ArrowRight" }); // C
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true }); // D: A..D
+    expect(selectedIds(store)).toEqual([2, 4, 6, 9]);
+    fireEvent.keyDown(grid, { key: "ArrowLeft", shiftKey: true }); // C
+    fireEvent.keyDown(grid, { key: "ArrowLeft", shiftKey: true }); // B
+    expect(selectedIds(store)).toEqual([2, 6]); // the first run's range stays
+  });
+
+  it("a pointer press on the grid ends the run", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true });
+    expect(store.getState().bookshelfSelection.shiftRun).not.toBeNull();
+    fireEvent.pointerDown(screen.getByAltText("D"));
+    expect(store.getState().bookshelfSelection.shiftRun).toBeNull();
+  });
+
+  it("leaving the grid ends the run", () => {
+    const { grid, store } = renderGrid();
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true });
+    expect(store.getState().bookshelfSelection.shiftRun).not.toBeNull();
+    act(() => grid.blur());
+    expect(store.getState().bookshelfSelection.shiftRun).toBeNull();
+  });
+});
+
 describe("BookGrid focus ring", () => {
   beforeEach(() => {
     vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });

@@ -1,12 +1,9 @@
-import { error } from "@tauri-apps/plugin-log";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../../bindings/api";
 import type { Series } from "../../../domain/entities";
 import { createMockBookshelfActions } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
-import { ErrorCode } from "../../../types/Error";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import SeriesContextMenu, { type SeriesContextMenuProps } from "./SeriesContextMenu";
 
@@ -19,7 +16,9 @@ describe("SeriesContextMenu", () => {
   const defaultProps: SeriesContextMenuProps = {
     series: mockSeries,
     anchor: { mouseX: 100, mouseY: 100 },
+    origin: { kind: "pointer" },
     onClose: vi.fn(),
+    onUngroupRequested: vi.fn(),
   };
 
   beforeEach(() => {
@@ -46,54 +45,34 @@ describe("SeriesContextMenu", () => {
 
     await user.click(screen.getByText(/Edit Series Order/i));
 
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id);
+    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id, {
+      kind: "pointer",
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
-  it("should call deleteSeries and onClose once the ungroup is confirmed", async () => {
-    vi.mocked(api.deleteSeries).mockResolvedValue(null);
+  it("asks for the ungroup through onUngroupRequested and closes", async () => {
     renderSeriesContextMenu();
 
     await user.click(screen.getByText(/Ungroup Series/i));
+
+    expect(defaultProps.onUngroupRequested).toHaveBeenCalledTimes(1);
     expect(defaultProps.onClose).toHaveBeenCalled();
-    expect(api.deleteSeries).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
-
-    expect(api.deleteSeries).toHaveBeenCalledWith(mockSeries.id);
+    expect(screen.queryByText("Ungroup this series?")).not.toBeInTheDocument();
   });
 
-  it("should not ungroup when the confirmation is cancelled", async () => {
-    renderSeriesContextMenu();
+  it("gives the edit-order dialog its origin", async () => {
+    const origin = { kind: "grid", key: "series:1", index: 2 } as const;
+    renderSeriesContextMenu({ ...defaultProps, origin });
 
-    await user.click(screen.getByText(/Ungroup Series/i));
-    expect(screen.getByText("Ungroup this series?")).toBeInTheDocument();
+    await user.click(screen.getByText(/Edit Series Order/i));
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(api.deleteSeries).not.toHaveBeenCalled();
+    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id, origin);
   });
 
   it("should not render menu when anchor is null", () => {
     renderSeriesContextMenu({ ...defaultProps, anchor: null });
     expect(screen.queryByText(/Ungroup Series/i)).not.toBeInTheDocument();
-  });
-
-  it("should report a deleteSeries failure", async () => {
-    vi.mocked(api.deleteSeries).mockRejectedValue(new Error("Delete failed"));
-
-    const { store } = renderSeriesContextMenu();
-
-    await user.click(screen.getByText(/Ungroup Series/i));
-    await user.click(screen.getByRole("button", { name: /Ungroup series/i }));
-
-    expect(api.deleteSeries).toHaveBeenCalledWith(mockSeries.id);
-    await waitFor(() =>
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to remove series")),
-    );
-    expect(store.getState().errorNotification.pending).toEqual([
-      { context: "series", code: ErrorCode.other },
-    ]);
   });
 
   it("should prevent default and stop propagation on context menu event", async () => {

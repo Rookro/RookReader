@@ -20,7 +20,7 @@ import { setSearchText, setSelectedCollection } from "./slice";
 import { setSelectedTag } from "./tagSlice";
 
 /** A part of the bookshelf that `F6` moves between. */
-export type BookshelfArea = "leftPane" | "topBar" | "grid";
+export type BookshelfArea = "leftPane" | "topBar" | "grid" | "actionBar";
 
 /** How an area tells where it is and takes the focus. */
 export interface BookshelfAreaRegistration {
@@ -65,7 +65,7 @@ export interface BookshelfKeyboardApi {
 
 const BookshelfKeyboardContext = createContext<BookshelfKeyboardApi | null>(null);
 
-const AREA_ORDER: readonly BookshelfArea[] = ["leftPane", "topBar", "grid"];
+const AREA_ORDER: readonly BookshelfArea[] = ["leftPane", "topBar", "grid", "actionBar"];
 
 /** Props for {@link BookshelfKeyboardProvider}. */
 export interface BookshelfKeyboardProviderProps {

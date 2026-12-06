@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import type { BookWithState, Tag } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
+import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addTag, updateBooksTags } from "../../tagSlice";
 import CreateBookTagDialog from "./CreateBookTagDialog";
 
@@ -29,8 +30,10 @@ export interface SetBookTagsDialogProps {
   books: BookWithState[];
   /** The available tags to choose from. */
   availableTags: Tag[];
-  /** Callback to close the dialog. */
-  onClose: () => void;
+  /** Closes the dialog, telling whether it was confirmed or cancelled. */
+  onClose: (outcome: DialogOutcome) => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /** Dialog for setting book tags */
@@ -39,6 +42,7 @@ export default function SetBookTagsDialog({
   books,
   availableTags,
   onClose,
+  disableRestoreFocus,
 }: SetBookTagsDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
@@ -59,7 +63,7 @@ export default function SetBookTagsDialog({
   const handleSave = useCallback(async () => {
     if (books.length === 0 || changes === null) return;
     if (changes.length === 0) {
-      onClose();
+      onClose("confirmed");
       return;
     }
     const result = await dispatch(
@@ -67,7 +71,7 @@ export default function SetBookTagsDialog({
     );
     // On failure ErrorNotifier shows the error; stay open for retry.
     if (updateBooksTags.fulfilled.match(result)) {
-      onClose();
+      onClose("confirmed");
     }
   }, [books, changes, dispatch, onClose]);
 
@@ -83,7 +87,12 @@ export default function SetBookTagsDialog({
   );
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth>
+    <Dialog
+      open={open}
+      onClose={() => onClose("cancelled")}
+      disableRestoreFocus={disableRestoreFocus}
+      fullWidth
+    >
       <DialogTitle>{t("bookshelf.tag.set.title")}</DialogTitle>
       <DialogContent>
         <Box
@@ -129,7 +138,7 @@ export default function SetBookTagsDialog({
         </Button>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={() => onClose("cancelled")} sx={{ color: "text.secondary" }}>
           {t("bookshelf.tag.set.cancel-button")}
         </Button>
         <Button

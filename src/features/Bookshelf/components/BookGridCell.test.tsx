@@ -131,7 +131,12 @@ describe("BookGridCell", () => {
     const items: GridItem[] = [{ type: "book", data: book }];
 
     renderCell(<BookGridCell {...defaultProps} items={items} />, {
-      bookshelfSelection: { selectedIds: { 101: true }, selectedCount: 1, anchorBookId: null },
+      bookshelfSelection: {
+        selectedIds: { 101: true },
+        selectedCount: 1,
+        anchorBookId: null,
+        shiftRun: null,
+      },
     });
 
     expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();

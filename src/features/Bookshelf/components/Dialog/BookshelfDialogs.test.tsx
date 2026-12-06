@@ -4,19 +4,34 @@ import { createMockBookWithState, createMockSeries } from "../../../../test/fact
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import BookshelfDialogs, { type BookshelfDialogsProps } from "./BookshelfDialogs";
 
-vi.mock("./SetCollectionsDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div data-testid="set-collections" /> : null),
+/** A stub dialog that shows whether it restores the focus. */
+const { stub } = vi.hoisted(() => ({
+  stub:
+    (testId: string) =>
+    ({ open, disableRestoreFocus }: { open: boolean; disableRestoreFocus?: boolean }) =>
+      open ? <div data-testid={testId} data-restore={String(!disableRestoreFocus)} /> : null,
 }));
-vi.mock("./SetBookTagsDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div data-testid="set-tags" /> : null),
-}));
-vi.mock("./SetSeriesDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div data-testid="set-series" /> : null),
-}));
+
+vi.mock("./SetCollectionsDialog", () => ({ default: stub("set-collections") }));
+vi.mock("./SetBookTagsDialog", () => ({ default: stub("set-tags") }));
+vi.mock("./SetSeriesDialog", () => ({ default: stub("set-series") }));
 vi.mock("./BookDeleteDialog", () => ({
-  default: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+  default: ({
+    open,
+    onClose,
+    disableRestoreFocus,
+  }: {
+    open: boolean;
+    onClose: (outcome: string) => void;
+    disableRestoreFocus?: boolean;
+  }) =>
     open ? (
-      <button type="button" data-testid="delete-books" onClick={onClose}>
+      <button
+        type="button"
+        data-testid="delete-books"
+        data-restore={String(!disableRestoreFocus)}
+        onClick={() => onClose("confirmed")}
+      >
         close
       </button>
     ) : null,
@@ -26,13 +41,20 @@ vi.mock("./EditSeriesOrderDialog", () => ({
     open,
     seriesId,
     onClose,
+    disableRestoreFocus,
   }: {
     open: boolean;
     seriesId: number | null;
     onClose: () => void;
+    disableRestoreFocus?: boolean;
   }) =>
     open ? (
-      <button type="button" data-testid="edit-series-order" onClick={onClose}>
+      <button
+        type="button"
+        data-testid="edit-series-order"
+        data-restore={String(!disableRestoreFocus)}
+        onClick={onClose}
+      >
         {String(seriesId)}
       </button>
     ) : null,
@@ -60,6 +82,7 @@ describe("BookshelfDialogs", () => {
     editSeriesOrderSeriesId: null,
     onBookDialogClose: vi.fn(),
     onEditSeriesOrderClose: vi.fn(),
+    disableRestoreFocus: false,
   };
 
   const renderDialogs = (props: Partial<BookshelfDialogsProps>) => {
@@ -98,7 +121,24 @@ describe("BookshelfDialogs", () => {
     renderDialogs({ dialogType: "delete-books", dialogBooks: [vol1], onBookDialogClose });
 
     screen.getByTestId("delete-books").click();
-    expect(onBookDialogClose).toHaveBeenCalled();
+    expect(onBookDialogClose).toHaveBeenCalledWith("confirmed");
+  });
+
+  it.each([
+    "set-collections",
+    "set-tags",
+    "set-series",
+    "delete-books",
+    "edit-series-order",
+  ] as const)("passes disableRestoreFocus to the %s dialog", (type) => {
+    renderDialogs({
+      dialogType: type,
+      dialogBooks: [vol1],
+      dialogBookIds: [1],
+      editSeriesOrderSeriesId: 10,
+      disableRestoreFocus: true,
+    });
+    expect(screen.getByTestId(type)).toHaveAttribute("data-restore", "false");
   });
 
   // The dialog loads the whole series itself; it only needs to know which one

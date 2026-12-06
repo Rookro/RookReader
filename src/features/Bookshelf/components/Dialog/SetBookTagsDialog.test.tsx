@@ -62,7 +62,7 @@ describe("SetBookTagsDialog", () => {
     await waitFor(() => {
       expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
       expect(api.setTagsForBooks).toHaveBeenCalledWith([{ bookId: 123, tagIds: [2] }]);
-      expect(onClose).toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledWith("confirmed");
     });
   });
 
@@ -145,12 +145,31 @@ describe("SetBookTagsDialog", () => {
     await user.click(checkboxes[2]);
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
     expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
     expect(api.setTagsForBooks).toHaveBeenCalledWith([
       { bookId: 10, tagIds: [1, 2, 3] },
       { bookId: 11, tagIds: [1, 3] },
     ]);
+  });
+
+  it("reports cancelled on Cancel and on Esc", async () => {
+    const onClose = vi.fn();
+
+    renderWithProviders(
+      <SetBookTagsDialog
+        open={true}
+        books={[bookWithTags(10)]}
+        availableTags={mockTags}
+        onClose={onClose}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(onClose).toHaveBeenLastCalledWith("cancelled");
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenLastCalledWith("cancelled");
   });
 
   it("closes without saving when nothing changed", async () => {
@@ -168,7 +187,7 @@ describe("SetBookTagsDialog", () => {
     expect(screen.getAllByRole("checkbox")[0]).toBeChecked();
     await user.click(screen.getByRole("button", { name: /ok/i }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
     expect(api.setTagsForBooks).not.toHaveBeenCalled();
   });
 
@@ -231,7 +250,7 @@ describe("SetBookTagsDialog", () => {
       await createTagFromDialog();
       await user.click(screen.getByRole("button", { name: /ok/i }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
       expect(api.setTagsForBooks).toHaveBeenCalledWith([
         { bookId: 10, tagIds: [3] },
@@ -288,7 +307,7 @@ describe("SetBookTagsDialog", () => {
 
       expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
       await user.click(screen.getByRole("button", { name: /ok/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
@@ -343,7 +362,7 @@ describe("SetBookTagsDialog", () => {
 
       await user.click(screen.getByRole("button", { name: /ok/i }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).toHaveBeenCalledTimes(1);
       expect(api.setTagsForBooks).toHaveBeenCalledWith([
         { bookId: 10, tagIds: [1, 3] },
@@ -370,7 +389,7 @@ describe("SetBookTagsDialog", () => {
 
       expect(api.createTag).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: /ok/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
@@ -395,7 +414,7 @@ describe("SetBookTagsDialog", () => {
         ]),
       );
       await user.click(screen.getByRole("button", { name: /ok/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 

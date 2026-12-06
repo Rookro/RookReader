@@ -16,7 +16,9 @@ describe("BookContextMenu", () => {
 
   const defaultProps: BookContextMenuProps = {
     books: [mockBook1],
+    onSelection: false,
     anchor: { mouseX: 100, mouseY: 100 },
+    origin: { kind: "pointer" },
     onClose: vi.fn(),
   };
 
@@ -40,16 +42,22 @@ describe("BookContextMenu", () => {
     renderBookContextMenu();
 
     await user.click(screen.getByText(/Set collections/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("set-collections", [mockBook1]);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("set-collections", [mockBook1], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
   it("should act on every book it was opened on", async () => {
     const books = [mockBook2, mockBook3];
-    renderBookContextMenu({ ...defaultProps, books });
+    renderBookContextMenu({ ...defaultProps, books, onSelection: true });
 
     await user.click(screen.getByText(/Set Series/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("set-series", books);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("set-series", books, {
+      onSelection: true,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
@@ -57,7 +65,10 @@ describe("BookContextMenu", () => {
     renderBookContextMenu();
 
     await user.click(screen.getByText(/Remove book/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("delete-books", [mockBook1]);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("delete-books", [mockBook1], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 

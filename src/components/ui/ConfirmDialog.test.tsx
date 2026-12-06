@@ -58,4 +58,19 @@ describe("ConfirmDialog", () => {
 
     expect(screen.queryByText("Delete this collection?")).not.toBeInTheDocument();
   });
+
+  it("passes disableRestoreFocus to the dialog", async () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = renderWithProviders(
+      <ConfirmDialog {...defaultProps} disableRestoreFocus />,
+    );
+    expect(document.activeElement).not.toBe(opener);
+
+    rerender(<ConfirmDialog {...defaultProps} open={false} disableRestoreFocus />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.activeElement).not.toBe(opener);
+    opener.remove();
+  });
 });

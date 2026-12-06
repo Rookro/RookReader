@@ -170,7 +170,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - **Choose a book's collections** with **Set collections** (right-click a book, or select several books first). The collections the book is already in are checked; uncheck one to take the book out of it. With several books selected, a collection that only some of them are in is shown as partly checked; leave it that way to keep it as it is on each book. Press **New collection** below the list to create a collection without leaving the dialog; it is checked, so **OK** adds the books to it.
 - **Add books**: drop files and folders from your computer onto the bookshelf, or press **Add books** in the top bar and drop them onto the dialog or press **Select files**. While you drag, the window shows which collection the books go to. While a series is open, dropped books are also put in that series, at its end in the order dropped; a book from another series moves to this one. Added books appear in the current collection (or in *All Books*); a folder is added as one book of images. A notification tells how many were added, and why any could not be.
 - **Sort and search**: type in the search box to filter by title (right-click the box for cut/copy/paste), and choose **Sort by** Name (A→Z / Z→A) or Date (Oldest / Newest first). **Change grid size** switches between small, medium and large covers.
-- **Select several books**: **Ctrl/Cmd+click** toggles a book, **Shift+click** selects a range. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or **Remove books** for the whole selection at once. Switching collection, tag, series or search clears the selection.
+- **Select several books**: **Ctrl/Cmd+click** toggles a book, **Shift+click** selects a range. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or **Remove books** for the whole selection at once. Closing a dialog with **Cancel** keeps the selection; only a completed action clears it. Switching collection, tag, series or search clears the selection.
 - **Right-click a book** for the same actions on a single book.
 - **Keyboard**: see *Using the bookshelf from the keyboard* below.
 - **Delete a collection or tag** by right-clicking it in the left pane and choosing **Delete**. A confirmation dialog is shown first; deleting a collection keeps its books in your library.
@@ -186,15 +186,24 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 | `Enter` | Open the book, or open the series |
 | `Space` / `Ctrl+Space` | Select or deselect the book |
 | `Shift+Enter` / `Shift+Space` | Select the range up to the book |
+| `Shift` + arrow keys / `Home` / `End` / `Page Up` / `Page Down` | Extend the selection as you move; moving back shrinks it |
+| `Ctrl+A` | Select every book shown |
+| `Delete` | Remove the selected books, or the book; on a series, ungroup it (after a confirmation) |
+| `Menu` / `Shift+F10` | Open the book's or the series' menu |
 | `Esc` | Clear the selection, then leave the series |
 | `Backspace` / `Alt+Left Arrow` / `Alt+Up Arrow` | Leave the series |
-| `F6` / `Shift+F6` | Move between the left pane, the top bar and the books |
+| `F6` / `Shift+F6` | Move between the left pane, the top bar, the books and, while books are selected, the action bar |
+| In the left pane: arrow keys, `Home` / `End`, `Page Up` / `Page Down` | Move through the collections or the tags |
+| In the left pane: `Enter` / `Space` | Choose the collection, or turn the tag filter on or off |
+| In the left pane: `Menu` / `Shift+F10` | Open **Delete** for the collection or tag |
 | `Ctrl+F` | Go to the search box |
 | `R` | Go to the book you are reading (opens its series; switches to *All Books* and clears the search and tag if it is hidden) |
 
 - In the search box, `Enter` goes to the first result, and `Esc` first clears the text, then returns to the books. `Esc` on any other control returns to the books.
 - When you come back from the reader, the focus is on the book you left, or on the book you are reading if you started another one.
 - The focused book is marked with a ring only while you use the keyboard; it stays visible on selected books and on the book being read.
+- `Delete` and the menu key act on the selected books when there are any, and on the focused book otherwise. On a series, they act on the series.
+- After a menu or a dialog closes, the focus is back on the book it came from, or on the book now in its place if that book is gone.
 
 ### Series
 

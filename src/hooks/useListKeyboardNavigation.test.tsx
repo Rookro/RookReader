@@ -181,6 +181,44 @@ describe("useListKeyboardNavigation", () => {
     expect(nav().activeKey).toBe("b");
   });
 
+  it("activateOnSpace opens the active row with Space", async () => {
+    const { ul, props, user } = setup({ activateOnSpace: true });
+    act(() => ul.focus());
+    await user.keyboard("{ArrowDown}");
+
+    expect(fireEvent.keyDown(ul, { key: " " })).toBe(false);
+    expect(props().onOpen).toHaveBeenCalledExactlyOnceWith("b", 1);
+  });
+
+  it("without the new options, Space does nothing", async () => {
+    const { ul, props, user } = setup();
+    act(() => ul.focus());
+    await user.keyboard("{ArrowDown}");
+    fireEvent.keyDown(ul, { key: " " });
+    expect(props().onOpen).not.toHaveBeenCalled();
+  });
+
+  it("a held Enter, Space or menu key acts once", async () => {
+    const onOpenMenu = vi.fn();
+    const { ul, nav, props, user } = setup({ activateOnSpace: true, onOpenMenu });
+    act(() => ul.focus());
+    await user.keyboard("{ArrowDown}");
+
+    for (const init of [
+      { key: "Enter" },
+      { key: " " },
+      { key: "ContextMenu" },
+      { key: "F10", shiftKey: true },
+    ]) {
+      expect(fireEvent.keyDown(ul, { ...init, repeat: true })).toBe(false);
+    }
+    expect(props().onOpen).not.toHaveBeenCalled();
+    expect(onOpenMenu).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(ul, { key: "ArrowDown", repeat: true });
+    expect(nav().activeKey).toBe("c");
+  });
+
   it("calls onEnterRow and onLeave only when given", async () => {
     const { ul, rerender, user } = setup();
     act(() => ul.focus());
@@ -707,6 +745,15 @@ describe("useListKeyboardNavigation", () => {
 
     act(() => ul.focus());
     expect(document.activeElement).toBe(ul);
+  });
+
+  it("releasePointerFocus: false keeps the focus after a press on the list", () => {
+    const { ul, nav } = setup({ releasePointerFocus: false });
+
+    fireEvent.pointerDown(ul);
+    act(() => ul.focus());
+    expect(document.activeElement).toBe(ul);
+    expect(nav().hasFocus).toBe(true);
   });
 
   it("keeps a later keyboard focus after a pointer press that did not focus the list", () => {

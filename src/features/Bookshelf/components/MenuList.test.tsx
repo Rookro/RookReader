@@ -106,9 +106,22 @@ describe("MenuList", () => {
   // Verify that setActiveView action is called correctly when return to reader is clicked
   it("should call setActiveView when return to reader is clicked", async () => {
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
-    const backButton = screen.getByRole("button", { name: "book-reader" });
+    const backButton = screen.getByRole("button", { name: "Return to reader" });
     await user.click(backButton);
     expect(setActiveView).toHaveBeenCalledWith("reader", false);
+  });
+
+  it("names the return button without the key and announces L as its shortcut", () => {
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+    const backButton = screen.getByRole("button", { name: "Return to reader" });
+    expect(backButton).toHaveAttribute("aria-keyshortcuts", "L");
+    expect(backButton).toHaveAttribute("data-testid", "return-to-reader");
+  });
+
+  it("names the + buttons after what they create", () => {
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+    expect(screen.getByRole("button", { name: "New collection" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New tag" })).toBeInTheDocument();
   });
 
   // Verify that context menu is shown for collection and delete operation is handled correctly

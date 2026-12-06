@@ -22,6 +22,8 @@ export interface ConfirmDialogProps {
   onConfirm: () => void;
   /** Callback invoked when the user cancels or dismisses the dialog. */
   onCancel: () => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /**
@@ -36,11 +38,12 @@ export default function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onCancel,
+  disableRestoreFocus,
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
 
   return (
-    <Dialog open={open} onClose={onCancel}>
+    <Dialog open={open} onClose={onCancel} disableRestoreFocus={disableRestoreFocus}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{description}</DialogContentText>

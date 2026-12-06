@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BookWithState, Series } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
+import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addSeries, updateBooksSeries } from "../../seriesSlice";
 
 /** Props for the SetSeriesDialog component */
@@ -28,8 +29,10 @@ export interface SetSeriesDialogProps {
   books: BookWithState[];
   /** The available series to choose from. */
   availableSeries: Series[];
-  /** Callback to close the dialog. */
-  onClose: () => void;
+  /** Closes the dialog, telling whether it was confirmed or cancelled. */
+  onClose: (outcome: DialogOutcome) => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /** Dialog for setting a series for one or more books */
@@ -38,6 +41,7 @@ export default function SetSeriesDialog({
   books,
   availableSeries,
   onClose,
+  disableRestoreFocus,
 }: SetSeriesDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
@@ -74,7 +78,7 @@ export default function SetSeriesDialog({
 
   const handleSave = useCallback(async () => {
     if (books.length === 0) {
-      onClose();
+      onClose("confirmed");
       return;
     }
     if (selectedSeriesId === undefined) return;
@@ -83,7 +87,7 @@ export default function SetSeriesDialog({
     // On failure ErrorNotifier shows the error and the backend's
     // `books-changed` refetch reflects any partial success; stay open for retry.
     if (updateBooksSeries.fulfilled.match(result)) {
-      onClose();
+      onClose("confirmed");
     }
   }, [books, selectedSeriesId, dispatch, onClose]);
 
@@ -98,7 +102,13 @@ export default function SetSeriesDialog({
   }, [newSeriesName, dispatch]);
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={() => onClose("cancelled")}
+      disableRestoreFocus={disableRestoreFocus}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>{t("bookshelf.series.set.title")}</DialogTitle>
       <DialogContent>
         <Box sx={{ mb: 2, mt: 1 }}>
@@ -195,7 +205,7 @@ export default function SetSeriesDialog({
         </Box>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={() => onClose("cancelled")} sx={{ color: "text.secondary" }}>
           {t("bookshelf.collection.cancel-button")}
         </Button>
         <Button variant="contained" onClick={handleSave} disabled={selectedSeriesId === undefined}>

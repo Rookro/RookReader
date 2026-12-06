@@ -141,7 +141,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
 
   const handleEditOrderClicked = useCallback(() => {
     if (selectedSeriesId !== null) {
-      openEditSeriesOrderDialog(selectedSeriesId);
+      openEditSeriesOrderDialog(selectedSeriesId, { kind: "pointer" });
     }
   }, [openEditSeriesOrderDialog, selectedSeriesId]);
 

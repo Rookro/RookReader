@@ -6,6 +6,7 @@ import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
+import { fetchBooksInSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
 
@@ -93,5 +94,87 @@ describe("BookGrid with the real react-window", () => {
 
     expect(screen.queryByAltText("B000")).toBeNull();
     expect(grid).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  describe("the menu key on a card scrolled out of view", () => {
+    /**
+     * Focuses B000, then scrolls it out of the DOM with the wheel. Without `scrollTo`, react-window
+     * renders a requested cell at once; a browser renders it only on the scroll event that follows.
+     */
+    const scrolledAway = () => {
+      const utils = renderGrid();
+      (utils.scroller as HTMLElement).scrollTo = vi.fn();
+      act(() => utils.grid.focus());
+      fireEvent.keyDown(utils.grid, { key: "Home" });
+      scrollToRow(utils.scroller as HTMLElement, 20);
+      expect(screen.queryByAltText("B000")).toBeNull();
+      return utils;
+    };
+    /** Gives the first cell a box at (100, 20)-(290, 320). */
+    const placeFirstCell = () =>
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return (
+          this.id.endsWith("-0")
+            ? { left: 100, top: 20, right: 290, bottom: 320, width: 190, height: 300 }
+            : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
+        ) as DOMRect;
+      });
+
+    it("opens its menu once the card is rendered, at the card", () => {
+      const spy = placeFirstCell();
+      const { grid, scroller } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      expect(screen.queryByRole("menu")).toBeNull();
+
+      scrollToRow(scroller as HTMLElement, 0);
+
+      const paper = screen.getByRole("menu").closest(".MuiPaper-root") as HTMLElement;
+      expect(paper.style.left).toBe("100px");
+      expect(paper.style.top).toBe("320px");
+      spy.mockRestore();
+    });
+
+    it("keeps the waiting menu while the menu key is held", () => {
+      const { grid, scroller } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      fireEvent.keyDown(grid, { key: "ContextMenu", repeat: true });
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("drops the waiting menu when the grid loses focus", () => {
+      const { grid, scroller } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      act(() => grid.blur());
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("drops the waiting menu on another key or a pointer press", () => {
+      const { grid, scroller } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      fireEvent.keyDown(grid, { key: "X" });
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.queryByRole("menu")).toBeNull();
+
+      scrollToRow(scroller as HTMLElement, 20);
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      fireEvent.pointerDown(grid);
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("drops the waiting menu when its item goes", () => {
+      const { grid, scroller, store } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      act(() => {
+        store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+        store.dispatch(fetchBooksInSelectedCollection.fulfilled(books.slice(1), "r1", null));
+      });
+      scrollToRow(scroller as HTMLElement, 0);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
   });
 });

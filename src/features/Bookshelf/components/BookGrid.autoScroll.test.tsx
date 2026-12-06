@@ -125,6 +125,8 @@ describe("BookGrid auto-scroll latch", () => {
       dialogType: null,
       selectedBookIds: [],
       selectedBooks: [],
+      dialogOnSelection: false,
+      dialogOrigin: { kind: "pointer" },
       openDialog: vi.fn(),
       closeDialog: vi.fn(),
     } as unknown as ReturnType<typeof useBookshelfDialogs>);

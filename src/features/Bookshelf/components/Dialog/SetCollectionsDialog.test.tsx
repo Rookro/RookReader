@@ -62,7 +62,7 @@ describe("SetCollectionsDialog", () => {
     await user.click(screen.getAllByRole("checkbox")[0]);
     await user.click(screen.getByRole("button", { name: /ok|決定/i }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
     expect(api.setCollectionsForBooks).toHaveBeenCalledTimes(1);
     expect(api.setCollectionsForBooks).toHaveBeenCalledWith([{ bookId: 123, collectionIds: [2] }]);
   });
@@ -95,12 +95,32 @@ describe("SetCollectionsDialog", () => {
     await user.click(checkboxes[2]);
     await user.click(screen.getByRole("button", { name: /ok|決定/i }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
     expect(api.setCollectionsForBooks).toHaveBeenCalledTimes(1);
     expect(api.setCollectionsForBooks).toHaveBeenCalledWith([
       { bookId: 10, collectionIds: [1, 2, 3] },
       { bookId: 11, collectionIds: [1, 3] },
     ]);
+  });
+
+  it("reports cancelled on Cancel and on Esc", async () => {
+    vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
+    const onClose = vi.fn();
+
+    renderWithProviders(
+      <SetCollectionsDialog
+        open={true}
+        bookIds={[10]}
+        availableCollections={mockCollections}
+        onClose={onClose}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(onClose).toHaveBeenLastCalledWith("cancelled");
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenLastCalledWith("cancelled");
   });
 
   it("closes without saving when nothing changed", async () => {
@@ -122,7 +142,7 @@ describe("SetCollectionsDialog", () => {
     await waitFor(() => expect(screen.getAllByRole("checkbox")[0]).toBeChecked());
     await user.click(screen.getByRole("button", { name: /ok|決定/i }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
     expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
   });
 
@@ -268,7 +288,7 @@ describe("SetCollectionsDialog", () => {
       await createCollectionFromDialog();
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).toHaveBeenCalledTimes(1);
       expect(api.setCollectionsForBooks).toHaveBeenCalledWith([
         { bookId: 10, collectionIds: [4] },
@@ -329,7 +349,7 @@ describe("SetCollectionsDialog", () => {
 
       expect(screen.getAllByRole("checkbox")[3]).not.toBeChecked();
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     });
 
@@ -400,7 +420,7 @@ describe("SetCollectionsDialog", () => {
 
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).toHaveBeenCalledTimes(1);
       expect(api.setCollectionsForBooks).toHaveBeenCalledWith([
         { bookId: 10, collectionIds: [1, 4] },
@@ -433,7 +453,7 @@ describe("SetCollectionsDialog", () => {
 
       expect(api.createCollection).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     });
 
@@ -462,7 +482,7 @@ describe("SetCollectionsDialog", () => {
         ]),
       );
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     });
 
