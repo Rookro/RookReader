@@ -32,6 +32,16 @@ export const isTopDocumentRoot = (target: EventTarget | null): boolean =>
   target === document.body || target === document.documentElement;
 
 /**
+ * Whether an event target is a button (`<button>` or `role="button"`).
+ *
+ * @param target - The event target.
+ * @returns `true` for a `<button>` or an element with `role="button"`.
+ */
+export const isButtonTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.tagName === "BUTTON" || target.getAttribute("role") === "button");
+
+/**
  * An open Dialog, Menu or Popover anywhere in `doc`; elements inside a hidden (keepMounted)
  * modal do not count.
  *

@@ -11,7 +11,13 @@ import {
   SIDE_PANE_BINDINGS,
 } from "./bindings";
 import { type Combo, comboOf, mouseButtonName, sameCombo } from "./combo";
-import { isComposing, isModalOpen, isTextEntryTarget, isTopDocumentRoot } from "./guards";
+import {
+  isButtonTarget,
+  isComposing,
+  isModalOpen,
+  isTextEntryTarget,
+  isTopDocumentRoot,
+} from "./guards";
 import type { PointerPosition, ReaderActions, ReaderInput } from "./types";
 
 /** What the dispatcher needs to know about the reader when an input arrives. */
@@ -39,6 +45,8 @@ export interface DispatchContext {
     /** Refocuses the active panel after its focused element was lost. */
     recoverFocus: () => void;
   };
+  /** Whether the target received its current focus from the keyboard. */
+  isKeyboardFocused: (target: EventTarget | null) => boolean;
 }
 
 // A Record, so a new page action that is missing here fails to compile.
@@ -120,9 +128,9 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  * component already handled them, and (keys only) during IME composition. A key pressed in the
  * side pane, or on the body while the keyboard is in the pane, runs only the side pane's
  * bindings, also from a text field (except `L`, which is typed there). Outside the side pane,
- * only `Ctrl+,` acts from a text field; any other key typed into a text field is ignored. The
- * loupe toggle wins over the reader's bindings where the loupe can act. A handled key or button
- * gets `preventDefault()`.
+ * bare `Space` on a button reached with the keyboard is left to the button, and only `Ctrl+,` acts
+ * from a text field; any other key typed into a text field is ignored. The loupe toggle wins over
+ * the reader's bindings where the loupe can act. A handled key or button gets `preventDefault()`.
  *
  * @param input - The received input.
  * @param ctx - The reader's state when the input arrived.
@@ -171,6 +179,18 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
       isInSidePane(target) || (isTopDocumentRoot(target) && ctx.sidePane.isKeyboardInPane());
     if (inPane) {
       return dispatchSidePaneKey(input.event, combo, ctx);
+    }
+    // A button reached with the keyboard takes Space itself; after a click it turns the page.
+    if (
+      combo.key === "Space" &&
+      !combo.shift &&
+      !combo.ctrl &&
+      !combo.alt &&
+      !combo.meta &&
+      isButtonTarget(target) &&
+      ctx.isKeyboardFocused(target)
+    ) {
+      return false;
     }
     inTextField = isTextEntryTarget(target);
   }

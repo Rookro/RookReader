@@ -34,6 +34,9 @@ export interface ReaderInputProviderProps {
   children: React.ReactNode;
 }
 
+const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement && target.matches(":focus-visible");
+
 /**
  * Receives the reader's keys and mouse buttons on `window` while the reader view is active,
  * and dispatches every input to the registered reader or the view's common actions.
@@ -49,6 +52,12 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   const { isKeyboardInPaneNow, recoverFocus } = useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
 
+  const keyboardFocusedRef = useRef<HTMLElement | null>(null);
+  const isKeyboardFocused = useCallback(
+    (target: EventTarget | null) => target !== null && target === keyboardFocusedRef.current,
+    [],
+  );
+
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
     isReaderActive: activeView === "reader",
     direction,
@@ -56,6 +65,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     loupeToggle,
     common,
     sidePane: { isHidden: isSidePaneHidden, isKeyboardInPane: isKeyboardInPaneNow, recoverFocus },
+    isKeyboardFocused,
   });
   const isLoadingRef = useRef(isLoading);
   // A layout effect, so an input between a commit and the passive effects sees the new values.
@@ -68,6 +78,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
       loupeToggle,
       common,
       sidePane: { isHidden: isSidePaneHidden, isKeyboardInPane: isKeyboardInPaneNow, recoverFocus },
+      isKeyboardFocused,
     };
   });
   const registrationRef = useRef<Registration | null>(null);
@@ -96,8 +107,21 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   // the reader view is active.
   useEffect(() => {
     if (activeView !== "reader") {
+      keyboardFocusedRef.current = null;
       return;
     }
+    keyboardFocusedRef.current = isFocusVisibleElement(document.activeElement)
+      ? document.activeElement
+      : null;
+    const onFocusIn = (e: FocusEvent) => {
+      keyboardFocusedRef.current = isFocusVisibleElement(e.target) ? e.target : null;
+    };
+    const onFocusOut = () => {
+      keyboardFocusedRef.current = null;
+    };
+    const onPointerDown = () => {
+      keyboardFocusedRef.current = null;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchInput({ kind: "key", event: e });
     };
@@ -112,11 +136,18 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
         inReadingArea: area?.contains(e.target as Node) ?? false,
       });
     };
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("focusout", onFocusOut, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", preventSideButtonRelease);
     window.addEventListener("auxclick", preventSideButtonRelease);
     return () => {
+      keyboardFocusedRef.current = null;
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("focusout", onFocusOut, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", preventSideButtonRelease);

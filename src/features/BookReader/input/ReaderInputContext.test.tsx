@@ -10,6 +10,7 @@ import {
   mockSettingsCommands,
   type RootState,
 } from "../../../test/utils";
+import { installFocusVisibleShim } from "../../../utils/focusVisibleShim";
 import { updateSettings } from "../../Settings/slice";
 import { setNovelDirection } from "../slice";
 import { ReaderInputProvider, useReaderInput } from "./ReaderInputContext";
@@ -251,11 +252,16 @@ describe("ReaderInputProvider: common actions", () => {
     expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
   });
 
-  // Space on a focused toolbar button turns the page instead of pressing the button.
-  it("turns the page with Space on a focused button and claims the key", () => {
+  // Space on a mouse-focused toolbar button turns the page instead of pressing the button.
+  it("turns the page with Space on a mouse-focused button and claims the key", () => {
     const { actions } = renderReader();
     const button = document.createElement("button");
     document.body.appendChild(button);
+    onTestFinished(() => button.remove());
+    const native = button.matches.bind(button);
+    vi.spyOn(button, "matches").mockImplementation((selector) =>
+      selector === ":focus-visible" ? false : native(selector),
+    );
     button.focus();
     const event = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
 
@@ -264,7 +270,6 @@ describe("ReaderInputProvider: common actions", () => {
     expect(actions.nextPage).toHaveBeenCalledTimes(1);
     expect(actions.nextPage).toHaveBeenCalledWith();
     expect(event.defaultPrevented).toBe(true);
-    button.remove();
   });
 });
 
@@ -515,5 +520,134 @@ describe("ReaderInputProvider: while a book opens", () => {
     const { store } = renderReader(loading());
     fireEvent.mouseDown(document.body, { button: 3 });
     expect(store.getState().reader.historyIndex).toBe(0);
+  });
+});
+
+describe("ReaderInputProvider: Space on a button", () => {
+  const appendButton = (focusVisible: boolean) => {
+    const el = document.createElement("button");
+    document.body.appendChild(el);
+    onTestFinished(() => el.remove());
+    const native = el.matches.bind(el);
+    const spy = vi
+      .spyOn(el, "matches")
+      .mockImplementation((selector) =>
+        selector === ":focus-visible" ? focusVisible : native(selector),
+      );
+    return { el, spy, native };
+  };
+
+  const dispatchSpace = (target: EventTarget) => {
+    const event = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  it("leaves Space to a button reached with the keyboard", () => {
+    const { actions } = renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+
+    const event = dispatchSpace(el);
+    expect(event.defaultPrevented).toBe(false);
+    expect(actions.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("turns the page on Space after a mouse click, even if :focus-visible flips on keydown", () => {
+    const { actions } = renderReader();
+    const { el, spy, native } = appendButton(false);
+
+    window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    el.focus();
+    // Simulate Chromium flipping :focus-visible to true on a subsequent non-modifier keydown.
+    spy.mockImplementation((selector) => (selector === ":focus-visible" ? true : native(selector)));
+
+    const first = dispatchSpace(el);
+    expect(first.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(el, { key: "ArrowDown" });
+    const second = dispatchSpace(el);
+    expect(second.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps Space turning pages after a mouse click when focusVisibleShim is installed", () => {
+    const nativeMatches = Element.prototype.matches;
+    Element.prototype.matches = function (this: Element, selector: string): boolean {
+      return selector === ":focus-visible" ? false : nativeMatches.call(this, selector);
+    } as Element["matches"];
+    const cleanupShim = installFocusVisibleShim();
+    onTestFinished(() => {
+      cleanupShim();
+      Element.prototype.matches = nativeMatches;
+    });
+
+    const { actions } = renderReader();
+    const first = document.createElement("button");
+    const second = document.createElement("button");
+    document.body.append(first, second);
+    onTestFinished(() => {
+      first.remove();
+      second.remove();
+    });
+
+    // Mouse click focuses `first` under pointer modality.
+    window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    first.focus();
+    // On Space, focusVisibleShim's capture keydown flips modality to "keyboard" before the reader
+    // runs, yet `first` was clicked rather than reached with the keyboard.
+    const afterClick1 = dispatchSpace(first);
+    const afterClick2 = dispatchSpace(first);
+    expect(afterClick1.defaultPrevented).toBe(true);
+    expect(afterClick2.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(2);
+
+    // Tabbing to `second` focuses it under keyboard modality, so Space now presses `second`.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    second.focus();
+    const onKeyboardFocused = dispatchSpace(second);
+    expect(onKeyboardFocused.defaultPrevented).toBe(false);
+    expect(actions.nextPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns the page on Space after clicking a button that was already keyboard-focused", () => {
+    const { actions } = renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+
+    // Clicking the already-focused button fires pointerdown without another focusin.
+    window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    const event = dispatchSpace(el);
+    expect(event.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns the page on Space after a keyboard-focused button loses focus", () => {
+    const { actions } = renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+    el.blur();
+
+    const event = dispatchSpace(document.body);
+    expect(event.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("yields Space to a keyboard-focused button even when Space toggles the loupe", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.loupe.toggleKey = "Space";
+    const { actions } = renderReader(preloadedState);
+    const { el } = appendButton(true);
+    el.focus();
+
+    const onButton = dispatchSpace(el);
+    expect(onButton.defaultPrevented).toBe(false);
+    expect(actions.toggleLoupe).not.toHaveBeenCalled();
+
+    el.blur();
+    const onBody = dispatchSpace(document.body);
+    expect(onBody.defaultPrevented).toBe(true);
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(1);
   });
 });

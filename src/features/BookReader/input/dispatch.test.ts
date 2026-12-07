@@ -55,6 +55,7 @@ const ctx: DispatchContext = {
   reader: null,
   common: commonActions(),
   sidePane: sidePane(),
+  isKeyboardFocused: () => false,
 };
 
 const reader = () => ({
@@ -726,6 +727,123 @@ describe("dispatchReaderInput: side pane", () => {
     const common = commonActions();
     expect(dispatchReaderInput(at(paneElement(), button(3, false)), { ...ctx, common })).toBe(true);
     expect(common.historyBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("dispatchReaderInput: Space on a button", () => {
+  const appendButton = (tagName: "button" | "div" = "button", role?: string) => {
+    const el = document.createElement(tagName);
+    if (role) {
+      el.setAttribute("role", role);
+    }
+    document.body.appendChild(el);
+    return el;
+  };
+
+  it("leaves Space to a keyboard-focused button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key(" "));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(r.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("leaves Space to a keyboard-focused role=button element", () => {
+    const divButton = appendButton("div", "button");
+    const r = reader();
+    const input = at(divButton, key(" "));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: (target) => target === divButton,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(r.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("turns the page on Space on a keyboard-focused non-button element", () => {
+    const div = appendButton("div");
+    const r = reader();
+    const input = at(div, key(" "));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: (target) => target === div,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns the page on Space after a mouse click on a button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key(" "));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: () => false,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns back a page on Shift+Space on a keyboard-focused button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key(" ", { shiftKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.previousPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("still turns the page on other page keys from a keyboard-focused button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key("ArrowDown"));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Space to a keyboard-focused button even when it is the loupe toggle", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key(" "));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        loupeToggle: parseCombo("Space"),
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(r.toggleLoupe).not.toHaveBeenCalled();
   });
 });
 
