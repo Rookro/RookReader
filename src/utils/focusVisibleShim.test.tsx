@@ -13,7 +13,7 @@ let cleanup: () => void = () => {};
 
 beforeEach(() => {
   nativeFocusVisible = false;
-  // WebKitGTK after a mouse click: script-moved focus never matches :focus-visible.
+  // Default `false` models WebKitGTK's post-click miss; tests flip it to `true` for inherited matches.
   stub = function (this: Element, selectors: string): boolean {
     return selectors === ":focus-visible" ? nativeFocusVisible : native.call(this, selectors);
   } as Element["matches"];
@@ -92,6 +92,14 @@ describe("focusVisibleShim", () => {
     window.dispatchEvent(event);
     button.focus();
     expect(button.matches(":focus-visible")).toBe(false);
+
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    const afterPointer = new KeyboardEvent("keydown", { key: "Escape" });
+    markSyntheticKeyEvent(afterPointer);
+    window.dispatchEvent(afterPointer);
+    nativeFocusVisible = true;
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(false);
   });
 
   it("ignores bare modifier and lock keys", () => {
@@ -156,6 +164,11 @@ describe("focusVisibleShim", () => {
 
     key({ key: "ArrowDown" });
     button.focus();
+    expect(button.matches("button:focus-visible")).toBe(false);
+
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    expect(button.matches("button")).toBe(true);
+    expect(button.matches("div")).toBe(false);
     expect(button.matches("button:focus-visible")).toBe(false);
   });
 
@@ -227,20 +240,70 @@ describe("focusVisibleShim", () => {
     const input = document.createElement("input");
     input.type = "text";
     document.body.appendChild(input);
-    nativeFocusVisible = true;
+    const defaultInput = document.createElement("input");
+    document.body.appendChild(defaultInput);
     window.dispatchEvent(new PointerEvent("pointerdown"));
+
+    nativeFocusVisible = true;
     input.focus();
     expect(input.matches(":focus-visible")).toBe(true);
+    defaultInput.focus();
+    expect(defaultInput.matches(":focus-visible")).toBe(true);
+
+    nativeFocusVisible = false;
+    expect(input.matches(":focus-visible")).toBe(false);
+    expect(defaultInput.matches(":focus-visible")).toBe(false);
   });
 
-  it("ignores a native match on a checkbox after a pointer press", () => {
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    document.body.appendChild(input);
+  it("keeps a native match on a textarea after a pointer press", () => {
+    const textarea = document.createElement("textarea");
+    document.body.appendChild(textarea);
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+
+    nativeFocusVisible = true;
+    textarea.focus();
+    expect(textarea.matches(":focus-visible")).toBe(true);
+
+    nativeFocusVisible = false;
+    expect(textarea.matches(":focus-visible")).toBe(false);
+  });
+
+  it("keeps a native match on a contenteditable element after a pointer press", () => {
+    const editable = document.createElement("div");
+    // jsdom 30 does not implement HTMLElement.prototype.isContentEditable natively.
+    Object.defineProperty(editable, "isContentEditable", { value: true, configurable: true });
+    document.body.appendChild(editable);
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+
+    nativeFocusVisible = true;
+    expect(editable.matches(":focus-visible")).toBe(true);
+
+    nativeFocusVisible = false;
+    expect(editable.matches(":focus-visible")).toBe(false);
+  });
+
+  it("ignores a native match on non-text inputs after a pointer press", () => {
+    const nonTextTypes = [
+      "button",
+      "checkbox",
+      "color",
+      "file",
+      "hidden",
+      "image",
+      "radio",
+      "range",
+      "reset",
+      "submit",
+    ];
     nativeFocusVisible = true;
     window.dispatchEvent(new PointerEvent("pointerdown"));
-    input.focus();
-    expect(input.matches(":focus-visible")).toBe(false);
+    for (const type of nonTextTypes) {
+      const input = document.createElement("input");
+      input.type = type;
+      document.body.appendChild(input);
+      input.focus();
+      expect(input.matches(":focus-visible")).toBe(false);
+    }
   });
 
   it("a key after a pointer press highlights again", () => {
