@@ -9,6 +9,7 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../test/utils";
+import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
 import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
@@ -258,6 +259,22 @@ describe("ReaderToolbar", () => {
     await user.click(settingsButton);
 
     expect(WebviewWindow).toHaveBeenCalledWith("settings", expect.anything());
+  });
+
+  it("tells the settings window whether its button was pressed from the keyboard", () => {
+    const openSpy = vi.spyOn(WindowOpener, "openSettingsWindow").mockResolvedValue(undefined);
+    try {
+      renderWithProviders(<ReaderToolbar />);
+      const settingsButton = screen.getByLabelText("settings");
+
+      fireEvent.click(settingsButton, { detail: 1 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", false);
+
+      fireEvent.click(settingsButton, { detail: 0 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", true);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 
   describe("bookmark toggle", () => {

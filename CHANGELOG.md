@@ -28,7 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * In History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list; **Open** and **Jump** return to the reader.
   * In the bookmark **Rename** dialog, `Enter` confirms the name. Used from the keyboard, the dialog brings you back to the bookmark.
   * In the File Navigator, Pages and History, the highlighted entry shows the same tooltip as when you point at it.
-  * On Linux, the item you move to with the arrow keys in a right-click menu, in the side pane or on the bookshelf, is now highlighted.
 * While no book is open, the reading area tells you how to open one and lists the supported formats, instead of staying blank. (#417)
 * Files and folders dropped on the bookshelf are added to the collection shown. (#418)
   * While you drag, the window shows what a drop will do: open the book in the reader, or add the books to the collection it names.
@@ -53,8 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Series, collection icons and tag colors are chosen with the arrow keys, and each choice is read out by screen readers.
   * `Enter` creates a collection, tag or series from its name field; `Esc` in the new series field cancels only the new series.
   * Books in a series can be reordered from the keyboard, and `Esc` during a move cancels only the move.
-* The settings window can be used from the keyboard. (#463)
-  * `Ctrl+,` opens it from the reader or the bookshelf, or brings it to the front; it opens with the focus on the selected tab.
+* The settings window can be used from the keyboard. (#463, #464)
+  * `Ctrl+,` opens it from the reader or the bookshelf, or brings it to the front; it opens with the focus on the selected tab, highlighted when opened from the keyboard.
   * `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and the arrow keys in the tab list show the tab they move to.
   * `Esc` or `Ctrl+W` closes the window. `Esc` first closes an open drop-down, and saves a box you changed before closing on the next press.
   * Screen readers announce which tab each settings page belongs to.
@@ -95,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the loading spinner covering a cover or other single page already shown in spread view, and such a page waiting for the page after it to load before it appeared. (#445)
 * Fixed a bookshelf card staying on the placeholder cover after a failed load, even once it showed another book or the book got a new cover. (#446)
 * Fixed cleared reading history coming back, a book reopening at an earlier page, the bookshelf briefly showing an earlier page, and closing the window losing the last page, when any of these happened right after turning a page. (#451)
+* Fixed the item reached with the keyboard not being highlighted on Linux once the mouse had been clicked in the window, in both the main window and the settings window. (#464)
 
 ## [2.7.1] - 2026-11-16
 

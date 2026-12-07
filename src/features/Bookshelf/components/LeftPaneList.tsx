@@ -61,7 +61,7 @@ function Row({ id, name, icon, selected, keyboardActive, onClick, onContextMenu 
           tabIndex={-1}
           aria-selected={selected}
           selected={selected}
-          // WebKitGTK never matches :focus-visible here, so the keyboard's row is marked by hand.
+          // Rows never take DOM focus (aria-activedescendant), so the keyboard's row is marked by hand.
           className={keyboardActive ? "Mui-focusVisible" : undefined}
           // The list keeps the focus; a row never takes it.
           onMouseDown={(e) => e.preventDefault()}

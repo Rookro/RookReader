@@ -137,8 +137,8 @@ describe("ContextMenu", () => {
     expect(outside).not.toHaveFocus();
   });
 
-  // jsdom never matches :focus-visible, so MUI's Mui-focusVisible highlight is absent here, as on
-  // WebKitGTK after a mouse click.
+  // jsdom's own :focus-visible heuristic also highlights an item reached with an arrow key, so only
+  // the single-item test, where focus does not move, pins ContextMenu's :focus rule.
   it("highlights the focused item of a menu opened from the keyboard", async () => {
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} />);
 
@@ -152,6 +152,7 @@ describe("ContextMenu", () => {
   });
 
   it("highlights the focused item of a mouse-opened menu only once a key is pressed", async () => {
+    fireEvent.mouseDown(document.body);
     render(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
 
     expect(screen.getByRole("menuitem", { name: "First" })).toHaveFocus();
@@ -163,13 +164,33 @@ describe("ContextMenu", () => {
     expect(backgroundOf("First")).not.toBe(focusBackground);
   });
 
+  it("highlights the only item of a mouse-opened menu once a key is pressed", async () => {
+    // The mouse press that opened the menu; without it, jsdom's :focus-visible heuristic
+    // matches the item focused on mount when this test runs alone.
+    fireEvent.mouseDown(document.body);
+    render(
+      <ContextMenu anchor={{ mouseX: 1, mouseY: 1 }} onClose={vi.fn()}>
+        <MenuItem>Only</MenuItem>
+      </ContextMenu>,
+    );
+
+    expect(screen.getByRole("menuitem", { name: "Only" })).toHaveFocus();
+    expect(backgroundOf("Only")).not.toBe(focusBackground);
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Only" })).toHaveFocus();
+    expect(backgroundOf("Only")).toBe(focusBackground);
+  });
+
   it("forgets the keyboard when the menu is opened again with the mouse", async () => {
+    fireEvent.mouseDown(document.body);
     const { rerender } = render(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
     await user.keyboard("{ArrowDown}");
     expect(backgroundOf("Second")).toBe(focusBackground);
 
     rerender(<TwoItems anchor={null} />);
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    fireEvent.mouseDown(document.body);
     rerender(<TwoItems anchor={{ mouseX: 1, mouseY: 1 }} />);
     expect(screen.getByRole("menuitem", { name: "First" })).toHaveFocus();
     expect(backgroundOf("First")).not.toBe(focusBackground);

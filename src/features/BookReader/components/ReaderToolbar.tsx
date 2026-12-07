@@ -106,9 +106,9 @@ export default function ReaderToolbar() {
   );
 
   const handleSettingsClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("handleSettingsClicked");
-      await openSettingsWindow(t("common.settings"));
+      await openSettingsWindow(t("common.settings"), e.detail === 0);
     },
     [t],
   );
