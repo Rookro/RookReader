@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { mockLog, mockTauri } from "../../../test/mocks/tauri";
 import {
@@ -16,10 +16,15 @@ describe("SettingsView", () => {
   const user = userEvent.setup();
   let onFocus: ((e: { payload: boolean }) => void) | undefined;
   let close: ReturnType<typeof vi.fn>;
+  let focusSpy: MockInstance<(options?: FocusOptions) => void>;
+
+  const focusCallsOn = (element: Element) =>
+    focusSpy.mock.calls.filter((_, index) => focusSpy.mock.instances[index] === element);
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockSettingsCommands();
+    focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
     onFocus = undefined;
     close = vi.fn(() => Promise.resolve());
     vi.mocked(getCurrentWindow).mockReturnValue({
@@ -29,6 +34,11 @@ describe("SettingsView", () => {
         return Promise.resolve(() => {});
       }),
     } as unknown as ReturnType<typeof getCurrentWindow>);
+  });
+
+  afterEach(() => {
+    focusSpy.mockRestore();
+    window.location.hash = "";
   });
 
   const renderSettings = () => {
@@ -63,9 +73,19 @@ describe("SettingsView", () => {
     expect(screen.getByText(/Developer Settings/i)).toBeInTheDocument();
   });
 
-  it("focuses the selected tab when it opens", () => {
+  it("focuses the selected tab without the keyboard highlight when opened with the mouse", () => {
     renderWithProviders(<SettingsView />);
-    expect(screen.getByRole("tab", { name: /General/i })).toHaveFocus();
+    const generalTab = screen.getByRole("tab", { name: /General/i });
+    expect(generalTab).toHaveFocus();
+    expect(focusCallsOn(generalTab)).toEqual([[{ focusVisible: false }]]);
+  });
+
+  it("focuses the selected tab with the keyboard highlight when opened from the keyboard", () => {
+    window.location.hash = "#/settings?keyboard=1";
+    renderWithProviders(<SettingsView />);
+    const generalTab = screen.getByRole("tab", { name: /General/i });
+    expect(generalTab).toHaveFocus();
+    expect(focusCallsOn(generalTab)).toEqual([[{ focusVisible: true }]]);
   });
 
   it("shows a tab when the arrow keys move to it", async () => {
@@ -91,15 +111,15 @@ describe("SettingsView", () => {
 
   it("focuses the selected tab when the window is focused with nothing focused", async () => {
     renderWithProviders(<SettingsView />);
-    await user.click(screen.getByRole("tab", { name: /Bookshelf/i }));
+    const bookshelfTab = screen.getByRole("tab", { name: /Bookshelf/i });
+    await user.click(bookshelfTab);
     await waitFor(() => expect(onFocus).toBeDefined());
     (document.activeElement as HTMLElement).blur();
+    focusSpy.mockClear();
     act(() => onFocus?.({ payload: true }));
-    expect(screen.getByRole("tab", { name: /Bookshelf/i })).toHaveFocus();
-    expect(screen.getByRole("tab", { name: /Bookshelf/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(bookshelfTab).toHaveFocus();
+    expect(bookshelfTab).toHaveAttribute("aria-selected", "true");
+    expect(focusCallsOn(bookshelfTab)).toEqual([[{ focusVisible: false }]]);
   });
 
   it("keeps the focus where it was when the window is focused again", async () => {
@@ -143,12 +163,16 @@ describe("SettingsView", () => {
       const field = screen.getAllByRole("combobox")[0];
       field.focus();
       expect(field).toHaveFocus();
+      focusSpy.mockClear();
 
       fireEvent.keyDown(field, { key: "Tab", ctrlKey: true });
 
       const bookshelfTab = screen.getByRole("tab", { name: /Bookshelf/i });
       expect(bookshelfTab).toHaveAttribute("aria-selected", "true");
       expect(bookshelfTab).toHaveFocus();
+      const tabCalls = focusCallsOn(bookshelfTab);
+      expect(tabCalls).toHaveLength(1);
+      expect(tabCalls[0][0]).toBeUndefined();
     });
 
     it("saves an edited home folder on first Esc and closes on second Esc", async () => {

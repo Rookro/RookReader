@@ -4,6 +4,7 @@ import { error } from "@tauri-apps/plugin-log";
 import React, { type JSX, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
+import { wasSettingsOpenedByKeyboard } from "../../../utils/WindowOpener";
 import { isTopDocumentRoot } from "../../BookReader/input/guards";
 import { useSettingsWindowKeys } from "../hooks/useSettingsWindowKeys";
 import AboutPage from "./AboutPage/AboutPage";
@@ -27,16 +28,22 @@ export default function SettingsView() {
     valueRef.current = value;
   }, [value]);
 
-  const focusTab = useCallback((index: number) => {
-    document.getElementById(`settings-tab-${index}`)?.focus();
+  const focusTab = useCallback((index: number, focusVisible?: boolean) => {
+    document
+      .getElementById(`settings-tab-${index}`)
+      ?.focus(focusVisible === undefined ? undefined : { focusVisible });
   }, []);
 
-  const focusSelectedTab = useCallback(() => {
-    focusTab(valueRef.current);
-  }, [focusTab]);
+  const focusSelectedTab = useCallback(
+    (focusVisible?: boolean) => {
+      focusTab(valueRef.current, focusVisible);
+    },
+    [focusTab],
+  );
 
   useEffect(() => {
-    focusSelectedTab();
+    // A fresh window would otherwise show the keyboard highlight even when opened with the mouse.
+    focusSelectedTab(wasSettingsOpenedByKeyboard(window.location.hash));
   }, [focusSelectedTab]);
 
   useEffect(() => {
@@ -55,7 +62,7 @@ export default function SettingsView() {
           return;
         }
         if (payload && (!document.activeElement || isTopDocumentRoot(document.activeElement))) {
-          focusSelectedTab();
+          focusSelectedTab(false);
         }
       })
       .then((fn) => {

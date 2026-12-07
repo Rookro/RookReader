@@ -64,7 +64,7 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
       dispatch(setActiveView("bookshelf", true));
     },
     openSettings: () => {
-      void openSettingsWindow(t("common.settings"));
+      void openSettingsWindow(t("common.settings"), true);
     },
   };
 };

@@ -146,7 +146,7 @@ describe("useCommonReaderActions", () => {
 
     act(() => actions.openSettings());
 
-    expect(openSettingsWindow).toHaveBeenCalledWith("Settings");
+    expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true);
   });
 });
 

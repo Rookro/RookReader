@@ -74,9 +74,9 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const [isAddBookDialogOpen, setIsAddBookDialogOpen] = useState(false);
 
   const handleSettingsClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("Settings button clicked in bookshelf.");
-      await openSettingsWindow(t("common.settings"));
+      await openSettingsWindow(t("common.settings"), e.detail === 0);
     },
     [t],
   );

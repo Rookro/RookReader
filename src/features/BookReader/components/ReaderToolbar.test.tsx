@@ -9,6 +9,7 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../test/utils";
+import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
 import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
@@ -20,6 +21,7 @@ describe("ReaderToolbar", () => {
     vi.clearAllMocks();
     mockSettingsCommands();
     vi.spyOn(SettingsReducer, "updateSettings");
+    vi.spyOn(WindowOpener, "openSettingsWindow");
   });
 
   it("should dispatch setActiveView('bookshelf') when library button is clicked", async () => {
@@ -258,6 +260,17 @@ describe("ReaderToolbar", () => {
     await user.click(settingsButton);
 
     expect(WebviewWindow).toHaveBeenCalledWith("settings", expect.anything());
+  });
+
+  it("tells the settings window whether its button was pressed from the keyboard", () => {
+    renderWithProviders(<ReaderToolbar />);
+    const settingsButton = screen.getByLabelText("settings");
+
+    fireEvent.click(settingsButton, { detail: 1 });
+    expect(WindowOpener.openSettingsWindow).toHaveBeenLastCalledWith("Settings", false);
+
+    fireEvent.click(settingsButton, { detail: 0 });
+    expect(WindowOpener.openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
   });
 
   describe("bookmark toggle", () => {

@@ -156,6 +156,17 @@ describe("BookshelfToolbar", () => {
     expect(openSettingsWindow).toHaveBeenCalled();
   });
 
+  it("tells the settings window whether its button was pressed from the keyboard", () => {
+    renderWithProviders(navigationBar);
+    const settingsButton = screen.getByRole("button", { name: /settings/i });
+
+    fireEvent.click(settingsButton, { detail: 1 });
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", false);
+
+    fireEvent.click(settingsButton, { detail: 0 });
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
+  });
+
   // Verify that the book addition dialog is displayed when the add button is clicked
   it("should open add book dialog when add button is clicked", async () => {
     renderWithProviders(navigationBar);

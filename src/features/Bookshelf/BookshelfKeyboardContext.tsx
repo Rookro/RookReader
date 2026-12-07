@@ -209,7 +209,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       returnToGrid: () => focusArea("grid"),
       goToReadingBook,
       openSettings: () => {
-        void openSettingsWindow(t("common.settings"));
+        void openSettingsWindow(t("common.settings"), true);
       },
     };
     const onKeyDown = (e: KeyboardEvent) => {

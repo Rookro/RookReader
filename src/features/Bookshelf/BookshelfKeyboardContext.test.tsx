@@ -184,7 +184,7 @@ describe("BookshelfKeyboardProvider", () => {
     renderAreas(["grid"]);
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });
     expect(openSettingsWindow).toHaveBeenCalledOnce();
-    expect(openSettingsWindow).toHaveBeenCalledWith("Settings");
+    expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true);
   });
 
   it("throws outside its provider", () => {
