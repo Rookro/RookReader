@@ -21,7 +21,6 @@ describe("ReaderToolbar", () => {
     vi.clearAllMocks();
     mockSettingsCommands();
     vi.spyOn(SettingsReducer, "updateSettings");
-    vi.spyOn(WindowOpener, "openSettingsWindow");
   });
 
   it("should dispatch setActiveView('bookshelf') when library button is clicked", async () => {
@@ -263,14 +262,19 @@ describe("ReaderToolbar", () => {
   });
 
   it("tells the settings window whether its button was pressed from the keyboard", () => {
-    renderWithProviders(<ReaderToolbar />);
-    const settingsButton = screen.getByLabelText("settings");
+    const openSpy = vi.spyOn(WindowOpener, "openSettingsWindow").mockResolvedValue(undefined);
+    try {
+      renderWithProviders(<ReaderToolbar />);
+      const settingsButton = screen.getByLabelText("settings");
 
-    fireEvent.click(settingsButton, { detail: 1 });
-    expect(WindowOpener.openSettingsWindow).toHaveBeenLastCalledWith("Settings", false);
+      fireEvent.click(settingsButton, { detail: 1 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", false);
 
-    fireEvent.click(settingsButton, { detail: 0 });
-    expect(WindowOpener.openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
+      fireEvent.click(settingsButton, { detail: 0 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", true);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 
   describe("bookmark toggle", () => {

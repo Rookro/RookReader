@@ -110,6 +110,7 @@ describe("SettingsView", () => {
   });
 
   it("focuses the selected tab when the window is focused with nothing focused", async () => {
+    window.location.hash = "#/settings?keyboard=1";
     renderWithProviders(<SettingsView />);
     const bookshelfTab = screen.getByRole("tab", { name: /Bookshelf/i });
     await user.click(bookshelfTab);
