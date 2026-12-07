@@ -8,12 +8,14 @@ import { markSyntheticKeyEvent } from "./syntheticKeyEvent";
 
 const native = Element.prototype.matches;
 let stub: Element["matches"] = native;
+let nativeFocusVisible = false;
 let cleanup: () => void = () => {};
 
 beforeEach(() => {
+  nativeFocusVisible = false;
   // WebKitGTK after a mouse click: script-moved focus never matches :focus-visible.
   stub = function (this: Element, selectors: string): boolean {
-    return selectors === ":focus-visible" ? false : native.call(this, selectors);
+    return selectors === ":focus-visible" ? nativeFocusVisible : native.call(this, selectors);
   } as Element["matches"];
   Element.prototype.matches = stub;
   cleanup = installFocusVisibleShim();
@@ -201,5 +203,61 @@ describe("focusVisibleShim", () => {
     await user.keyboard("{ArrowRight}");
     expect(secondTab).toHaveFocus();
     expect(secondTab).toHaveClass("Mui-focusVisible");
+  });
+
+  it("follows the native answer before any input", () => {
+    const button = appendButton();
+    nativeFocusVisible = true;
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(true);
+
+    nativeFocusVisible = false;
+    expect(button.matches(":focus-visible")).toBe(false);
+  });
+
+  it("ignores a native match on a button after a pointer press", () => {
+    const button = appendButton();
+    nativeFocusVisible = true;
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(false);
+  });
+
+  it("keeps a native match on a text field after a pointer press", () => {
+    const input = document.createElement("input");
+    input.type = "text";
+    document.body.appendChild(input);
+    nativeFocusVisible = true;
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    input.focus();
+    expect(input.matches(":focus-visible")).toBe(true);
+  });
+
+  it("ignores a native match on a checkbox after a pointer press", () => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    document.body.appendChild(input);
+    nativeFocusVisible = true;
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    input.focus();
+    expect(input.matches(":focus-visible")).toBe(false);
+  });
+
+  it("a key after a pointer press highlights again", () => {
+    const button = appendButton();
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    key({ key: "ArrowDown" });
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(true);
+  });
+
+  it("cleanup resets to the native answer", () => {
+    const button = appendButton();
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    cleanup();
+    cleanup = installFocusVisibleShim();
+    nativeFocusVisible = true;
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(true);
   });
 });

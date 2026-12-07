@@ -17,12 +17,36 @@ const NON_INPUT_KEYS = new Set([
   "SymbolLock",
 ]);
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+const isTextEntry = (el: Element): boolean => {
+  if (el instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  if (el instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(el.type);
+  }
+  return el instanceof HTMLElement && el.isContentEditable === true;
+};
+
 let installed: (() => void) | null = null;
 
 /**
- * Makes `matches(":focus-visible")` true for the focused element while the keyboard is in use.
- * WebKitGTK stops matching it for script-moved focus after a mouse click, which hides MUI's
- * keyboard highlight; MUI asks only through this call.
+ * Tracks input modality (`"none"`, `"pointer"`, `"keyboard"`) to keep `matches(":focus-visible")`
+ * accurate on WebKitGTK: before any input it defers to the engine, after a pointer press it
+ * suppresses inherited matches on non-text-entry elements, and after a key press it matches the
+ * active element while the document has focus.
  *
  * @returns A cleanup that restores `matches`; a no-op when the shim was already installed.
  */
@@ -31,27 +55,35 @@ export const installFocusVisibleShim = (): (() => void) => {
     return () => {};
   }
   const original = Element.prototype.matches;
-  let keyboard = false;
+  let modality: "none" | "pointer" | "keyboard" = "none";
   const onKeyDown = (e: KeyboardEvent) => {
     if (isSyntheticKeyEvent(e) || e.isComposing || e.keyCode === 229 || NON_INPUT_KEYS.has(e.key)) {
       return;
     }
-    keyboard = true;
+    modality = "keyboard";
   };
   const onPointerDown = () => {
-    keyboard = false;
+    modality = "pointer";
   };
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pointerdown", onPointerDown, true);
   Element.prototype.matches = function (this: Element, selectors: string): boolean {
-    if (original.call(this, selectors)) {
-      return true;
-    }
     if (selectors !== ":focus-visible") {
-      return false;
+      return original.call(this, selectors);
     }
-    const doc = this.ownerDocument;
-    return keyboard && this === doc.activeElement && doc.hasFocus();
+    switch (modality) {
+      case "none":
+        return original.call(this, selectors);
+      case "pointer":
+        return isTextEntry(this) && original.call(this, selectors);
+      case "keyboard": {
+        if (original.call(this, selectors)) {
+          return true;
+        }
+        const doc = this.ownerDocument;
+        return this === doc.activeElement && doc.hasFocus();
+      }
+    }
   } as Element["matches"];
   const cleanup = () => {
     if (installed !== cleanup) {
@@ -60,7 +92,7 @@ export const installFocusVisibleShim = (): (() => void) => {
     Element.prototype.matches = original;
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("pointerdown", onPointerDown, true);
-    keyboard = false;
+    modality = "none";
     installed = null;
   };
   installed = cleanup;
