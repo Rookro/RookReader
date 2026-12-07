@@ -11,6 +11,7 @@ import {
   type RootState,
 } from "../../../test/utils";
 import { installFocusVisibleShim } from "../../../utils/focusVisibleShim";
+import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { setNovelDirection } from "../slice";
 import { ReaderInputProvider, useReaderInput } from "./ReaderInputContext";
@@ -649,5 +650,36 @@ describe("ReaderInputProvider: Space on a button", () => {
     const onBody = dispatchSpace(document.body);
     expect(onBody.defaultPrevented).toBe(true);
     expect(actions.toggleLoupe).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Space to a button already keyboard-focused when the reader mounts", () => {
+    const { el } = appendButton(true);
+    el.focus();
+    const { actions } = renderReader();
+
+    const event = dispatchSpace(el);
+    expect(event.defaultPrevented).toBe(false);
+    expect(actions.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("clears stale keyboard focus across a view switch away from and back to the reader", () => {
+    const { actions, store } = renderReader();
+    const { el, spy, native } = appendButton(true);
+    el.focus();
+
+    // Leave the reader view; the button no longer matches :focus-visible while away.
+    act(() => {
+      store.dispatch(setActiveView("bookshelf"));
+    });
+    spy.mockImplementation((selector) =>
+      selector === ":focus-visible" ? false : native(selector),
+    );
+    act(() => {
+      store.dispatch(setActiveView("reader"));
+    });
+
+    const event = dispatchSpace(el);
+    expect(event.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
   });
 });
