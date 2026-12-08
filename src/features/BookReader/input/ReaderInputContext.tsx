@@ -13,6 +13,7 @@ import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { mouseButtonName, parseCombo } from "./combo";
 import { type DispatchContext, dispatchReaderInput, preventSideButtonRelease } from "./dispatch";
+import { isButtonTarget } from "./guards";
 import type { ReaderActions, ReaderInputApi } from "./types";
 import { useCommonReaderActions } from "./useCommonReaderActions";
 
@@ -119,8 +120,20 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     const onFocusOut = () => {
       keyboardFocusedRef.current = null;
     };
-    const onPointerDown = () => {
+    const onPointerDown = (e: PointerEvent) => {
+      const focused = keyboardFocusedRef.current;
       keyboardFocusedRef.current = null;
+      // MUI keeps a button's keyboard highlight until the button loses focus, and a click keeps the
+      // focus of a focused button; blur it so the click focuses it again as a mouse focus.
+      if (
+        e.button === 0 &&
+        focused !== null &&
+        isButtonTarget(focused) &&
+        e.target instanceof Node &&
+        focused.contains(e.target)
+      ) {
+        focused.blur();
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchInput({ kind: "key", event: e });

@@ -1,3 +1,4 @@
+import { IconButton } from "@mui/material";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
@@ -681,5 +682,75 @@ describe("ReaderInputProvider: Space on a button", () => {
     const event = dispatchSpace(el);
     expect(event.defaultPrevented).toBe(true);
     expect(actions.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("blurs a keyboard-focused button pressed with the primary pointer button", () => {
+    renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+
+    el.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+
+    expect(document.activeElement).not.toBe(el);
+  });
+
+  it("keeps focus on a keyboard-focused button pressed with another pointer button", () => {
+    renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+
+    el.dispatchEvent(new PointerEvent("pointerdown", { button: 2, bubbles: true }));
+
+    expect(document.activeElement).toBe(el);
+  });
+
+  it("keeps focus on a keyboard-focused button when the pointer is pressed elsewhere", () => {
+    renderReader();
+    const { el } = appendButton(true);
+    el.focus();
+
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+
+    expect(document.activeElement).toBe(el);
+  });
+
+  it("clears MUI's keyboard highlight on a keyboard-focused button that is clicked", async () => {
+    const actions = makeActions();
+    const store = createTestStore(createBasePreloadedState());
+    const Wrapper = createTestWrapper({ store });
+    const { getByRole } = render(
+      <Wrapper>
+        <ReaderInputProvider>
+          <TestReader actions={actions} testId="reading-area" />
+          <IconButton aria-label="action">x</IconButton>
+        </ReaderInputProvider>
+      </Wrapper>,
+    );
+    const button = getByRole("button", { name: "action" });
+    const native = button.matches.bind(button);
+    const spy = vi
+      .spyOn(button, "matches")
+      .mockImplementation((selector) => (selector === ":focus-visible" ? true : native(selector)));
+
+    await act(async () => {
+      button.focus();
+    });
+    expect(button).toHaveClass("Mui-focusVisible");
+
+    spy.mockImplementation((selector) =>
+      selector === ":focus-visible" ? false : native(selector),
+    );
+    await act(async () => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+      button.focus();
+    });
+    expect(button).not.toHaveClass("Mui-focusVisible");
+
+    await act(async () => {
+      dispatchSpace(button);
+      button.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
+    });
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    expect(button).not.toHaveClass("Mui-focusVisible");
   });
 });
