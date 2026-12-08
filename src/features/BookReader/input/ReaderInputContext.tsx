@@ -39,10 +39,6 @@ export interface ReaderInputProviderProps {
 const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement && target.matches(":focus-visible");
 
-// The File Navigator's commands are not wired to the panel yet.
-const hasPanelCommand = () => false;
-const runPanelCommand = () => {};
-
 /**
  * Receives the reader's keys and mouse buttons on `window` while the reader view is active,
  * and dispatches every input to the registered reader or the view's common actions.
@@ -55,7 +51,8 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   const clickMode = useAppSelector((state) => state.settings.reader.clickToTurnPages);
   const common = useCommonReaderActions();
   const isSidePaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
-  const { isKeyboardInPaneNow, recoverFocus } = useSidePaneFocus();
+  const { isKeyboardInPaneNow, recoverFocus, hasPanelCommand, runPanelCommand } =
+    useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
 
   const keyboardFocusedRef = useRef<HTMLElement | null>(null);

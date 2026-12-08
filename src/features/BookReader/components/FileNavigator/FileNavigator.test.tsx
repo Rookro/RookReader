@@ -5,7 +5,7 @@ import { Profiler, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DirEntry } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
-import { useAppSelector } from "../../../../store/store";
+import { type RootState, useAppSelector } from "../../../../store/store";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
@@ -24,13 +24,37 @@ vi.mock("../../../SidePane/components/SidePanelHeader", () => ({
   default: ({ title }: { title: string }) => <div data-testid="side-panel-header">{title}</div>,
 }));
 
-// Mock NavBar, keeping the search field the panel focuses
+// What the path box's blur submit would send, recorded by the NavBar mock.
+const submitSpy = vi.hoisted(() => vi.fn<(path: string) => void>());
+
+// Mock NavBar, keeping the search field and the path box the panel focuses
 vi.mock("./NavBar", () => {
-  const NavBar = ({ searchInputRef }: { searchInputRef?: React.Ref<HTMLInputElement> }) => (
-    <div data-testid="nav-bar">
-      <input type="search" ref={searchInputRef} />
-    </div>
-  );
+  const NavBar = ({
+    searchInputRef,
+    pathInputRef,
+  }: {
+    searchInputRef?: React.Ref<HTMLInputElement>;
+    pathInputRef?: React.Ref<HTMLInputElement>;
+  }) => {
+    const path = useAppSelector(
+      (state) => state.fileNavigator.history[state.fileNavigator.historyIndex],
+    );
+    return (
+      <div data-testid="nav-bar">
+        <form>
+          <input
+            key={path}
+            name="path"
+            ref={pathInputRef}
+            defaultValue={path}
+            aria-label="path"
+            onBlur={(e) => submitSpy(e.currentTarget.value)}
+          />
+        </form>
+        <input type="search" ref={searchInputRef} />
+      </div>
+    );
+  };
   NavBar.displayName = "NavBar";
   return { default: NavBar };
 });
@@ -614,8 +638,17 @@ describe("FileNavigator", () => {
     beforeEach(() => {
       // What the thunk does at once: the folder becomes the current one and loads.
       vi.mocked(FileNavigatorSlice.loadDirectory).mockImplementation(
-        ({ dirPath }) =>
-          ((dispatch: Store["dispatch"]) => {
+        ({ dirPath, forceUpdate }) =>
+          ((dispatch: Store["dispatch"], getState: () => RootState) => {
+            const { fileNavigator } = getState();
+            const isShown = fileNavigator.history[fileNavigator.historyIndex] === dirPath;
+            if (
+              !forceUpdate &&
+              isShown &&
+              FileNavigatorSlice.isDirectoryReadyOrPending(fileNavigator, dirPath)
+            ) {
+              return;
+            }
             dispatch(FileNavigatorSlice.setIsDirEntriesLoading(true));
             dispatch(FileNavigatorSlice.directoryPathOpened(dirPath));
           }) as unknown as ReturnType<typeof FileNavigatorSlice.loadDirectory>,
@@ -853,6 +886,170 @@ describe("FileNavigator", () => {
         align: "smart",
         behavior: "instant",
         index: 2,
+      });
+    });
+
+    describe("File Navigator commands", () => {
+      const withCommands = (preloadedState: ReturnType<typeof createBasePreloadedState>) => {
+        preloadedState.settings.shortcuts.sidePane = {
+          fileNavigatorParentFolder: ["Alt+ArrowUp"],
+          fileNavigatorHome: ["Alt+Home"],
+          fileNavigatorBack: ["Alt+ArrowLeft"],
+          fileNavigatorForward: ["Alt+ArrowRight"],
+          fileNavigatorRefresh: ["F5"],
+          fileNavigatorFocusPath: ["Alt+P"],
+        };
+        return preloadedState;
+      };
+      const twoFolders = (index: number) => {
+        const preloadedState = withCommands(inFolder("/a", [file("x.zip")]));
+        preloadedState.fileNavigator.history = ["/a", "/b"];
+        preloadedState.fileNavigator.historyIndex = index;
+        preloadedState.fileNavigator.loadedPath = index === 0 ? "/a" : "/b";
+        return preloadedState;
+      };
+      const pathBox = () => screen.getByRole("textbox", { name: "path" });
+
+      beforeEach(() => {
+        submitSpy.mockClear();
+      });
+
+      it("parent folder reverts an edited path box, then leaves the folder", async () => {
+        const { store } = renderInPane(withCommands(inFolder("/dir/sub", [file("x.zip")])));
+        // The box is replaced once the folder changes, so read it as the folder loads.
+        const load = vi.mocked(FileNavigatorSlice.loadDirectory).getMockImplementation();
+        if (!load) {
+          throw new Error("loadDirectory is not mocked");
+        }
+        let pathAtLoad: string | null = null;
+        vi.mocked(FileNavigatorSlice.loadDirectory).mockImplementation((args) => {
+          pathAtLoad ??= (pathBox() as HTMLInputElement).value;
+          return load(args);
+        });
+
+        await user.click(pathBox());
+        await user.keyboard("/typed");
+        await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+        await waitFor(() =>
+          expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir" }),
+        );
+        finishLoad(store, "/dir", [file("a.zip"), folder("sub")]);
+
+        expect(pathAtLoad).toBe("/dir/sub");
+        expect(listbox()).toHaveFocus();
+        expect(submitSpy).not.toHaveBeenCalledWith("/dir/sub/typed");
+      });
+
+      it("back focuses the first row of the loaded folder", async () => {
+        const { store } = renderInPane(twoFolders(1));
+
+        await user.keyboard("{F6}{Alt>}{ArrowLeft}{/Alt}");
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+          dirPath: "/a",
+          forceUpdate: true,
+        });
+        expect(store.getState().fileNavigator.historyIndex).toBe(0);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        finishLoad(store, "/a", [file("p.zip"), file("q.zip")]);
+
+        expect(listbox()).toHaveFocus();
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "p.zip" }));
+      });
+
+      it("forward focuses the first row of the loaded folder", async () => {
+        const { store } = renderInPane(twoFolders(0));
+
+        await user.keyboard("{F6}{Alt>}{ArrowRight}{/Alt}");
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+          dirPath: "/b",
+          forceUpdate: true,
+        });
+        finishLoad(store, "/b", [file("p.zip"), file("q.zip")]);
+
+        expect(listbox()).toHaveFocus();
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "p.zip" }));
+      });
+
+      it("back at the start of the history does nothing", async () => {
+        const { store } = renderInPane(twoFolders(0));
+
+        await user.keyboard("{F6}{Alt>}{ArrowLeft}{/Alt}");
+
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+        expect(store.getState().fileNavigator.historyIndex).toBe(0);
+        expect(listbox()).toHaveFocus();
+      });
+
+      it("forward at the end does nothing", async () => {
+        const { store } = renderInPane(twoFolders(1));
+
+        await user.keyboard("{F6}{Alt>}{ArrowRight}{/Alt}");
+
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+        expect(store.getState().fileNavigator.historyIndex).toBe(1);
+        expect(listbox()).toHaveFocus();
+      });
+
+      it("home when already home with a filter focuses the list, not the search box", async () => {
+        const preloadedState = withCommands(inFolder("/dir", [file("a.zip"), file("b.zip")]));
+        preloadedState.settings.fileNavigator.homeDirectory = "/dir";
+        preloadedState.fileNavigator.searchText = "zzz";
+        const { store } = renderInPane(preloadedState);
+
+        await user.keyboard("{F6}");
+        expect(screen.getByRole("searchbox")).toHaveFocus();
+        await user.keyboard("{Alt>}{Home}{/Alt}");
+
+        await waitFor(() => expect(listbox()).toHaveFocus());
+        expect(store.getState().fileNavigator.searchText).toBe("");
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "a.zip" }));
+      });
+
+      it("home from another folder focuses the first row after the load", async () => {
+        const preloadedState = withCommands(inFolder("/dir", [file("x.zip")]));
+        preloadedState.settings.fileNavigator.homeDirectory = "/home";
+        const { store } = renderInPane(preloadedState);
+
+        await user.keyboard("{F6}{Alt>}{Home}{/Alt}");
+        await waitFor(() =>
+          expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/home" }),
+        );
+        finishLoad(store, "/home", [file("p.zip"), file("q.zip")]);
+
+        expect(listbox()).toHaveFocus();
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "p.zip" }));
+      });
+
+      it("refresh keeps the current row and does not submit a half-typed path", async () => {
+        const preloadedState = withCommands(
+          inFolder("/dir", [file("a.zip"), file("b.zip"), file("c.zip")]),
+        );
+        preloadedState.reader.history = ["/dir/b.zip"];
+        preloadedState.reader.historyIndex = 0;
+        const { store } = renderInPane(preloadedState);
+
+        await user.click(pathBox());
+        await user.keyboard("/typ");
+        await user.keyboard("{F5}");
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+          dirPath: "/dir",
+          forceUpdate: true,
+        });
+        finishLoad(store, "/dir", [file("a.zip"), file("b.zip"), file("c.zip")]);
+
+        expect(listbox()).toHaveFocus();
+        expect(activeOption()).toBe(screen.getByRole("option", { name: "b.zip" }));
+        expect(submitSpy).not.toHaveBeenCalledWith("/dir/typ");
+      });
+
+      it("focus path selects the path text", async () => {
+        renderInPane(withCommands(inFolder("/dir", [file("a.zip")])));
+
+        await user.keyboard("{F6}{Alt>}p{/Alt}");
+
+        expect(pathBox()).toHaveFocus();
+        const input = pathBox() as HTMLInputElement;
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, "/dir".length]);
       });
     });
 

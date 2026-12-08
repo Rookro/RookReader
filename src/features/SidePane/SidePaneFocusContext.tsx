@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useAppSelector } from "../../store/store";
+import type { FileNavigatorCommand } from "../Shortcuts/shortcuts";
 import { useApplySidePane } from "./hooks/useApplySidePane";
 import { isInOpenModal, isInSidePane } from "./sidePaneDom";
 
@@ -25,6 +26,8 @@ export interface SidePanelRegistration {
   focus: (request: PanelFocusRequest) => void;
   /** Whether the panel can take focus now (`false` while it is loading). */
   ready: boolean;
+  /** The File Navigator commands the panel runs, when it is the File Navigator. */
+  commands?: Partial<Record<FileNavigatorCommand, () => void>>;
 }
 
 /** The keyboard-in-pane state and the side pane's focus commands. */
@@ -53,6 +56,10 @@ export interface SidePaneFocusApi {
   releaseKeyboard: () => void;
   /** Registers the active panel; returns its unregistration. */
   registerPanel: (panel: SidePanelRegistration) => () => void;
+  /** Whether the active panel runs the File Navigator command. */
+  hasPanelCommand: (command: FileNavigatorCommand) => boolean;
+  /** Runs the File Navigator command on the active panel; nothing if it has no such command. */
+  runPanelCommand: (command: FileNavigatorCommand) => void;
 }
 
 const SidePaneFocusContext = createContext<SidePaneFocusApi | null>(null);
@@ -171,6 +178,14 @@ export function SidePaneFocusProvider({
     [flush],
   );
 
+  const hasPanelCommand = useCallback(
+    (command: FileNavigatorCommand) => panelRef.current?.commands?.[command] !== undefined,
+    [],
+  );
+  const runPanelCommand = useCallback((command: FileNavigatorCommand) => {
+    panelRef.current?.commands?.[command]?.();
+  }, []);
+
   // The reader stays mounted behind the bookshelf, so the listeners are attached only while
   // the reader view is active.
   useEffect(() => {
@@ -220,6 +235,8 @@ export function SidePaneFocusProvider({
       requestPanelFocus,
       releaseKeyboard,
       registerPanel,
+      hasPanelCommand,
+      runPanelCommand,
     }),
     [
       isKeyboardInPane,
@@ -231,6 +248,8 @@ export function SidePaneFocusProvider({
       requestPanelFocus,
       releaseKeyboard,
       registerPanel,
+      hasPanelCommand,
+      runPanelCommand,
     ],
   );
 
@@ -252,24 +271,37 @@ export const useSidePaneFocus = (): SidePaneFocusApi => {
 };
 
 /**
- * Registers the active panel on mount and unregisters it on unmount. The latest `focus` is kept
- * in a ref, so only a change of `ready` re-registers (and runs a pending request).
+ * Registers the active panel on mount and unregisters it on unmount. The latest `focus` and
+ * `commands` are kept in refs, so only a change of `ready` re-registers (and runs a pending
+ * request).
  *
  * @param focus - Focuses the panel as requested.
  * @param ready - Whether the panel can take focus now (`false` while it is loading).
+ * @param commands - The File Navigator commands the panel runs, if any; its set of commands is
+ * read once, at registration.
  * @throws Error outside {@link SidePaneFocusProvider}.
  */
 export const useRegisterSidePanel = (
   focus: (request: PanelFocusRequest) => void,
   ready: boolean,
+  commands?: SidePanelRegistration["commands"],
 ): void => {
   const { registerPanel } = useSidePaneFocus();
   const focusRef = useRef(focus);
+  const commandsRef = useRef(commands);
   useLayoutEffect(() => {
     focusRef.current = focus;
+    commandsRef.current = commands;
   });
-  useEffect(
-    () => registerPanel({ focus: (request) => focusRef.current(request), ready }),
-    [registerPanel, ready],
-  );
+  useEffect(() => {
+    const names = Object.keys(commandsRef.current ?? {}) as FileNavigatorCommand[];
+    return registerPanel({
+      focus: (request) => focusRef.current(request),
+      ready,
+      commands:
+        names.length === 0
+          ? undefined
+          : Object.fromEntries(names.map((name) => [name, () => commandsRef.current?.[name]?.()])),
+    });
+  }, [registerPanel, ready]);
 };
