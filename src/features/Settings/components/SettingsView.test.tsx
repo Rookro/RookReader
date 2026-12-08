@@ -54,6 +54,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("tab", { name: /Bookshelf/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /File Navigator/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Reader/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Shortcuts/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Rendering/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Developer/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /About/i })).toBeInTheDocument();
@@ -385,9 +386,9 @@ describe("SettingsView", () => {
 
       fireEvent.keyDown(input, { key: "Tab", ctrlKey: true });
 
-      const renderingTab = screen.getByRole("tab", { name: /Rendering/i });
-      expect(renderingTab).toHaveAttribute("aria-selected", "true");
-      expect(renderingTab).toHaveFocus();
+      const shortcutsTab = screen.getByRole("tab", { name: /Shortcuts/i });
+      expect(shortcutsTab).toHaveAttribute("aria-selected", "true");
+      expect(shortcutsTab).toHaveFocus();
       await waitFor(() => {
         expect(store.getState().settings.reader.novel.fontSize).toBe(20);
       });

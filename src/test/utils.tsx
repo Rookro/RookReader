@@ -184,14 +184,24 @@ export function deepMergeSettings(base: AppSettings, patch: unknown): AppSetting
  * returns the merged settings (which the slice then adopts). Other commands return `undefined`.
  *
  * @param base - The settings the fake backend starts from (defaults to {@link defaultSettings}).
+ * @param options - `stateful`: each `set_settings` merges into the result of the previous one,
+ * so sequential edits accumulate.
  */
-export function mockSettingsCommands(base: AppSettings = defaultSettings) {
+export function mockSettingsCommands(
+  base: AppSettings = defaultSettings,
+  { stateful = false }: { stateful?: boolean } = {},
+) {
+  let current = structuredClone(base);
   mockTauri.invoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
     if (command === "get_settings") {
-      return Promise.resolve(structuredClone(base));
+      return Promise.resolve(structuredClone(stateful ? current : base));
     }
     if (command === "set_settings") {
-      return Promise.resolve(deepMergeSettings(structuredClone(base), args?.patch));
+      const merged = deepMergeSettings(structuredClone(stateful ? current : base), args?.patch);
+      if (stateful) {
+        current = structuredClone(merged);
+      }
+      return Promise.resolve(merged);
     }
     return Promise.resolve(undefined);
   });

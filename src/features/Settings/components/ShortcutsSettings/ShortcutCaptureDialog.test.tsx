@@ -1,0 +1,196 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../../../test/utils";
+import type { ShortcutSettings } from "../../../../types/AppSettings";
+import { resolveShortcuts, type ShortcutRef } from "../../../Shortcuts/shortcuts";
+import { useSettingsWindowKeys } from "../../hooks/useSettingsWindowKeys";
+import ShortcutCaptureDialog from "./ShortcutCaptureDialog";
+
+const close = vi.fn(() => Promise.resolve());
+const onSave = vi.fn();
+const onCancel = vi.fn();
+
+function Host({
+  target,
+  stored = {},
+}: {
+  target: ShortcutRef;
+  stored?: Partial<ShortcutSettings>;
+}) {
+  useSettingsWindowKeys(vi.fn());
+  return (
+    <ShortcutCaptureDialog
+      target={target}
+      resolved={resolveShortcuts(stored)}
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  );
+}
+
+const open = (target: ShortcutRef, stored?: Partial<ShortcutSettings>) =>
+  renderWithProviders(<Host target={target} stored={stored} />);
+
+const region = () => screen.getByRole("group", { name: "Shortcut to record" });
+const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
+const auxClick = (target: Element, button: number) =>
+  fireEvent(target, new MouseEvent("auxclick", { button, bubbles: true, cancelable: true }));
+
+describe("ShortcutCaptureDialog", () => {
+  const user = userEvent.setup();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getCurrentWindow).mockReturnValue({
+      close,
+      onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
+    } as unknown as ReturnType<typeof getCurrentWindow>);
+  });
+
+  it("names the command and focuses the capture region", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    expect(
+      screen.getByRole("dialog", { name: "Add a shortcut for Toggle bookmark" }),
+    ).toBeVisible();
+    expect(region()).toHaveFocus();
+    expect(region().tagName).not.toBe("INPUT");
+  });
+
+  it("moves focus to the buttons on a bare Tab without recording it", async () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "j" });
+    expect(within(region()).getByText("J")).toBeInTheDocument();
+
+    await user.keyboard("{Tab}");
+    expect(cancelButton()).toHaveFocus();
+    await user.keyboard("{Tab}");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+    expect(within(region()).getByText("J")).toBeInTheDocument();
+    expect(within(region()).queryByText("Tab")).not.toBeInTheDocument();
+  });
+
+  it("records a middle-button press on the region and moves focus to it", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    cancelButton().focus();
+    const notPrevented = fireEvent.mouseDown(region(), { button: 1 });
+    expect(notPrevented).toBe(false);
+    expect(within(region()).getByText("Middle button")).toBeInTheDocument();
+    expect(region()).toHaveFocus();
+  });
+
+  it.each([
+    { name: "the capture region", focused: () => region() },
+    { name: "Cancel", focused: () => cancelButton() },
+  ])("closes on a bare Esc on $name without closing the window", ({ focused }) => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    const element = focused();
+    element.focus();
+    const notPrevented = fireEvent.keyDown(element, { key: "Escape" });
+    expect(notPrevented).toBe(false);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "isComposing", init: { isComposing: true } },
+    { name: "keyCode 229", init: { keyCode: 229 } },
+  ])("stays open on Esc while composing ($name)", ({ init }) => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "Escape", ...init });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("records a modified Esc instead of closing", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "Escape", ctrlKey: true });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(within(region()).getByText("Ctrl+Esc")).toBeInTheDocument();
+  });
+
+  it("disables Save for a key the command already has", () => {
+    open({ scope: "reader", command: "nextPage" });
+    fireEvent.keyDown(region(), { key: "PageDown" });
+    expect(screen.getByText("This is already a shortcut for this command.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("saves a free key with one patch", async () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "j" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ reader: { toggleBookmark: ["B", "J"] } });
+  });
+
+  it("names the one command that holds the key and moves it", async () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "F6" });
+    expect(screen.getByText(/Next area \(Everywhere\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({
+      global: { nextArea: [] },
+      reader: { toggleBookmark: ["B", "F6"] },
+    });
+  });
+
+  it("names every command that holds the key and moves it from all of them", async () => {
+    open(
+      { scope: "global", command: "openSettings" },
+      { reader: { toggleBookmark: ["J"] }, sidePane: { fileNavigatorHome: ["J"] } },
+    );
+    fireEvent.keyDown(region(), { key: "j" });
+    expect(screen.getByText(/Toggle bookmark \(Reader\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Home folder \(File Navigator\) \(Side pane\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({
+      reader: { toggleBookmark: [] },
+      sidePane: { fileNavigatorHome: null },
+      global: { openSettings: ["Ctrl+,", "J"] },
+    });
+  });
+
+  it("replaces the recorded key with the next one", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "F6" });
+    fireEvent.keyDown(region(), { key: "j" });
+    expect(within(region()).queryByText("F6")).not.toBeInTheDocument();
+    expect(within(region()).getByText("J")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("warns about a key a focused list owns", () => {
+    open({ scope: "sidePane", command: "fileNavigatorHome" });
+    fireEvent.keyDown(region(), { key: "ArrowDown", shiftKey: true });
+    expect(screen.getByText(/keeps its own action for this input/)).toBeInTheDocument();
+  });
+
+  it("prevents the mouse buttons' defaults anywhere while open", () => {
+    const { unmount } = open({ scope: "reader", command: "toggleBookmark" });
+    expect(fireEvent.mouseDown(document.body, { button: 1 })).toBe(false);
+    expect(fireEvent.mouseDown(document.body, { button: 3 })).toBe(true);
+    for (const button of [1, 3, 4]) {
+      expect(fireEvent.mouseUp(document.body, { button })).toBe(false);
+      expect(auxClick(document.body, button)).toBe(false);
+    }
+    expect(fireEvent.mouseUp(document.body, { button: 0 })).toBe(true);
+
+    unmount();
+    expect(fireEvent.mouseDown(document.body, { button: 1 })).toBe(true);
+    expect(fireEvent.mouseUp(document.body, { button: 3 })).toBe(true);
+  });
+
+  it("shows a note for a mouse button in a scope without mouse buttons and keeps the key", () => {
+    open({ scope: "sidePane", command: "fileNavigatorHome" });
+    fireEvent.keyDown(region(), { key: "j" });
+    const notPrevented = fireEvent.mouseDown(region(), { button: 3 });
+    expect(notPrevented).toBe(false);
+    expect(
+      screen.getByText("Mouse buttons can be used only for Reader and Everywhere commands."),
+    ).toBeInTheDocument();
+    expect(within(region()).getByText("J")).toBeInTheDocument();
+  });
+});

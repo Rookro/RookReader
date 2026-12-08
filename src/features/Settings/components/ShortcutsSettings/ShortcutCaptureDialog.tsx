@@ -1,0 +1,213 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Typography,
+} from "@mui/material";
+import type React from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { ShortcutsPatch } from "../../../../types/AppSettings";
+import { mouseButtonName } from "../../../BookReader/input/combo";
+import { isComposing } from "../../../BookReader/input/guards";
+import { displayCombo } from "../../../Shortcuts/keyDisplay";
+import {
+  addBindingPatch,
+  findCollisions,
+  type ResolvedShortcuts,
+  type ShortcutRef,
+} from "../../../Shortcuts/shortcuts";
+import { type CaptureResult, captureInput, listKeyWarning } from "./captureFilter";
+import { commandLabel, commandList } from "./shortcutLabels";
+
+/** Props for {@link ShortcutCaptureDialog}. */
+export interface ShortcutCaptureDialogProps {
+  /** The command the recorded input is added to. */
+  target: ShortcutRef;
+  /** The current bindings. */
+  resolved: ResolvedShortcuts;
+  /** Called with the one patch that adds the input and takes it from the commands that hold it. */
+  onSave: (patch: ShortcutsPatch) => void;
+  /** Called when the dialog is dismissed. */
+  onCancel: () => void;
+}
+
+const isBare = (e: React.KeyboardEvent): boolean =>
+  !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+
+/**
+ * Records a key or mouse button for a command. Mount it only while open: it prevents the mouse
+ * buttons' defaults in the whole window while mounted.
+ */
+export default function ShortcutCaptureDialog({
+  target,
+  resolved,
+  onSave,
+  onCancel,
+}: ShortcutCaptureDialogProps) {
+  const { t, i18n } = useTranslation();
+  const [recorded, setRecorded] = useState<string | null>(null);
+  const [mouseRefused, setMouseRefused] = useState(false);
+  const regionRef = useRef<HTMLDivElement | null>(null);
+  const attachRegion = useCallback((node: HTMLDivElement | null) => {
+    regionRef.current = node;
+    node?.focus();
+  }, []);
+
+  useEffect(() => {
+    // The middle button would start autoscroll on Windows; on release the buttons would paste
+    // or move through the webview's history. Capture phase, so no component can let them through.
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 1) {
+        e.preventDefault();
+      }
+    };
+    const onRelease = (e: MouseEvent) => {
+      if (mouseButtonName(e.button)) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mouseup", onRelease, true);
+    window.addEventListener("auxclick", onRelease, true);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mouseup", onRelease, true);
+      window.removeEventListener("auxclick", onRelease, true);
+    };
+  }, []);
+
+  const apply = (result: NonNullable<CaptureResult>) => {
+    if ("refused" in result) {
+      setMouseRefused(true);
+      return;
+    }
+    setRecorded(result.notation);
+    setMouseRefused(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (isComposing(e.nativeEvent)) {
+      if (e.key === "Escape") {
+        // MUI's Modal checks only keyCode 229, so it would close the dialog mid-composition.
+        e.stopPropagation();
+      }
+      return;
+    }
+    const result = captureInput(e.nativeEvent, target.scope);
+    if (!result) {
+      if (e.key === "Escape" && isBare(e)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    apply(result);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const result = captureInput(e.nativeEvent, target.scope);
+    if (!result) {
+      return;
+    }
+    e.preventDefault();
+    regionRef.current?.focus();
+    apply(result);
+  };
+
+  const handleClose = (event: object, reason: "backdropClick" | "escapeKeyDown") => {
+    if (reason === "escapeKeyDown") {
+      // MUI's Modal only stops propagation; this keeps the window's Esc from acting on it too.
+      (event as React.KeyboardEvent).preventDefault();
+    }
+    onCancel();
+  };
+
+  const own = (resolved[target.scope] as Readonly<Record<string, readonly string[]>>)[
+    target.command
+  ];
+  const alreadyBound = recorded !== null && own.includes(recorded);
+  const owners =
+    recorded === null || alreadyBound
+      ? []
+      : findCollisions(resolved, target.scope, recorded, target);
+
+  return (
+    <Dialog open onClose={handleClose} maxWidth="sm" fullWidth>
+      <DialogTitle>
+        {t("settings.shortcuts.capture.title", { command: commandLabel(t, target.command) })}
+      </DialogTitle>
+      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+        <Box
+          ref={attachRegion}
+          tabIndex={0}
+          role="group"
+          aria-label={t("settings.shortcuts.capture.region-label")}
+          aria-live="polite"
+          onKeyDown={handleKeyDown}
+          onMouseDown={handleMouseDown}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            minHeight: 64,
+            border: 2,
+            borderStyle: "dashed",
+            borderColor: "divider",
+            borderRadius: 1,
+            "&:focus": { borderColor: "primary.main", outline: "none" },
+          }}
+        >
+          {recorded === null ? (
+            <Typography color="text.secondary">{t("settings.shortcuts.capture.prompt")}</Typography>
+          ) : (
+            <Chip label={displayCombo(recorded, t)} />
+          )}
+        </Box>
+        <Typography variant="caption" color="text.secondary">
+          {t("settings.shortcuts.capture.hint")}
+        </Typography>
+        {mouseRefused && (
+          <Typography variant="body2">{t("settings.shortcuts.capture.mouse-scope")}</Typography>
+        )}
+        {alreadyBound && (
+          <Typography variant="body2">{t("settings.shortcuts.capture.already-bound")}</Typography>
+        )}
+        {owners.length > 0 && (
+          <Typography variant="body2">
+            {t("settings.shortcuts.capture.held-by", {
+              commands: commandList(t, i18n.language, owners),
+            })}
+          </Typography>
+        )}
+        {recorded !== null && listKeyWarning(target.scope, recorded) && (
+          <Alert severity="warning">{t("settings.shortcuts.capture.list-key-warning")}</Alert>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
+        <Button onClick={onCancel} sx={{ color: "text.secondary" }}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="contained"
+          disabled={recorded === null || alreadyBound}
+          onClick={() => {
+            if (recorded !== null) {
+              onSave(addBindingPatch(resolved, target, recorded));
+            }
+          }}
+        >
+          {owners.length > 0
+            ? t("settings.shortcuts.capture.move")
+            : t("settings.shortcuts.capture.save")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

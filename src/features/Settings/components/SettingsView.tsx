@@ -14,6 +14,7 @@ import FileNavigatorSettings from "./FileNavigatorSettings/FileNavigatorSettings
 import GeneralSettings from "./GeneralSettings/GeneralSettings";
 import ReaderSettings from "./ReaderSettings/ReaderSettings";
 import RenderingSettings from "./RenderingSettings/RenderingSettings";
+import ShortcutsSettings from "./ShortcutsSettings/ShortcutsSettings";
 
 /**
  * Settings page component.
@@ -94,6 +95,7 @@ export default function SettingsView() {
       panel: <FileNavigatorSettings />,
     },
     { id: "reader", label: t("settings.reader.tab-name"), panel: <ReaderSettings /> },
+    { id: "shortcuts", label: t("settings.shortcuts.tab-name"), panel: <ShortcutsSettings /> },
     { id: "rendering", label: t("settings.rendering.tab-name"), panel: <RenderingSettings /> },
     { id: "developer", label: t("settings.developer.tab-name"), panel: <DeveloperSettings /> },
     { id: "about", label: t("settings.about.tab-name"), panel: <AboutPage /> },
