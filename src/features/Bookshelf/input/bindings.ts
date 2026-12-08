@@ -1,24 +1,12 @@
 import type { Binding } from "../../BookReader/input/bindings";
+import type { BookshelfShortcutAction } from "../../Shortcuts/shortcuts";
 
-/** An action the bookshelf performs on a key pressed anywhere in it. */
-export type BookshelfAction =
-  | "showReader"
-  | "nextArea"
-  | "previousArea"
-  | "focusSearch"
-  | "returnToGrid"
-  | "goToReadingBook"
-  | "openSettings";
+/** An action the bookshelf performs on a key or mouse button pressed anywhere in it. */
+export type BookshelfAction = BookshelfShortcutAction;
 
-/** The bookshelf's window-level bindings, active while the bookshelf is shown. */
+/** The bookshelf's fixed window-level binding; the rest come from the settings. */
 export const BOOKSHELF_BINDINGS: readonly Binding<BookshelfAction>[] = [
-  { combo: "L", action: "showReader" },
-  { combo: "F6", action: "nextArea" },
-  { combo: "Shift+F6", action: "previousArea" },
-  { combo: "Ctrl+F", action: "focusSearch" },
   { combo: "Escape", action: "returnToGrid" },
-  { combo: "R", action: "goToReadingBook" },
-  { combo: "Ctrl+,", action: "openSettings" },
 ];
 
 /** An action the book grid performs on a key pressed while it has focus. */

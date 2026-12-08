@@ -175,6 +175,7 @@ describe("BookGrid", () => {
       general: {
         appFontFamily: "sans-serif",
       },
+      shortcuts: { reader: {}, sidePane: {}, bookshelf: {}, global: {}, settingsWindow: {} },
     },
     collection: {
       searchText: "",

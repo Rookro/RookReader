@@ -2,6 +2,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../../store/store";
 import type { SettingsWindowCommand } from "../../types/AppSettings";
 import type { Binding } from "../BookReader/input/bindings";
+import { BOOKSHELF_BINDINGS } from "../Bookshelf/input/bindings";
 import {
   type BookshelfShortcutAction,
   type ReaderShortcutAction,
@@ -51,7 +52,7 @@ export const selectSidePaneBindings = createSelector(
 export const selectBookshelfBindings = createSelector(
   [selectResolvedShortcuts],
   (r): readonly Binding<BookshelfShortcutAction>[] => [
-    { combo: "Escape", action: "returnToGrid" },
+    ...BOOKSHELF_BINDINGS,
     ...toBindings<BookshelfShortcutAction>(r.global, r.bookshelf),
   ],
 );

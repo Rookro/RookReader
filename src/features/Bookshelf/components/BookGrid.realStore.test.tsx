@@ -441,6 +441,14 @@ describe("BookGrid Shift ranges and Ctrl+A", () => {
     expect(store.getState().bookshelfSelection.shiftRun).toBeNull();
   });
 
+  it("a press of a bindable mouse button on the grid leaves the run alone", () => {
+    const { grid, store } = renderGrid();
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true });
+    fireEvent.pointerDown(screen.getByAltText("D"), { button: 3 });
+    expect(store.getState().bookshelfSelection.shiftRun).not.toBeNull();
+  });
+
   it("leaving the grid ends the run", () => {
     const { grid, store } = renderGrid();
     act(() => grid.focus());
@@ -470,6 +478,23 @@ describe("BookGrid focus ring", () => {
 
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(onBookSelect).toHaveBeenCalledWith(books[2]);
+  });
+
+  it("pressing a bindable mouse button on a card neither focuses the grid nor moves its focus", () => {
+    const { grid, onBookSelect } = renderGrid();
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "Home" }); // A
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    act(() => outside.focus());
+
+    fireEvent.pointerDown(screen.getByAltText("C"), { button: 3 });
+    expect(document.activeElement).toBe(outside);
+
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(onBookSelect).toHaveBeenCalledWith(books[0]);
+    outside.remove();
   });
 
   it("the ring appears after a key and disappears when focus leaves the grid", () => {

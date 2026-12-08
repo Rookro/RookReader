@@ -1,7 +1,8 @@
+import { IconButton } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { createBasePreloadedState, renderWithProviders } from "../../test/utils";
+import { createBasePreloadedState, type RootState, renderWithProviders } from "../../test/utils";
 import { openSettingsWindow } from "../../utils/WindowOpener";
 import {
   type BookshelfArea,
@@ -49,10 +50,19 @@ function Probe() {
 
 const renderAreas = (
   areas: BookshelfArea[],
-  { enteredByKeyboard = false, extra }: { enteredByKeyboard?: boolean; extra?: ReactNode } = {},
+  {
+    enteredByKeyboard = false,
+    extra,
+    configure,
+  }: {
+    enteredByKeyboard?: boolean;
+    extra?: ReactNode;
+    configure?: (state: RootState) => void;
+  } = {},
 ) => {
   const state = createBasePreloadedState();
   state.view = { activeView: "bookshelf", enteredByKeyboard };
+  configure?.(state);
   return renderWithProviders(
     <BookshelfKeyboardProvider isActive>
       {areas.map((area) => (
@@ -185,6 +195,137 @@ describe("BookshelfKeyboardProvider", () => {
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });
     expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true);
+  });
+
+  describe("mouse buttons", () => {
+    const withMouseBack = (state: RootState) => {
+      state.settings.shortcuts.global = { toggleReaderBookshelf: ["MouseBack"] };
+    };
+    const mouseEvent = (type: string, button: number) =>
+      new MouseEvent(type, { button, bubbles: true, cancelable: true });
+
+    it("a bound MouseBack returns to the reader, not marked as entered from the keyboard", () => {
+      const { store } = renderAreas(["grid"], { configure: withMouseBack });
+      const press = mouseEvent("mousedown", 3);
+      fireEvent(document.body, press);
+      expect(press.defaultPrevented).toBe(true);
+      expect(store.getState().view).toEqual({ activeView: "reader", enteredByKeyboard: false });
+    });
+
+    it("L returns to the reader, marked as entered from the keyboard", () => {
+      const { store } = renderAreas(["grid"]);
+      fireEvent.keyDown(document.body, { key: "l" });
+      expect(store.getState().view).toEqual({ activeView: "reader", enteredByKeyboard: true });
+    });
+
+    it("an unbound button does nothing", () => {
+      const { store } = renderAreas(["grid"]);
+      const press = mouseEvent("mousedown", 3);
+      fireEvent(document.body, press);
+      expect(press.defaultPrevented).toBe(false);
+      expect(store.getState().view.activeView).toBe("bookshelf");
+    });
+
+    it("acts before a component that prevents the default of the press", () => {
+      const { store } = renderAreas(["grid"], {
+        configure: withMouseBack,
+        extra: (
+          <button type="button" data-testid="blocker" onMouseDown={(e) => e.preventDefault()}>
+            blocker
+          </button>
+        ),
+      });
+      fireEvent(screen.getByTestId("blocker"), mouseEvent("mousedown", 3));
+      expect(store.getState().view.activeView).toBe("reader");
+    });
+
+    it("prevents a side button's mouseup and auxclick, and a handled middle's but not an unhandled one's", () => {
+      renderAreas(["grid"], {
+        configure: (state) => {
+          state.settings.shortcuts.global = { openSettings: ["MouseMiddle"] };
+        },
+      });
+      for (const type of ["mouseup", "auxclick"]) {
+        expect(fireEvent(document.body, mouseEvent(type, 3))).toBe(false);
+        expect(fireEvent(document.body, mouseEvent(type, 4))).toBe(false);
+      }
+
+      fireEvent(document.body, mouseEvent("mousedown", 1));
+      expect(fireEvent(document.body, mouseEvent("mouseup", 1))).toBe(false);
+      expect(fireEvent(document.body, mouseEvent("auxclick", 1))).toBe(false);
+      // The mark is cleared by the auxclick.
+      expect(fireEvent(document.body, mouseEvent("auxclick", 1))).toBe(true);
+    });
+
+    it("an unhandled MouseMiddle does not prevent its mouseup and auxclick", () => {
+      renderAreas(["grid"], { configure: withMouseBack });
+      fireEvent(document.body, mouseEvent("mousedown", 1));
+      expect(fireEvent(document.body, mouseEvent("mouseup", 1))).toBe(true);
+      expect(fireEvent(document.body, mouseEvent("auxclick", 1))).toBe(true);
+    });
+
+    it("a mouse-run openSettings passes byKeyboard false", () => {
+      vi.mocked(openSettingsWindow).mockClear();
+      renderAreas(["grid"], {
+        configure: (state) => {
+          state.settings.shortcuts.global = { openSettings: ["MouseForward"] };
+        },
+      });
+      fireEvent(document.body, mouseEvent("mousedown", 4));
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false);
+    });
+  });
+
+  // jsdom has no :focus-visible; claim it for this element.
+  const claimFocusVisible = (target: HTMLElement) => {
+    const matches = target.matches.bind(target);
+    return vi
+      .spyOn(target, "matches")
+      .mockImplementation((selector: string) => selector === ":focus-visible" || matches(selector));
+  };
+
+  it.each([
+    ["Enter", { key: "Enter" }],
+    ["Space", { key: " " }],
+  ])("%s on a keyboard-focused button is left to it, and acts after a click", (name, init) => {
+    vi.mocked(openSettingsWindow).mockClear();
+    renderAreas(["grid"], {
+      configure: (state) => {
+        state.settings.shortcuts.global = { openSettings: [name] };
+      },
+    });
+    const target = screen.getByRole("button", { name: "outside" });
+    claimFocusVisible(target);
+    act(() => target.focus());
+    fireEvent.keyDown(target, init);
+    expect(openSettingsWindow).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(target);
+    fireEvent.keyDown(target, init);
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
+  });
+
+  it("clears MUI's keyboard highlight on a keyboard-focused button that is clicked", async () => {
+    renderAreas(["grid"], {
+      extra: <IconButton aria-label="action">x</IconButton>,
+    });
+    const button = screen.getByRole("button", { name: "action" });
+    const native = button.matches.bind(button);
+    const spy = claimFocusVisible(button);
+
+    await act(async () => {
+      button.focus();
+    });
+    expect(button).toHaveClass("Mui-focusVisible");
+
+    spy.mockImplementation((selector) =>
+      selector === ":focus-visible" ? false : native(selector),
+    );
+    await act(async () => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+      button.focus();
+    });
+    expect(button).not.toHaveClass("Mui-focusVisible");
   });
 
   it("throws outside its provider", () => {

@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { createBasePreloadedState, type RootState, renderWithProviders } from "../../../test/utils";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import LeftPaneList, { type LeftPaneListHandle, type LeftPaneRow } from "./LeftPaneList";
 
@@ -12,11 +12,15 @@ const rows: LeftPaneRow<number>[] = [
   { key: 3, name: "Three", icon: null },
 ];
 
-const renderList = (props: Partial<Parameters<typeof LeftPaneList<number>>[0]> = {}) => {
+const renderList = (
+  props: Partial<Parameters<typeof LeftPaneList<number>>[0]> = {},
+  configure?: (state: RootState) => void,
+) => {
   const ref = createRef<LeftPaneListHandle>();
   const onChoose = vi.fn();
   const state = createBasePreloadedState();
   state.view = { activeView: "bookshelf", enteredByKeyboard: true };
+  configure?.(state);
   const utils = renderWithProviders(
     <BookshelfKeyboardProvider isActive>
       <LeftPaneList
@@ -113,5 +117,28 @@ describe("LeftPaneList", () => {
       focused = ref.current?.focusList("current") ?? true;
     });
     expect(focused).toBe(false);
+  });
+});
+
+describe("LeftPaneList mouse buttons", () => {
+  const press = (target: Element, button: number) => {
+    const event = new MouseEvent("mousedown", { button, bubbles: true, cancelable: true });
+    fireEvent(target, event);
+    return event;
+  };
+
+  it("a bound MouseBack over a row runs its global command", () => {
+    const { store } = renderList({}, (state) => {
+      state.settings.shortcuts.global = { toggleReaderBookshelf: ["MouseBack"] };
+    });
+    press(screen.getAllByRole("option")[0], 3);
+    expect(store.getState().view.activeView).toBe("reader");
+  });
+
+  it("an unbound MouseMiddle over a row does not focus the row", () => {
+    renderList();
+    const row = screen.getAllByRole("option")[0];
+    expect(press(row, 1).defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(row);
   });
 });
