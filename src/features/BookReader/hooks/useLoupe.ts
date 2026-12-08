@@ -35,6 +35,7 @@ export function useLoupe(containerPath: string | undefined): {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const enabledRef = useRef(false);
   const positionRef = useRef<Point>({ x: 0, y: 0 });
+  const lastPointerRef = useRef<PointerPosition | null>(null);
   const rectRef = useRef({ left: 0, top: 0 });
   const readerSizeRef = useRef<Size>({ width: 0, height: 0 });
   const frameRef = useRef<number | null>(null);
@@ -66,17 +67,27 @@ export function useLoupe(containerPath: string | undefined): {
     drawRef.current?.();
   }, [cancelPendingFrame]);
 
-  // A loupe switched on by a mouse button appears under the cursor before the mouse moves.
+  // The loupe appears under the pointer: at a mouse button's press, or for a key at the last
+  // move over the reader (the centre before any move).
   const toggleLoupe = useCallback(
     (at?: PointerPosition) => {
+      if (at) {
+        lastPointerRef.current = at;
+      }
       const next = !enabledRef.current;
       enabledRef.current = next;
       if (next) {
         measure();
-        if (at) {
+        const point = at ?? lastPointerRef.current;
+        if (point) {
           positionRef.current = {
-            x: at.clientX - rectRef.current.left,
-            y: at.clientY - rectRef.current.top,
+            x: point.clientX - rectRef.current.left,
+            y: point.clientY - rectRef.current.top,
+          };
+        } else {
+          positionRef.current = {
+            x: readerSizeRef.current.width / 2,
+            y: readerSizeRef.current.height / 2,
           };
         }
       }
@@ -86,6 +97,7 @@ export function useLoupe(containerPath: string | undefined): {
   );
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    lastPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
     if (!enabledRef.current) return;
     positionRef.current = {
       x: e.clientX - rectRef.current.left,
@@ -121,6 +133,7 @@ export function useLoupe(containerPath: string | undefined): {
     cancelPendingFrame();
     enabledRef.current = false;
     positionRef.current = { x: 0, y: 0 };
+    // Keep lastPointerRef: the reading area stays mounted across book changes.
     setIsLoupeEnabled(false);
   }, [containerPath, cancelPendingFrame]);
 
