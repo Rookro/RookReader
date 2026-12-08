@@ -167,7 +167,7 @@ describe("ReaderInputProvider", () => {
 
   it("toggles the loupe with its button over the reading area, at the pointer", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     const { actions, getByTestId } = renderReader(preloadedState);
 
     fireEvent.mouseDown(getByTestId("reading-area"), { button: 1, clientX: 10, clientY: 20 });
@@ -177,7 +177,7 @@ describe("ReaderInputProvider", () => {
 
   it("does not toggle the loupe with its button outside the reading area", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     const { actions } = renderReader(preloadedState);
 
     fireEvent.mouseDown(document.body, { button: 1 });
@@ -245,7 +245,7 @@ describe("ReaderInputProvider: common actions", () => {
 
   it("toggles the loupe, not the side pane, when the loupe key is P", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "P";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["P"];
     const { actions, store } = renderReader(preloadedState);
 
     fireEvent.keyDown(document.body, { key: "p" });
@@ -357,7 +357,7 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
   it("toggles only the loupe when its button is MouseBack, over the reading area", () => {
     const preloadedState = withHistory(1);
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseBack";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseBack"];
     const { actions, store, getByTestId } = renderReader(preloadedState);
 
     fireEvent.mouseDown(getByTestId("reading-area"), { button: 3 });
@@ -368,7 +368,7 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
   it("goes back in the history when the loupe's MouseBack is pressed outside the reading area", () => {
     const preloadedState = withHistory(1);
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseBack";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseBack"];
     const { actions, store } = renderReader(preloadedState);
 
     fireEvent.mouseDown(document.body, { button: 3 });
@@ -501,7 +501,7 @@ describe("ReaderInputProvider: while a book opens", () => {
   const loading = (historyIndex = 1) => {
     const preloadedState = withHistory(historyIndex);
     preloadedState.reader.isLoading = true;
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     return preloadedState;
   };
 
@@ -638,7 +638,7 @@ describe("ReaderInputProvider: Space on a button", () => {
 
   it("yields Space to a keyboard-focused button even when Space toggles the loupe", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "Space";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["Space"];
     const { actions } = renderReader(preloadedState);
     const { el } = appendButton(true);
     el.focus();

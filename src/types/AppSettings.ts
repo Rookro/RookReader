@@ -24,6 +24,7 @@ import type {
   NovelSettings_Serialize as NovelSettingsGen,
   ReaderSettings_Serialize,
   RenderingSettings_Serialize,
+  ShortcutSettings_Serialize,
   SidePaneSettings_Serialize as SidePaneSettingsGen,
   StartupSettings_Serialize as StartupSettingsGen,
 } from "../bindings/bindings";
@@ -43,16 +44,37 @@ export type HistorySettings = HistorySettingsGen;
 export type LayoutSettings = LayoutSettingsGen;
 export type SidePaneSettings = SidePaneSettingsGen;
 export type LogSettings = LogSettingsGen;
+export type ShortcutSettings = ShortcutSettings_Serialize;
+
+/** A scope of {@link ShortcutSettings}. */
+export type ShortcutScope = keyof ShortcutSettings;
+
+/**
+ * A merge patch to {@link ShortcutSettings}: a `null` scope resets that scope, a `null`
+ * command removes its override, and a list replaces it whole.
+ */
+export type ShortcutsPatch = {
+  [S in ShortcutScope]?:
+    | {
+        [C in keyof NonNullable<ShortcutSettings[S]>]?: string[] | null;
+      }
+    | null;
+};
 
 /** String-union enums (no optionality concern — re-exported directly). */
 export type {
   AppTheme,
   AutoOpenAdjacentBookMode,
+  BookshelfCommand,
   ClickToTurnPagesMode,
   Direction,
+  GlobalCommand,
   ImageResamplingMethod_Serialize as ImageResamplingMethod,
   InitialView,
   LogLevel,
+  ReaderCommand,
+  SettingsWindowCommand,
+  SidePaneCommand,
   SortOrder,
 } from "../bindings/bindings";
 

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { DEFAULT_SHORTCUTS } from "../../../bindings/bindings";
 import { useAppSelector } from "../../../store/store";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
@@ -44,7 +45,11 @@ const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElemen
  */
 export function ReaderInputProvider({ children }: ReaderInputProviderProps): React.JSX.Element {
   const activeView = useAppSelector((state) => state.view.activeView);
-  const toggleKey = useAppSelector((state) => state.settings.reader.comic.loupe.toggleKey);
+  const toggleKey = useAppSelector(
+    (state) =>
+      (state.settings.shortcuts.reader.toggleLoupe ?? DEFAULT_SHORTCUTS.reader.toggleLoupe)[0] ??
+      "",
+  );
   const direction = useReadingDirection();
   const clickMode = useAppSelector((state) => state.settings.reader.clickToTurnPages);
   const loupeToggle = useMemo(() => parseCombo(toggleKey), [toggleKey]);

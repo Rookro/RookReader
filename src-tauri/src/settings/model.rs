@@ -264,10 +264,6 @@ pub struct LoupeSettings {
     #[garde(range(min = 50.0, max = 5000.0), custom(finite_f64))]
     #[serde(default = "default_loupe_radius")]
     pub radius: f64,
-    /// The keyboard shortcut key to toggle the loupe.
-    #[garde(skip)]
-    #[serde(default = "default_loupe_toggle_key")]
-    pub toggle_key: String,
 }
 
 impl Default for LoupeSettings {
@@ -275,7 +271,6 @@ impl Default for LoupeSettings {
         Self {
             zoom: default_loupe_zoom(),
             radius: default_loupe_radius(),
-            toggle_key: default_loupe_toggle_key(),
         }
     }
 }
@@ -286,10 +281,6 @@ fn default_loupe_zoom() -> f64 {
 
 fn default_loupe_radius() -> f64 {
     200.0
-}
-
-fn default_loupe_toggle_key() -> String {
-    "MouseMiddle".to_string()
 }
 
 /// Configuration specific to reading novels (text-based content).

@@ -123,7 +123,7 @@ describe("ComicReader", () => {
 
   it("toggles the loupe at the pointer with its mouse button over the reader area", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     renderWithProviders(<ProvidedComicReader />, { preloadedState });
 
     fireEvent.mouseDown(screen.getByTestId("comic-reader-area"), {

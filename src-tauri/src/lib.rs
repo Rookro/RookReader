@@ -226,6 +226,7 @@ mod bindings_export {
             // The frontend reads the defaults and bounds from these instead of keeping copies.
             .constant("DEFAULT_SETTINGS", crate::settings::AppSettings::default())
             .constant("SETTINGS_BOUNDS", crate::settings::bounds_by_path())
+            .constant("DEFAULT_SHORTCUTS", crate::settings::default_shortcuts())
             .export(
                 // The generated file contains internal helpers (`TAURI_CHANNEL`) that are
                 // unused here; `@ts-nocheck` silences strict unused-symbol errors while
@@ -253,6 +254,7 @@ mod bindings_export {
             "export const events",
             "export const DEFAULT_SETTINGS",
             "export const SETTINGS_BOUNDS",
+            "export const DEFAULT_SHORTCUTS",
             "createCollection",
             "collections-changed",
             "books-changed",

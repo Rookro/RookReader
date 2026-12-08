@@ -390,16 +390,11 @@
       },
       "loupe": {
         "title": "Loupe",
-        "description": "Settings for the magnifier tool. Toggle it using the configured key or mouse button.",
-        "toggle-key": "Toggle key",
-        "toggle-key-description": "The keyboard key or mouse button used to toggle the loupe.",
+        "description": "Settings for the magnifier tool. Set the key or mouse button that toggles it in Settings → Shortcuts.",
         "zoom": "Zoom level",
         "zoom-description": "The magnification level of the loupe.",
         "radius": "Radius",
-        "radius-description": "The size of the loupe in pixels.",
-        "mouse-middle": "Mouse middle button",
-        "mouse-back": "Mouse back button",
-        "mouse-forward": "Mouse forward button"
+        "radius-description": "The size of the loupe in pixels."
       },
       "font": {
         "title": "Font family",

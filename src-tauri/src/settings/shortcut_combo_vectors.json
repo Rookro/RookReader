@@ -1,0 +1,13 @@
+{
+  "valid": [["a", "A"], ["Ctrl+a", "Ctrl+A"], ["Shift+Alt+x", "Alt+Shift+X"], ["+", "+"], ["Shift++", "Shift++"],
+            ["ü", "ü"], ["ß", "ß"], ["Space", "Space"], ["F6", "F6"], ["Ctrl+Shift+Tab", "Ctrl+Shift+Tab"],
+            ["MouseMiddle", "MouseMiddle"], ["Ctrl+MouseBack", "Ctrl+MouseBack"], ["Escape", "Escape"]],
+  "invalid": ["", "Ctrl+", "Alt+", "Shift+Alt+", "Control+A", "ctrl+a", "++", "Ctrl+Ctrl+A",
+              "MouseMiddle+MouseBack+MouseForward", "MouseLeft", "MouseRight", "Unidentified", "\u0007",
+              "Control", "Alt", "Shift", "Meta", "AltGraph", "CapsLock", "NumLock", "ScrollLock", "OS", "Fn",
+              "FnLock", "Super", "Hyper", "Symbol", "SymbolLock", "Process", "Dead", "Compose", "Convert",
+              "NonConvert", "ModeChange", "AllCandidates", "CodeInput", "NextCandidate", "PreviousCandidate",
+              "SingleCandidate", "GroupFirst", "GroupLast", "GroupNext", "GroupPrevious", "Alphanumeric",
+              "KanaMode", "KanjiMode", "Hiragana", "Katakana", "HiraganaKatakana", "Zenkaku", "Hankaku",
+              "ZenkakuHankaku", "Eisu", "Romaji", "HangulMode", "HanjaMode", "JunjaMode", "FinalMode"]
+}

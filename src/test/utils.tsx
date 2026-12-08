@@ -14,7 +14,7 @@ import translationEnUs from "../i18n/locales/en-US.json";
 import translationJaJp from "../i18n/locales/ja-JP.json";
 import type { ThunkExtra } from "../store/createCommandThunk";
 import { rootReducer } from "../store/rootReducer";
-import type { AppSettings } from "../types/AppSettings";
+import type { AppSettings, ShortcutSettings, ShortcutsPatch } from "../types/AppSettings";
 import { mockTauri } from "./mocks/tauri";
 import { testTheme } from "./theme";
 
@@ -130,7 +130,7 @@ export function deferred<T = void>() {
 }
 
 /** Recursively merges `patch` into a clone of `base` (mirrors the backend deep-merge). */
-function deepMergeSettings<T>(base: T, patch: unknown): T {
+function deepMerge<T>(base: T, patch: unknown): T {
   if (
     typeof base !== "object" ||
     base === null ||
@@ -142,9 +142,40 @@ function deepMergeSettings<T>(base: T, patch: unknown): T {
   }
   const result = { ...(base as Record<string, unknown>) };
   for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
-    result[key] = deepMergeSettings(result[key], value);
+    result[key] = deepMerge(result[key], value);
   }
   return result as T;
+}
+
+/**
+ * Merges a settings patch into `base` as the backend does: a deep merge, except that
+ * `shortcuts` follows its merge-patch rules (a `null` scope becomes `{}`, a `null` command
+ * loses its override, and a list replaces the old one).
+ *
+ * @param base - The current settings.
+ * @param patch - The patch `set_settings` received.
+ * @returns The merged settings.
+ */
+export function deepMergeSettings(base: AppSettings, patch: unknown): AppSettings {
+  const { shortcuts, ...rest } = (patch ?? {}) as { shortcuts?: ShortcutsPatch };
+  const merged = deepMerge(base, rest);
+  if (shortcuts === undefined) {
+    return merged;
+  }
+  const scopes: Record<string, Record<string, string[] | undefined>> = { ...merged.shortcuts };
+  for (const [scope, commands] of Object.entries(shortcuts)) {
+    const result: Record<string, string[] | undefined> =
+      commands === null ? {} : { ...scopes[scope] };
+    for (const [command, combos] of Object.entries(commands ?? {})) {
+      if (combos === null) {
+        delete result[command];
+      } else if (combos) {
+        result[command] = combos;
+      }
+    }
+    scopes[scope] = result;
+  }
+  return { ...merged, shortcuts: scopes as ShortcutSettings };
 }
 
 /**
