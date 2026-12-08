@@ -249,7 +249,7 @@ describe("dispatchSettingsWindowKey", () => {
           return tab;
         },
       ],
-    ])("leaves them to %s, however it got focus ", (_name, make) => {
+    ])("leaves them to %s, however it got focus", (_name, make) => {
       const ctx = context({ bindings });
       for (const key of [" ", "Enter"]) {
         const e = press(make(), key);
@@ -263,6 +263,7 @@ describe("dispatchSettingsWindowKey", () => {
       const ctx = context({ bindings });
       const sw = document.createElement("input");
       sw.type = "checkbox";
+      sw.setAttribute("role", "switch");
       const e = press(sw, " ");
       expect(dispatchSettingsWindowKey(e, ctx)).toBe(false);
       expect(e.defaultPrevented).toBe(false);

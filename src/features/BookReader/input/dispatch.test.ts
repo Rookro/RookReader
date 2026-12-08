@@ -673,7 +673,10 @@ describe("dispatchReaderInput: side-pane text fields", () => {
     const { context, runPanelCommand, common } = panelCtx({
       sidePane: { returnToReader: [], fileNavigatorRefresh: ["Escape", "Ctrl+Escape"] },
     });
-    for (const target of [paneElement("input"), paneElement("input")]) {
+    const searchBox = paneElement("input") as HTMLInputElement;
+    searchBox.type = "search";
+    const pathBox = paneElement("input");
+    for (const target of [searchBox, pathBox]) {
       const bare = at(target, key("Escape"));
       expect(dispatchReaderInput(bare, context)).toBe(false);
       expect(bare.event.defaultPrevented).toBe(false);
@@ -843,6 +846,20 @@ describe("dispatchReaderInput: side pane", () => {
     const common = commonActions();
     const input = at(paneElement("input"), key("l"));
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(common.toggleReaderBookshelf).not.toHaveBeenCalled();
+  });
+
+  it("never runs toggleReaderBookshelf from a side-pane text field, even bound to Ctrl+L", () => {
+    const common = commonActions();
+    const input = at(paneElement("input"), key("l", { ctrlKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ global: { toggleReaderBookshelf: ["Ctrl+L"] } }),
+        common,
+      }),
+    ).toBe(false);
     expect(input.event.defaultPrevented).toBe(false);
     expect(common.toggleReaderBookshelf).not.toHaveBeenCalled();
   });

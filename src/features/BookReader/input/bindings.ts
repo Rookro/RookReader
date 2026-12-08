@@ -9,7 +9,7 @@ export type {
   SidePaneAction,
 } from "../../Shortcuts/shortcuts";
 
-/** A key or button combo, in the loupe's notation, bound to an action. */
+/** A key or button combo, in the shortcut notation, bound to an action. */
 export interface Binding<A extends string = ReaderAction> {
   combo: string;
   action: A;

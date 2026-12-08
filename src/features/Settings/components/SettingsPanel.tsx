@@ -19,8 +19,8 @@ export default function SettingsPanel(props: SettingsPanelProps) {
 
   return (
     <Container sx={sx} {...other}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography variant="h6" gutterBottom sx={{ fontWeight: "bold" }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+        <Typography variant="h6" sx={{ fontWeight: "bold" }}>
           {title}
         </Typography>
         {action}

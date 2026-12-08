@@ -2,6 +2,7 @@ import { IconButton } from "@mui/material";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
+import { useAppSelector } from "../../../store/store";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
 import { createReaderActionSpies, TestReader } from "../../../test/readerInput";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../../../test/utils";
 import { installFocusVisibleShim } from "../../../utils/focusVisibleShim";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { BookshelfKeyboardProvider } from "../../Bookshelf/BookshelfKeyboardContext";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { setNovelDirection } from "../slice";
@@ -59,6 +61,19 @@ const withHistory = (historyIndex: number) => {
   preloadedState.reader.historyIndex = historyIndex;
   return preloadedState;
 };
+
+/** The reader and the bookshelf, each active while its view is shown. */
+function BothViews() {
+  const activeView = useAppSelector((state) => state.view.activeView);
+  return (
+    <ReaderInputProvider>
+      <TestReader actions={makeActions()} testId="reading-area" />
+      <BookshelfKeyboardProvider isActive={activeView === "bookshelf"}>
+        {null}
+      </BookshelfKeyboardProvider>
+    </ReaderInputProvider>
+  );
+}
 
 // fireEvent has no auxClick.
 const auxClick = (button: number) =>
@@ -394,11 +409,45 @@ describe("ReaderInputProvider: mouse side buttons", () => {
     expect(fireEvent.mouseUp(area, { button: 1 })).toBe(false);
     expect(fireEvent(area, auxClick(1))).toBe(false);
 
+    // A release with no auxclick leaves the mark for the next press to clear.
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(2);
+    expect(fireEvent.mouseUp(area, { button: 1 })).toBe(false);
+
     // Outside the reading area the loupe yields, so this press is not handled.
     fireEvent.mouseDown(document.body, { button: 1 });
-    expect(actions.toggleLoupe).toHaveBeenCalledTimes(1);
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(2);
     expect(fireEvent.mouseUp(document.body, { button: 1 })).toBe(true);
     expect(fireEvent(document.body, auxClick(1))).toBe(true);
+  });
+
+  it("a window blur during a handled middle press keeps its mouseup and auxclick prevented", () => {
+    const { getByTestId } = renderReader();
+
+    fireEvent.mouseDown(getByTestId("reading-area"), { button: 1 });
+    fireEvent.blur(window);
+
+    expect(fireEvent.mouseUp(window, { button: 1 })).toBe(false);
+    expect(fireEvent(window, auxClick(1))).toBe(false);
+  });
+
+  it("a middle press that switches to the bookshelf still prevents its mouseup and auxclick", () => {
+    const preloadedState = withView("reader");
+    preloadedState.settings.shortcuts.reader.toggleLoupe = [];
+    preloadedState.settings.shortcuts.global.toggleReaderBookshelf = ["MouseMiddle"];
+    const store = createTestStore(preloadedState);
+    const Wrapper = createTestWrapper({ store });
+    const { getByTestId } = render(
+      <Wrapper>
+        <BothViews />
+      </Wrapper>,
+    );
+
+    fireEvent.mouseDown(getByTestId("reading-area"), { button: 1 });
+    expect(store.getState().view.activeView).toBe("bookshelf");
+
+    expect(fireEvent.mouseUp(window, { button: 1 })).toBe(false);
+    expect(fireEvent(window, auxClick(1))).toBe(false);
   });
 
   describe("over the side pane", () => {

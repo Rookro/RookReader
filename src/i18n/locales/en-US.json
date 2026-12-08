@@ -510,7 +510,7 @@
       "add": "Add a shortcut for {{command}}",
       "reset": "Reset {{command}} to its default",
       "remove-hint": "Press Delete to remove",
-      "owner": "{{command}} ({{group}})",
+      "owner": "{{group}}: {{command}}",
       "groups": {
         "pageTurning": "Page turning",
         "reader": "Reader",
@@ -562,6 +562,7 @@
         "title": "Add a shortcut for {{command}}",
         "region-label": "Shortcut to record",
         "prompt": "Press a key or a mouse button.",
+        "prompt-key": "Press a key.",
         "hint": "Esc cancels, and Tab moves to the buttons.",
         "already-bound": "This is already a shortcut for this command.",
         "held-by": "Used by {{commands}}. Move takes it from them.",

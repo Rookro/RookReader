@@ -13,7 +13,7 @@ import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/se
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { mouseButtonName } from "./combo";
-import { createMouseReleaseGuard, type DispatchContext, dispatchReaderInput } from "./dispatch";
+import { type DispatchContext, dispatchReaderInput, windowMouseReleaseGuard } from "./dispatch";
 import { isButtonTarget } from "./guards";
 import type { ReaderActions, ReaderInputApi } from "./types";
 import { useCommonReaderActions } from "./useCommonReaderActions";
@@ -154,9 +154,8 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchInput({ kind: "key", event: e });
     };
-    const releaseGuard = createMouseReleaseGuard();
     const onMouseDown = (e: MouseEvent) => {
-      releaseGuard.clearHandledMiddle();
+      windowMouseReleaseGuard.clearHandledMiddle();
       const name = mouseButtonName(e.button);
       if (name === null) {
         return;
@@ -168,7 +167,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
         inReadingArea: area?.contains(e.target as Node) ?? false,
       });
       if (handled && name === "MouseMiddle") {
-        releaseGuard.markHandledMiddle();
+        windowMouseReleaseGuard.markHandledMiddle();
       }
     };
     document.addEventListener("focusin", onFocusIn, true);
@@ -177,9 +176,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     window.addEventListener("keydown", onKeyDown);
     // Capture phase: a bound button acts before any component sees, or prevents, the press.
     window.addEventListener("mousedown", onMouseDown, true);
-    window.addEventListener("mouseup", releaseGuard.onMouseUp);
-    window.addEventListener("auxclick", releaseGuard.onAuxClick);
-    window.addEventListener("blur", releaseGuard.clearHandledMiddle);
+    const releaseGuard = windowMouseReleaseGuard.hold();
     return () => {
       keyboardFocusedRef.current = null;
       document.removeEventListener("focusin", onFocusIn, true);
@@ -187,9 +184,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown, true);
-      window.removeEventListener("mouseup", releaseGuard.onMouseUp);
-      window.removeEventListener("auxclick", releaseGuard.onAuxClick);
-      window.removeEventListener("blur", releaseGuard.clearHandledMiddle);
+      releaseGuard();
     };
   }, [activeView, dispatchInput]);
 

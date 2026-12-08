@@ -1,8 +1,8 @@
-import { debug, error } from "@tauri-apps/plugin-log";
+import { debug, error, warn } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, useEffect } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DirEntry } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
 import { type RootState, useAppSelector } from "../../../../store/store";
@@ -1018,6 +1018,78 @@ describe("FileNavigator", () => {
 
         expect(listbox()).toHaveFocus();
         expect(activeOption()).toBe(screen.getByRole("option", { name: "p.zip" }));
+      });
+
+      it("home logs a failed home folder lookup and goes nowhere", async () => {
+        const { homeDir } = await import("@tauri-apps/api/path");
+        vi.mocked(homeDir).mockRejectedValueOnce(new Error("no home"));
+        const unhandled = vi.fn();
+        process.on("unhandledRejection", unhandled);
+        onTestFinished(() => {
+          process.off("unhandledRejection", unhandled);
+        });
+        renderInPane(withCommands(inFolder("/dir", [file("x.zip")])));
+
+        await user.keyboard("{F6}{Alt>}{Home}{/Alt}");
+        await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("no home")));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      });
+
+      it("home does not pull the focus back once it has left the pane", async () => {
+        const { homeDir } = await import("@tauri-apps/api/path");
+        let resolveHome: (path: string) => void = () => {};
+        vi.mocked(homeDir).mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveHome = resolve;
+          }),
+        );
+        const { store } = renderInPane(withCommands(inFolder("/dir", [file("x.zip")])));
+
+        await user.keyboard("{F6}{Alt>}{Home}{/Alt}");
+        await user.keyboard("{Escape}");
+        expect(listbox()).not.toHaveFocus();
+        await act(async () => resolveHome("/mock/home"));
+        await waitFor(() =>
+          expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/mock/home" }),
+        );
+        finishLoad(store, "/mock/home", [file("p.zip")]);
+
+        expect(listbox()).not.toHaveFocus();
+      });
+
+      it("back at the start of the history leaves a half-typed path", async () => {
+        renderInPane(twoFolders(0));
+
+        await user.click(pathBox());
+        await user.keyboard("/typed");
+        await user.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+
+        expect(pathBox()).toHaveValue("/a/typed");
+      });
+
+      it("forward at the end of the history leaves a half-typed path", async () => {
+        renderInPane(twoFolders(1));
+
+        await user.click(pathBox());
+        await user.keyboard("/typed");
+        await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
+
+        expect(pathBox()).toHaveValue("/b/typed");
+      });
+
+      it("parent folder at the root leaves a half-typed path", async () => {
+        renderInPane(withCommands(inFolder("/", [file("x.zip")])));
+
+        await user.click(pathBox());
+        await user.keyboard("typed");
+        await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+        expect(pathBox()).toHaveValue("/typed");
       });
 
       it("refresh keeps the current row and does not submit a half-typed path", async () => {

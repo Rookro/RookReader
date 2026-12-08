@@ -53,6 +53,16 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
+  it("prevents the default of the Escape that cancels it, so the window does not act on it too", () => {
+    renderWithProviders(<ConfirmDialog {...defaultProps} />);
+
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    screen.getByRole("button", { name: "Cancel" }).dispatchEvent(esc);
+
+    expect(esc.defaultPrevented).toBe(true);
+    expect(defaultProps.onCancel).toHaveBeenCalledOnce();
+  });
+
   it("should render nothing when closed", () => {
     renderWithProviders(<ConfirmDialog {...defaultProps} open={false} />);
 

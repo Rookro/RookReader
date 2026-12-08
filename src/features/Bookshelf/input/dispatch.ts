@@ -1,8 +1,9 @@
 import { type Binding, findAction } from "../../BookReader/input/bindings";
-import { type Combo, comboOf } from "../../BookReader/input/combo";
+import { comboOf } from "../../BookReader/input/combo";
 import type { ActionSource } from "../../BookReader/input/dispatch";
 import {
   cannotTypeText,
+  isBare,
   isButtonTarget,
   isComposing,
   isModalOpen,
@@ -29,8 +30,6 @@ const FROM_TEXT_FIELDS: ReadonlySet<BookshelfAction> = new Set<BookshelfAction>(
   "focusSearch",
   "openSettings",
 ]);
-
-const isBare = (combo: Combo): boolean => !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
 
 /**
  * Runs the bookshelf's window-level binding for a key. Nothing acts while a modal is open, during

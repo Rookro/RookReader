@@ -14,6 +14,7 @@ import {
 import { type Combo, comboOf, mouseButtonName } from "./combo";
 import {
   cannotTypeText,
+  isBare,
   isButtonTarget,
   isComposing,
   isModalOpen,
@@ -97,7 +98,21 @@ const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>
   "previousArea",
 ]);
 
-const isBare = (combo: Combo): boolean => !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
+// Side-pane actions that may act from a side-pane text field, on a combo that cannot type.
+const SIDE_PANE_FROM_TEXT_FIELDS: ReadonlySet<SidePaneAction> = new Set<SidePaneAction>([
+  "openSettings",
+  "returnToReader",
+  "nextArea",
+  "previousArea",
+  "nextSidePanel",
+  "previousSidePanel",
+  "fileNavigatorParentFolder",
+  "fileNavigatorHome",
+  "fileNavigatorBack",
+  "fileNavigatorForward",
+  "fileNavigatorRefresh",
+  "fileNavigatorFocusPath",
+]);
 
 const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
   const { direction, reader, common } = ctx;
@@ -169,7 +184,7 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
   }
   if (
     isTextEntryTarget(event.target) &&
-    (action === "toggleReaderBookshelf" ||
+    (!SIDE_PANE_FROM_TEXT_FIELDS.has(action) ||
       !cannotTypeText(combo, event) ||
       // A bare Esc in a field is left to the field, then to returnToReader.
       (isFileNavigatorCommand(action) && combo.key === "Escape" && isBare(combo)))
@@ -177,6 +192,7 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
     return false;
   }
   event.preventDefault();
+  // No side-pane action runs again while its key is held.
   if (event.repeat) {
     return true;
   }
@@ -318,7 +334,7 @@ const isSideButton = (e: MouseEvent): boolean => {
  * for the side buttons; on these the webview navigates back or forward, follows a link, pastes
  * (Linux) or starts autoscroll. The presses themselves are handled on `mousedown`, which calls
  * `clearHandledMiddle()` before it dispatches and `markHandledMiddle()` once a middle press is
- * handled; `blur` clears the mark too.
+ * handled, so the next press resets the mark.
  *
  * @returns The mark's controls and the `mouseup` / `auxclick` listeners, which accept events from
  *   an iframe's realm.
@@ -354,4 +370,34 @@ export const createMouseReleaseGuard = (): {
       }
     },
   };
+};
+
+const windowGuard = createMouseReleaseGuard();
+let windowGuardHolders = 0;
+
+/**
+ * The top window's release guard, shared by the reader and the bookshelf: a press that switches
+ * the view is released after the other view's listeners replace its own.
+ */
+export const windowMouseReleaseGuard = {
+  markHandledMiddle: windowGuard.markHandledMiddle,
+  clearHandledMiddle: windowGuard.clearHandledMiddle,
+  /**
+   * Keeps the guard's `mouseup` and `auxclick` listeners on `window` until every holder has
+   * released them.
+   *
+   * @returns The release.
+   */
+  hold: (): (() => void) => {
+    if (windowGuardHolders++ === 0) {
+      window.addEventListener("mouseup", windowGuard.onMouseUp);
+      window.addEventListener("auxclick", windowGuard.onAuxClick);
+    }
+    return () => {
+      if (--windowGuardHolders === 0) {
+        window.removeEventListener("mouseup", windowGuard.onMouseUp);
+        window.removeEventListener("auxclick", windowGuard.onAuxClick);
+      }
+    };
+  },
 };

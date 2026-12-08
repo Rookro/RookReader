@@ -249,17 +249,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           alignItems: "center",
         }}
       >
-        <Tooltip
-          title={
-            toggleShelf.key
-              ? t("common.shortcut-tooltip", {
-                  label: t("bookshelf.return-to-reader"),
-                  key: toggleShelf.key,
-                })
-              : t("bookshelf.return-to-reader")
-          }
-          color="primary"
-        >
+        <Tooltip title={toggleShelf.tooltip(t("bookshelf.return-to-reader"))} color="primary">
           <IconButton
             onClick={handleReturnToReaderClicked}
             aria-label={t("bookshelf.return-to-reader-label")}

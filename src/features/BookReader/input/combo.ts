@@ -1,4 +1,4 @@
-/** A key or mouse button with its modifiers, in the loupe's notation. */
+/** A key or mouse button with its modifiers, as the shortcut notation names them. */
 export interface Combo {
   key: string;
   ctrl: boolean;
@@ -67,7 +67,7 @@ export const NON_BINDABLE_KEYS: ReadonlySet<string> = new Set([
  * `" "` → `"Space"`, one ASCII letter `a`-`z` → upper case, anything else unchanged.
  *
  * @param key - A `KeyboardEvent.key` or the key part of a notation.
- * @returns The key in the loupe's notation.
+ * @returns The key in the shortcut notation.
  */
 export const normalizeKey = (key: string): string => {
   if (key === " ") {
@@ -126,15 +126,6 @@ export const comboToNotation = (combo: Combo): string =>
     ...(combo.meta ? ["Meta"] : []),
     combo.key,
   ].join("+");
-
-/**
- * Whether a notation is a mouse button, with or without modifiers.
- *
- * @param notation - A key or button combo.
- * @returns True when its key is a bindable mouse button.
- */
-export const isMouseNotation = (notation: string): boolean =>
-  parseCombo(notation)?.key.startsWith("Mouse") ?? false;
 
 /**
  * 1 → `MouseMiddle`, 3 → `MouseBack`, 4 → `MouseForward`, otherwise null.

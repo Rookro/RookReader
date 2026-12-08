@@ -14,7 +14,7 @@ import { useAppDispatch, useAppSelector, useAppStore } from "../../store/store";
 import { isSyntheticKeyEvent } from "../../utils/syntheticKeyEvent";
 import { openSettingsWindow } from "../../utils/WindowOpener";
 import { comboOf, mouseButtonName } from "../BookReader/input/combo";
-import { type ActionSource, createMouseReleaseGuard } from "../BookReader/input/dispatch";
+import { type ActionSource, windowMouseReleaseGuard } from "../BookReader/input/dispatch";
 import { isButtonTarget } from "../BookReader/input/guards";
 import { setActiveView } from "../MainView/slice";
 import { selectBookshelfBindings } from "../Shortcuts/selectors";
@@ -202,6 +202,10 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
         notify();
       }
     };
+    // The element focused by the keyboard, whose Space and Enter are left to it when a button.
+    let keyboardFocused: Element | null = document.activeElement?.matches(":focus-visible")
+      ? document.activeElement
+      : null;
     const onPointerDownCapture = (e: PointerEvent) => {
       const focused = keyboardFocused;
       keyboardFocused = null;
@@ -219,10 +223,6 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       setIsKeyboardInUse(false);
       notify();
     };
-    // The element focused by the keyboard, whose Space and Enter are left to it when a button.
-    let keyboardFocused: Element | null = document.activeElement?.matches(":focus-visible")
-      ? document.activeElement
-      : null;
     const onFocusIn = (e: FocusEvent) => {
       keyboardFocused =
         e.target instanceof Element && e.target.matches(":focus-visible") ? e.target : null;
@@ -254,15 +254,14 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchBookshelfKey(e, ctx);
     };
-    const releaseGuard = createMouseReleaseGuard();
     const onMouseDown = (e: MouseEvent) => {
-      releaseGuard.clearHandledMiddle();
+      windowMouseReleaseGuard.clearHandledMiddle();
       const name = mouseButtonName(e.button);
       if (name === null) {
         return;
       }
       if (dispatchBookshelfButton(e, ctx) && name === "MouseMiddle") {
-        releaseGuard.markHandledMiddle();
+        windowMouseReleaseGuard.markHandledMiddle();
       }
     };
     window.addEventListener("keydown", onKeyDownCapture, true);
@@ -273,9 +272,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
     window.addEventListener("keydown", onKeyDown);
     // Capture phase: a bound button acts before any component sees, or prevents, the press.
     window.addEventListener("mousedown", onMouseDown, true);
-    window.addEventListener("mouseup", releaseGuard.onMouseUp);
-    window.addEventListener("auxclick", releaseGuard.onAuxClick);
-    window.addEventListener("blur", releaseGuard.clearHandledMiddle);
+    const releaseGuard = windowMouseReleaseGuard.hold();
     return () => {
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("pointerdown", onPointerDownCapture, true);
@@ -284,9 +281,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       document.removeEventListener("focusout", onFocusOut, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown, true);
-      window.removeEventListener("mouseup", releaseGuard.onMouseUp);
-      window.removeEventListener("auxclick", releaseGuard.onAuxClick);
-      window.removeEventListener("blur", releaseGuard.clearHandledMiddle);
+      releaseGuard();
     };
   }, [isActive, bindings, dispatch, cycleArea, focusArea, goToReadingBook, t]);
 

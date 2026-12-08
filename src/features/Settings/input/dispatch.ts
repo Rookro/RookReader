@@ -1,8 +1,9 @@
 import type { SettingsWindowCommand } from "../../../types/AppSettings";
 import { type Binding, findAction } from "../../BookReader/input/bindings";
-import { type Combo, comboOf } from "../../BookReader/input/combo";
+import { comboOf } from "../../BookReader/input/combo";
 import {
   cannotTypeText,
+  isBare,
   isButtonTarget,
   isComposing,
   isModalOpen,
@@ -19,8 +20,6 @@ export interface SettingsKeyContext {
   run: { stepTab: (step: 1 | -1) => void; close: () => void };
 }
 
-const isBare = (combo: Combo): boolean => !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
-
 const isCheckboxTarget = (target: EventTarget | null): boolean =>
   target instanceof HTMLInputElement && target.type === "checkbox";
 
@@ -28,8 +27,7 @@ const isCheckboxTarget = (target: EventTarget | null): boolean =>
  * Runs the settings window's binding for a key. Nothing acts while a modal is open, during IME
  * composition, or when a component already handled the key. From a text field only a combo that
  * cannot type acts. Bare `Space` and `Enter` on a button or tab, and bare `Space` on a switch,
- * are left to it. A handled key gets `preventDefault()`,
- * and a held key acts once.
+ * are left to it. A handled key gets `preventDefault()`, and a held key acts once.
  *
  * @param event - The keydown event.
  * @param ctx - Pending-edit hook and actions.

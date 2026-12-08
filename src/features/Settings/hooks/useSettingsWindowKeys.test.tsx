@@ -43,7 +43,7 @@ describe("useSettingsWindowKeys", () => {
     expect(stepTab).toHaveBeenCalledWith(1);
   });
 
-  it("leaves bare Space and Enter to a keyboard-focused button and a switch", () => {
+  it("leaves bare Space and Enter to a focused button and bare Space to a switch", () => {
     render(vi.fn(), ["Ctrl+Tab"], ["Space", "Enter"]);
     const button = screen.getByRole("button");
     button.focus();

@@ -3,11 +3,11 @@ import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ConfirmDialog from "../../../../components/ui/ConfirmDialog";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
-import type { ShortcutScope, ShortcutsPatch } from "../../../../types/AppSettings";
+import type { ShortcutsPatch } from "../../../../types/AppSettings";
 import { selectResolvedShortcuts } from "../../../Shortcuts/selectors";
 import {
-  type CommandOf,
   isDefault,
+  listOf,
   RESET_ALL_PATCH,
   removeBindingPatch,
   resetCommandPatch,
@@ -17,68 +17,13 @@ import { updateSettings } from "../../slice";
 import SettingsPanel from "../SettingsPanel";
 import ShortcutCaptureDialog from "./ShortcutCaptureDialog";
 import ShortcutRow, { shortcutControlId } from "./ShortcutRow";
-import { commandLabel, commandList } from "./shortcutLabels";
+import { commandLabel, commandList, SHORTCUT_GROUPS, type ShortcutGroup } from "./shortcutLabels";
 
-type Group = {
-  [S in ShortcutScope]: {
-    id: "pageTurning" | S;
-    scope: S;
-    commands: readonly CommandOf<S>[];
-  };
-}[ShortcutScope];
+// The group pairs each command with its scope, which the union type cannot follow.
+const refsOf = (group: ShortcutGroup): ShortcutRef[] =>
+  group.commands.map((command) => ({ scope: group.scope, command }) as ShortcutRef);
 
-const GROUPS: readonly Group[] = [
-  {
-    id: "pageTurning",
-    scope: "reader",
-    commands: ["pageLeft", "pageRight", "nextPage", "previousPage", "firstPage", "lastPage"],
-  },
-  {
-    id: "reader",
-    scope: "reader",
-    commands: [
-      "toggleSpread",
-      "shiftSpread",
-      "toggleDirection",
-      "toggleBookmark",
-      "toggleSidePane",
-      "historyBack",
-      "historyForward",
-      "toggleLoupe",
-    ],
-  },
-  {
-    id: "sidePane",
-    scope: "sidePane",
-    commands: [
-      "returnToReader",
-      "nextSidePanel",
-      "previousSidePanel",
-      "fileNavigatorParentFolder",
-      "fileNavigatorHome",
-      "fileNavigatorBack",
-      "fileNavigatorForward",
-      "fileNavigatorRefresh",
-      "fileNavigatorFocusPath",
-    ],
-  },
-  { id: "bookshelf", scope: "bookshelf", commands: ["focusSearch", "goToReadingBook"] },
-  {
-    id: "global",
-    scope: "global",
-    commands: ["toggleReaderBookshelf", "openSettings", "nextArea", "previousArea"],
-  },
-  {
-    id: "settingsWindow",
-    scope: "settingsWindow",
-    commands: ["nextTab", "previousTab", "close", "closeNow"],
-  },
-];
-
-const FIRST_ROW: ShortcutRef = { scope: GROUPS[0].scope, command: GROUPS[0].commands[0] };
-
-const refsOf = (group: Group): ShortcutRef[] =>
-  group.commands.map((command) => ({ scope: group.scope, command }));
+const FIRST_ROW: ShortcutRef = refsOf(SHORTCUT_GROUPS[0])[0];
 
 const sameRef = (a: ShortcutRef, b: ShortcutRef): boolean =>
   a.scope === b.scope && a.command === b.command;
@@ -87,7 +32,7 @@ const sameRef = (a: ShortcutRef, b: ShortcutRef): boolean =>
 const holdersIn = (patch: ShortcutsPatch, ref: ShortcutRef): ShortcutRef[] =>
   Object.entries(patch).flatMap(([scope, commands]) =>
     Object.keys(commands ?? {})
-      .map((command) => ({ scope: scope as ShortcutScope, command }))
+      .map((command) => ({ scope, command }) as ShortcutRef)
       .filter((holder) => !sameRef(holder, ref)),
   );
 
@@ -124,11 +69,8 @@ export default function ShortcutsSettings() {
     setFocusRequest(focusAfter(updateSettings.fulfilled.match(result)));
   };
 
-  const listOf = (ref: ShortcutRef): readonly string[] =>
-    (resolved[ref.scope] as Readonly<Record<string, readonly string[]>>)[ref.command];
-
   const remove = (ref: ShortcutRef, index: number) => {
-    const list = listOf(ref);
+    const list = listOf(resolved, ref);
     void apply(removeBindingPatch(resolved, ref, list[index]), (saved) => {
       if (!saved || index < list.length - 1) {
         return shortcutControlId(ref, index);
@@ -147,7 +89,7 @@ export default function ShortcutsSettings() {
     }
   };
 
-  const isAllDefault = GROUPS.flatMap(refsOf).every((ref) => isDefault(resolved, ref));
+  const isAllDefault = SHORTCUT_GROUPS.flatMap(refsOf).every((ref) => isDefault(resolved, ref));
 
   return (
     <SettingsPanel
@@ -162,7 +104,7 @@ export default function ShortcutsSettings() {
         </Button>
       }
     >
-      {GROUPS.map((group) => (
+      {SHORTCUT_GROUPS.map((group) => (
         <List key={group.id} aria-labelledby={`shortcuts-group-${group.id}`}>
           <ListSubheader disableSticky color="primary">
             <span id={`shortcuts-group-${group.id}`}>
@@ -179,7 +121,7 @@ export default function ShortcutsSettings() {
               {index > 0 && <Divider />}
               <ShortcutRow
                 shortcut={ref}
-                bindings={listOf(ref)}
+                bindings={listOf(resolved, ref)}
                 isDefault={isDefault(resolved, ref)}
                 disabled={pending}
                 onAdd={() => setCaptureTarget(ref)}

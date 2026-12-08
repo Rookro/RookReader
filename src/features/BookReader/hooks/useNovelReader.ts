@@ -11,7 +11,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { mouseButtonName } from "../input/combo";
-import { createMouseReleaseGuard } from "../input/dispatch";
+import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
@@ -323,6 +323,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         const releaseGuard = createMouseReleaseGuard();
         doc.addEventListener("mousedown", (ev: MouseEvent) => {
           releaseGuard.clearHandledMiddle();
+          windowMouseReleaseGuard.clearHandledMiddle();
           const name = mouseButtonName(ev.button);
           if (name === null) {
             return;
@@ -332,8 +333,10 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
             event: ev,
             inReadingArea: true,
           });
+          // The window's guard too: a press that switches the view is released outside the book.
           if (handled && name === "MouseMiddle") {
             releaseGuard.markHandledMiddle();
+            windowMouseReleaseGuard.markHandledMiddle();
           }
         });
         // The book's pointer events do not reach the window, where the side pane listens.

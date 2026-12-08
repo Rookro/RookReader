@@ -510,7 +510,7 @@
       "add": "{{command}}にショートカットを追加",
       "reset": "{{command}}を既定に戻す",
       "remove-hint": "Delete キーで削除",
-      "owner": "{{command}}（{{group}}）",
+      "owner": "{{group}}：{{command}}",
       "groups": {
         "pageTurning": "ページめくり",
         "reader": "リーダー",
@@ -562,6 +562,7 @@
         "title": "{{command}}にショートカットを追加",
         "region-label": "記録するショートカット",
         "prompt": "キーかマウスボタンを押してください。",
+        "prompt-key": "キーを押してください。",
         "hint": "Esc でキャンセル、Tab でボタンに移動します。",
         "already-bound": "このコマンドには既にこのショートカットが設定されています。",
         "held-by": "{{commands}}で使われています。「移動」でこちらに移します。",

@@ -14,11 +14,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ShortcutsPatch } from "../../../../types/AppSettings";
 import { mouseButtonName } from "../../../BookReader/input/combo";
-import { isComposing } from "../../../BookReader/input/guards";
+import { isBareEscape, isComposing } from "../../../BookReader/input/guards";
 import { displayCombo } from "../../../Shortcuts/keyDisplay";
 import {
   addBindingPatch,
   findCollisions,
+  listOf,
+  MOUSE_SCOPES,
   type ResolvedShortcuts,
   type ShortcutRef,
 } from "../../../Shortcuts/shortcuts";
@@ -36,9 +38,6 @@ export interface ShortcutCaptureDialogProps {
   /** Called when the dialog is dismissed. */
   onCancel: () => void;
 }
-
-const isBare = (e: React.KeyboardEvent): boolean =>
-  !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
 
 /**
  * Records a key or mouse button for a command. Mount it only while open: it prevents the mouse
@@ -101,7 +100,7 @@ export default function ShortcutCaptureDialog({
     }
     const result = captureInput(e.nativeEvent, target.scope);
     if (!result) {
-      if (e.key === "Escape" && isBare(e)) {
+      if (isBareEscape(e)) {
         e.preventDefault();
       }
       return;
@@ -129,10 +128,7 @@ export default function ShortcutCaptureDialog({
     onCancel();
   };
 
-  const own = (resolved[target.scope] as Readonly<Record<string, readonly string[]>>)[
-    target.command
-  ];
-  const alreadyBound = recorded !== null && own.includes(recorded);
+  const alreadyBound = recorded !== null && listOf(resolved, target).includes(recorded);
   const owners =
     recorded === null || alreadyBound
       ? []
@@ -165,7 +161,11 @@ export default function ShortcutCaptureDialog({
           }}
         >
           {recorded === null ? (
-            <Typography color="text.secondary">{t("settings.shortcuts.capture.prompt")}</Typography>
+            <Typography color="text.secondary">
+              {MOUSE_SCOPES.has(target.scope)
+                ? t("settings.shortcuts.capture.prompt")
+                : t("settings.shortcuts.capture.prompt-key")}
+            </Typography>
           ) : (
             <Chip label={displayCombo(recorded, t)} />
           )}
@@ -173,19 +173,26 @@ export default function ShortcutCaptureDialog({
         <Typography variant="caption" color="text.secondary">
           {t("settings.shortcuts.capture.hint")}
         </Typography>
-        {mouseRefused && (
-          <Typography variant="body2">{t("settings.shortcuts.capture.mouse-scope")}</Typography>
-        )}
-        {alreadyBound && (
-          <Typography variant="body2">{t("settings.shortcuts.capture.already-bound")}</Typography>
-        )}
-        {owners.length > 0 && (
-          <Typography variant="body2">
-            {t("settings.shortcuts.capture.held-by", {
-              commands: commandList(t, i18n.language, owners),
-            })}
-          </Typography>
-        )}
+        {/* Always mounted: a live region added together with its text is not announced. */}
+        <Box
+          role="status"
+          aria-live="polite"
+          sx={{ display: "flex", flexDirection: "column", gap: 1 }}
+        >
+          {mouseRefused && (
+            <Typography variant="body2">{t("settings.shortcuts.capture.mouse-scope")}</Typography>
+          )}
+          {alreadyBound && (
+            <Typography variant="body2">{t("settings.shortcuts.capture.already-bound")}</Typography>
+          )}
+          {owners.length > 0 && (
+            <Typography variant="body2">
+              {t("settings.shortcuts.capture.held-by", {
+                commands: commandList(t, i18n.language, owners),
+              })}
+            </Typography>
+          )}
+        </Box>
         {recorded !== null && listKeyWarning(target.scope, recorded) && (
           <Alert severity="warning">{t("settings.shortcuts.capture.list-key-warning")}</Alert>
         )}

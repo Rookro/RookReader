@@ -1,4 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
+import { warn } from "@tauri-apps/plugin-log";
 import { useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import {
@@ -10,8 +11,11 @@ import {
 
 /** The File Navigator's moves through its folder history, shared by the buttons and the keys. */
 export interface FileNavigatorNavigation {
-  /** Awaits the home folder, clears the search and loads the folder. */
-  goHome: () => Promise<void>;
+  /**
+   * Awaits the home folder, clears the search and loads the folder; resolves `false` when the home
+   * folder could not be read, which is logged.
+   */
+  goHome: () => Promise<boolean>;
   /** Moves back and loads that folder at once; `false` at the start of the history. */
   goBack: () => boolean;
   /** Moves forward and loads that folder at once; `false` at the end of the history. */
@@ -31,9 +35,16 @@ export const useFileNavigatorCommands = (): FileNavigatorNavigation => {
   const store = useAppStore();
 
   const goHome = useCallback(async () => {
-    const dirPath = homeDirectory || (await homeDir());
+    let dirPath: string;
+    try {
+      dirPath = homeDirectory || (await homeDir());
+    } catch (e) {
+      warn(`Failed to get the home directory. Error: ${e}.`);
+      return false;
+    }
     dispatch(setSearchText(""));
     dispatch(loadDirectory({ dirPath }));
+    return true;
   }, [dispatch, homeDirectory]);
 
   // Moving the history alone leaves the listing to a later effect, so the target is loaded here:

@@ -122,16 +122,7 @@ export default function ReaderToolbar() {
 
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
-      <Tooltip
-        title={
-          toggleShelf.key
-            ? t("common.shortcut-tooltip", {
-                label: t("book-reader.move-to-bookshelf"),
-                key: toggleShelf.key,
-              })
-            : t("book-reader.move-to-bookshelf")
-        }
-      >
+      <Tooltip title={toggleShelf.tooltip(t("book-reader.move-to-bookshelf"))}>
         <IconButton
           onClick={handleLibraryClicked}
           aria-label="library"

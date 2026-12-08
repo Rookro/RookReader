@@ -689,7 +689,8 @@ fn migrate_loupe_key(root: &mut Map<String, Value>, rows: &mut [Row]) {
 }
 
 /// The canonical form of a toggle key the old loupe setting stored, or `None` when it cannot
-/// be carried over. The old capture upper-cased every single character.
+/// be carried over. The old capture upper-cased every single character; with Shift held, the
+/// upper-case key is what the runtime reads.
 fn legacy_combo(old: &str) -> Option<String> {
     let combo = canonicalize_combo(old)?;
     let (held, key) = split_combo(&combo)?;
@@ -697,9 +698,10 @@ fn legacy_combo(old: &str) -> Option<String> {
     if key == "SS" {
         return None;
     }
+    let [_, _, shift, _] = held;
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
-        (Some(c), None) if !c.is_ascii() && c.is_uppercase() => {
+        (Some(c), None) if !shift && !c.is_ascii() && c.is_uppercase() => {
             Some(join_combo(held, &c.to_lowercase().to_string()))
         }
         _ => Some(combo),
@@ -1156,6 +1158,14 @@ mod tests {
     fn migrate_loupe_non_ascii_upper() {
         let healed = migrate(json!("Ü"), json!({}));
         assert_eq!(healed["reader"], json!({ "toggleLoupe": ["ü"] }));
+        let healed = migrate(json!("Ctrl+Ü"), json!({}));
+        assert_eq!(healed["reader"], json!({ "toggleLoupe": ["Ctrl+ü"] }));
+    }
+
+    #[test]
+    fn migrate_loupe_non_ascii_upper_with_shift_kept() {
+        let healed = migrate(json!("Shift+Ü"), json!({}));
+        assert_eq!(healed["reader"], json!({ "toggleLoupe": ["Shift+Ü"] }));
     }
 
     #[test]

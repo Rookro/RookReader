@@ -263,14 +263,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
         )}
         {/* describeChild: the span must not be named; the button has its own name. */}
         <Tooltip
-          title={
-            goToReading.key
-              ? t("common.shortcut-tooltip", {
-                  label: t("bookshelf.go-to-reading-book-tooltip"),
-                  key: goToReading.key,
-                })
-              : t("bookshelf.go-to-reading-book-tooltip")
-          }
+          title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
           describeChild
         >
           {/* A disabled button gets no pointer events, so the span shows the tooltip. */}

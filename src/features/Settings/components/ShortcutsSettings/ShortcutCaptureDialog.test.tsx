@@ -58,6 +58,16 @@ describe("ShortcutCaptureDialog", () => {
     expect(region().tagName).not.toBe("INPUT");
   });
 
+  it("asks for a key or a mouse button where mouse buttons can be bound", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    expect(within(region()).getByText("Press a key or a mouse button.")).toBeInTheDocument();
+  });
+
+  it("asks only for a key where mouse buttons cannot be bound", () => {
+    open({ scope: "sidePane", command: "fileNavigatorHome" });
+    expect(within(region()).getByText("Press a key.")).toBeInTheDocument();
+  });
+
   it("moves focus to the buttons on a bare Tab without recording it", async () => {
     open({ scope: "reader", command: "toggleBookmark" });
     fireEvent.keyDown(region(), { key: "j" });
@@ -127,7 +137,7 @@ describe("ShortcutCaptureDialog", () => {
   it("names the one command that holds the key and moves it", async () => {
     open({ scope: "reader", command: "toggleBookmark" });
     fireEvent.keyDown(region(), { key: "F6" });
-    expect(screen.getByText(/Next area \(Everywhere\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Everywhere: Next area/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Move" }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith({
@@ -136,14 +146,20 @@ describe("ShortcutCaptureDialog", () => {
     });
   });
 
+  it("names a page command's holder under Page turning", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    fireEvent.keyDown(region(), { key: "PageDown" });
+    expect(screen.getByText(/Page turning: Next page/)).toBeInTheDocument();
+  });
+
   it("names every command that holds the key and moves it from all of them", async () => {
     open(
       { scope: "global", command: "openSettings" },
       { reader: { toggleBookmark: ["J"] }, sidePane: { fileNavigatorHome: ["J"] } },
     );
     fireEvent.keyDown(region(), { key: "j" });
-    expect(screen.getByText(/Toggle bookmark \(Reader\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Home folder \(File Navigator\) \(Side pane\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Reader: Toggle bookmark/)).toBeInTheDocument();
+    expect(screen.getByText(/Side pane: Home folder \(File Navigator\)/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Move" }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith({
@@ -151,6 +167,16 @@ describe("ShortcutCaptureDialog", () => {
       sidePane: { fileNavigatorHome: null },
       global: { openSettings: ["Ctrl+,", "J"] },
     });
+  });
+
+  it("announces the notes in a live region that is there before any input", () => {
+    open({ scope: "reader", command: "toggleBookmark" });
+    const notes = screen.getByRole("status");
+    expect(notes).toHaveAttribute("aria-live", "polite");
+    expect(notes).toBeEmptyDOMElement();
+
+    fireEvent.keyDown(region(), { key: "F6" });
+    expect(within(notes).getByText(/Used by/)).toBeInTheDocument();
   });
 
   it("replaces the recorded key with the next one", () => {

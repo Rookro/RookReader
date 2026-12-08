@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
@@ -486,6 +486,7 @@ describe("BookGrid focus ring", () => {
     fireEvent.keyDown(grid, { key: "Home" }); // A
     const outside = document.createElement("button");
     document.body.appendChild(outside);
+    onTestFinished(() => outside.remove());
     act(() => outside.focus());
 
     fireEvent.pointerDown(screen.getByAltText("C"), { button: 3 });
@@ -494,7 +495,6 @@ describe("BookGrid focus ring", () => {
     act(() => grid.focus());
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(onBookSelect).toHaveBeenCalledWith(books[0]);
-    outside.remove();
   });
 
   it("the ring appears after a key and disappears when focus leaves the grid", () => {

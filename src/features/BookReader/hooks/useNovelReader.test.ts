@@ -7,10 +7,11 @@ import {
 import { Paginator } from "foliate-js/paginator.js";
 import { type Book, makeBook, type View } from "foliate-js/view.js";
 import { createElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readNovelFile } from "../../../bindings/binaryApi";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import { windowMouseReleaseGuard } from "../input/dispatch";
 import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ReaderActions } from "../input/types";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
@@ -648,6 +649,20 @@ describe("useNovelReader", () => {
 
     dispatchInput.mockReturnValueOnce(false);
     expect(press()).toEqual([false, false]);
+  });
+
+  it("a handled middle press in the book also prevents its release outside the book", async () => {
+    onTestFinished(windowMouseReleaseGuard.hold());
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    dispatchInput.mockReturnValueOnce(true);
+    mockDoc.dispatchEvent(new MouseEvent("mousedown", { button: 1, cancelable: true }));
+    const up = new MouseEvent("mouseup", { button: 1, cancelable: true });
+    window.dispatchEvent(up);
+
+    expect(up.defaultPrevented).toBe(true);
   });
 
   it("should handle navigation failures and log errors", async () => {

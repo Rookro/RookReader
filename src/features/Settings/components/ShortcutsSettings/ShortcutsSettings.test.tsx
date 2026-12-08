@@ -140,7 +140,7 @@ describe("ShortcutsSettings", () => {
 
     await user.click(resetButton("Next page"));
     const dialog = screen.getByRole("dialog", { name: "Reset Next page?" });
-    expect(within(dialog).getByText(/Toggle bookmark \(Reader\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Reader: Toggle bookmark/)).toBeInTheDocument();
     expect(setSettingsPatches()).toEqual([]);
 
     await user.click(within(dialog).getByRole("button", { name: "Reset" }));

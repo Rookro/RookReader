@@ -129,7 +129,8 @@ export default function FileListViewer() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const pathInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
-  const { isKeyboardInPane, returnToReader, requestPanelFocus } = useSidePaneFocus();
+  const { isKeyboardInPane, isKeyboardInPaneNow, returnToReader, requestPanelFocus } =
+    useSidePaneFocus();
   // What the list last scrolled for, or found the open book missing for; see the scroll effect.
   const scrolledFor = useRef<string | null>(null);
   // Set with the focus request of a keyboard folder move, whose row runs after the list paints.
@@ -182,24 +183,28 @@ export default function FileListViewer() {
     [dispatch, history, historyIndex, requestPanelFocus],
   );
 
-  const leaveFolder = useCallback(async () => {
-    const current = history[historyIndex];
-    let parent: string;
-    let left: string;
-    try {
-      parent = await dirname(current);
-      left = await basename(current);
-    } catch {
-      // At the root, or a path that names no folder.
-      return;
-    }
-    if (!parent || parent === current) {
-      return;
-    }
-    dispatch(loadDirectory({ dirPath: parent }));
-    setFolderTarget({ dirPath: parent, rowKey: left });
-    requestPanelFocus({ rowKey: left });
-  }, [dispatch, history, historyIndex, requestPanelFocus]);
+  const leaveFolder = useCallback(
+    async (beforeLeave?: () => void) => {
+      const current = history[historyIndex];
+      let parent: string;
+      let left: string;
+      try {
+        parent = await dirname(current);
+        left = await basename(current);
+      } catch {
+        // At the root, or a path that names no folder.
+        return;
+      }
+      if (!parent || parent === current) {
+        return;
+      }
+      beforeLeave?.();
+      dispatch(loadDirectory({ dirPath: parent }));
+      setFolderTarget({ dirPath: parent, rowKey: left });
+      requestPanelFocus({ rowKey: left });
+    },
+    [dispatch, history, historyIndex, requestPanelFocus],
+  );
 
   // The search field while a search hides every entry, so that it can be changed.
   const focusEmptyTarget = () => {
@@ -242,12 +247,13 @@ export default function FileListViewer() {
   };
   const commands = {
     fileNavigatorParentFolder: () => {
-      revertPath();
-      leaveFolder();
+      leaveFolder(revertPath);
     },
     fileNavigatorHome: async () => {
       revertPath();
-      await goHome();
+      if (!(await goHome()) || !isKeyboardInPaneNow()) {
+        return;
+      }
       if (store.getState().fileNavigator.isLoading) {
         requestPanelFocus("first");
       } else {
@@ -256,14 +262,14 @@ export default function FileListViewer() {
       }
     },
     fileNavigatorBack: () => {
-      revertPath();
       if (goBack()) {
+        revertPath();
         requestPanelFocus("first");
       }
     },
     fileNavigatorForward: () => {
-      revertPath();
       if (goForward()) {
+        revertPath();
         requestPanelFocus("first");
       }
     },

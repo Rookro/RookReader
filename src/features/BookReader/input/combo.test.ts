@@ -3,7 +3,6 @@ import vectors from "../../../../src-tauri/src/settings/shortcut_combo_vectors.j
 import {
   comboOf,
   comboToNotation,
-  isMouseNotation,
   mouseButtonName,
   NON_BINDABLE_KEYS,
   normalizeKey,
@@ -74,15 +73,6 @@ describe("comboToNotation", () => {
       "Ctrl+Alt+Shift+Meta+A",
     );
     expect(comboToNotation({ ...none, key: "+", shift: true })).toBe("Shift++");
-  });
-});
-
-describe("isMouseNotation", () => {
-  it("is true for the three bindable buttons, with or without modifiers", () => {
-    expect(isMouseNotation("MouseMiddle")).toBe(true);
-    expect(isMouseNotation("Ctrl+MouseBack")).toBe(true);
-    expect(isMouseNotation("S")).toBe(false);
-    expect(isMouseNotation("MouseLeft")).toBe(false);
   });
 });
 

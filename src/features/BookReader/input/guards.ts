@@ -32,6 +32,15 @@ export const cannotTypeText = (combo: Combo, event: KeyboardEvent): boolean =>
     /^F([1-9]|1[0-2])$/.test(combo.key));
 
 /**
+ * Whether a combo holds no modifier.
+ *
+ * @param combo - The key's combo.
+ * @returns `true` without Ctrl, Alt, Shift or Meta.
+ */
+export const isBare = (combo: Combo): boolean =>
+  !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
+
+/**
  * Whether a key press is `Esc` with no modifier, which a text field takes to clear or revert
  * itself; a modified `Esc` is left to the shortcuts.
  *

@@ -40,10 +40,9 @@ export type ResolvedShortcuts = {
 };
 
 /** One command of one scope. */
-export interface ShortcutRef {
-  scope: ShortcutScope;
-  command: string;
-}
+export type ShortcutRef = {
+  [S in ShortcutScope]: { scope: S; command: CommandOf<S> };
+}[ShortcutScope];
 
 /** The scopes whose bindings a binding of the key scope may not share. */
 export const SCOPE_COLLISIONS: Readonly<Record<ShortcutScope, readonly ShortcutScope[]>> = {
@@ -65,7 +64,14 @@ const SCOPES = Object.keys(DEFAULT_SHORTCUTS) as ShortcutScope[];
 const defaultsOf = (ref: ShortcutRef): readonly string[] =>
   (DEFAULT_SHORTCUTS[ref.scope] as Readonly<Record<string, readonly string[]>>)[ref.command];
 
-const listOf = (resolved: ResolvedShortcuts, ref: ShortcutRef): readonly string[] =>
+/**
+ * A command's bindings.
+ *
+ * @param resolved - Every command's bindings.
+ * @param ref - The command.
+ * @returns Its bindings, in canonical notation.
+ */
+export const listOf = (resolved: ResolvedShortcuts, ref: ShortcutRef): readonly string[] =>
   (resolved[ref.scope] as Readonly<Record<string, readonly string[]>>)[ref.command];
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
@@ -131,7 +137,7 @@ export const findCollisions = (
           !(except?.scope === other && except.command === command) &&
           list.some((held) => canonical(held) === wanted),
       )
-      .map(([command]) => ({ scope: other, command })),
+      .map(([command]) => ({ scope: other, command }) as ShortcutRef),
   );
 };
 

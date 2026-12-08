@@ -131,9 +131,10 @@ describe("MenuList", () => {
     const unbound = structuredClone(preloadedState);
     unbound.settings.shortcuts.global = { toggleReaderBookshelf: [] };
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState: unbound });
-    expect(screen.getByRole("button", { name: "Return to reader" })).not.toHaveAttribute(
-      "aria-keyshortcuts",
-    );
+    const unboundButton = screen.getByRole("button", { name: "Return to reader" });
+    expect(unboundButton).not.toHaveAttribute("aria-keyshortcuts");
+    await user.hover(unboundButton);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Return to reader$/);
   });
 
   it("names the + buttons after what they create", () => {

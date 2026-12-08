@@ -167,6 +167,22 @@ describe("BookshelfToolbar", () => {
     expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
   });
 
+  it("settings button aria-keyshortcuts follows openSettings", () => {
+    const first = renderWithProviders(navigationBar);
+    expect(screen.getByRole("button", { name: /settings/i })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+,",
+    );
+    first.unmount();
+
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.shortcuts.global = { openSettings: [] };
+    renderWithProviders(navigationBar, { preloadedState });
+    expect(screen.getByRole("button", { name: /settings/i })).not.toHaveAttribute(
+      "aria-keyshortcuts",
+    );
+  });
+
   // Verify that the book addition dialog is displayed when the add button is clicked
   it("should open add book dialog when add button is clicked", async () => {
     renderWithProviders(navigationBar);
