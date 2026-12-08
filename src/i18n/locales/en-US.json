@@ -500,7 +500,34 @@
         "dav1d": "dav1d license"
       }
     },
-    "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again."
+    "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again.",
+    "shortcuts": {
+      "keys": {
+        "ArrowLeft": "←",
+        "ArrowRight": "→",
+        "ArrowUp": "↑",
+        "ArrowDown": "↓",
+        "PageUp": "Page Up",
+        "PageDown": "Page Down",
+        "Home": "Home",
+        "End": "End",
+        "Space": "Space",
+        "Escape": "Esc",
+        "Enter": "Enter",
+        "Tab": "Tab",
+        "Backspace": "Backspace",
+        "Delete": "Delete",
+        "Insert": "Insert",
+        "ContextMenu": "Menu",
+        "Ctrl": "Ctrl",
+        "Alt": "Alt",
+        "Shift": "Shift",
+        "Meta": "Meta",
+        "MouseMiddle": "Middle button",
+        "MouseBack": "Back button",
+        "MouseForward": "Forward button"
+      }
+    }
   },
   "error-message": {
     "headline": {

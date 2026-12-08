@@ -98,7 +98,11 @@ describe("findClickAction", () => {
   });
 
   it("leaves the left and right buttons out of the reader's combo bindings", () => {
-    expect(findAction(c("MouseLeft"))).toBeNull();
-    expect(findAction(c("MouseRight"))).toBeNull();
+    expect(
+      findAction({ key: "MouseLeft", ctrl: false, alt: false, shift: false, meta: false }),
+    ).toBeNull();
+    expect(
+      findAction({ key: "MouseRight", ctrl: false, alt: false, shift: false, meta: false }),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { comboOf, mouseButtonName, normalizeKey, parseCombo, sameCombo } from "./combo";
+import vectors from "../../../../src-tauri/src/settings/shortcut_combo_vectors.json";
+import {
+  comboOf,
+  comboToNotation,
+  isMouseNotation,
+  mouseButtonName,
+  NON_BINDABLE_KEYS,
+  normalizeKey,
+  parseCombo,
+  sameCombo,
+} from "./combo";
 
 const none = { ctrl: false, alt: false, shift: false, meta: false };
 
@@ -8,6 +18,11 @@ describe("normalizeKey", () => {
     expect(normalizeKey(" ")).toBe("Space");
     expect(normalizeKey("l")).toBe("L");
     expect(normalizeKey("ArrowLeft")).toBe("ArrowLeft");
+  });
+
+  it("upper-cases ASCII letters only", () => {
+    expect(normalizeKey("ü")).toBe("ü");
+    expect(normalizeKey("ß")).toBe("ß");
   });
 });
 
@@ -34,6 +49,40 @@ describe("parseCombo", () => {
 
   it("returns null for an empty string", () => {
     expect(parseCombo("")).toBeNull();
+  });
+
+  it.each(vectors.valid)("reads %s as %s", (notation, canonical) => {
+    const combo = parseCombo(notation);
+    expect(combo).not.toBeNull();
+    // biome-ignore lint/style/noNonNullAssertion: asserted just above
+    expect(comboToNotation(combo!)).toBe(canonical);
+  });
+
+  it.each(vectors.invalid)("rejects %j", (notation) => {
+    expect(parseCombo(notation)).toBeNull();
+  });
+
+  it("holds every non-bindable name the vectors list", () => {
+    const first = vectors.invalid.indexOf("Control");
+    expect([...NON_BINDABLE_KEYS]).toEqual(vectors.invalid.slice(first));
+  });
+});
+
+describe("comboToNotation", () => {
+  it("writes modifiers in the order Ctrl, Alt, Shift, Meta", () => {
+    expect(comboToNotation({ key: "A", ctrl: true, alt: true, shift: true, meta: true })).toBe(
+      "Ctrl+Alt+Shift+Meta+A",
+    );
+    expect(comboToNotation({ ...none, key: "+", shift: true })).toBe("Shift++");
+  });
+});
+
+describe("isMouseNotation", () => {
+  it("is true for the three bindable buttons, with or without modifiers", () => {
+    expect(isMouseNotation("MouseMiddle")).toBe(true);
+    expect(isMouseNotation("Ctrl+MouseBack")).toBe(true);
+    expect(isMouseNotation("S")).toBe(false);
+    expect(isMouseNotation("MouseLeft")).toBe(false);
   });
 });
 

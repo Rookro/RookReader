@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
+import {
+  addBindingPatch,
+  findCollisions,
+  isDefault,
+  MOUSE_SCOPES,
+  RESET_ALL_PATCH,
+  removeBindingPatch,
+  resetCommandPatch,
+  resolveShortcuts,
+} from "./shortcuts";
+
+const nextPage = { scope: "reader", command: "nextPage" } as const;
+const toggleSpread = { scope: "reader", command: "toggleSpread" } as const;
+
+describe("resolveShortcuts", () => {
+  it("resolves defaults when nothing is stored", () => {
+    expect(resolveShortcuts({}).reader.nextPage).toEqual(["Space", "PageDown", "ArrowDown"]);
+  });
+
+  it("lets an override replace and [] unbind", () => {
+    const resolved = resolveShortcuts({
+      reader: { nextPage: ["J"], toggleSpread: [] },
+    });
+    expect(resolved.reader.nextPage).toEqual(["J"]);
+    expect(resolved.reader.toggleSpread).toEqual([]);
+    expect(resolved.reader.toggleBookmark).toEqual(["B"]);
+  });
+
+  it("covers every default command", () => {
+    const resolved = resolveShortcuts({});
+    for (const [scope, commands] of Object.entries(DEFAULT_SHORTCUTS)) {
+      expect(Object.keys(resolved[scope as keyof typeof resolved])).toEqual(Object.keys(commands));
+    }
+  });
+});
+
+describe("isDefault", () => {
+  it("compares the list and its order", () => {
+    expect(isDefault(resolveShortcuts({}), nextPage)).toBe(true);
+    const reordered = resolveShortcuts({
+      reader: { nextPage: ["PageDown", "Space", "ArrowDown"] },
+    });
+    expect(isDefault(reordered, nextPage)).toBe(false);
+  });
+});
+
+describe("MOUSE_SCOPES", () => {
+  it("holds reader and global", () => {
+    expect([...MOUSE_SCOPES].sort()).toEqual(["global", "reader"]);
+  });
+});
+
+describe("findCollisions", () => {
+  const resolved = resolveShortcuts({});
+
+  it("follows the matrix", () => {
+    expect(findCollisions(resolved, "reader", "F6")).toEqual([
+      { scope: "global", command: "nextArea" },
+    ]);
+    expect(findCollisions(resolved, "reader", "Escape")).toEqual([]);
+    expect(findCollisions(resolved, "settingsWindow", "Ctrl+Tab")).toEqual([
+      { scope: "settingsWindow", command: "nextTab" },
+    ]);
+    expect(findCollisions(resolved, "global", "L")).toEqual([
+      { scope: "global", command: "toggleReaderBookshelf" },
+    ]);
+  });
+
+  it("finds a global input held by a reader and a side-pane command", () => {
+    const held = resolveShortcuts({
+      reader: { toggleSpread: ["Ctrl+Y"] },
+      sidePane: { returnToReader: ["Ctrl+Y"] },
+    });
+    expect(findCollisions(held, "global", "Ctrl+Y")).toEqual([
+      { scope: "reader", command: "toggleSpread" },
+      { scope: "sidePane", command: "returnToReader" },
+    ]);
+  });
+
+  it("leaves out the command being edited", () => {
+    expect(findCollisions(resolved, "reader", "S", toggleSpread)).toEqual([]);
+  });
+
+  it("compares the canonical form", () => {
+    expect(findCollisions(resolved, "reader", "s")).toEqual([toggleSpread]);
+  });
+});
+
+describe("patches", () => {
+  const resolved = resolveShortcuts({});
+
+  it("moves atomically when adding a held input", () => {
+    expect(addBindingPatch(resolved, nextPage, "S")).toEqual({
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+    });
+  });
+
+  it("sends null when a collider returns to its default", () => {
+    const moved = resolveShortcuts({
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+    });
+    expect(addBindingPatch(moved, toggleSpread, "S")).toEqual({
+      reader: { toggleSpread: null, nextPage: null },
+    });
+  });
+
+  it("does nothing when the command already holds the input", () => {
+    expect(addBindingPatch(resolved, nextPage, "Space")).toEqual({});
+  });
+
+  it("removes an input, sending [] when nothing is left", () => {
+    expect(removeBindingPatch(resolved, nextPage, "Space")).toEqual({
+      reader: { nextPage: ["PageDown", "ArrowDown"] },
+    });
+    expect(removeBindingPatch(resolved, toggleSpread, "S")).toEqual({
+      reader: { toggleSpread: [] },
+    });
+  });
+
+  it("sends null when removing returns the default", () => {
+    const extra = resolveShortcuts({ reader: { toggleSpread: ["S", "J"] } });
+    expect(removeBindingPatch(extra, toggleSpread, "J")).toEqual({
+      reader: { toggleSpread: null },
+    });
+  });
+
+  it("resets a command, taking back a held default", () => {
+    const moved = resolveShortcuts({
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+    });
+    expect(resetCommandPatch(moved, toggleSpread)).toEqual({
+      reader: { toggleSpread: null, nextPage: null },
+    });
+  });
+});
+
+describe("RESET_ALL_PATCH", () => {
+  it("nulls every scope", () => {
+    expect(RESET_ALL_PATCH).toEqual({
+      reader: null,
+      sidePane: null,
+      bookshelf: null,
+      global: null,
+      settingsWindow: null,
+    });
+  });
+});
