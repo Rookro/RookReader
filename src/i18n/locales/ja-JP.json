@@ -6,10 +6,11 @@
     "refresh": "再読み込み",
     "settings": "設定",
     "cancel": "キャンセル",
-    "close": "閉じる"
+    "close": "閉じる",
+    "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
-    "move-to-bookshelf": "本棚画面に移動する (L)",
+    "move-to-bookshelf": "本棚画面に移動する",
     "drop-to-open": "ドロップしてリーダーで開く",
     "empty-state": {
       "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
@@ -244,7 +245,7 @@
     "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
-    "return-to-reader": "読書に戻る (L)",
+    "return-to-reader": "読書に戻る",
     "return-to-reader-label": "読書に戻る",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
@@ -254,7 +255,7 @@
     },
     "add-books": "本を追加",
     "go-to-reading-book": "読書中の本へ",
-    "go-to-reading-book-tooltip": "読書中の本へ (R)",
+    "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
       "title": "追加したいファイルを選択してください",
       "ok-button": "決定",

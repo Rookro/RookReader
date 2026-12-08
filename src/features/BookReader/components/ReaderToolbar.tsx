@@ -15,6 +15,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import {
   goBackBookHistory,
@@ -30,6 +31,8 @@ import BookmarkToggleButton from "./BookmarkToggleButton";
  */
 export default function ReaderToolbar() {
   const { t } = useTranslation();
+  const toggleShelf = useShortcutHint({ scope: "global", command: "toggleReaderBookshelf" });
+  const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
   const currentPath = useAppSelector(
     (state) => state.reader.history[state.reader.historyIndex] ?? "",
@@ -119,8 +122,21 @@ export default function ReaderToolbar() {
 
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
-      <Tooltip title={t("book-reader.move-to-bookshelf")}>
-        <IconButton onClick={handleLibraryClicked} aria-label="library">
+      <Tooltip
+        title={
+          toggleShelf.key
+            ? t("common.shortcut-tooltip", {
+                label: t("book-reader.move-to-bookshelf"),
+                key: toggleShelf.key,
+              })
+            : t("book-reader.move-to-bookshelf")
+        }
+      >
+        <IconButton
+          onClick={handleLibraryClicked}
+          aria-label="library"
+          aria-keyshortcuts={toggleShelf.aria}
+        >
           <LocalLibrary />
         </IconButton>
       </Tooltip>
@@ -200,7 +216,7 @@ export default function ReaderToolbar() {
         <IconButton
           onClick={handleSettingsClicked}
           aria-label="settings"
-          aria-keyshortcuts="Control+,"
+          aria-keyshortcuts={openSettings.aria}
         >
           <Settings />
         </IconButton>

@@ -33,6 +33,7 @@ import ContextMenu, {
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { removeCollection, setSelectedCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
@@ -91,6 +92,7 @@ function SectionHeading({
 /** Menu list of bookshelf component */
 export default function MenuList({ onClickAddCollection, onClickAddBookTag }: MenuListProps) {
   const { t } = useTranslation();
+  const toggleShelf = useShortcutHint({ scope: "global", command: "toggleReaderBookshelf" });
   const dispatch = useAppDispatch();
   const collections = useAppSelector((state) => state.collection.collections);
   const selectedCollectionId = useAppSelector((state) => state.collection.selectedId);
@@ -247,11 +249,21 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           alignItems: "center",
         }}
       >
-        <Tooltip title={t("bookshelf.return-to-reader")} color="primary">
+        <Tooltip
+          title={
+            toggleShelf.key
+              ? t("common.shortcut-tooltip", {
+                  label: t("bookshelf.return-to-reader"),
+                  key: toggleShelf.key,
+                })
+              : t("bookshelf.return-to-reader")
+          }
+          color="primary"
+        >
           <IconButton
             onClick={handleReturnToReaderClicked}
             aria-label={t("bookshelf.return-to-reader-label")}
-            aria-keyshortcuts="L"
+            aria-keyshortcuts={toggleShelf.aria}
             data-testid="return-to-reader"
           >
             <AutoStories />
