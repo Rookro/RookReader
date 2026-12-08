@@ -35,7 +35,7 @@ import {
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
 import { useHistoryIndex } from "../../hooks/useHistoryIndex";
-import { isComposing } from "../../input/guards";
+import { isBareEscape, isComposing } from "../../input/guards";
 import { openBook } from "../../slice";
 import { andSearch } from "../../utils/HistoryViewerUtils";
 import { ItemRow } from "./ItemRow";
@@ -183,7 +183,7 @@ export default function HistoryViewer() {
   // With nothing to clear, Esc is left to the side pane's keys, which return to the reader.
   const handleSearchKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key === "Escape" && searchText !== "" && !isComposing(e.nativeEvent)) {
+      if (isBareEscape(e) && searchText !== "" && !isComposing(e.nativeEvent)) {
         e.preventDefault();
         setSearchText("");
       }

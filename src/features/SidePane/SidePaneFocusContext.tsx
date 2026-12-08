@@ -33,16 +33,22 @@ export interface SidePaneFocusApi {
   isKeyboardInPane: boolean;
   /** Whether the keyboard is working in the side pane right now, between renders too. */
   isKeyboardInPaneNow: () => boolean;
-  /** Shows the pane if it is hidden, then focuses the active panel on its current row. */
-  enterPane: () => void;
+  /**
+   * Shows the pane if it is hidden, then focuses the active panel on its current row;
+   * `byKeyboard` (default true) also sets the keyboard-in-pane state.
+   */
+  enterPane: (byKeyboard?: boolean) => void;
   /** Leaves the pane: clears the state and blurs the pane's focused element. */
   returnToReader: () => void;
   /** Activates the next or previous panel (wrapping), shows the pane, and focuses the panel. */
   switchPanel: (delta: 1 | -1) => void;
   /** Focuses the active panel on its active row after its focused element was lost. */
   recoverFocus: () => void;
-  /** Focuses the active panel as requested once it is registered, ready and shown. */
-  requestPanelFocus: (request: PanelFocusRequest) => void;
+  /**
+   * Focuses the active panel as requested once it is registered, ready and shown;
+   * `byKeyboard` (default true) also sets the keyboard-in-pane state.
+   */
+  requestPanelFocus: (request: PanelFocusRequest, byKeyboard?: boolean) => void;
   /** Clears the state and drops a pending focus request, leaving focus where it is. */
   releaseKeyboard: () => void;
   /** Registers the active panel; returns its unregistration. */
@@ -106,20 +112,25 @@ export function SidePaneFocusProvider({
   const isKeyboardInPaneNow = useCallback(() => flagRef.current, []);
 
   const requestPanelFocus = useCallback(
-    (request: PanelFocusRequest) => {
+    (request: PanelFocusRequest, byKeyboard = true) => {
       pendingRef.current = request;
-      setFlag(true);
+      if (byKeyboard) {
+        setFlag(true);
+      }
       flush();
     },
     [setFlag, flush],
   );
 
-  const enterPane = useCallback(() => {
-    if (isHidden) {
-      applySidePane({ isHidden: false, tabIndex });
-    }
-    requestPanelFocus("current");
-  }, [isHidden, tabIndex, applySidePane, requestPanelFocus]);
+  const enterPane = useCallback(
+    (byKeyboard = true) => {
+      if (isHidden) {
+        applySidePane({ isHidden: false, tabIndex });
+      }
+      requestPanelFocus("current", byKeyboard);
+    },
+    [isHidden, tabIndex, applySidePane, requestPanelFocus],
+  );
 
   const switchPanel = useCallback(
     (delta: 1 | -1) => {

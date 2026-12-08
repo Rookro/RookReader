@@ -30,7 +30,7 @@ import {
   loadDirectory,
   setSearchText,
 } from "../../fileNavigatorSlice";
-import { isComposing } from "../../input/guards";
+import { isBareEscape, isComposing } from "../../input/guards";
 
 /** Props for {@link NavBar}. */
 export interface NavBarProps {
@@ -102,11 +102,7 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   // With no edit to revert, Esc is left to the side pane's keys, which return to the reader.
   const handlePathKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (
-        e.key === "Escape" &&
-        e.currentTarget.value !== currentPath &&
-        !isComposing(e.nativeEvent)
-      ) {
+      if (isBareEscape(e) && e.currentTarget.value !== currentPath && !isComposing(e.nativeEvent)) {
         e.preventDefault();
         e.currentTarget.value = currentPath;
       }
@@ -153,7 +149,7 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   // With nothing to clear, Esc is left to the side pane's keys, which return to the reader.
   const handleSearchKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key === "Escape" && searchText !== "" && !isComposing(e.nativeEvent)) {
+      if (isBareEscape(e) && searchText !== "" && !isComposing(e.nativeEvent)) {
         e.preventDefault();
         dispatch(setSearchText(""));
       }

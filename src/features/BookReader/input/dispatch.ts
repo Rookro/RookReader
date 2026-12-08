@@ -2,16 +2,18 @@ import { LIST_NAVIGATION_KEYS } from "../../../hooks/useListKeyboardNavigation";
 import type { ClickToTurnPagesMode } from "../../../types/AppSettings";
 import { isInSidePane } from "../../SidePane/sidePaneDom";
 import {
-  type CommonAction,
+  type Binding,
+  type FileNavigatorCommand,
   findAction,
   findClickAction,
-  type PageAction,
+  type PageCommand,
   REPEATABLE_ACTIONS,
   type ReaderAction,
-  SIDE_PANE_BINDINGS,
+  type SidePaneAction,
 } from "./bindings";
-import { type Combo, comboOf, mouseButtonName, sameCombo } from "./combo";
+import { type Combo, comboOf, mouseButtonName } from "./combo";
 import {
+  cannotTypeText,
   isButtonTarget,
   isComposing,
   isModalOpen,
@@ -19,6 +21,24 @@ import {
   isTopDocumentRoot,
 } from "./guards";
 import type { PointerPosition, ReaderActions, ReaderInput } from "./types";
+
+/** How an action was started: by a key, or by a mouse button or click. */
+export interface ActionSource {
+  byKeyboard: boolean;
+}
+
+/** The actions that do not depend on the active reader, keyed by their command. */
+export type CommonActions = {
+  [A in Exclude<
+    ReaderAction | SidePaneAction,
+    PageCommand | "toggleLoupe" | FileNavigatorCommand | "nextArea" | "previousArea"
+  >]: (source: ActionSource) => void;
+} & {
+  /** Focuses the side pane, showing it if it is hidden. */
+  enterPane: (source: ActionSource) => void;
+  /** Moves the focus from the side pane back to the reader. */
+  returnToReader: (source: ActionSource) => void;
+};
 
 /** What the dispatcher needs to know about the reader when an input arrives. */
 export interface DispatchContext {
@@ -28,14 +48,16 @@ export interface DispatchContext {
   direction: "ltr" | "rtl";
   /** The "Click to turn pages" mode. */
   clickMode: ClickToTurnPagesMode;
+  /** The bindings of keys outside the side pane and of every mouse button. */
+  readerBindings: readonly Binding<ReaderAction>[];
+  /** The bindings of keys in the side pane. */
+  sidePaneBindings: readonly Binding<SidePaneAction>[];
   /** The reading area's horizontal extent, or null when none is registered; read only for clicks. */
   readingArea: () => { left: number; width: number } | null;
-  /** The comic loupe's toggle, or null when none is set. */
-  loupeToggle: Combo | null;
   /** The active reader, or null while none is registered (a book loading). */
   reader: ReaderActions | null;
   /** The actions that do not depend on the active reader. */
-  common: Record<CommonAction, () => void>;
+  common: CommonActions;
   /** The side pane's state. */
   sidePane: {
     /** Whether the panels are hidden; the tab strip stays shown. */
@@ -44,13 +66,17 @@ export interface DispatchContext {
     isKeyboardInPane: () => boolean;
     /** Refocuses the active panel after its focused element was lost. */
     recoverFocus: () => void;
+    /** Whether the active panel runs a File Navigator command. */
+    hasPanelCommand: (command: FileNavigatorCommand) => boolean;
+    /** Runs a File Navigator command on the active panel. */
+    runPanelCommand: (command: FileNavigatorCommand) => void;
   };
   /** Whether the target received its current focus from the keyboard. */
   isKeyboardFocused: (target: EventTarget | null) => boolean;
 }
 
-// A Record, so a new page action that is missing here fails to compile.
-const PAGE_ACTIONS: Record<PageAction, true> = {
+// A Record, so a new page command that is missing here fails to compile.
+const PAGE_COMMANDS: Record<PageCommand, true> = {
   pageLeft: true,
   pageRight: true,
   nextPage: true,
@@ -59,14 +85,42 @@ const PAGE_ACTIONS: Record<PageAction, true> = {
   lastPage: true,
 };
 
-const isPageAction = (action: ReaderAction): action is PageAction => action in PAGE_ACTIONS;
+const isPageCommand = (action: ReaderAction): action is PageCommand => action in PAGE_COMMANDS;
 
-// Reader keys that act from a text field outside the side pane too.
-const FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>(["openSettings"]);
+const isFileNavigatorCommand = (action: SidePaneAction): action is FileNavigatorCommand =>
+  action.startsWith("fileNavigator");
 
-const runAction = (action: ReaderAction, { direction, reader, common }: DispatchContext): void => {
-  if (!isPageAction(action)) {
-    common[action]();
+// Reader actions that may act from a text field outside the side pane, on a combo that cannot type.
+const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
+  "openSettings",
+  "nextArea",
+  "previousArea",
+]);
+
+const isBare = (combo: Combo): boolean => !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
+
+const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
+  const { direction, reader, common } = ctx;
+  const source = { byKeyboard: input.kind === "key" };
+  if (action === "toggleLoupe") {
+    if (input.kind === "button") {
+      reader?.toggleLoupe?.({ clientX: input.event.clientX, clientY: input.event.clientY });
+    } else {
+      reader?.toggleLoupe?.();
+    }
+    return;
+  }
+  if (action === "nextArea" || action === "previousArea") {
+    // A mouse button never reaches the side pane's keys, so it leaves the pane from here.
+    if (input.kind !== "key" && !ctx.sidePane.isHidden && isInSidePane(document.activeElement)) {
+      common.returnToReader(source);
+    } else {
+      common.enterPane(source);
+    }
+    return;
+  }
+  if (!isPageCommand(action)) {
+    common[action](source);
     return;
   }
   if (!reader) {
@@ -89,14 +143,14 @@ const runAction = (action: ReaderAction, { direction, reader, common }: Dispatch
 };
 
 const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchContext): boolean => {
-  let action = findAction(combo, SIDE_PANE_BINDINGS);
-  // The tab strip stays shown while the pane is hidden, and F6 there enters the pane.
-  if (action === "focusReader" && combo.key === "F6" && ctx.sidePane.isHidden) {
-    action = "focusSidePane";
-  }
-  // Side-pane bindings run from text fields, but a letter there is typed.
-  if (action === "showBookshelf" && isTextEntryTarget(event.target)) {
-    return false;
+  let action = findAction(combo, ctx.sidePaneBindings);
+  // A File Navigator command acts only while that panel is the active, shown one.
+  if (
+    action &&
+    isFileNavigatorCommand(action) &&
+    (ctx.sidePane.isHidden || !ctx.sidePane.hasPanelCommand(action))
+  ) {
+    action = null;
   }
   if (!action) {
     // The focused element was lost: the key must not fall through to the page.
@@ -113,11 +167,32 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
     }
     return false;
   }
+  if (
+    isTextEntryTarget(event.target) &&
+    (action === "toggleReaderBookshelf" ||
+      !cannotTypeText(combo, event) ||
+      // A bare Esc in a field is left to the field, then to returnToReader.
+      (isFileNavigatorCommand(action) && combo.key === "Escape" && isBare(combo)))
+  ) {
+    return false;
+  }
   event.preventDefault();
-  if (event.repeat && !REPEATABLE_ACTIONS.has(action)) {
+  if (event.repeat) {
     return true;
   }
-  runAction(action, ctx);
+  const source = { byKeyboard: true };
+  if (isFileNavigatorCommand(action)) {
+    ctx.sidePane.runPanelCommand(action);
+  } else if (action === "nextArea" || action === "previousArea") {
+    // The tab strip stays shown while the pane is hidden, and these keys enter the pane from there.
+    if (ctx.sidePane.isHidden) {
+      ctx.common.enterPane(source);
+    } else {
+      ctx.common.returnToReader(source);
+    }
+  } else {
+    ctx.common[action](source);
+  }
   return true;
 };
 
@@ -125,12 +200,12 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  * Runs the action bound to an input.
  *
  * Keys and mouse buttons are ignored outside the reader view, while a modal is open, when a
- * component already handled them, and (keys only) during IME composition. A key pressed in the
- * side pane, or on the body while the keyboard is in the pane, runs only the side pane's
- * bindings, also from a text field (except `L`, which is typed there). Outside the side pane,
- * bare `Space` on a button reached with the keyboard is left to the button, and only `Ctrl+,` acts
- * from a text field; any other key typed into a text field is ignored. The loupe toggle wins over
- * the reader's bindings where the loupe can act. A handled key or button gets `preventDefault()`.
+ * component already handled them, and (keys only) during IME composition. Bare `Space` and
+ * `Enter` on a button reached with the keyboard are left to the button. A key pressed in the side
+ * pane, or on the body while the keyboard is in the pane, runs only the side pane's bindings;
+ * mouse buttons always run the reader's. From a text field only a combo that cannot type acts,
+ * and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
+ * button outside the reading area). A handled key or button gets `preventDefault()`.
  *
  * @param input - The received input.
  * @param ctx - The reader's state when the input arrived.
@@ -154,7 +229,7 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     if (!action) {
       return false;
     }
-    runAction(action, ctx);
+    runAction(action, input, ctx);
     return true;
   }
 
@@ -172,59 +247,46 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     return false;
   }
 
-  let inTextField = false;
   if (input.kind === "key") {
     const target = input.event.target;
-    const inPane =
-      isInSidePane(target) || (isTopDocumentRoot(target) && ctx.sidePane.isKeyboardInPane());
-    if (inPane) {
-      return dispatchSidePaneKey(input.event, combo, ctx);
-    }
-    // A button reached with the keyboard takes Space itself; after a click it turns the page.
+    // A button reached with the keyboard takes Space and Enter itself; after a click they act.
     if (
-      combo.key === "Space" &&
-      !combo.shift &&
-      !combo.ctrl &&
-      !combo.alt &&
-      !combo.meta &&
+      (combo.key === "Space" || combo.key === "Enter") &&
+      isBare(combo) &&
       isButtonTarget(target) &&
       ctx.isKeyboardFocused(target)
     ) {
       return false;
     }
-    inTextField = isTextEntryTarget(target);
+    const inPane =
+      isInSidePane(target) || (isTopDocumentRoot(target) && ctx.sidePane.isKeyboardInPane());
+    if (inPane) {
+      return dispatchSidePaneKey(input.event, combo, ctx);
+    }
   }
 
-  const toggleLoupe = ctx.reader?.toggleLoupe;
+  const action = findAction(combo, ctx.readerBindings);
+  if (!action) {
+    return false;
+  }
   if (
-    !inTextField &&
-    toggleLoupe &&
-    ctx.loupeToggle &&
-    sameCombo(combo, ctx.loupeToggle) &&
-    (input.kind === "key" || input.inReadingArea)
+    input.kind === "key" &&
+    isTextEntryTarget(input.event.target) &&
+    !(READER_FROM_TEXT_FIELDS.has(action) && cannotTypeText(combo, input.event))
   ) {
-    event.preventDefault();
-    // A held key toggles once, like the other one-shot keys.
-    if (input.kind === "key" && input.event.repeat) {
-      return true;
-    }
-    if (input.kind === "button") {
-      toggleLoupe({ clientX: input.event.clientX, clientY: input.event.clientY });
-    } else {
-      toggleLoupe();
-    }
-    return true;
+    return false;
   }
-
-  const action = findAction(combo);
-  if (!action || (inTextField && !FROM_TEXT_FIELDS.has(action))) {
+  if (
+    action === "toggleLoupe" &&
+    (!ctx.reader?.toggleLoupe || (input.kind === "button" && !input.inReadingArea))
+  ) {
     return false;
   }
   event.preventDefault();
   if (input.kind === "key" && input.event.repeat && !REPEATABLE_ACTIONS.has(action)) {
     return true;
   }
-  runAction(action, ctx);
+  runAction(action, input, ctx);
   return true;
 };
 
@@ -246,15 +308,50 @@ export const clickPosition = (
   return Math.min(1, Math.max(0, (at.clientX - area.left) / area.width));
 };
 
-/**
- * Prevents the default of a back or forward button's `mouseup` or `auxclick`, on which the
- * webview runs its own history navigation; the press itself is handled on `mousedown`.
- *
- * @param e - A `mouseup` or `auxclick` event, possibly from an iframe's realm.
- */
-export const preventSideButtonRelease = (e: MouseEvent): void => {
+const isSideButton = (e: MouseEvent): boolean => {
   const name = mouseButtonName(e.button);
-  if (name === "MouseBack" || name === "MouseForward") {
-    e.preventDefault();
-  }
+  return name === "MouseBack" || name === "MouseForward";
+};
+
+/**
+ * Tracks a handled MouseMiddle press, so both its `mouseup` and its `auxclick` are prevented, as
+ * for the side buttons; on these the webview navigates back or forward, follows a link, pastes
+ * (Linux) or starts autoscroll. The presses themselves are handled on `mousedown`, which calls
+ * `clearHandledMiddle()` before it dispatches and `markHandledMiddle()` once a middle press is
+ * handled; `blur` clears the mark too.
+ *
+ * @returns The mark's controls and the `mouseup` / `auxclick` listeners, which accept events from
+ *   an iframe's realm.
+ */
+export const createMouseReleaseGuard = (): {
+  markHandledMiddle: () => void;
+  clearHandledMiddle: () => void;
+  onMouseUp: (e: MouseEvent) => void;
+  onAuxClick: (e: MouseEvent) => void;
+} => {
+  let handledMiddle = false;
+  const isHandledMiddle = (e: MouseEvent) =>
+    handledMiddle && mouseButtonName(e.button) === "MouseMiddle";
+  return {
+    markHandledMiddle: () => {
+      handledMiddle = true;
+    },
+    clearHandledMiddle: () => {
+      handledMiddle = false;
+    },
+    // The mark stays, since the auxclick follows.
+    onMouseUp: (e) => {
+      if (isSideButton(e) || isHandledMiddle(e)) {
+        e.preventDefault();
+      }
+    },
+    onAuxClick: (e) => {
+      if (isSideButton(e)) {
+        e.preventDefault();
+      } else if (isHandledMiddle(e)) {
+        handledMiddle = false;
+        e.preventDefault();
+      }
+    },
+  };
 };

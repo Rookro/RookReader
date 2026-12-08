@@ -299,6 +299,20 @@ describe("FileNavigator/NavBar", () => {
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
     });
 
+    it("Ctrl+Escape is not taken by the box", async () => {
+      renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+
+      await user.type(searchbox, "abc");
+      expect(fireEvent.keyDown(searchbox, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(searchbox).toHaveValue("abc");
+
+      await user.type(pathInput, "/new");
+      expect(fireEvent.keyDown(pathInput, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(pathInput).toHaveValue("/home/user/books/new");
+    });
+
     it("keeps an edited path when Escape ends an IME composition", async () => {
       renderInPane();
       const pathInput = screen.getByDisplayValue("/home/user/books");

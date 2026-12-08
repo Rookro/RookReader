@@ -100,6 +100,17 @@ describe("SidePaneFocusProvider", () => {
     expect(api().isKeyboardInPane).toBe(true);
   });
 
+  it("enterPane(false) focuses without the keyboard-in-pane state", () => {
+    const { api, focus } = setup();
+
+    act(() => api().enterPane(false));
+
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledWith("current");
+    expect(api().isKeyboardInPaneNow()).toBe(false);
+    expect(api().isKeyboardInPane).toBe(false);
+  });
+
   it("shows a hidden pane and focuses the panel only after it is shown", () => {
     const { api, focus, store } = setup({ isHidden: true });
     const hiddenAtFocus: (string | null)[] = [];

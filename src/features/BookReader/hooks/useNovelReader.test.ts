@@ -630,6 +630,26 @@ describe("useNovelReader", () => {
     },
   );
 
+  it("a handled middle-button mousedown in the EPUB iframe prevents its mouseup and auxclick; an unhandled one leaves them alone", async () => {
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+    const press = () => {
+      mockDoc.dispatchEvent(new MouseEvent("mousedown", { button: 1, cancelable: true }));
+      const up = new MouseEvent("mouseup", { button: 1, cancelable: true });
+      const aux = new MouseEvent("auxclick", { button: 1, cancelable: true });
+      mockDoc.dispatchEvent(up);
+      mockDoc.dispatchEvent(aux);
+      return [up.defaultPrevented, aux.defaultPrevented];
+    };
+
+    dispatchInput.mockReturnValueOnce(true);
+    expect(press()).toEqual([true, true]);
+
+    dispatchInput.mockReturnValueOnce(false);
+    expect(press()).toEqual([false, false]);
+  });
+
   it("should handle navigation failures and log errors", async () => {
     const { error } = await import("@tauri-apps/plugin-log");
     const mockBook = {

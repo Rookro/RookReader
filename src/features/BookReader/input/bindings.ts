@@ -1,73 +1,19 @@
 import type { ClickToTurnPagesMode } from "../../../types/AppSettings";
+import type { ReaderShortcutAction as ReaderAction } from "../../Shortcuts/shortcuts";
 import { type Combo, parseCombo, sameCombo } from "./combo";
 
-/** An action that moves through pages. */
-export type PageAction =
-  | "pageLeft"
-  | "pageRight"
-  | "nextPage"
-  | "previousPage"
-  | "firstPage"
-  | "lastPage";
-
-/** An action the reader view performs whichever reader is open. */
-export type CommonAction =
-  | "toggleSpread"
-  | "shiftSpread"
-  | "toggleDirection"
-  | "toggleBookmark"
-  | "toggleSidePane"
-  | "historyBack"
-  | "historyForward"
-  | "focusSidePane"
-  | "focusReader"
-  | "nextSidePanel"
-  | "previousSidePanel"
-  | "showBookshelf"
-  | "openSettings";
-
-/** An action the reader performs on a key or mouse button. */
-export type ReaderAction = PageAction | CommonAction;
+export type {
+  FileNavigatorCommand,
+  PageCommand,
+  ReaderShortcutAction as ReaderAction,
+  SidePaneAction,
+} from "../../Shortcuts/shortcuts";
 
 /** A key or button combo, in the loupe's notation, bound to an action. */
 export interface Binding<A extends string = ReaderAction> {
   combo: string;
   action: A;
 }
-
-/** The reader's built-in bindings. */
-export const READER_BINDINGS: readonly Binding[] = [
-  { combo: "ArrowLeft", action: "pageLeft" },
-  { combo: "ArrowRight", action: "pageRight" },
-  { combo: "Space", action: "nextPage" },
-  { combo: "PageDown", action: "nextPage" },
-  { combo: "ArrowDown", action: "nextPage" },
-  { combo: "Shift+Space", action: "previousPage" },
-  { combo: "PageUp", action: "previousPage" },
-  { combo: "ArrowUp", action: "previousPage" },
-  { combo: "Home", action: "firstPage" },
-  { combo: "End", action: "lastPage" },
-  { combo: "S", action: "toggleSpread" },
-  { combo: "Shift+S", action: "shiftSpread" },
-  { combo: "D", action: "toggleDirection" },
-  { combo: "B", action: "toggleBookmark" },
-  { combo: "P", action: "toggleSidePane" },
-  { combo: "MouseBack", action: "historyBack" },
-  { combo: "MouseForward", action: "historyForward" },
-  { combo: "F6", action: "focusSidePane" },
-  { combo: "L", action: "showBookshelf" },
-  { combo: "Ctrl+,", action: "openSettings" },
-];
-
-/** The bindings of keys pressed in the side pane, where no reader binding applies. */
-export const SIDE_PANE_BINDINGS: readonly Binding[] = [
-  { combo: "F6", action: "focusReader" },
-  { combo: "Escape", action: "focusReader" },
-  { combo: "Ctrl+Tab", action: "nextSidePanel" },
-  { combo: "Ctrl+Shift+Tab", action: "previousSidePanel" },
-  { combo: "L", action: "showBookshelf" },
-  { combo: "Ctrl+,", action: "openSettings" },
-];
 
 /** A click binding: a button, optionally limited to a horizontal range of the reading area. */
 export interface ClickBinding {
@@ -149,21 +95,15 @@ const parsedTable = <A extends string>(bindings: readonly Binding<A>[]): ParsedB
  * input with only Shift held and unless `shiftFallback` is false, the binding without Shift.
  *
  * @param input - The combo of a keydown or mousedown.
- * @param bindings - The table to search; the reader's built-in bindings by default.
+ * @param bindings - The table to search.
  * @param options - `shiftFallback`: whether Shift may be ignored (default true).
  * @returns The bound action, or null when nothing matches.
  */
-export function findAction(input: Combo): ReaderAction | null;
-export function findAction<A extends string>(
+export const findAction = <A extends string>(
   input: Combo,
   bindings: readonly Binding<A>[],
-  options?: { shiftFallback?: boolean },
-): A | null;
-export function findAction(
-  input: Combo,
-  bindings: readonly Binding<string>[] = READER_BINDINGS,
   { shiftFallback = true }: { shiftFallback?: boolean } = {},
-): string | null {
+): A | null => {
   const table = parsedTable(bindings);
   const exact = table.find((b) => sameCombo(b.combo, input));
   if (exact) {
@@ -174,4 +114,4 @@ export function findAction(
   }
   const unshifted = { ...input, shift: false };
   return table.find((b) => sameCombo(b.combo, unshifted))?.action ?? null;
-}
+};

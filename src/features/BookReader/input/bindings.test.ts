@@ -1,24 +1,25 @@
 import { describe, expect, it } from "vitest";
-import {
-  type Binding,
-  findAction,
-  findClickAction,
-  READER_BINDINGS,
-  SIDE_PANE_BINDINGS,
-} from "./bindings";
+import { createBasePreloadedState } from "../../../test/utils";
+import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
+import { type Binding, findAction, findClickAction } from "./bindings";
 import { type Combo, parseCombo } from "./combo";
 
 const c = (n: string) => parseCombo(n) as Combo;
 
+const defaults = createBasePreloadedState();
+const READER = selectReaderBindings(defaults);
+const SIDE_PANE = selectSidePaneBindings(defaults);
+
 describe("findAction", () => {
-  it("matches a binding exactly", () => expect(findAction(c("ArrowLeft"))).toBe("pageLeft"));
+  it("matches a binding exactly", () =>
+    expect(findAction(c("ArrowLeft"), READER)).toBe("pageLeft"));
 
   it("ignores Shift for a key without a Shift binding", () =>
-    expect(findAction(c("Shift+ArrowRight"))).toBe("pageRight"));
+    expect(findAction(c("Shift+ArrowRight"), READER)).toBe("pageRight"));
 
   it("does not match with Ctrl, Alt or Meta held", () => {
     for (const m of ["Ctrl", "Alt", "Meta"]) {
-      expect(findAction(c(`${m}+ArrowLeft`))).toBeNull();
+      expect(findAction(c(`${m}+ArrowLeft`), READER)).toBeNull();
     }
   });
 
@@ -36,20 +37,20 @@ describe("findAction", () => {
     expect(findAction(c("Ctrl+Shift+S"), table)).toBeNull();
   });
 
-  it("tells the built-in Shift bindings apart from their unshifted keys", () => {
-    expect(findAction(c("S"))).toBe("toggleSpread");
-    expect(findAction(c("Shift+S"))).toBe("shiftSpread");
-    expect(findAction(c("Space"))).toBe("nextPage");
-    expect(findAction(c("Shift+Space"))).toBe("previousPage");
+  it("tells the default Shift bindings apart from their unshifted keys", () => {
+    expect(findAction(c("S"), READER)).toBe("toggleSpread");
+    expect(findAction(c("Shift+S"), READER)).toBe("shiftSpread");
+    expect(findAction(c("Space"), READER)).toBe("nextPage");
+    expect(findAction(c("Shift+Space"), READER)).toBe("previousPage");
   });
 
-  it("returns null for an unbound key", () => expect(findAction(c("Enter"))).toBeNull());
+  it("returns null for an unbound key", () => expect(findAction(c("Enter"), READER)).toBeNull());
 
-  it("finds L as showBookshelf, with Shift and Caps Lock", () => {
-    expect(findAction(c("L"))).toBe("showBookshelf");
-    expect(findAction(c("Shift+L"))).toBe("showBookshelf");
-    expect(findAction(c("L"), SIDE_PANE_BINDINGS)).toBe("showBookshelf");
-    expect(findAction(c("Ctrl+L"))).toBeNull();
+  it("finds L as toggleReaderBookshelf, with Shift and Caps Lock", () => {
+    expect(findAction(c("L"), READER)).toBe("toggleReaderBookshelf");
+    expect(findAction(c("Shift+L"), READER)).toBe("toggleReaderBookshelf");
+    expect(findAction(c("L"), SIDE_PANE)).toBe("toggleReaderBookshelf");
+    expect(findAction(c("Ctrl+L"), READER)).toBeNull();
   });
 
   it("matches exactly when the Shift fallback is off", () => {
@@ -59,16 +60,17 @@ describe("findAction", () => {
     expect(findAction(c("Shift+Enter"), table)).toBe("open");
   });
 
-  it("finds the side pane's bindings and the reader's F6", () => {
-    expect(findAction(c("Ctrl+Tab"), SIDE_PANE_BINDINGS)).toBe("nextSidePanel");
-    expect(findAction(c("Ctrl+Shift+Tab"), SIDE_PANE_BINDINGS)).toBe("previousSidePanel");
-    expect(findAction(c("Escape"), SIDE_PANE_BINDINGS)).toBe("focusReader");
-    expect(findAction(c("F6"), READER_BINDINGS)).toBe("focusSidePane");
+  it("finds the side pane's bindings and the shared F6", () => {
+    expect(findAction(c("Ctrl+Tab"), SIDE_PANE)).toBe("nextSidePanel");
+    expect(findAction(c("Ctrl+Shift+Tab"), SIDE_PANE)).toBe("previousSidePanel");
+    expect(findAction(c("Escape"), SIDE_PANE)).toBe("returnToReader");
+    expect(findAction(c("F6"), READER)).toBe("nextArea");
+    expect(findAction(c("Shift+F6"), SIDE_PANE)).toBe("previousArea");
   });
 
   it("binds Ctrl+, to openSettings in the reader and the side pane", () => {
-    expect(findAction(c("Ctrl+,"))).toBe("openSettings");
-    expect(findAction(c("Ctrl+,"), SIDE_PANE_BINDINGS)).toBe("openSettings");
+    expect(findAction(c("Ctrl+,"), READER)).toBe("openSettings");
+    expect(findAction(c("Ctrl+,"), SIDE_PANE)).toBe("openSettings");
   });
 });
 
@@ -99,10 +101,10 @@ describe("findClickAction", () => {
 
   it("leaves the left and right buttons out of the reader's combo bindings", () => {
     expect(
-      findAction({ key: "MouseLeft", ctrl: false, alt: false, shift: false, meta: false }),
+      findAction({ key: "MouseLeft", ctrl: false, alt: false, shift: false, meta: false }, READER),
     ).toBeNull();
     expect(
-      findAction({ key: "MouseRight", ctrl: false, alt: false, shift: false, meta: false }),
+      findAction({ key: "MouseRight", ctrl: false, alt: false, shift: false, meta: false }, READER),
     ).toBeNull();
   });
 });
