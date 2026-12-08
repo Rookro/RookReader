@@ -2,7 +2,13 @@ import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/utils";
 import BookReader from "../components/BookReader";
-import { isComposing, isModalOpen, isTextEntryTarget, isTopDocumentRoot } from "./guards";
+import {
+  isButtonTarget,
+  isComposing,
+  isModalOpen,
+  isTextEntryTarget,
+  isTopDocumentRoot,
+} from "./guards";
 
 describe("isTextEntryTarget", () => {
   it("recognises inputs, text areas and editable elements", () => {
@@ -32,6 +38,20 @@ describe("isTopDocumentRoot", () => {
     expect(isTopDocumentRoot(document.body)).toBe(true);
     expect(isTopDocumentRoot(document.documentElement)).toBe(true);
     expect(isTopDocumentRoot(document.implementation.createHTMLDocument("").body)).toBe(false);
+  });
+});
+
+describe("isButtonTarget", () => {
+  it("recognises native buttons and elements with role=button", () => {
+    const roleButton = document.createElement("div");
+    roleButton.setAttribute("role", "button");
+    expect(isButtonTarget(document.createElement("button"))).toBe(true);
+    expect(isButtonTarget(roleButton)).toBe(true);
+  });
+
+  it("rejects non-button elements and null", () => {
+    expect(isButtonTarget(document.createElement("div"))).toBe(false);
+    expect(isButtonTarget(null)).toBe(false);
   });
 });
 

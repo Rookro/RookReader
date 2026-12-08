@@ -94,6 +94,7 @@ The keys and the mouse side buttons work in the reader view, for comics and EPUB
 - Letter keys work with Caps Lock on. Holding `Shift` changes only `Space`, `S` and `Ctrl+Tab` (`Ctrl+Shift+Tab` switches the other way), so `Shift+Left Arrow` still turns the page. Apart from the loupe's **Toggle key**, `Ctrl+Tab` / `Ctrl+Shift+Tab` and `Ctrl+,`, keys pressed with `Ctrl`, `Alt` or `Meta` held are not shortcuts.
 - If the loupe's **Toggle key** is set to one of these keys or side buttons, it toggles the loupe instead while a comic is open (a mouse button only over the reading area). In a novel, or for a mouse button anywhere else, it keeps its shortcut. With the **Toggle key** set to `L`, `L` in the side panel still switches to the bookshelf.
 - The keys go back to the reader when you leave the side panel with `F6` or `Esc`, click a row, a tab or a button in it, or close a row's menu opened with a right-click: `Space` then turns the page rather than pressing the row.
+- On a button you reached with the keyboard (for example with `Tab` to the toolbar), `Space` presses the button instead of turning the page. After you click a button, `Space` turns the page.
 
 > [!NOTE]
 > The behavior of the `Left Arrow` and `Right Arrow` keys adapts automatically based on the reading direction (Right-to-Left vs. Left-to-Right) selected via the toggle button in the top app bar or the `D` key. For Japanese vertical reading (Right-to-Left), the Left Arrow goes to the Next Page, and the Right Arrow goes to the Previous Page.
