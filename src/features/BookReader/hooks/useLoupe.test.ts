@@ -90,6 +90,103 @@ describe("useLoupe", () => {
     expect(result.current.lens.positionRef.current).toEqual({ x: 50, y: 50 });
   });
 
+  it("places the loupe at the last pointer position when a key switches it on", () => {
+    const { result } = renderHook(() => useLoupe("path"));
+    result.current.containerRef.current = makeArea(10, 20, 100, 100);
+
+    act(() => {
+      result.current.handleMouseMove({ clientX: 50, clientY: 70 } as React.MouseEvent);
+    });
+    act(() => {
+      result.current.toggleLoupe();
+    });
+
+    expect(result.current.lens.positionRef.current).toEqual({ x: 40, y: 50 });
+  });
+
+  it("places the loupe at the centre when the pointer has not moved over the reader", () => {
+    const { result } = renderHook(() => useLoupe("path"));
+    result.current.containerRef.current = makeArea(10, 20, 200, 100);
+
+    act(() => {
+      result.current.toggleLoupe();
+    });
+
+    expect(result.current.lens.positionRef.current).toEqual({ x: 100, y: 50 });
+  });
+
+  it("prefers a mouse button's own position over the last pointer move", () => {
+    const { result } = renderHook(() => useLoupe("path"));
+    result.current.containerRef.current = makeArea(10, 20, 100, 100);
+
+    act(() => {
+      result.current.handleMouseMove({ clientX: 30, clientY: 45 } as React.MouseEvent);
+    });
+    act(() => {
+      result.current.toggleLoupe({ clientX: 70, clientY: 95 });
+    });
+
+    expect(result.current.lens.positionRef.current).toEqual({ x: 60, y: 75 });
+  });
+
+  it("records a mouse button's position when it switches the loupe off", () => {
+    const { result } = renderHook(() => useLoupe("path"));
+    result.current.containerRef.current = makeArea(10, 20, 200, 100);
+
+    act(() => {
+      result.current.toggleLoupe({ clientX: 30, clientY: 45 });
+    });
+    act(() => {
+      result.current.toggleLoupe({ clientX: 160, clientY: 85 });
+    });
+    act(() => {
+      result.current.toggleLoupe();
+    });
+
+    expect(result.current.isLoupeEnabled).toBe(true);
+    expect(result.current.lens.positionRef.current).toEqual({ x: 150, y: 65 });
+  });
+
+  it("converts the last pointer position against the rect measured at toggle time", () => {
+    const { result } = renderHook(() => useLoupe("path"));
+    result.current.containerRef.current = makeArea(10, 20, 400, 300);
+
+    act(() => {
+      result.current.toggleLoupe();
+    });
+    act(() => {
+      result.current.toggleLoupe();
+    });
+    act(() => {
+      result.current.handleMouseMove({ clientX: 350, clientY: 250 } as React.MouseEvent);
+    });
+
+    result.current.containerRef.current = makeArea(110, 50, 200, 150);
+    act(() => {
+      result.current.toggleLoupe();
+    });
+
+    expect(result.current.lens.positionRef.current).toEqual({ x: 240, y: 200 });
+    expect(result.current.lens.readerSizeRef.current).toEqual({ width: 200, height: 150 });
+  });
+
+  it("keeps the last pointer position across a book change", () => {
+    const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
+      initialProps: { path: "a" },
+    });
+    result.current.containerRef.current = makeArea(10, 20, 100, 100);
+    act(() => {
+      result.current.handleMouseMove({ clientX: 50, clientY: 70 } as React.MouseEvent);
+    });
+
+    rerender({ path: "b" });
+    act(() => {
+      result.current.toggleLoupe();
+    });
+
+    expect(result.current.lens.positionRef.current).toEqual({ x: 40, y: 50 });
+  });
+
   it("turns off when another book opens", () => {
     const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
       initialProps: { path: "a" },
@@ -106,13 +203,13 @@ describe("useLoupe", () => {
     expect(result.current.lens.positionRef.current).toEqual({ x: 0, y: 0 });
   });
 
-  it("reopens with one toggle after a book change", () => {
+  it("reopens with one toggle after a book change, at the last pointer position", () => {
     const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
       initialProps: { path: "a" },
     });
-    result.current.containerRef.current = makeArea(0, 0, 100, 100);
+    result.current.containerRef.current = makeArea(10, 20, 200, 100);
     act(() => {
-      result.current.toggleLoupe({ clientX: 50, clientY: 50 });
+      result.current.toggleLoupe({ clientX: 40, clientY: 55 });
     });
 
     rerender({ path: "b" });
@@ -121,7 +218,7 @@ describe("useLoupe", () => {
     });
 
     expect(result.current.isLoupeEnabled).toBe(true);
-    expect(result.current.lens.positionRef.current).toEqual({ x: 0, y: 0 });
+    expect(result.current.lens.positionRef.current).toEqual({ x: 30, y: 35 });
   });
 
   // Guard: re-rendering the same book is not a book change

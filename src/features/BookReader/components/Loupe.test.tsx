@@ -238,6 +238,57 @@ describe("Loupe", () => {
     expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
   });
 
+  it("opens from the keyboard at the centre before any move, then follows the mouse", () => {
+    const { view, reader, toggleLoupe } = mountHarness({ radius: 100 });
+
+    toggleLoupe();
+
+    // Reader is 1000x800, so centre is (500, 400), minus radius 100 -> (400, 300).
+    const { lens } = getCanvasAndLens(view.container);
+    expect(lens.style.transform).toBe("translate3d(400px, 300px, 0px)");
+    expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
+
+    stubs.ctx.drawImage.mockClear();
+    fireEvent.mouseMove(reader, { clientX: 420, clientY: 310 });
+    stubs.flushFrame();
+
+    // Reader is at (100, 50), so client (420, 310) is reader (320, 260), minus radius 100.
+    expect(lens.style.transform).toBe("translate3d(220px, 160px, 0px)");
+    expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens from the keyboard at the last off-state mouse move", () => {
+    const { view, reader, toggleLoupe } = mountHarness({ radius: 100 });
+    fireEvent.mouseMove(reader, { clientX: 460, clientY: 390 });
+    expect(stubs.ctx.drawImage).not.toHaveBeenCalled();
+
+    toggleLoupe();
+
+    // Reader is at (100, 50), so client (460, 390) is reader (360, 340), minus radius 100.
+    const { lens } = getCanvasAndLens(view.container);
+    expect(lens.style.transform).toBe("translate3d(260px, 240px, 0px)");
+    expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws safely when a resize leaves the last pointer position outside the reader", () => {
+    const { view, reader, rect, toggleLoupe } = mountHarness({ radius: 100 });
+    fireEvent.mouseMove(reader, { clientX: 950, clientY: 750 });
+
+    // Shrink and shift the reader while the loupe is off so the saved client position
+    // converts to (750, 650), outside the new 400x300 area.
+    rect.left = 200;
+    rect.top = 100;
+    rect.width = 400;
+    rect.height = 300;
+    toggleLoupe();
+
+    const { lens, canvas } = getCanvasAndLens(view.container);
+    expect(lens.style.transform).toBe("translate3d(650px, 550px, 0px)");
+    expect(canvas.style.width).toBe("200px");
+    expect(canvas.style.height).toBe("200px");
+    expect(stubs.ctx.drawImage).not.toHaveBeenCalled();
+  });
+
   it("cancels a pending frame on close, on a book change and on unmount", () => {
     // 1. Close
     const first = mountHarness();

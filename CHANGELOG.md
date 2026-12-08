@@ -96,6 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed a bookshelf card staying on the placeholder cover after a failed load, even once it showed another book or the book got a new cover. (#446)
 * Fixed cleared reading history coming back, a book reopening at an earlier page, the bookshelf briefly showing an earlier page, and closing the window losing the last page, when any of these happened right after turning a page. (#451)
 * Fixed the item reached with the keyboard not being highlighted on Linux once the mouse had been clicked in the window, in both the main window and the settings window. (#464)
+* Fixed the loupe, when switched on with a keyboard key, appearing where the mouse was the last time the loupe was on, or at the top-left corner, instead of under the mouse. (#466)
 
 ## [2.7.1] - 2026-11-16
 
