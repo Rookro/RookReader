@@ -35,6 +35,19 @@ const open = (target: ShortcutRef, stored?: Partial<ShortcutSettings>) =>
 
 const region = () => screen.getByRole("group", { name: "Shortcut to record" });
 const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
+const saveButton = () => screen.getByRole("button", { name: "Save" });
+const areaGroup = () => screen.queryByRole("group", { name: "Where to click" });
+const area = (name: "Whole area" | "Left half" | "Right half") =>
+  screen.getByRole("button", { name });
+const click = (button: 0 | 2, init: MouseEventInit = {}) =>
+  fireEvent.mouseDown(region(), { button, ...init });
+const BY_SIDE: Partial<ShortcutSettings> = {
+  reader: {
+    pageLeft: ["ArrowLeft", "MouseLeft@left"],
+    pageRight: ["ArrowRight", "MouseLeft@right"],
+    nextPage: ["Space", "PageDown", "ArrowDown"],
+  },
+};
 const auxClick = (target: Element, button: number) =>
   fireEvent(target, new MouseEvent("auxclick", { button, bubbles: true, cancelable: true }));
 
@@ -58,8 +71,15 @@ describe("ShortcutCaptureDialog", () => {
     expect(region().tagName).not.toBe("INPUT");
   });
 
-  it("asks for a key or a mouse button where mouse buttons can be bound", () => {
+  it("asks for a key, a click or a mouse button where clicks can be bound", () => {
     open({ scope: "reader", command: "toggleBookmark" });
+    expect(
+      within(region()).getByText("Press a key, click here, or press a mouse button."),
+    ).toBeInTheDocument();
+  });
+
+  it("asks for a key or a mouse button where only mouse buttons can be bound", () => {
+    open({ scope: "global", command: "openSettings" });
     expect(within(region()).getByText("Press a key or a mouse button.")).toBeInTheDocument();
   });
 
@@ -229,5 +249,132 @@ describe("ShortcutCaptureDialog", () => {
       screen.getByText("Mouse buttons can be used only for Reader and Everywhere commands."),
     ).toBeInTheDocument();
     expect(within(region()).getByText("J")).toBeInTheDocument();
+  });
+  describe("clicks", () => {
+    it("records a click, offers its half and keeps the half for the next click", async () => {
+      open({ scope: "reader", command: "toggleBookmark" }, BY_SIDE);
+      expect(areaGroup()).not.toBeInTheDocument();
+
+      click(0);
+      expect(within(region()).getByText("Left click")).toBeInTheDocument();
+      expect(areaGroup()).toBeInTheDocument();
+      expect(area("Whole area")).toHaveAttribute("aria-pressed", "true");
+      expect(
+        screen.getByText(
+          "Used by Page turning: Turn page left and Page turning: Turn page right. Move takes it from them.",
+        ),
+      ).toBeInTheDocument();
+
+      await user.click(area("Left half"));
+      expect(within(region()).getByText("Left click (left half)")).toBeInTheDocument();
+      expect(
+        screen.getByText("Used by Page turning: Turn page left. Move takes it from them."),
+      ).toBeInTheDocument();
+
+      click(2);
+      expect(within(region()).getByText("Right click (left half)")).toBeInTheDocument();
+
+      await user.click(area("Left half"));
+      expect(area("Left half")).toHaveAttribute("aria-pressed", "true");
+      expect(within(region()).getByText("Right click (left half)")).toBeInTheDocument();
+    });
+
+    it("hides the half after a key and starts the next click at the whole area", async () => {
+      open({ scope: "reader", command: "toggleBookmark" });
+      click(0);
+      await user.click(area("Left half"));
+
+      fireEvent.keyDown(region(), { key: "j" });
+      expect(areaGroup()).not.toBeInTheDocument();
+      expect(within(region()).getByText("J")).toBeInTheDocument();
+
+      click(0);
+      expect(area("Whole area")).toHaveAttribute("aria-pressed", "true");
+      expect(within(region()).getByText("Left click")).toBeInTheDocument();
+    });
+
+    it("records nothing from clicks on Save, Cancel or the half toggle", async () => {
+      open({ scope: "reader", command: "toggleBookmark" });
+      click(2, { ctrlKey: true });
+
+      await user.click(area("Whole area"));
+      await user.click(cancelButton());
+      await user.click(saveButton());
+      expect(within(region()).getByText("Ctrl+Right click")).toBeInTheDocument();
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({
+        reader: { toggleBookmark: ["B", "Ctrl+MouseRight"] },
+      });
+    });
+
+    it("replaces the command's half and moves the other half from its holder", async () => {
+      open({ scope: "reader", command: "pageLeft" }, BY_SIDE);
+      click(0);
+      expect(
+        screen.getByText("Replaces Left click (left half) on this command."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Used by Page turning: Turn page right. Move takes it from them."),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Move" }));
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({
+        reader: { pageLeft: ["ArrowLeft", "MouseLeft"], pageRight: null },
+      });
+    });
+
+    it("lets a click the command already has switch to a half", async () => {
+      open({ scope: "reader", command: "nextPage" });
+      click(0);
+      expect(screen.getByText("This is already a shortcut for this command.")).toBeInTheDocument();
+      expect(saveButton()).toBeDisabled();
+
+      await user.click(area("Left half"));
+      expect(within(region()).getByText("Left click (left half)")).toBeInTheDocument();
+      expect(saveButton()).toBeEnabled();
+    });
+
+    it("replaces both halves with the whole-area click", async () => {
+      open(
+        { scope: "reader", command: "toggleLoupe" },
+        {
+          reader: {
+            nextPage: ["Space", "PageDown", "ArrowDown"],
+            toggleLoupe: ["MouseMiddle", "MouseLeft@left", "MouseLeft@right"],
+          },
+        },
+      );
+      click(0);
+      expect(
+        screen.getByText(
+          "Replaces Left click (left half) and Left click (right half) on this command.",
+        ),
+      ).toBeInTheDocument();
+
+      await user.click(saveButton());
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({
+        reader: { toggleLoupe: ["MouseMiddle", "MouseLeft"] },
+      });
+    });
+
+    it("only focuses the region on a left click where clicks cannot be bound", async () => {
+      open({ scope: "global", command: "openSettings" });
+      cancelButton().focus();
+
+      await user.click(region());
+      expect(region()).toHaveFocus();
+      expect(within(region()).getByText("Press a key or a mouse button.")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(areaGroup()).not.toBeInTheDocument();
+
+      fireEvent.mouseDown(region(), { button: 1 });
+      expect(within(region()).getByText("Middle button")).toBeInTheDocument();
+    });
+
+    it("shows a note for a right click where clicks cannot be bound", () => {
+      open({ scope: "global", command: "openSettings" });
+      click(2);
+      expect(screen.getByText("Clicks can be used only for Reader commands.")).toBeInTheDocument();
+      expect(within(region()).getByText("Press a key or a mouse button.")).toBeInTheDocument();
+    });
   });
 });

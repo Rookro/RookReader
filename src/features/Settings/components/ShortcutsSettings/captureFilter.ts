@@ -8,10 +8,18 @@ import {
 } from "../../../BookReader/input/combo";
 import { isComposing } from "../../../BookReader/input/guards";
 import { GRID_BINDINGS } from "../../../Bookshelf/input/bindings";
-import { MOUSE_SCOPES } from "../../../Shortcuts/shortcuts";
+import { CLICK_SCOPES, MOUSE_SCOPES } from "../../../Shortcuts/shortcuts";
 
 /** What the capture dialog does with an input: record it, refuse it with a note, or ignore it (null). */
-export type CaptureResult = { notation: string } | { refused: "mouse-scope" } | null;
+export type CaptureResult =
+  | { notation: string }
+  | { refused: "mouse-scope" | "click-scope" }
+  | null;
+
+const CLICK_NAMES: ReadonlyMap<number, string> = new Map([
+  [0, "MouseLeft"],
+  [2, "MouseRight"],
+]);
 
 const modifiersOf = (e: KeyboardEvent | MouseEvent) => ({
   ctrl: e.ctrlKey,
@@ -25,9 +33,11 @@ const modifiersOf = (e: KeyboardEvent | MouseEvent) => ({
  *
  * @param event - The keydown or mousedown event.
  * @param scope - The scope of the command being bound.
- * @returns The input's notation; `{ refused: "mouse-scope" }` for a mouse button in a scope
- * without mouse buttons; null for an input that is never recorded (IME, AltGr, key repeat,
- * non-bindable keys, left and right clicks, and bare `Tab`, `Shift+Tab` and `Esc`).
+ * @returns The input's notation, a click's without a zone; `{ refused: "mouse-scope" }` for a
+ * mouse button in a scope without mouse buttons; `{ refused: "click-scope" }` for a right click
+ * in a scope without clicks; null for an input that is never recorded (IME, AltGr, key repeat,
+ * non-bindable keys, a left click in a scope without clicks, and bare `Tab`, `Shift+Tab` and
+ * `Esc`).
  */
 export const captureInput = (
   event: KeyboardEvent | MouseEvent,
@@ -35,6 +45,14 @@ export const captureInput = (
 ): CaptureResult => {
   // `instanceof` is avoided as in `comboOf`.
   if (!("key" in event)) {
+    const click = CLICK_NAMES.get(event.button);
+    if (click) {
+      if (!CLICK_SCOPES.has(scope)) {
+        // A left click there only focuses the region.
+        return event.button === 2 ? { refused: "click-scope" } : null;
+      }
+      return { notation: comboToNotation({ key: click, ...modifiersOf(event) }) };
+    }
     const button = mouseButtonName(event.button);
     if (!button) {
       return null;

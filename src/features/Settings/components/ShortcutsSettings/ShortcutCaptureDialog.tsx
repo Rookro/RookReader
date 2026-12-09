@@ -7,21 +7,30 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ShortcutsPatch } from "../../../../types/AppSettings";
-import { mouseButtonName } from "../../../BookReader/input/combo";
+import {
+  type ClickZone,
+  isClickCombo,
+  mouseButtonName,
+  parseCombo,
+} from "../../../BookReader/input/combo";
 import { isBareEscape, isComposing } from "../../../BookReader/input/guards";
 import { displayCombo } from "../../../Shortcuts/keyDisplay";
 import {
   addBindingPatch,
+  CLICK_SCOPES,
   findCollisions,
   listOf,
   MOUSE_SCOPES,
   type ResolvedShortcuts,
+  replacedInputs,
   type ShortcutRef,
 } from "../../../Shortcuts/shortcuts";
 import { type CaptureResult, captureInput, listKeyWarning } from "./captureFilter";
@@ -39,9 +48,16 @@ export interface ShortcutCaptureDialogProps {
   onCancel: () => void;
 }
 
+type Refusal = Extract<CaptureResult, { refused: string }>["refused"];
+
+const isClick = (notation: string): boolean => {
+  const combo = parseCombo(notation);
+  return combo !== null && isClickCombo(combo);
+};
+
 /**
- * Records a key or mouse button for a command. Mount it only while open: it prevents the mouse
- * buttons' defaults in the whole window while mounted.
+ * Records a key, click or mouse button for a command. Mount it only while open: it prevents the
+ * mouse buttons' defaults in the whole window while mounted.
  */
 export default function ShortcutCaptureDialog({
   target,
@@ -50,8 +66,10 @@ export default function ShortcutCaptureDialog({
   onCancel,
 }: ShortcutCaptureDialogProps) {
   const { t, i18n } = useTranslation();
+  // A click is recorded without its zone, which the toggle group sets.
   const [recorded, setRecorded] = useState<string | null>(null);
-  const [mouseRefused, setMouseRefused] = useState(false);
+  const [zone, setZone] = useState<ClickZone | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const regionRef = useRef<HTMLDivElement | null>(null);
   const attachRegion = useCallback((node: HTMLDivElement | null) => {
     regionRef.current = node;
@@ -83,11 +101,14 @@ export default function ShortcutCaptureDialog({
 
   const apply = (result: NonNullable<CaptureResult>) => {
     if ("refused" in result) {
-      setMouseRefused(true);
+      setRefusal(result.refused);
       return;
     }
     setRecorded(result.notation);
-    setMouseRefused(false);
+    setRefusal(null);
+    if (!isClick(result.notation)) {
+      setZone(null);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -128,11 +149,14 @@ export default function ShortcutCaptureDialog({
     onCancel();
   };
 
-  const alreadyBound = recorded !== null && listOf(resolved, target).includes(recorded);
+  const recordedClick = recorded !== null && isClick(recorded);
+  const effective = recordedClick && zone !== null ? `${recorded}@${zone}` : recorded;
+  const alreadyBound = effective !== null && listOf(resolved, target).includes(effective);
   const owners =
-    recorded === null || alreadyBound
+    effective === null || alreadyBound
       ? []
-      : findCollisions(resolved, target.scope, recorded, target);
+      : findCollisions(resolved, target.scope, effective, target);
+  const replaced = effective === null ? [] : replacedInputs(resolved, target, effective);
 
   return (
     <Dialog open onClose={handleClose} maxWidth="sm" fullWidth>
@@ -160,16 +184,43 @@ export default function ShortcutCaptureDialog({
             "&:focus": { borderColor: "primary.main", outline: "none" },
           }}
         >
-          {recorded === null ? (
+          {effective === null ? (
             <Typography color="text.secondary">
-              {MOUSE_SCOPES.has(target.scope)
-                ? t("settings.shortcuts.capture.prompt")
-                : t("settings.shortcuts.capture.prompt-key")}
+              {CLICK_SCOPES.has(target.scope)
+                ? t("settings.shortcuts.capture.prompt-click")
+                : MOUSE_SCOPES.has(target.scope)
+                  ? t("settings.shortcuts.capture.prompt")
+                  : t("settings.shortcuts.capture.prompt-key")}
             </Typography>
           ) : (
-            <Chip label={displayCombo(recorded, t)} />
+            <Chip label={displayCombo(effective, t)} />
           )}
         </Box>
+        {recordedClick && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label={t("settings.shortcuts.capture.area-label")}
+            value={zone ?? "whole"}
+            onChange={(_, value: "whole" | ClickZone | null) => {
+              // Choosing the selected button again reports null.
+              if (value !== null) {
+                setZone(value === "whole" ? null : value);
+              }
+            }}
+            sx={{ alignSelf: "center" }}
+          >
+            <ToggleButton value="whole" sx={{ textTransform: "none" }}>
+              {t("settings.shortcuts.capture.area-whole")}
+            </ToggleButton>
+            <ToggleButton value="left" sx={{ textTransform: "none" }}>
+              {t("settings.shortcuts.capture.area-left")}
+            </ToggleButton>
+            <ToggleButton value="right" sx={{ textTransform: "none" }}>
+              {t("settings.shortcuts.capture.area-right")}
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
         <Typography variant="caption" color="text.secondary">
           {t("settings.shortcuts.capture.hint")}
         </Typography>
@@ -179,11 +230,20 @@ export default function ShortcutCaptureDialog({
           aria-live="polite"
           sx={{ display: "flex", flexDirection: "column", gap: 1 }}
         >
-          {mouseRefused && (
-            <Typography variant="body2">{t("settings.shortcuts.capture.mouse-scope")}</Typography>
+          {refusal !== null && (
+            <Typography variant="body2">{t(`settings.shortcuts.capture.${refusal}`)}</Typography>
           )}
           {alreadyBound && (
             <Typography variant="body2">{t("settings.shortcuts.capture.already-bound")}</Typography>
+          )}
+          {replaced.length > 0 && (
+            <Typography variant="body2">
+              {t("settings.shortcuts.capture.replaces", {
+                inputs: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(
+                  replaced.map((notation) => displayCombo(notation, t)),
+                ),
+              })}
+            </Typography>
           )}
           {owners.length > 0 && (
             <Typography variant="body2">
@@ -193,7 +253,7 @@ export default function ShortcutCaptureDialog({
             </Typography>
           )}
         </Box>
-        {recorded !== null && listKeyWarning(target.scope, recorded) && (
+        {effective !== null && listKeyWarning(target.scope, effective) && (
           <Alert severity="warning">{t("settings.shortcuts.capture.list-key-warning")}</Alert>
         )}
       </DialogContent>
@@ -203,9 +263,9 @@ export default function ShortcutCaptureDialog({
         </Button>
         <Button
           variant="contained"
-          disabled={recorded === null || alreadyBound}
+          disabled={effective === null || alreadyBound}
           onClick={() => {
-            const patch = recorded === null ? null : addBindingPatch(resolved, target, recorded);
+            const patch = effective === null ? null : addBindingPatch(resolved, target, effective);
             if (patch !== null) {
               onSave(patch);
             }

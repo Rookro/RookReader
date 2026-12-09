@@ -563,13 +563,20 @@
         "region-label": "Shortcut to record",
         "prompt": "Press a key or a mouse button.",
         "prompt-key": "Press a key.",
+        "prompt-click": "Press a key, click here, or press a mouse button.",
         "hint": "Esc cancels, and Tab moves to the buttons.",
         "already-bound": "This is already a shortcut for this command.",
         "held-by": "Used by {{commands}}. Move takes it from them.",
+        "replaces": "Replaces {{inputs}} on this command.",
         "save": "Save",
         "move": "Move",
         "list-key-warning": "A focused list, the book grid or the tab list keeps its own action for this input, so the shortcut does not act there.",
-        "mouse-scope": "Mouse buttons can be used only for Reader and Everywhere commands."
+        "mouse-scope": "Mouse buttons can be used only for Reader and Everywhere commands.",
+        "click-scope": "Clicks can be used only for Reader commands.",
+        "area-label": "Where to click",
+        "area-whole": "Whole area",
+        "area-left": "Left half",
+        "area-right": "Right half"
       },
       "reset-dialog": {
         "title": "Reset {{command}}?",
