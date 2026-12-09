@@ -300,7 +300,7 @@ describe("BookReader/NovelReader", () => {
 
       // Test contextmenu
       const contextCall = (mockDoc.addEventListener as Mock).mock.calls.find(
-        (call) => call[0] === "contextmenu",
+        (call) => call[0] === "contextmenu" && !call[2],
       );
       const contextHandler = contextCall?.[1];
       if (typeof contextHandler === "function") {

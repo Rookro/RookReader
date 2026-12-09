@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { trackRightClicks } from "./rightClick";
 
 const mousedown = (button: number) => new MouseEvent("mousedown", { button });
@@ -63,6 +63,25 @@ describe("trackRightClicks", () => {
     expect(isRightClickAfter(events, contextmenu(last))).toBe(expected);
   });
 
+  it("takes a right press for its next contextmenu only", () => {
+    const tracker = trackRightClicks(document);
+    try {
+      document.dispatchEvent(mousedown(2));
+      const first = contextmenu(2);
+      document.dispatchEvent(first);
+      expect(tracker.isRightClick(first)).toBe(true);
+      const second = contextmenu(2);
+      document.dispatchEvent(second);
+      expect(tracker.isRightClick(second)).toBe(false);
+    } finally {
+      tracker.detach();
+    }
+  });
+
+  it("uses up a right press on a contextmenu nobody checked", () => {
+    expect(isRightClickAfter([mousedown(2), contextmenu(2)], contextmenu(2))).toBe(false);
+  });
+
   it("tracks nothing once detached", () => {
     const tracker = trackRightClicks(document);
     tracker.detach();
@@ -72,12 +91,16 @@ describe("trackRightClicks", () => {
     expect(tracker.isRightClick(event)).toBe(false);
   });
 
-  it("stops tracking keys once detached", () => {
-    // Only proves the keydown listener is removed; the stale `true` is not a requirement.
-    const tracker = trackRightClicks(document);
-    document.dispatchEvent(mousedown(2));
-    tracker.detach();
-    document.dispatchEvent(keydown());
-    expect(tracker.isRightClick(contextmenu(2))).toBe(true);
+  it("removes every listener it added once detached", () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const remove = vi.spyOn(document, "removeEventListener");
+    try {
+      trackRightClicks(document).detach();
+      expect(add.mock.calls.length).toBeGreaterThan(0);
+      expect(remove.mock.calls).toEqual(add.mock.calls);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
   });
 });

@@ -45,6 +45,8 @@ describe("usePageNavigation", () => {
   const contextmenu = (init: MouseEventInit = {}) =>
     new MouseEvent("contextmenu", { cancelable: true, ...init });
   const pressRight = () => window.dispatchEvent(new MouseEvent("mousedown", { button: 2 }));
+  /** Lets the hook's tracker on `window` see the `contextmenu`, as it does before the handler. */
+  const openMenu = (event: MouseEvent) => window.dispatchEvent(event);
 
   it("turns forward on a click", () => {
     const { result } = renderNavigation();
@@ -76,6 +78,7 @@ describe("usePageNavigation", () => {
     const { result } = renderNavigation();
     pressRight();
     const event = contextmenu({ button: 2, clientX: 5, clientY: 6 });
+    openMenu(event);
     result.current.handleContextMenu(event);
     expect(dispatchReaderInput).toHaveBeenCalledWith(
       { kind: "click", button: "right", event, at: { clientX: 5, clientY: 6 } },
@@ -95,6 +98,7 @@ describe("usePageNavigation", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu" }));
     }
     const event = contextmenu({ button });
+    openMenu(event);
     result.current.handleContextMenu(event);
     // The Menu key itself reaches the dispatcher from the window, as a key.
     expect(dispatchReaderInput).not.toHaveBeenCalledWith(
