@@ -490,7 +490,11 @@ describe("ComicReader", () => {
     vi.mocked(pageNavigation.usePageNavigation).mockImplementation(actual.usePageNavigation);
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.readingDirection = "rtl";
-    preloadedState.settings.reader.clickToTurnPages = "bySide";
+    preloadedState.settings.shortcuts.reader = {
+      pageLeft: ["ArrowLeft", "MouseLeft@left"],
+      pageRight: ["ArrowRight", "MouseLeft@right"],
+      nextPage: ["Space", "PageDown", "ArrowDown"],
+    };
     renderWithProviders(<ProvidedComicReader />, { preloadedState });
     const readerArea = screen.getByTestId("comic-reader-area");
     vi.spyOn(readerArea, "getBoundingClientRect").mockReturnValue({

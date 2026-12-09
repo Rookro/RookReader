@@ -45,7 +45,6 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   const readerBindings = useAppSelector(selectReaderBindings);
   const sidePaneBindings = useAppSelector(selectSidePaneBindings);
   const direction = useReadingDirection();
-  const clickMode = useAppSelector((state) => state.settings.reader.clickToTurnPages);
   const common = useCommonReaderActions();
   const isSidePaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
   const { isKeyboardInPaneNow, recoverFocus, hasPanelCommand, runPanelCommand } =
@@ -57,7 +56,6 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
     isReaderActive: activeView === "reader",
     direction,
-    clickMode,
     readerBindings,
     sidePaneBindings,
     common,
@@ -77,7 +75,6 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     contextRef.current = {
       isReaderActive: activeView === "reader",
       direction,
-      clickMode,
       readerBindings,
       sidePaneBindings,
       common,

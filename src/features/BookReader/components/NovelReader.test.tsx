@@ -306,7 +306,11 @@ describe("BookReader/NovelReader", () => {
       if (typeof contextHandler === "function") {
         const mockEvent = { preventDefault: vi.fn() } as unknown as MouseEvent;
         contextHandler(mockEvent);
-        expect(mockPageNavHandlers.handleContextMenu).toHaveBeenCalledWith(mockEvent, undefined);
+        expect(mockPageNavHandlers.handleContextMenu).toHaveBeenCalledWith(
+          mockEvent,
+          undefined,
+          false,
+        );
       }
 
       // Test wheel
@@ -321,8 +325,9 @@ describe("BookReader/NovelReader", () => {
       }
 
       // Test keydown
+      // The bubbling listener, not the right-click tracker's capturing one.
       const keydownCall = (mockDoc.addEventListener as Mock).mock.calls.find(
-        (call) => call[0] === "keydown",
+        (call) => call[0] === "keydown" && !call[2],
       );
       const keydownHandler = keydownCall?.[1];
       if (typeof keydownHandler === "function") {

@@ -1,6 +1,5 @@
-import type { ClickToTurnPagesMode } from "../../../types/AppSettings";
 import type { ReaderShortcutAction as ReaderAction } from "../../Shortcuts/shortcuts";
-import { type Combo, parseCombo, sameCombo } from "./combo";
+import { type ClickZone, type Combo, isBareClick, parseCombo, sameCombo } from "./combo";
 
 export type {
   FileNavigatorCommand,
@@ -14,49 +13,6 @@ export interface Binding<A extends string = ReaderAction> {
   combo: string;
   action: A;
 }
-
-/** A click binding: a button, optionally limited to a horizontal range of the reading area. */
-export interface ClickBinding {
-  button: "left" | "right";
-  /** `[from, to)` as fractions of the reading area's width (a zone ending at 1 also contains 1); the whole area when absent. */
-  zone?: readonly [number, number];
-  action: ReaderAction;
-}
-
-/** The click bindings of each "Click to turn pages" mode. */
-export const CLICK_BINDINGS: Record<ClickToTurnPagesMode, readonly ClickBinding[]> = {
-  anywhere: [
-    { button: "left", action: "nextPage" },
-    { button: "right", action: "previousPage" },
-  ],
-  bySide: [
-    { button: "left", zone: [0, 0.5], action: "pageLeft" },
-    { button: "left", zone: [0.5, 1], action: "pageRight" },
-    { button: "right", action: "previousPage" },
-  ],
-};
-
-// Half-open, except that 1 belongs to a zone ending at 1.
-const inZone = (x: number, [from, to]: readonly [number, number]): boolean =>
-  x >= from && (x < to || (x === 1 && to === 1));
-
-/**
- * Finds the action bound to a click: the first row of the mode's table for the button whose zone,
- * if any, contains the position. A zoned row never matches without a position.
- *
- * @param mode - The "Click to turn pages" mode.
- * @param button - The clicked button.
- * @param x - Where the click landed, as a fraction of the reading area's width, or null when unknown.
- * @returns The bound action, or null when nothing matches.
- */
-export const findClickAction = (
-  mode: ClickToTurnPagesMode,
-  button: "left" | "right",
-  x: number | null,
-): ReaderAction | null =>
-  CLICK_BINDINGS[mode].find(
-    (b) => b.button === button && (!b.zone || (x !== null && inZone(x, b.zone))),
-  )?.action ?? null;
 
 /** Actions that run again while their key is held down. */
 export const REPEATABLE_ACTIONS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
@@ -88,6 +44,38 @@ const parsedTable = <A extends string>(bindings: readonly Binding<A>[]): ParsedB
     parsedTables.set(bindings, table);
   }
   return table;
+};
+
+// The left half is [0, 0.5), the right half [0.5, 1].
+const inZone = (x: number, zone: ClickZone): boolean => (zone === "left" ? x < 0.5 : x >= 0.5);
+
+/**
+ * Finds the action bound to a click: the first binding of its button and modifiers whose half,
+ * if any, contains the position, then, with a modifier held and nothing found, the same lookup
+ * without modifiers. A binding limited to a half never matches without a position.
+ *
+ * @param input - The click's combo, without a zone.
+ * @param bindings - The table to search.
+ * @param x - Where the click landed, as a fraction of the reading area's width, or null when unknown.
+ * @returns The bound action, or null when nothing matches.
+ */
+export const findClickAction = <A extends string>(
+  input: Combo,
+  bindings: readonly Binding<A>[],
+  x: number | null,
+): A | null => {
+  const table = parsedTable(bindings);
+  const find = (click: Combo): A | null =>
+    table.find(
+      ({ combo }) =>
+        sameCombo(combo, { ...click, zone: combo.zone }) &&
+        (!combo.zone || (x !== null && inZone(x, combo.zone))),
+    )?.action ?? null;
+  const action = find(input);
+  if (action || isBareClick(input)) {
+    return action;
+  }
+  return find({ ...input, ctrl: false, alt: false, shift: false, meta: false });
 };
 
 /**

@@ -26,8 +26,13 @@ const button = (b: number, inReadingArea = true, init: MouseEventInit = {}) =>
     inReadingArea,
   }) as const;
 
-const click = (b: "left" | "right", clientX: number) =>
-  ({ kind: "click", button: b, at: { clientX, clientY: 0 } }) as const;
+const click = (b: "left" | "right", clientX: number, init: MouseEventInit = {}) =>
+  ({
+    kind: "click",
+    button: b,
+    event: new MouseEvent(b === "left" ? "click" : "contextmenu", { cancelable: true, ...init }),
+    at: { clientX, clientY: 0 },
+  }) as const;
 
 const KEYBOARD = { byKeyboard: true };
 const POINTER = { byKeyboard: false };
@@ -74,13 +79,19 @@ const sidePane = (
 const ctx: DispatchContext = {
   isReaderActive: true,
   direction: "ltr",
-  clickMode: "anywhere",
   readingArea: () => ({ left: 0, width: 100 }),
   ...tables(),
   reader: null,
   common: commonActions(),
   sidePane: sidePane(),
   isKeyboardFocused: () => false,
+};
+
+/** The "By side of the page" click bindings, with the reader's other defaults. */
+const BY_SIDE: ShortcutSettings["reader"] = {
+  pageLeft: ["ArrowLeft", "MouseLeft@left"],
+  pageRight: ["ArrowRight", "MouseLeft@right"],
+  nextPage: ["Space", "PageDown", "ArrowDown"],
 };
 
 const reader = () => ({
@@ -239,7 +250,7 @@ describe("dispatchReaderInput: page keys and clicks", () => {
       expect(
         dispatchReaderInput(click("left", clientX), {
           ...ctx,
-          clickMode: "bySide",
+          ...tables({ reader: BY_SIDE }),
           direction,
           reader: r,
         }),
@@ -252,7 +263,11 @@ describe("dispatchReaderInput: page keys and clicks", () => {
 
   it.each([20, 80])("goes back on a right click at %i by side", (clientX) => {
     const r = reader();
-    dispatchReaderInput(click("right", clientX), { ...ctx, clickMode: "bySide", reader: r });
+    dispatchReaderInput(click("right", clientX), {
+      ...ctx,
+      ...tables({ reader: BY_SIDE }),
+      reader: r,
+    });
     expect(r.previousPage).toHaveBeenCalledWith();
     expect(r.nextPage).not.toHaveBeenCalled();
   });
@@ -262,7 +277,7 @@ describe("dispatchReaderInput: page keys and clicks", () => {
     expect(
       dispatchReaderInput(click("left", 20), {
         ...ctx,
-        clickMode: "bySide",
+        ...tables({ reader: BY_SIDE }),
         readingArea: () => null,
         reader: r,
       }),
@@ -276,6 +291,31 @@ describe("dispatchReaderInput: page keys and clicks", () => {
     expect(
       dispatchReaderInput(key("ArrowLeft"), { ...ctx, isReaderActive: false, reader: r }),
     ).toBe(false);
+    expect(r.previousPage).not.toHaveBeenCalled();
+  });
+
+  it("ignores a click while the reader view is not active", () => {
+    const r = reader();
+    expect(
+      dispatchReaderInput(click("left", 20), { ...ctx, isReaderActive: false, reader: r }),
+    ).toBe(false);
+    expect(r.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("ignores a click while a modal is open", () => {
+    const modal = document.createElement("div");
+    modal.className = "MuiModal-root";
+    document.body.appendChild(modal);
+    const r = reader();
+    expect(dispatchReaderInput(click("left", 20), { ...ctx, reader: r })).toBe(false);
+    expect(r.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("ignores a click a component already handled", () => {
+    const r = reader();
+    const input = click("right", 20);
+    input.event.preventDefault();
+    expect(dispatchReaderInput(input, { ...ctx, reader: r })).toBe(false);
     expect(r.previousPage).not.toHaveBeenCalled();
   });
 
@@ -449,6 +489,31 @@ describe("dispatchReaderInput: loupe", () => {
       dispatchReaderInput(button(1, true, { clientX: 5, clientY: 6 }), { ...ctx, reader: r }),
     ).toBe(true);
     expect(r.toggleLoupe).toHaveBeenCalledWith({ clientX: 5, clientY: 6 });
+  });
+
+  it("falls back to the unmodified click outside a modified click's half", () => {
+    const r = reader();
+    const ctxWith = withLoupe("Ctrl+MouseLeft@left", r);
+    expect(dispatchReaderInput(click("left", 75, { ctrlKey: true }), ctxWith)).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledWith();
+    expect(r.toggleLoupe).not.toHaveBeenCalled();
+
+    const input = click("left", 25, { ctrlKey: true });
+    expect(dispatchReaderInput(input, ctxWith)).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledWith(input.at);
+    expect(r.nextPage).toHaveBeenCalledOnce();
+  });
+
+  it("yields a click bound to the loupe in a novel, without falling through", () => {
+    const { toggleLoupe: _, ...novel } = reader();
+    expect(
+      dispatchReaderInput(
+        click("left", 25, { ctrlKey: true }),
+        withLoupe("Ctrl+MouseLeft@left", novel),
+      ),
+    ).toBe(false);
+    expect(novel.nextPage).not.toHaveBeenCalled();
+    expect(novel.previousPage).not.toHaveBeenCalled();
   });
 
   it("yields in a novel, which has no loupe", () => {

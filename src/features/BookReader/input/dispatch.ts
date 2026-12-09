@@ -1,5 +1,4 @@
 import { LIST_NAVIGATION_KEYS } from "../../../hooks/useListKeyboardNavigation";
-import type { ClickToTurnPagesMode } from "../../../types/AppSettings";
 import { isInSidePane } from "../../SidePane/sidePaneDom";
 import {
   type Binding,
@@ -47,9 +46,7 @@ export interface DispatchContext {
   isReaderActive: boolean;
   /** The open book's reading direction, which decides what the left and right keys do. */
   direction: "ltr" | "rtl";
-  /** The "Click to turn pages" mode. */
-  clickMode: ClickToTurnPagesMode;
-  /** The bindings of keys outside the side pane and of every mouse button. */
+  /** The bindings of keys outside the side pane, of every mouse button and of clicks. */
   readerBindings: readonly Binding<ReaderAction>[];
   /** The bindings of keys in the side pane. */
   sidePaneBindings: readonly Binding<SidePaneAction>[];
@@ -120,6 +117,8 @@ const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContex
   if (action === "toggleLoupe") {
     if (input.kind === "button") {
       reader?.toggleLoupe?.({ clientX: input.event.clientX, clientY: input.event.clientY });
+    } else if (input.kind === "click") {
+      reader?.toggleLoupe?.(input.at);
     } else {
       reader?.toggleLoupe?.();
     }
@@ -215,11 +214,12 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
 /**
  * Runs the action bound to an input.
  *
- * Keys and mouse buttons are ignored outside the reader view, while a modal is open, when a
- * component already handled them, and (keys only) during IME composition. Bare `Space` and
+ * Keys, mouse buttons and clicks are ignored outside the reader view, while a modal is open, when
+ * a component already handled them, and (keys only) during IME composition. Bare `Space` and
  * `Enter` on a button reached with the keyboard are left to the button. A key pressed in the side
  * pane, or on the body while the keyboard is in the pane, runs only the side pane's bindings;
- * mouse buttons always run the reader's. From a text field only a combo that cannot type acts,
+ * mouse buttons and clicks always run the reader's. A click is looked up by the half of the
+ * reading area it lands in. From a text field only a combo that cannot type acts,
  * and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
  * button outside the reading area). A handled key or button gets `preventDefault()`.
  *
@@ -237,12 +237,23 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
   }
 
   if (input.kind === "click") {
+    const { event } = input;
+    if (!ctx.isReaderActive || event.defaultPrevented || isModalOpen(document)) {
+      return false;
+    }
+    const combo: Combo = {
+      key: input.button === "left" ? "MouseLeft" : "MouseRight",
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      shift: event.shiftKey,
+      meta: event.metaKey,
+    };
     const action = findClickAction(
-      ctx.clickMode,
-      input.button,
+      combo,
+      ctx.readerBindings,
       clickPosition(input.at, ctx.readingArea()),
     );
-    if (!action) {
+    if (!action || (action === "toggleLoupe" && !ctx.reader?.toggleLoupe)) {
       return false;
     }
     runAction(action, input, ctx);

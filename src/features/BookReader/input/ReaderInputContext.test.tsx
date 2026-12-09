@@ -531,12 +531,21 @@ const ClickProbe = () => {
 };
 
 describe("ReaderInputProvider: clicks", () => {
-  /** A novel read in `direction` with the given click mode, in a 100px-wide reading area. */
-  const renderClicks = (clickToTurnPages: "anywhere" | "bySide", direction: "ltr" | "rtl") => {
+  /** The "By side of the page" click bindings, with the reader's other defaults. */
+  const BY_SIDE = {
+    pageLeft: ["ArrowLeft", "MouseLeft@left"],
+    pageRight: ["ArrowRight", "MouseLeft@right"],
+    nextPage: ["Space", "PageDown", "ArrowDown"],
+  };
+
+  /** A novel read in `direction` with the default or "By side" clicks, in a 100px-wide reading area. */
+  const renderClicks = (clicks: "anywhere" | "bySide", direction: "ltr" | "rtl") => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.isNovel = true;
     preloadedState.reader.novelDirection = direction;
-    preloadedState.settings.reader.clickToTurnPages = clickToTurnPages;
+    if (clicks === "bySide") {
+      preloadedState.settings.shortcuts.reader = BY_SIDE;
+    }
     const actions = makeActions();
     const store = createTestStore(preloadedState);
     const Wrapper = createTestWrapper({ store });
@@ -557,7 +566,12 @@ describe("ReaderInputProvider: clicks", () => {
 
   const clickAt = (clientX: number, button: "left" | "right" = "left") => {
     act(() => {
-      dispatchInput({ kind: "click", button, at: { clientX, clientY: 0 } });
+      dispatchInput({
+        kind: "click",
+        button,
+        event: new MouseEvent(button === "left" ? "click" : "contextmenu", { cancelable: true }),
+        at: { clientX, clientY: 0 },
+      });
     });
   };
 
@@ -585,7 +599,7 @@ describe("ReaderInputProvider: clicks", () => {
     expect(actions.nextPage).not.toHaveBeenCalled();
   });
 
-  it("applies a mode changed while reading", async () => {
+  it("applies click bindings changed while reading", async () => {
     mockSettingsCommands();
     const { actions, store } = renderClicks("anywhere", "rtl");
 
@@ -593,9 +607,7 @@ describe("ReaderInputProvider: clicks", () => {
     expect(actions.nextPage).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      await store.dispatch(
-        updateSettings({ key: "reader", value: { clickToTurnPages: "bySide" } }),
-      );
+      await store.dispatch(updateSettings({ key: "shortcuts", value: { reader: BY_SIDE } }));
     });
     clickAt(80);
 
