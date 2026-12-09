@@ -104,7 +104,7 @@ The project follows [Git Flow](https://nvie.com/posts/a-successful-git-branching
 
 ### Documentation (this wiki)
 
-These pages are sourced from [`docs/wiki/`](https://github.com/Rookro/RookReader/tree/main/docs/wiki) in the main repository and pushed to the GitHub Wiki automatically on every release, so edit them there — in the same Pull Request as the change they describe — and never on the wiki directly. `npm run check:wiki` verifies that the pages only reference existing paths and npm scripts and that the settings reference and the default keys in the User Guide's shortcut table match the code.
+These pages are sourced from [`docs/wiki/`](https://github.com/Rookro/RookReader/tree/main/docs/wiki) in the main repository and pushed to the GitHub Wiki automatically on every release, so edit them there — in the same Pull Request as the change they describe — and never on the wiki directly. `npm run check:wiki` verifies that the pages only reference existing paths and npm scripts and that the settings reference and the default keys and mouse inputs in the User Guide's shortcut table match the code.
 
 ## Database Migrations & Setup
 

@@ -66,12 +66,12 @@ The window title shows the name of the open book (for a folder inside an archive
 
 ### Keyboard Shortcuts & Controls
 
-The table shows the default keys and mouse buttons. Every key, and the middle, back and forward mouse buttons, can be changed in **Settings → Shortcuts** (see *Shortcuts* below).
+The table shows the default keys, clicks and mouse buttons. Every key, the left and right clicks in the reading area, and the middle, back and forward mouse buttons can be changed in **Settings → Shortcuts** (see *Shortcuts* below).
 
 | Action | Mouse | Keyboard |
 | :--- | :--- | :--- |
-| **Next Page** | Left-click in the reading area (anywhere, or on the side of the page; see the note below the table) or Scroll Down | `Left Arrow` or `Right Arrow` (see the note below), `Down Arrow`, `Space`, `Page Down` |
-| **Previous Page** | Right-click in the reading area, a left-click on the other side with *By side of the page*, or Scroll Up | `Right Arrow` or `Left Arrow` (see the note below), `Up Arrow`, `Shift+Space`, `Page Up` |
+| **Next Page** | `Left click` in the reading area (see *Click to turn pages* below the table) or Scroll Down | `Left Arrow` or `Right Arrow` (see the note below), `Down Arrow`, `Space`, `Page Down` |
+| **Previous Page** | `Right click` in the reading area, or Scroll Up | `Right Arrow` or `Left Arrow` (see the note below), `Up Arrow`, `Shift+Space`, `Page Up` |
 | **First / Last Page** of the book | — | `Home` / `End` |
 | **Toggle two-page spread** (comics) | — | `S` |
 | **Shift the spread pairing** (comics, in two-page view) | — | `Shift+S` |
@@ -80,8 +80,8 @@ The table shows the default keys and mouse buttons. Every key, and the middle, b
 | **Show / hide the side panel** | — | `P` |
 | **Move between the reader and the side panel** | — | `F6` / `Shift+F6` moves to the side panel (showing it if hidden); `F6` / `Shift+F6` or `Esc` moves back |
 | **Switch side panel** (while in the side panel) | Click a tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` (next / previous) |
-| **Back / Forward** through the books you opened | Back / Forward side buttons | — |
-| **Toggle the loupe** (comics) | Middle button | — |
+| **Back / Forward** through the books you opened | `Mouse Back` / `Mouse Forward` | — |
+| **Toggle the loupe** (comics) | `Middle button` | — |
 | **Switch to the bookshelf** / back to the reader | **Move to Bookshelf** / **Return to reader** | `L` |
 | **Open the settings window** | **Settings** | `Ctrl+,` |
 
@@ -92,16 +92,18 @@ The keys and the mouse side buttons work in the reader view, for comics and EPUB
 - The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
-- Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys and the side buttons do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
+- Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
 - Letter keys work with Caps Lock on. `Ctrl`, `Alt` and `Meta` must be held exactly as a shortcut names them. When `Shift` is the only modifier held, it is ignored for a key that has no `Shift` shortcut of its own, so `Shift+Left Arrow` still turns the page, while `Shift+Space` and `Shift+S` run their own shortcuts. In the settings window, `Shift` must match too.
-- The loupe's toggle key is an ordinary shortcut: it toggles the loupe while a comic is open (a mouse button only over the reading area). In a novel, or for a mouse button anywhere else, it does nothing, and the key keeps no second meaning.
+- The loupe's toggle key is an ordinary shortcut: it toggles the loupe while a comic is open (a mouse button or a click only over the reading area). In a novel, or for a mouse button anywhere else, it does nothing, and the key keeps no second meaning.
 - The keys go back to the reader when you leave the side panel with `F6` / `Shift+F6` or `Esc`, click a row, a tab or a button in it, or close a row's menu opened with a right-click: `Space` then turns the page rather than pressing the row.
 - On a button you reached with the keyboard (for example with `Tab` to the toolbar), `Space` and `Enter` press the button instead of running a shortcut bound to them. After you click a button, they run the shortcuts again. This holds in the reader, the side panel and the bookshelf. In the settings window, a bare `Space` or `Enter` always goes to a focused button or tab however it got the focus, and a bare `Space` always goes to a switch.
 
 > [!NOTE]
 > The behavior of the `Left Arrow` and `Right Arrow` keys adapts automatically based on the reading direction (Right-to-Left vs. Left-to-Right) selected via the toggle button in the top app bar or the `D` key. For Japanese vertical reading (Right-to-Left), the Left Arrow goes to the Next Page, and the Right Arrow goes to the Previous Page.
 
-With **Settings → Reader → Click to turn pages** set to **Anywhere** (the default), a left-click anywhere in the reading area turns to the next page. With **By side of the page**, a left-click on the half of the reading area you read towards turns forward, and on the other half back (Right-to-Left: left half forward; Left-to-Right: right half forward); the middle of a two-page spread is the dividing line. In EPUB novels, clicks on the margins around the text count too.
+**Settings → Reader → Click to turn pages** sets the left and right clicks in the reading area. With **Anywhere** (the default), a left click anywhere in the reading area turns to the next page. With **By side of the page**, a left click on the half of the reading area you read towards turns forward, and on the other half back (Right-to-Left: left half forward; Left-to-Right: right half forward); the middle of a two-page spread is the dividing line. With either, a right click turns to the previous page. In EPUB novels, clicks on the margins around the text count too. When you change these clicks (without modifier keys) in **Settings → Shortcuts** so that they match neither mode, the setting shows **Custom**, and choosing a mode from there asks first, since it replaces them; clicks with `Ctrl`, `Alt`, `Shift` or `Meta` are kept.
+
+A click with `Ctrl`, `Alt`, `Shift` or `Meta` held that has no shortcut of its own where you click acts as the same click without them, so `Ctrl`+click still turns the page. The `Menu` key and `Shift+F10` do not turn pages.
 
 In the side panel:
 
@@ -132,7 +134,7 @@ Which pages share a screen is worked out from where each page falls in the print
 
 ### Magnifier (Loupe)
 
-Magnify part of a page to read small text or inspect fine detail. Press the configured key or mouse button — the **middle mouse button** by default — to toggle the loupe on, then move the cursor over the page to magnify the area under it. Switched on with a keyboard key, the loupe appears where the cursor last was over the reading area, or in the middle of the reading area if the cursor has not been over it. Press again to turn it off. The loupe draws the page with as much of its original detail as the zoom level can show, so detail that was shrunk to fit the window becomes readable. You can change the **zoom level** (default 2×) and the **size (radius, default 200 px)** in **Settings → Reader**, and the toggle key or button (the middle, back or forward mouse button, or a keyboard key, alone or combined with Ctrl, Alt, Shift or Meta) in **Settings → Shortcuts**.
+Magnify part of a page to read small text or inspect fine detail. Use the configured key, mouse button or click — the **middle mouse button** by default — to toggle the loupe on, then move the cursor over the page to magnify the area under it. Switched on with a keyboard key, the loupe appears where the cursor last was over the reading area, or in the middle of the reading area if the cursor has not been over it. Press again to turn it off. The loupe draws the page with as much of its original detail as the zoom level can show, so detail that was shrunk to fit the window becomes readable. You can change the **zoom level** (default 2×) and the **size (radius, default 200 px)** in **Settings → Reader**, and the toggle key or button (the middle, back or forward mouse button, a left or right click in the reading area or in one half of it, or a keyboard key, alone or combined with Ctrl, Alt, Shift or Meta) in **Settings → Shortcuts**.
 
 ## Continuous Reading (Auto-open Adjacent Book)
 
@@ -268,7 +270,7 @@ From the keyboard, `Ctrl+,` opens the settings window or brings it to the front.
 The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too.
 
 ### Reader
-- **Click to turn pages**: Anywhere / By side of the page — whether a left-click anywhere turns to the next page, or turns towards the side of the page clicked (see *Keyboard Shortcuts & Controls*).
+- **Click to turn pages**: Anywhere / By side of the page — whether a left click anywhere turns to the next page, or turns towards the side of the page clicked; a right click turns back with either. It sets the left and right clicks of **Settings → Shortcuts**, and shows **Custom** when the clicks set there match neither (see *Keyboard Shortcuts & Controls*).
 - **Default page direction**: Right to left / Left to right — the direction a book turns pages the first time you open it. Changing the direction while reading is remembered for that book only (see *Reading Direction*).
 - **Show the initial page in single-page view**: show the cover on its own in two-page view.
 - **Auto-open adjacent book**: Off / Ask before opening / Auto-open — see *Continuous Reading*.
@@ -281,11 +283,11 @@ The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File 
 ### Shortcuts
 The **Shortcuts** tab lists every command in groups (page turning, reader, side pane, bookshelf, everywhere, settings window) with its keys shown as chips. A group note tells where it applies: the side pane's commands work while the focus is in the side pane, and the commands under *Everywhere* work in the reader, the side pane and the bookshelf alike. A command can have several shortcuts, or none.
 
-The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the first shortcut of their command, so they follow your changes. In a novel, the spread and direction buttons show none, since their keys do nothing there.
+The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the first shortcut of their command that is not a click, so they follow your changes. In a novel, the spread and direction buttons show none, since their keys do nothing there.
 
-To add a shortcut, press the add button of the command, then press the key combination, or, for the reader's and the *Everywhere* commands, a middle, back or forward mouse button. Choose **Save** to keep it. To remove a shortcut, focus its chip and press `Delete`, or use its remove button. The reset button of a command restores its defaults, and **Reset all** restores every command's defaults after a confirmation; your other settings are kept.
+To add a shortcut, press the add button of the command, then press the key combination, or, for the reader's and the *Everywhere* commands, a middle, back or forward mouse button. For the reader's commands you can also left- or right-click in the dialog's recording box, with or without modifier keys; the **Whole area** / **Left half** / **Right half** buttons then choose which part of the reading area the click acts on. Choose **Save** to keep it. To remove a shortcut, focus its chip and press `Delete`, or use its remove button. The reset button of a command restores its defaults, and **Reset all** restores every command's defaults after a confirmation; your other settings are kept.
 
-If the combination is already used by a command that would clash with it, the dialog names that command and offers **Move**, which takes the shortcut from it. Resetting a command whose default is now used by another one asks the same way. A mouse button can be used only for the reader's and the *Everywhere* commands.
+If the combination is already used by a command that would clash with it, the dialog names that command and offers **Move**, which takes the shortcut from it. Resetting a command whose default is now used by another one asks the same way. A click on the whole area clashes with the same click on either half, but the two halves do not clash with each other. When the command you are editing already has a click the new one clashes with, the dialog says which ones it **Replaces** there. A mouse button can be used only for the reader's and the *Everywhere* commands, and a left or right click only for the reader's commands.
 
 Some input cannot be recorded: a bare `Esc` (it cancels the dialog), `Tab` and `Shift+Tab` (they move between the dialog's buttons), system keys, input from an IME while composing, and AltGr combinations. A focused list, the book grid or the settings tab list keeps its own action for its navigation keys, so a shortcut on such a key does not act there; the dialog warns about this.
 
