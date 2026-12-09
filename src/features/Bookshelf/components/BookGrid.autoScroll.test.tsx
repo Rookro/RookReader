@@ -93,6 +93,7 @@ describe("BookGrid auto-scroll latch", () => {
     settings: {
       bookshelf: { gridSize: 1, sortOrder: "name_asc", enableAutoScroll: true },
       general: { appFontFamily: "sans-serif" },
+      shortcuts: { reader: {}, sidePane: {}, bookshelf: {}, global: {}, settingsWindow: {} },
     },
     collection: {
       searchText: "",

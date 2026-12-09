@@ -1,9 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createBasePreloadedState } from "../../../test/utils";
+import type { ShortcutSettings } from "../../../types/AppSettings";
+import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import type { PageMove } from "../hooks/usePageNavigation";
-import type { CommonAction } from "./bindings";
-import { parseCombo } from "./combo";
-import { clickPosition, type DispatchContext, dispatchReaderInput } from "./dispatch";
-import type { PointerPosition } from "./types";
+import type { FileNavigatorCommand } from "./bindings";
+import {
+  type CommonActions,
+  clickPosition,
+  type DispatchContext,
+  dispatchReaderInput,
+  windowMouseReleaseGuard,
+} from "./dispatch";
+import type { PointerPosition, ReaderActions } from "./types";
 
 const key = (k: string, init: KeyboardEventInit = {}) =>
   ({
@@ -21,7 +29,10 @@ const button = (b: number, inReadingArea = true, init: MouseEventInit = {}) =>
 const click = (b: "left" | "right", clientX: number) =>
   ({ kind: "click", button: b, at: { clientX, clientY: 0 } }) as const;
 
-const commonActions = (): Record<CommonAction, () => void> => ({
+const KEYBOARD = { byKeyboard: true };
+const POINTER = { byKeyboard: false };
+
+const commonActions = (): CommonActions => ({
   toggleSpread: vi.fn(),
   shiftSpread: vi.fn(),
   toggleDirection: vi.fn(),
@@ -29,13 +40,25 @@ const commonActions = (): Record<CommonAction, () => void> => ({
   toggleSidePane: vi.fn(),
   historyBack: vi.fn(),
   historyForward: vi.fn(),
-  focusSidePane: vi.fn(),
-  focusReader: vi.fn(),
+  toggleReaderBookshelf: vi.fn(),
+  openSettings: vi.fn(),
+  returnToReader: vi.fn(),
   nextSidePanel: vi.fn(),
   previousSidePanel: vi.fn(),
-  showBookshelf: vi.fn(),
-  openSettings: vi.fn(),
+  enterPane: vi.fn(),
 });
+
+/** The reader's and the side pane's tables for the given stored overrides. */
+const tables = (
+  stored: Partial<ShortcutSettings> = {},
+): Pick<DispatchContext, "readerBindings" | "sidePaneBindings"> => {
+  const state = createBasePreloadedState();
+  state.settings.shortcuts = { ...state.settings.shortcuts, ...stored };
+  return {
+    readerBindings: selectReaderBindings(state),
+    sidePaneBindings: selectSidePaneBindings(state),
+  };
+};
 
 const sidePane = (
   overrides: Partial<DispatchContext["sidePane"]> = {},
@@ -43,6 +66,8 @@ const sidePane = (
   isHidden: false,
   isKeyboardInPane: () => false,
   recoverFocus: vi.fn(),
+  hasPanelCommand: () => false,
+  runPanelCommand: vi.fn(),
   ...overrides,
 });
 
@@ -51,7 +76,7 @@ const ctx: DispatchContext = {
   direction: "ltr",
   clickMode: "anywhere",
   readingArea: () => ({ left: 0, width: 100 }),
-  loupeToggle: null,
+  ...tables(),
   reader: null,
   common: commonActions(),
   sidePane: sidePane(),
@@ -95,15 +120,8 @@ describe("dispatchReaderInput: L", () => {
     const repeat = key("l", { repeat: true });
     expect(dispatchReaderInput(repeat, { ...ctx, common })).toBe(true);
     expect(repeat.event.defaultPrevented).toBe(true);
-    expect(common.showBookshelf).toHaveBeenCalledOnce();
-  });
-
-  it("lets the loupe win over L in a comic", () => {
-    const r = reader();
-    const common = commonActions();
-    dispatchReaderInput(key("l"), { ...ctx, loupeToggle: parseCombo("L"), reader: r, common });
-    expect(r.toggleLoupe).toHaveBeenCalledOnce();
-    expect(common.showBookshelf).not.toHaveBeenCalled();
+    expect(common.toggleReaderBookshelf).toHaveBeenCalledOnce();
+    expect(common.toggleReaderBookshelf).toHaveBeenCalledWith(KEYBOARD);
   });
 });
 
@@ -147,25 +165,6 @@ describe("dispatchReaderInput: Ctrl+,", () => {
     expect(dispatchReaderInput(repeat, { ...ctx, common })).toBe(true);
     expect(repeat.event.defaultPrevented).toBe(true);
     expect(common.openSettings).toHaveBeenCalledOnce();
-  });
-
-  it("lets the loupe win over Ctrl+, in a comic, but opens settings in the path box and side pane", () => {
-    const r = reader();
-    const common = commonActions();
-    const loupeCtx = { ...ctx, loupeToggle: parseCombo("Ctrl+,"), reader: r, common };
-
-    expect(dispatchReaderInput(key(",", { ctrlKey: true }), loupeCtx)).toBe(true);
-    expect(r.toggleLoupe).toHaveBeenCalledOnce();
-    expect(common.openSettings).not.toHaveBeenCalled();
-
-    const pathBox = document.createElement("input");
-    document.body.appendChild(pathBox);
-    expect(dispatchReaderInput(at(pathBox, key(",", { ctrlKey: true })), loupeCtx)).toBe(true);
-    expect(dispatchReaderInput(at(paneElement(), key(",", { ctrlKey: true })), loupeCtx)).toBe(
-      true,
-    );
-    expect(r.toggleLoupe).toHaveBeenCalledOnce();
-    expect(common.openSettings).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -399,20 +398,6 @@ describe("dispatchReaderInput: side buttons", () => {
     expect(dispatchReaderInput(button(3), { ...ctx, common })).toBe(true);
     expect(common.historyBack).toHaveBeenCalledTimes(1);
   });
-
-  it("toggles only the loupe when its button is MouseBack, over the reading area", () => {
-    const r = reader();
-    const common = commonActions();
-    const loupe = { ...ctx, loupeToggle: parseCombo("MouseBack"), reader: r, common };
-
-    dispatchReaderInput(button(3, true), loupe);
-    expect(r.toggleLoupe).toHaveBeenCalledTimes(1);
-    expect(common.historyBack).not.toHaveBeenCalled();
-
-    dispatchReaderInput(button(3, false), loupe);
-    expect(r.toggleLoupe).toHaveBeenCalledTimes(1);
-    expect(common.historyBack).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("dispatchReaderInput: wheel", () => {
@@ -434,26 +419,73 @@ describe("dispatchReaderInput: wheel", () => {
 });
 
 describe("dispatchReaderInput: loupe", () => {
-  it("toggles once for a held loupe key", () => {
-    const r = reader();
-    const loupe = { ...ctx, loupeToggle: parseCombo("L"), reader: r };
-    dispatchReaderInput(key("l"), loupe);
-    const held = key("l", { repeat: true });
-    expect(dispatchReaderInput(held, loupe)).toBe(true);
-    expect(held.event.defaultPrevented).toBe(true);
-    expect(r.toggleLoupe).toHaveBeenCalledOnce();
-  });
-
-  const withLoupe = (notation: string, r = reader()): DispatchContext => ({
+  /** A comic whose loupe is bound to `notation`, with other reader overrides from `stored`. */
+  const withLoupe = (
+    notation: string,
+    r: ReaderActions | null = reader(),
+    stored: ShortcutSettings["reader"] = {},
+  ): DispatchContext => ({
     ...ctx,
-    loupeToggle: parseCombo(notation),
+    ...tables({ reader: { ...stored, toggleLoupe: [notation] } }),
     reader: r,
   });
 
-  it("should toggle loupe on valid keyboard shortcut", () => {
+  it("acts like any command in a comic: a key toggles it, a button toggles it at the pointer", () => {
     const r = reader();
-    dispatchReaderInput(key("l"), withLoupe("l", r));
-    expect(r.toggleLoupe).toHaveBeenCalledTimes(1);
+    const keyInput = key("m");
+    expect(dispatchReaderInput(keyInput, withLoupe("M", r))).toBe(true);
+    expect(keyInput.event.defaultPrevented).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledWith();
+
+    const buttonInput = button(1, true, { ctrlKey: true, clientX: 50, clientY: 60 });
+    expect(dispatchReaderInput(buttonInput, withLoupe("Ctrl+MouseMiddle", r))).toBe(true);
+    expect(buttonInput.event.defaultPrevented).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenLastCalledWith({ clientX: 50, clientY: 60 });
+  });
+
+  it("toggles with the default middle button over the reading area", () => {
+    const r = reader();
+    expect(
+      dispatchReaderInput(button(1, true, { clientX: 5, clientY: 6 }), { ...ctx, reader: r }),
+    ).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledWith({ clientX: 5, clientY: 6 });
+  });
+
+  it("yields in a novel, which has no loupe", () => {
+    const { toggleLoupe: _, ...novel } = reader();
+    for (const input of [key("m"), button(1)]) {
+      expect(
+        dispatchReaderInput(input, withLoupe(input.kind === "key" ? "M" : "MouseMiddle", novel)),
+      ).toBe(false);
+      expect(input.event.defaultPrevented).toBe(false);
+    }
+  });
+
+  it("yields its button outside the reading area", () => {
+    const r = reader();
+    const input = button(1, false);
+    expect(dispatchReaderInput(input, withLoupe("MouseMiddle", r))).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(r.toggleLoupe).not.toHaveBeenCalled();
+  });
+
+  it("does nothing on the middle button once the loupe is unbound", () => {
+    const r = reader();
+    const input = button(1);
+    expect(
+      dispatchReaderInput(input, { ...ctx, ...tables({ reader: { toggleLoupe: [] } }), reader: r }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(r.toggleLoupe).not.toHaveBeenCalled();
+  });
+
+  it("toggles once for a held loupe key", () => {
+    const r = reader();
+    dispatchReaderInput(key("m"), withLoupe("M", r));
+    const held = key("m", { repeat: true });
+    expect(dispatchReaderInput(held, withLoupe("M", r))).toBe(true);
+    expect(held.event.defaultPrevented).toBe(true);
+    expect(r.toggleLoupe).toHaveBeenCalledOnce();
   });
 
   it("should handle complex keyboard shortcut", () => {
@@ -468,59 +500,29 @@ describe("dispatchReaderInput: loupe", () => {
 
   it("should handle Space key shortcut", () => {
     const r = reader();
-    dispatchReaderInput(key(" "), withLoupe("Space", r));
+    dispatchReaderInput(key(" "), withLoupe("Space", r, { nextPage: ["PageDown", "ArrowDown"] }));
     expect(r.toggleLoupe).toHaveBeenCalledTimes(1);
+    expect(r.nextPage).not.toHaveBeenCalled();
   });
 
   it("ignores the shortcut while the bookshelf view is active", () => {
     const r = reader();
-    dispatchReaderInput(key("l"), { ...withLoupe("l", r), isReaderActive: false });
+    dispatchReaderInput(key("m"), { ...withLoupe("M", r), isReaderActive: false });
     expect(r.toggleLoupe).not.toHaveBeenCalled();
   });
 
   it("should NOT close loupe with Escape key", () => {
     const r = reader();
-    dispatchReaderInput(key("l"), withLoupe("l", r));
-    dispatchReaderInput(key("Escape"), withLoupe("l", r));
+    dispatchReaderInput(key("m"), withLoupe("M", r));
+    dispatchReaderInput(key("Escape"), withLoupe("M", r));
     expect(r.toggleLoupe).toHaveBeenCalledTimes(1);
   });
 
   it("toggles on its key only, without turning the page", () => {
     const r = reader();
-    dispatchReaderInput(key("ArrowRight"), withLoupe("ArrowRight", r));
+    dispatchReaderInput(key("ArrowRight"), withLoupe("ArrowRight", r, { pageRight: [] }));
     expect(r.toggleLoupe).toHaveBeenCalledWith();
     expect(r.nextPage).not.toHaveBeenCalled();
-  });
-
-  it("should handle mouse down shortcut to toggle and call preventDefault", () => {
-    const r = reader();
-    const input = button(1, true, { ctrlKey: true, clientX: 50, clientY: 50 });
-    expect(dispatchReaderInput(input, withLoupe("Ctrl+MouseMiddle", r))).toBe(true);
-    expect(r.toggleLoupe).toHaveBeenCalledWith({ clientX: 50, clientY: 50 });
-    expect(input.event.defaultPrevented).toBe(true);
-  });
-
-  it("should do nothing on mouse down if toggleKey is missing", () => {
-    const r = reader();
-    dispatchReaderInput(button(1), { ...ctx, reader: r });
-    expect(r.toggleLoupe).not.toHaveBeenCalled();
-  });
-
-  it("lets a loupe key fall through when no loupe is registered", () => {
-    const nextPage = vi.fn(() => true);
-    const previousPage = vi.fn(() => true);
-    dispatchReaderInput(key("ArrowRight"), {
-      ...ctx,
-      loupeToggle: parseCombo("ArrowRight"),
-      reader: { nextPage, previousPage, firstPage: vi.fn(), lastPage: vi.fn() },
-    });
-    expect(nextPage).toHaveBeenCalled();
-  });
-
-  it("lets a loupe button fall through outside the reading area", () => {
-    const r = reader();
-    expect(dispatchReaderInput(button(1, false), withLoupe("MouseMiddle", r))).toBe(false);
-    expect(r.toggleLoupe).not.toHaveBeenCalled();
   });
 
   // Mouse buttons act over text fields; only keys are typed into them.
@@ -541,6 +543,278 @@ describe("dispatchReaderInput: loupe", () => {
   });
 });
 
+describe("dispatchReaderInput: rebound and unbound commands", () => {
+  it("runs a rebound page key", () => {
+    const r = reader();
+    const rebound = { ...ctx, ...tables({ reader: { nextPage: ["J"] } }), reader: r };
+    const j = key("j");
+    expect(dispatchReaderInput(j, rebound)).toBe(true);
+    expect(j.event.defaultPrevented).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledOnce();
+
+    const space = key(" ");
+    expect(dispatchReaderInput(space, rebound)).toBe(false);
+    expect(space.event.defaultPrevented).toBe(false);
+    expect(r.nextPage).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing for an unbound command", () => {
+    const common = commonActions();
+    const input = key("s");
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ reader: { toggleSpread: [] } }),
+        reader: reader(),
+        common,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(common.toggleSpread).not.toHaveBeenCalled();
+  });
+});
+
+describe("dispatchReaderInput: text fields", () => {
+  const field = (type = "text") => {
+    const element = document.createElement("input");
+    element.type = type;
+    document.body.appendChild(element);
+    return element;
+  };
+
+  it("ignores openSettings bound to O in the path box, while Ctrl+, acts", () => {
+    const common = commonActions();
+    const rebound = { ...ctx, ...tables({ global: { openSettings: ["O", "Ctrl+,"] } }), common };
+    const pathBox = field();
+
+    const typed = at(pathBox, key("o"));
+    expect(dispatchReaderInput(typed, rebound)).toBe(false);
+    expect(typed.event.defaultPrevented).toBe(false);
+    expect(common.openSettings).not.toHaveBeenCalled();
+
+    expect(dispatchReaderInput(at(pathBox, key(",", { ctrlKey: true })), rebound)).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledWith(KEYBOARD);
+  });
+
+  it.each(["text", "range"])("runs nextArea on F6 from a %s input", (type) => {
+    const common = commonActions();
+    const input = at(field(type), key("F6"));
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
+  });
+
+  it("never runs toggleReaderBookshelf from the path box, even bound to Ctrl+L", () => {
+    const common = commonActions();
+    const input = at(field(), key("l", { ctrlKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ global: { toggleReaderBookshelf: ["Ctrl+L"] } }),
+        common,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(common.toggleReaderBookshelf).not.toHaveBeenCalled();
+  });
+
+  it("ignores an AltGr key bound to openSettings in a text field", () => {
+    const common = commonActions();
+    const rebound = { ...ctx, ...tables({ global: { openSettings: ["Ctrl+Alt+Q"] } }), common };
+
+    const altGr = at(field(), key("q", { ctrlKey: true, altKey: true }));
+    vi.spyOn(altGr.event, "getModifierState").mockImplementation((k) => k === "AltGraph");
+    expect(dispatchReaderInput(altGr, rebound)).toBe(false);
+    expect(altGr.event.defaultPrevented).toBe(false);
+    expect(common.openSettings).not.toHaveBeenCalled();
+
+    // Ctrl+Alt without AltGr cannot type, so it acts.
+    expect(
+      dispatchReaderInput(at(field(), key("q", { ctrlKey: true, altKey: true })), rebound),
+    ).toBe(true);
+    expect(common.openSettings).toHaveBeenCalledOnce();
+  });
+});
+
+describe("dispatchReaderInput: side-pane text fields", () => {
+  const panelCtx = (stored: Partial<ShortcutSettings>) => {
+    const runPanelCommand = vi.fn<(command: FileNavigatorCommand) => void>();
+    const common = commonActions();
+    return {
+      runPanelCommand,
+      common,
+      context: {
+        ...ctx,
+        ...tables(stored),
+        common,
+        sidePane: sidePane({ hasPanelCommand: () => true, runPanelCommand }),
+      },
+    };
+  };
+
+  it("runs fileNavigatorRefresh on F5 from the search box", () => {
+    const { context, runPanelCommand } = panelCtx({ sidePane: { fileNavigatorRefresh: ["F5"] } });
+    const input = at(paneElement("input"), key("F5"));
+    expect(dispatchReaderInput(input, context)).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(runPanelCommand).toHaveBeenCalledWith("fileNavigatorRefresh");
+  });
+
+  it("types Backspace in the search box even when fileNavigatorParentFolder is bound to it", () => {
+    const { context, runPanelCommand } = panelCtx({
+      sidePane: { fileNavigatorParentFolder: ["Backspace"] },
+    });
+    const input = at(paneElement("input"), key("Backspace"));
+    expect(dispatchReaderInput(input, context)).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(runPanelCommand).not.toHaveBeenCalled();
+  });
+
+  it("leaves a bare Escape in an empty search box or an unedited path box, but not Ctrl+Escape", () => {
+    const { context, runPanelCommand, common } = panelCtx({
+      sidePane: { returnToReader: [], fileNavigatorRefresh: ["Escape", "Ctrl+Escape"] },
+    });
+    const searchBox = paneElement("input") as HTMLInputElement;
+    searchBox.type = "search";
+    const pathBox = paneElement("input");
+    for (const target of [searchBox, pathBox]) {
+      const bare = at(target, key("Escape"));
+      expect(dispatchReaderInput(bare, context)).toBe(false);
+      expect(bare.event.defaultPrevented).toBe(false);
+    }
+    expect(runPanelCommand).not.toHaveBeenCalled();
+
+    const modified = at(paneElement("input"), key("Escape", { ctrlKey: true }));
+    expect(dispatchReaderInput(modified, context)).toBe(true);
+    expect(modified.event.defaultPrevented).toBe(true);
+    expect(runPanelCommand).toHaveBeenCalledWith("fileNavigatorRefresh");
+    expect(common.returnToReader).not.toHaveBeenCalled();
+  });
+});
+
+describe("dispatchReaderInput: nextArea and previousArea", () => {
+  it.each([
+    { name: "F6", init: {} },
+    { name: "Shift+F6", init: { shiftKey: true } },
+  ])("enters the pane with $name from the reader", ({ init }) => {
+    const common = commonActions();
+    expect(dispatchReaderInput(key("F6", init), { ...ctx, common })).toBe(true);
+    expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
+    expect(common.returnToReader).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "F7", init: {} },
+    { name: "Shift+F7", init: { shiftKey: true } },
+  ])("enters the pane with $name bound to nextArea from a hidden pane's tab strip", ({ init }) => {
+    const common = commonActions();
+    const input = at(paneElement(), key("F7", init));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ global: { nextArea: ["F7"] } }),
+        common,
+        sidePane: sidePane({ isHidden: true }),
+      }),
+    ).toBe(true);
+    expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
+    expect(common.returnToReader).not.toHaveBeenCalled();
+  });
+
+  const mouseNextArea = tables({
+    reader: { historyForward: [] },
+    global: { nextArea: ["MouseForward"] },
+  });
+
+  it("returns to the reader on a mouse button while the focus is in the shown pane", () => {
+    const common = commonActions();
+    const row = paneElement();
+    row.focus();
+    expect(dispatchReaderInput(button(4, false), { ...ctx, ...mouseNextArea, common })).toBe(true);
+    expect(common.returnToReader).toHaveBeenCalledWith(POINTER);
+    expect(common.enterPane).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "outside the pane", focusInPane: false, isHidden: false },
+    { name: "on a hidden pane's tab strip", focusInPane: true, isHidden: true },
+  ])(
+    "enters the pane without the keyboard on a mouse button with the focus $name",
+    ({ focusInPane, isHidden }) => {
+      const common = commonActions();
+      if (focusInPane) {
+        paneElement().focus();
+      }
+      const input = button(4, false);
+      expect(
+        dispatchReaderInput(input, {
+          ...ctx,
+          ...mouseNextArea,
+          common,
+          sidePane: sidePane({ isHidden }),
+        }),
+      ).toBe(true);
+      expect(input.event.defaultPrevented).toBe(true);
+      expect(common.enterPane).toHaveBeenCalledWith(POINTER);
+      expect(common.returnToReader).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("dispatchReaderInput: File Navigator commands", () => {
+  const refreshOnF5 = tables({ sidePane: { fileNavigatorRefresh: ["F5"] } });
+
+  const withPanel = (hasCommand: boolean, isHidden = false) => {
+    const runPanelCommand = vi.fn<(command: FileNavigatorCommand) => void>();
+    const hasPanelCommand = vi.fn((_command: FileNavigatorCommand) => hasCommand);
+    return {
+      runPanelCommand,
+      hasPanelCommand,
+      context: {
+        ...ctx,
+        ...refreshOnF5,
+        sidePane: sidePane({ isHidden, hasPanelCommand, runPanelCommand }),
+      },
+    };
+  };
+
+  it("leaves the key alone, held or not, when the active panel has no such command", () => {
+    const { context, runPanelCommand } = withPanel(false);
+    for (const init of [{}, { repeat: true }]) {
+      const input = at(paneElement(), key("F5", init));
+      expect(dispatchReaderInput(input, context)).toBe(false);
+      expect(input.event.defaultPrevented).toBe(false);
+    }
+    expect(runPanelCommand).not.toHaveBeenCalled();
+  });
+
+  it("runs the command on the panel that has it", () => {
+    const { context, runPanelCommand, hasPanelCommand } = withPanel(true);
+    const input = at(paneElement(), key("F5"));
+    expect(dispatchReaderInput(input, context)).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(hasPanelCommand).toHaveBeenCalledWith("fileNavigatorRefresh");
+    expect(runPanelCommand).toHaveBeenCalledWith("fileNavigatorRefresh");
+  });
+
+  it("leaves the key alone while the pane is hidden", () => {
+    const { context, runPanelCommand } = withPanel(true, true);
+    const input = at(paneElement(), key("F5"));
+    expect(dispatchReaderInput(input, context)).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(runPanelCommand).not.toHaveBeenCalled();
+  });
+
+  it("runs once for a held key", () => {
+    const { context, runPanelCommand } = withPanel(true);
+    dispatchReaderInput(at(paneElement(), key("F5")), context);
+    const held = at(paneElement(), key("F5", { repeat: true }));
+    expect(dispatchReaderInput(held, context)).toBe(true);
+    expect(held.event.defaultPrevented).toBe(true);
+    expect(runPanelCommand).toHaveBeenCalledOnce();
+  });
+});
+
 describe("dispatchReaderInput: side pane", () => {
   it("runs no reader shortcut for a key from the side pane", () => {
     const r = reader();
@@ -557,15 +831,11 @@ describe("dispatchReaderInput: side pane", () => {
     }
   });
 
-  it("switches to the bookshelf with L in the side pane, never toggling the loupe", () => {
-    const r = reader();
+  it("switches to the bookshelf with L in the side pane", () => {
     const common = commonActions();
     const input = at(paneElement(), key("l"));
-    expect(
-      dispatchReaderInput(input, { ...ctx, loupeToggle: parseCombo("L"), reader: r, common }),
-    ).toBe(true);
-    expect(common.showBookshelf).toHaveBeenCalledOnce();
-    expect(r.toggleLoupe).not.toHaveBeenCalled();
+    expect(dispatchReaderInput(input, { ...ctx, reader: reader(), common })).toBe(true);
+    expect(common.toggleReaderBookshelf).toHaveBeenCalledWith(KEYBOARD);
   });
 
   it("leaves an unbound key in the side pane alone", () => {
@@ -578,14 +848,28 @@ describe("dispatchReaderInput: side pane", () => {
     const input = at(paneElement("input"), key("l"));
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(false);
     expect(input.event.defaultPrevented).toBe(false);
-    expect(common.showBookshelf).not.toHaveBeenCalled();
+    expect(common.toggleReaderBookshelf).not.toHaveBeenCalled();
+  });
+
+  it("never runs toggleReaderBookshelf from a side-pane text field, even bound to Ctrl+L", () => {
+    const common = commonActions();
+    const input = at(paneElement("input"), key("l", { ctrlKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ global: { toggleReaderBookshelf: ["Ctrl+L"] } }),
+        common,
+      }),
+    ).toBe(false);
+    expect(input.event.defaultPrevented).toBe(false);
+    expect(common.toggleReaderBookshelf).not.toHaveBeenCalled();
   });
 
   it("enters the pane with F6 from the reader", () => {
     const common = commonActions();
     const input = key("F6");
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
-    expect(common.focusSidePane).toHaveBeenCalledTimes(1);
+    expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
     expect(input.event.defaultPrevented).toBe(true);
   });
 
@@ -593,12 +877,13 @@ describe("dispatchReaderInput: side pane", () => {
     { name: "F6", k: "F6", init: {} },
     { name: "Shift+F6", k: "F6", init: { shiftKey: true } },
     { name: "Escape", k: "Escape", init: {} },
+    { name: "Shift+Escape", k: "Escape", init: { shiftKey: true } },
   ])("returns to the reader with $name from the pane", ({ k, init }) => {
     const common = commonActions();
     const input = at(paneElement(), key(k, init));
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
-    expect(common.focusReader).toHaveBeenCalledTimes(1);
-    expect(common.focusSidePane).not.toHaveBeenCalled();
+    expect(common.returnToReader).toHaveBeenCalledWith(KEYBOARD);
+    expect(common.enterPane).not.toHaveBeenCalled();
     expect(input.event.defaultPrevented).toBe(true);
   });
 
@@ -608,8 +893,8 @@ describe("dispatchReaderInput: side pane", () => {
     expect(
       dispatchReaderInput(input, { ...ctx, common, sidePane: sidePane({ isHidden: true }) }),
     ).toBe(true);
-    expect(common.focusSidePane).toHaveBeenCalledTimes(1);
-    expect(common.focusReader).not.toHaveBeenCalled();
+    expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
+    expect(common.returnToReader).not.toHaveBeenCalled();
   });
 
   it("switches panels with Ctrl+Tab and Ctrl+Shift+Tab only in the pane", () => {
@@ -665,13 +950,13 @@ describe("dispatchReaderInput: side pane", () => {
     const input = at(paneElement(), key("Escape"));
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(false);
     expect(input.event.defaultPrevented).toBe(false);
-    expect(common.focusReader).not.toHaveBeenCalled();
+    expect(common.returnToReader).not.toHaveBeenCalled();
   });
 
   it("runs the pane commands from a text field in the pane", () => {
     const common = commonActions();
     expect(dispatchReaderInput(at(paneElement("input"), key("F6")), { ...ctx, common })).toBe(true);
-    expect(common.focusReader).toHaveBeenCalledTimes(1);
+    expect(common.returnToReader).toHaveBeenCalledTimes(1);
   });
 
   it("skips an Escape a pane field already handled", () => {
@@ -679,7 +964,7 @@ describe("dispatchReaderInput: side pane", () => {
     const input = at(paneElement("input"), key("Escape"));
     input.event.preventDefault();
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(false);
-    expect(common.focusReader).not.toHaveBeenCalled();
+    expect(common.returnToReader).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -691,7 +976,7 @@ describe("dispatchReaderInput: side pane", () => {
     expect(dispatchReaderInput(key("ArrowDown", init), { ...ctx, reader: r, common })).toBe(false);
     expect(dispatchReaderInput(at(paneElement(), key("F6", init)), { ...ctx, common })).toBe(false);
     expect(r.nextPage).not.toHaveBeenCalled();
-    expect(common.focusReader).not.toHaveBeenCalled();
+    expect(common.returnToReader).not.toHaveBeenCalled();
   });
 
   it("treats a key on the body as the pane's while the keyboard is in the pane", () => {
@@ -815,6 +1100,22 @@ describe("dispatchReaderInput: Space on a button", () => {
     expect(r.previousPage).toHaveBeenCalledTimes(1);
   });
 
+  it("acts on Shift+Enter on a keyboard-focused button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key("Enter", { shiftKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ reader: { previousPage: ["Shift+Enter"] } }),
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.previousPage).toHaveBeenCalledTimes(1);
+  });
+
   it("still turns the page on other page keys from a keyboard-focused button", () => {
     const toolbarButton = appendButton();
     const r = reader();
@@ -837,7 +1138,9 @@ describe("dispatchReaderInput: Space on a button", () => {
     expect(
       dispatchReaderInput(input, {
         ...ctx,
-        loupeToggle: parseCombo("Space"),
+        ...tables({
+          reader: { toggleLoupe: ["Space"], nextPage: ["PageDown", "ArrowDown"] },
+        }),
         reader: r,
         isKeyboardFocused: (target) => target === toolbarButton,
       }),
@@ -845,6 +1148,50 @@ describe("dispatchReaderInput: Space on a button", () => {
     expect(input.event.defaultPrevented).toBe(false);
     expect(r.toggleLoupe).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { name: "Space", k: " " },
+    { name: "Enter", k: "Enter" },
+  ])(
+    "leaves $name to a keyboard-focused button in the reader, with both bound to nextPage",
+    ({ k }) => {
+      const toolbarButton = appendButton();
+      const r = reader();
+      const input = at(toolbarButton, key(k));
+      expect(
+        dispatchReaderInput(input, {
+          ...ctx,
+          ...tables({ reader: { nextPage: ["Space", "Enter"] } }),
+          reader: r,
+          isKeyboardFocused: (target) => target === toolbarButton,
+        }),
+      ).toBe(false);
+      expect(input.event.defaultPrevented).toBe(false);
+      expect(r.nextPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { name: "Space", k: " " },
+    { name: "Enter", k: "Enter" },
+  ])(
+    "leaves $name to a keyboard-focused button in the side pane, whatever it is bound to",
+    ({ k }) => {
+      const paneButton = paneElement();
+      const common = commonActions();
+      const input = at(paneButton, key(k));
+      expect(
+        dispatchReaderInput(input, {
+          ...ctx,
+          ...tables({ sidePane: { returnToReader: ["Escape", "Space", "Enter"] } }),
+          common,
+          isKeyboardFocused: (target) => target === paneButton,
+        }),
+      ).toBe(false);
+      expect(input.event.defaultPrevented).toBe(false);
+      expect(common.returnToReader).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("clickPosition", () => {
@@ -866,5 +1213,29 @@ describe("clickPosition", () => {
     expect(clickPosition(pos(Number.NaN), area)).toBeNull();
     expect(clickPosition(pos(200), null)).toBeNull();
     expect(clickPosition(pos(200), { left: 100, width: 0 })).toBeNull();
+  });
+});
+
+describe("windowMouseReleaseGuard.hold", () => {
+  const releaseBack = () => {
+    const e = new MouseEvent("mouseup", { button: 3, cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it("keeps the listeners until every holder has released, each release counting once", () => {
+    const first = windowMouseReleaseGuard.hold();
+    const second = windowMouseReleaseGuard.hold();
+    onTestFinished(() => {
+      first();
+      second();
+    });
+
+    first();
+    first();
+    expect(releaseBack()).toBe(true);
+
+    second();
+    expect(releaseBack()).toBe(false);
   });
 });

@@ -24,24 +24,22 @@ import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/s
 import type { SortOrder } from "../../../../types/AppSettings";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
-import {
-  goBackNavigatorHistory,
-  goForwardNavigatorHistory,
-  loadDirectory,
-  setSearchText,
-} from "../../fileNavigatorSlice";
-import { isComposing } from "../../input/guards";
+import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
+import { isBareEscape, isComposing } from "../../input/guards";
+import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 /** Props for {@link NavBar}. */
 export interface NavBarProps {
   /** The search field's input, which the panel focuses while a search hides every entry. */
   searchInputRef?: React.Ref<HTMLInputElement>;
+  /** The path box's input, which the panel focuses and reverts. */
+  pathInputRef?: React.Ref<HTMLInputElement>;
 }
 
 /**
  * Navigation bar component for File navigator component.
  */
-export default function NavBar({ searchInputRef }: NavBarProps) {
+export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
   const { t } = useTranslation();
   const history = useAppSelector((state) => state.fileNavigator.history);
   const historyIndex = useAppSelector((state) => state.fileNavigator.historyIndex);
@@ -49,19 +47,9 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   const fileNavigatorSettings = useAppSelector((state) => state.settings.fileNavigator);
   const dispatch = useAppDispatch();
   const store = useAppStore();
+  const { goHome, goBack, goForward, refresh } = useFileNavigatorCommands();
 
   const currentPath = history[historyIndex] ?? "";
-
-  const setDirParh = useCallback(
-    async (dirPath: string | undefined = undefined) => {
-      if (!dirPath) {
-        dirPath = fileNavigatorSettings.homeDirectory || (await homeDir());
-      }
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath }));
-    },
-    [dispatch, fileNavigatorSettings.homeDirectory],
-  );
 
   // Load the home folder once on startup when no folder has been opened yet. Re-check
   // `historyIndex` after awaiting `homeDir()` so a concurrent restore or drop wins.
@@ -102,11 +90,7 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   // With no edit to revert, Esc is left to the side pane's keys, which return to the reader.
   const handlePathKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (
-        e.key === "Escape" &&
-        e.currentTarget.value !== currentPath &&
-        !isComposing(e.nativeEvent)
-      ) {
+      if (isBareEscape(e) && e.currentTarget.value !== currentPath && !isComposing(e.nativeEvent)) {
         e.preventDefault();
         e.currentTarget.value = currentPath;
       }
@@ -117,9 +101,9 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   const handleHomeClicked = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
       releaseMouseFocus(e);
-      setDirParh();
+      goHome();
     },
-    [setDirParh],
+    [goHome],
   );
 
   const handleParentClicked = useCallback(
@@ -136,11 +120,11 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   );
 
   const handleRefleshClicked = useCallback(
-    async (e: React.MouseEvent<HTMLButtonElement>) => {
+    (e: React.MouseEvent<HTMLButtonElement>) => {
       releaseMouseFocus(e);
-      dispatch(loadDirectory({ dirPath: history[historyIndex], forceUpdate: true }));
+      refresh();
     },
-    [dispatch, history, historyIndex],
+    [refresh],
   );
 
   const handleSearchTextChanged = useCallback(
@@ -153,7 +137,7 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   // With nothing to clear, Esc is left to the side pane's keys, which return to the reader.
   const handleSearchKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key === "Escape" && searchText !== "" && !isComposing(e.nativeEvent)) {
+      if (isBareEscape(e) && searchText !== "" && !isComposing(e.nativeEvent)) {
         e.preventDefault();
         dispatch(setSearchText(""));
       }
@@ -164,17 +148,17 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
   const handleBackClicked = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
       releaseMouseFocus(e);
-      dispatch(goBackNavigatorHistory());
+      goBack();
     },
-    [dispatch],
+    [goBack],
   );
 
   const handleForwardClicked = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
       releaseMouseFocus(e);
-      dispatch(goForwardNavigatorHistory());
+      goForward();
     },
-    [dispatch],
+    [goForward],
   );
 
   const handleSortOrderChanged = useCallback(
@@ -219,6 +203,7 @@ export default function NavBar({ searchInputRef }: NavBarProps) {
           // Force DOM recreation to update the initial value on external state changes.
           key={currentPath}
           name="path"
+          inputRef={pathInputRef}
           defaultValue={currentPath}
           onContextMenu={handleContextMenu}
           onKeyDown={handlePathKeyDown}

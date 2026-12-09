@@ -9,13 +9,14 @@ import {
   useRef,
 } from "react";
 import { useAppSelector } from "../../../store/store";
+import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
-import { mouseButtonName, parseCombo } from "./combo";
-import { type DispatchContext, dispatchReaderInput, preventSideButtonRelease } from "./dispatch";
-import { isButtonTarget } from "./guards";
+import { mouseButtonName } from "./combo";
+import { type DispatchContext, dispatchReaderInput, windowMouseReleaseGuard } from "./dispatch";
 import type { ReaderActions, ReaderInputApi } from "./types";
 import { useCommonReaderActions } from "./useCommonReaderActions";
+import { useKeyboardFocus } from "./useKeyboardFocus";
 
 interface Registration {
   actions: React.RefObject<ReaderActions>;
@@ -35,37 +36,38 @@ export interface ReaderInputProviderProps {
   children: React.ReactNode;
 }
 
-const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElement =>
-  target instanceof HTMLElement && target.matches(":focus-visible");
-
 /**
  * Receives the reader's keys and mouse buttons on `window` while the reader view is active,
  * and dispatches every input to the registered reader or the view's common actions.
  */
 export function ReaderInputProvider({ children }: ReaderInputProviderProps): React.JSX.Element {
   const activeView = useAppSelector((state) => state.view.activeView);
-  const toggleKey = useAppSelector((state) => state.settings.reader.comic.loupe.toggleKey);
+  const readerBindings = useAppSelector(selectReaderBindings);
+  const sidePaneBindings = useAppSelector(selectSidePaneBindings);
   const direction = useReadingDirection();
   const clickMode = useAppSelector((state) => state.settings.reader.clickToTurnPages);
-  const loupeToggle = useMemo(() => parseCombo(toggleKey), [toggleKey]);
   const common = useCommonReaderActions();
   const isSidePaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
-  const { isKeyboardInPaneNow, recoverFocus } = useSidePaneFocus();
+  const { isKeyboardInPaneNow, recoverFocus, hasPanelCommand, runPanelCommand } =
+    useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
 
-  const keyboardFocusedRef = useRef<HTMLElement | null>(null);
-  const isKeyboardFocused = useCallback(
-    (target: EventTarget | null) => target !== null && target === keyboardFocusedRef.current,
-    [],
-  );
+  const isKeyboardFocused = useKeyboardFocus(activeView === "reader");
 
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
     isReaderActive: activeView === "reader",
     direction,
     clickMode,
-    loupeToggle,
+    readerBindings,
+    sidePaneBindings,
     common,
-    sidePane: { isHidden: isSidePaneHidden, isKeyboardInPane: isKeyboardInPaneNow, recoverFocus },
+    sidePane: {
+      isHidden: isSidePaneHidden,
+      isKeyboardInPane: isKeyboardInPaneNow,
+      recoverFocus,
+      hasPanelCommand,
+      runPanelCommand,
+    },
     isKeyboardFocused,
   });
   const isLoadingRef = useRef(isLoading);
@@ -76,9 +78,16 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
       isReaderActive: activeView === "reader",
       direction,
       clickMode,
-      loupeToggle,
+      readerBindings,
+      sidePaneBindings,
       common,
-      sidePane: { isHidden: isSidePaneHidden, isKeyboardInPane: isKeyboardInPaneNow, recoverFocus },
+      sidePane: {
+        isHidden: isSidePaneHidden,
+        isKeyboardInPane: isKeyboardInPaneNow,
+        recoverFocus,
+        hasPanelCommand,
+        runPanelCommand,
+      },
       isKeyboardFocused,
     };
   });
@@ -108,63 +117,35 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   // the reader view is active.
   useEffect(() => {
     if (activeView !== "reader") {
-      keyboardFocusedRef.current = null;
       return;
     }
-    keyboardFocusedRef.current = isFocusVisibleElement(document.activeElement)
-      ? document.activeElement
-      : null;
-    const onFocusIn = (e: FocusEvent) => {
-      keyboardFocusedRef.current = isFocusVisibleElement(e.target) ? e.target : null;
-    };
-    const onFocusOut = () => {
-      keyboardFocusedRef.current = null;
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      const focused = keyboardFocusedRef.current;
-      keyboardFocusedRef.current = null;
-      // MUI keeps a button's keyboard highlight until the button loses focus, and a click keeps the
-      // focus of a focused button; blur it so the click focuses it again as a mouse focus.
-      if (
-        e.button === 0 &&
-        focused !== null &&
-        isButtonTarget(focused) &&
-        e.target instanceof Node &&
-        focused.contains(e.target)
-      ) {
-        focused.blur();
-      }
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchInput({ kind: "key", event: e });
     };
     const onMouseDown = (e: MouseEvent) => {
-      if (mouseButtonName(e.button) === null) {
+      windowMouseReleaseGuard.clearHandledMiddle();
+      const name = mouseButtonName(e.button);
+      if (name === null) {
         return;
       }
       const area = registrationRef.current?.area.current;
-      dispatchInput({
+      const handled = dispatchInput({
         kind: "button",
         event: e,
         inReadingArea: area?.contains(e.target as Node) ?? false,
       });
+      if (handled && name === "MouseMiddle") {
+        windowMouseReleaseGuard.markHandledMiddle();
+      }
     };
-    document.addEventListener("focusin", onFocusIn, true);
-    document.addEventListener("focusout", onFocusOut, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("mouseup", preventSideButtonRelease);
-    window.addEventListener("auxclick", preventSideButtonRelease);
+    // Capture phase: a bound button acts before any component sees, or prevents, the press.
+    window.addEventListener("mousedown", onMouseDown, true);
+    const releaseGuard = windowMouseReleaseGuard.hold();
     return () => {
-      keyboardFocusedRef.current = null;
-      document.removeEventListener("focusin", onFocusIn, true);
-      document.removeEventListener("focusout", onFocusOut, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("mouseup", preventSideButtonRelease);
-      window.removeEventListener("auxclick", preventSideButtonRelease);
+      window.removeEventListener("mousedown", onMouseDown, true);
+      releaseGuard();
     };
   }, [activeView, dispatchInput]);
 

@@ -1,8 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/utils";
 import BookReader from "../components/BookReader";
+import { comboOf } from "./combo";
 import {
+  cannotTypeText,
   isButtonTarget,
   isComposing,
   isModalOpen,
@@ -22,6 +24,45 @@ describe("isTextEntryTarget", () => {
   it("treats anything else as the reader's", () => {
     expect(isTextEntryTarget(document.body)).toBe(false);
     expect(isTextEntryTarget(null)).toBe(false);
+  });
+});
+
+describe("cannotTypeText", () => {
+  const check = (init: KeyboardEventInit, altGraph = false) => {
+    const event = new KeyboardEvent("keydown", init);
+    if (altGraph) {
+      vi.spyOn(event, "getModifierState").mockImplementation((k) => k === "AltGraph");
+    }
+    const combo = comboOf(event);
+    if (!combo) {
+      throw new Error("No combo");
+    }
+    return cannotTypeText(combo, event);
+  };
+
+  it.each([
+    { name: "Ctrl+A", init: { key: "a", ctrlKey: true } },
+    { name: "Alt+A", init: { key: "a", altKey: true } },
+    { name: "Meta+A", init: { key: "a", metaKey: true } },
+    { name: "Escape", init: { key: "Escape" } },
+    { name: "Shift+Escape", init: { key: "Escape", shiftKey: true } },
+    { name: "F1", init: { key: "F1" } },
+    { name: "Shift+F6", init: { key: "F6", shiftKey: true } },
+    { name: "F12", init: { key: "F12" } },
+  ])("lets $name act from a text field", ({ init }) => expect(check(init)).toBe(true));
+
+  it.each([
+    { name: "A", init: { key: "a" } },
+    { name: "Shift+A", init: { key: "A", shiftKey: true } },
+    { name: "Space", init: { key: " " } },
+    { name: "Backspace", init: { key: "Backspace" } },
+    { name: "Enter", init: { key: "Enter" } },
+    { name: "ArrowLeft", init: { key: "ArrowLeft" } },
+    { name: "F13", init: { key: "F13" } },
+  ])("treats $name as typing", ({ init }) => expect(check(init)).toBe(false));
+
+  it("treats an AltGr character, which arrives with Ctrl and Alt, as typing", () => {
+    expect(check({ key: "q", ctrlKey: true, altKey: true }, true)).toBe(false);
   });
 });
 

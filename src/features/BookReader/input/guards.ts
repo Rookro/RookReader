@@ -1,3 +1,5 @@
+import type { Combo } from "./combo";
+
 /**
  * Whether a key press is being typed into a field rather than sent to the reader.
  *
@@ -12,6 +14,42 @@ export const isTextEntryTarget = (target: EventTarget | null): boolean => {
     element?.isContentEditable === true
   );
 };
+
+/**
+ * Whether a combo can act from a text field: Ctrl/Alt/Meta, Escape or F1–F12, and never an AltGr
+ * event, since AltGr characters arrive with Ctrl and Alt held on Windows.
+ *
+ * @param combo - The key's combo.
+ * @param event - The keydown event.
+ * @returns `true` when the combo cannot type or edit text.
+ */
+export const cannotTypeText = (combo: Combo, event: KeyboardEvent): boolean =>
+  !event.getModifierState("AltGraph") &&
+  (combo.ctrl ||
+    combo.alt ||
+    combo.meta ||
+    combo.key === "Escape" ||
+    /^F([1-9]|1[0-2])$/.test(combo.key));
+
+/**
+ * Whether a combo holds no modifier.
+ *
+ * @param combo - The key's combo.
+ * @returns `true` without Ctrl, Alt, Shift or Meta.
+ */
+export const isBare = (combo: Combo): boolean =>
+  !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
+
+/**
+ * Whether a key press is `Esc` with no modifier, which a text field takes to clear or revert
+ * itself; a modified `Esc` is left to the shortcuts.
+ *
+ * @param e - A keydown event, native or React's.
+ * @returns `true` for `Esc` without Ctrl, Alt, Shift or Meta.
+ */
+export const isBareEscape = (
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
+): boolean => e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
 
 /**
  * Whether a key press is part of an IME composition.

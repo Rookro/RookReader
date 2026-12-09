@@ -12,7 +12,7 @@ import {
   toggleReadingDirection,
   toggleSpreadShift,
 } from "../slice";
-import type { CommonAction } from "./bindings";
+import type { CommonActions } from "./dispatch";
 
 /**
  * The reader view's shortcut actions, each doing what its toolbar or side-tab button does.
@@ -20,7 +20,7 @@ import type { CommonAction } from "./bindings";
  *
  * @returns The action for each common binding.
  */
-export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
+export const useCommonReaderActions = (): CommonActions => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
@@ -48,7 +48,7 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
         dispatch(toggleReadingDirection());
       }
     },
-    toggleBookmark,
+    toggleBookmark: () => toggleBookmark(),
     toggleSidePane: () => applySidePane({ isHidden: !isHidden, tabIndex }),
     historyBack: () => {
       dispatch(goBackBookHistory());
@@ -56,15 +56,15 @@ export const useCommonReaderActions = (): Record<CommonAction, () => void> => {
     historyForward: () => {
       dispatch(goForwardBookHistory());
     },
-    focusSidePane: enterPane,
-    focusReader: returnToReader,
+    enterPane: ({ byKeyboard }) => enterPane(byKeyboard),
+    returnToReader: () => returnToReader(),
     nextSidePanel: () => switchPanel(1),
     previousSidePanel: () => switchPanel(-1),
-    showBookshelf: () => {
-      dispatch(setActiveView("bookshelf", true));
+    toggleReaderBookshelf: ({ byKeyboard }) => {
+      dispatch(setActiveView("bookshelf", byKeyboard));
     },
-    openSettings: () => {
-      void openSettingsWindow(t("common.settings"), true);
+    openSettings: ({ byKeyboard }) => {
+      void openSettingsWindow(t("common.settings"), byKeyboard);
     },
   };
 };

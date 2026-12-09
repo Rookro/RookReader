@@ -1,6 +1,7 @@
-import { memo } from "react";
+import { memo, type PointerEvent } from "react";
 import type { CellComponentProps } from "react-window";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { mouseButtonName } from "../../BookReader/input/combo";
 import type { GridItem } from "../utils/BookshelfUtils";
 import BookCard from "./BookCard";
 import { useIsGridCellFocused } from "./GridFocusContext";
@@ -67,6 +68,12 @@ function BookGridCellInner({
   // bare number would be multiplied by the theme spacing scale (×8px).
   const cellStyle = horizontalOffset ? { ...style, marginLeft: `${horizontalOffset}px` } : style;
   const cellAttributes = { ...ariaAttributes, id: `${idPrefix}-${index}` };
+  // A bindable mouse button must not move the grid's focus.
+  const onPointerDown = (e: PointerEvent) => {
+    if (mouseButtonName(e.button) === null) {
+      onCellPointerDown(index);
+    }
+  };
 
   if (item.type === "series") {
     return (
@@ -77,7 +84,7 @@ function BookGridCellInner({
         onClick={onSeriesClick}
         style={cellStyle}
         isFocused={isFocused}
-        onPointerDown={() => onCellPointerDown(index)}
+        onPointerDown={onPointerDown}
         cellAttributes={cellAttributes}
       />
     );
@@ -92,7 +99,7 @@ function BookGridCellInner({
       onBookClick={onBookClick}
       style={cellStyle}
       isFocused={isFocused}
-      onPointerDown={() => onCellPointerDown(index)}
+      onPointerDown={onPointerDown}
       cellAttributes={cellAttributes}
     />
   );

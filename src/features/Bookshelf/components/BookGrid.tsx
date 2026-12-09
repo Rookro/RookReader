@@ -16,6 +16,7 @@ import type { BookWithState, Series } from "../../../domain/entities";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
+import { mouseButtonName } from "../../BookReader/input/combo";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import {
@@ -355,10 +356,17 @@ export default function BookGrid({
     },
     [syncRing, dispatch],
   );
-  const handleContainerPointerDown = useCallback(() => {
-    dispatch(endShiftRun());
-    pendingMenuKeyRef.current = null;
-  }, [dispatch]);
+  const handleContainerPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      // A bindable mouse button is the window's, not the grid's.
+      if (mouseButtonName(e.button) !== null) {
+        return;
+      }
+      dispatch(endShiftRun());
+      pendingMenuKeyRef.current = null;
+    },
+    [dispatch],
+  );
   // A focus that lands on the scroller itself (a click on its empty space) goes to the grid.
   const handleScrollerFocus = useCallback((e: React.FocusEvent) => {
     if (e.target === e.currentTarget) {

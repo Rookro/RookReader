@@ -11,6 +11,7 @@ import {
   useListCallbackRef,
 } from "react-window";
 import type { DirEntry } from "../../../../domain/entities";
+import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
@@ -34,6 +35,7 @@ import { openBook } from "../../slice";
 import { andSearch, sortBy } from "../../utils/FileNavigatorUtils";
 import { ItemRow } from "./ItemRow";
 import NavBar from "./NavBar";
+import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 const selectSortedEntries = createSelector(
   [
@@ -125,8 +127,10 @@ export default function FileListViewer() {
   const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const pathInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
-  const { isKeyboardInPane, returnToReader, requestPanelFocus } = useSidePaneFocus();
+  const { isKeyboardInPane, isKeyboardInPaneNow, returnToReader, requestPanelFocus } =
+    useSidePaneFocus();
   // What the list last scrolled for, or found the open book missing for; see the scroll effect.
   const scrolledFor = useRef<string | null>(null);
   // Set with the focus request of a keyboard folder move, whose row runs after the list paints.
@@ -179,24 +183,28 @@ export default function FileListViewer() {
     [dispatch, history, historyIndex, requestPanelFocus],
   );
 
-  const leaveFolder = useCallback(async () => {
-    const current = history[historyIndex];
-    let parent: string;
-    let left: string;
-    try {
-      parent = await dirname(current);
-      left = await basename(current);
-    } catch {
-      // At the root, or a path that names no folder.
-      return;
-    }
-    if (!parent || parent === current) {
-      return;
-    }
-    dispatch(loadDirectory({ dirPath: parent }));
-    setFolderTarget({ dirPath: parent, rowKey: left });
-    requestPanelFocus({ rowKey: left });
-  }, [dispatch, history, historyIndex, requestPanelFocus]);
+  const leaveFolder = useCallback(
+    async (beforeLeave?: () => void) => {
+      const current = history[historyIndex];
+      let parent: string;
+      let left: string;
+      try {
+        parent = await dirname(current);
+        left = await basename(current);
+      } catch {
+        // At the root, or a path that names no folder.
+        return;
+      }
+      if (!parent || parent === current) {
+        return;
+      }
+      beforeLeave?.();
+      dispatch(loadDirectory({ dirPath: parent }));
+      setFolderTarget({ dirPath: parent, rowKey: left });
+      requestPanelFocus({ rowKey: left });
+    },
+    [dispatch, history, historyIndex, requestPanelFocus],
+  );
 
   // The search field while a search hides every entry, so that it can be changed.
   const focusEmptyTarget = () => {
@@ -227,35 +235,82 @@ export default function FileListViewer() {
   });
   const keyboardHasList = nav.hasFocus && isKeyboardInPane;
 
-  const refreshEntries = useCallback(() => {
-    if (history[historyIndex]) {
-      dispatch(loadDirectory({ dirPath: history[historyIndex], forceUpdate: true }));
-    }
-  }, [history, historyIndex, dispatch]);
+  const { goHome, goBack, goForward, refresh } = useFileNavigatorCommands();
+  const afterCommit = useAfterCommit();
 
-  // Back and Forward only move the history, so this lists the folder they land on. A move
-  // into a folder already lists it, and returning from another tab already has its listing
-  // in the store; read without subscribing, so that listing settling does not run this again.
+  // A half-typed path would be submitted as the path box loses focus.
+  const revertPath = () => {
+    const input = pathInputRef.current;
+    if (input && document.activeElement === input) {
+      input.value = history[historyIndex] ?? "";
+    }
+  };
+  const commands = {
+    fileNavigatorParentFolder: () => {
+      leaveFolder(revertPath);
+    },
+    fileNavigatorHome: async () => {
+      revertPath();
+      if (!(await goHome()) || !isKeyboardInPaneNow()) {
+        return;
+      }
+      if (store.getState().fileNavigator.isLoading) {
+        requestPanelFocus("first");
+      } else {
+        // Already home: nothing loads, and the list mounts once the cleared search commits.
+        afterCommit(() => requestPanelFocus("first"));
+      }
+    },
+    fileNavigatorBack: () => {
+      if (goBack()) {
+        revertPath();
+        requestPanelFocus("first");
+      }
+    },
+    fileNavigatorForward: () => {
+      if (goForward()) {
+        revertPath();
+        requestPanelFocus("first");
+      }
+    },
+    fileNavigatorRefresh: () => {
+      revertPath();
+      refresh();
+      requestPanelFocus("current");
+    },
+    fileNavigatorFocusPath: () => {
+      pathInputRef.current?.focus();
+      pathInputRef.current?.select();
+    },
+  };
+
+  // Lists the folder the history points at when nothing has listed it yet. Moves list their
+  // folder themselves, and returning from another tab already has its listing in the store;
+  // read without subscribing, so that listing settling does not run this again.
   useEffect(() => {
     const currentPath = history[historyIndex];
     if (!currentPath || isDirectoryReadyOrPending(store.getState().fileNavigator, currentPath)) {
       return;
     }
-    refreshEntries();
-  }, [refreshEntries, store, history, historyIndex]);
+    refresh();
+  }, [refresh, store, history, historyIndex]);
 
   const isPanelReady = !isLoading && (filteredSortedEntries.length === 0 || list?.element != null);
   // A request made while the folder loads waits for its listing. Registered after the effect
   // above, so that a request pending at mount sees the reload that effect starts.
-  useRegisterSidePanel((request: PanelFocusRequest) => {
-    if (store.getState().fileNavigator.isLoading) {
-      focusAfterLoad.current = request;
-      return;
-    }
-    if (!nav.focusList(request)) {
-      focusEmptyTarget();
-    }
-  }, isPanelReady);
+  useRegisterSidePanel(
+    (request: PanelFocusRequest) => {
+      if (store.getState().fileNavigator.isLoading) {
+        focusAfterLoad.current = request;
+        return;
+      }
+      if (!nav.focusList(request)) {
+        focusEmptyTarget();
+      }
+    },
+    isPanelReady,
+    commands,
+  );
 
   const dirPath = history[historyIndex];
   const activeTarget = folderTarget?.dirPath === dirPath ? folderTarget : null;
@@ -420,7 +475,7 @@ export default function FileListViewer() {
       }}
     >
       <SidePanelHeader title={t("book-reader.file-navigator.title")} />
-      <NavBar searchInputRef={searchInputRef} />
+      <NavBar searchInputRef={searchInputRef} pathInputRef={pathInputRef} />
       <Box ref={boxRef} sx={{ flexGrow: 1, overflow: "auto" }}>
         {isLoading ? (
           <Box

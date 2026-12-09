@@ -1,20 +1,33 @@
-import { findAction } from "../../BookReader/input/bindings";
+import type { SettingsWindowCommand } from "../../../types/AppSettings";
+import { type Binding, findAction } from "../../BookReader/input/bindings";
 import { comboOf } from "../../BookReader/input/combo";
-import { isComposing, isModalOpen } from "../../BookReader/input/guards";
-import { SETTINGS_WINDOW_BINDINGS } from "./bindings";
+import {
+  cannotTypeText,
+  isBare,
+  isButtonTarget,
+  isComposing,
+  isModalOpen,
+} from "../../BookReader/input/guards";
+import { isTypingTarget } from "../../Bookshelf/input/guards";
 
 /** What the settings window's key dispatcher needs when a key arrives. */
 export interface SettingsKeyContext {
+  /** The settings window's bindings. */
+  bindings: readonly Binding<SettingsWindowCommand>[];
   /** Saves a pending edit in the focused field; true when there was one (Esc then does not close; Ctrl+Tab still switches). */
   commitPendingEdit: (target: EventTarget | null) => boolean;
   /** Actions triggered by the settings window's keys. */
   run: { stepTab: (step: 1 | -1) => void; close: () => void };
 }
 
+const isCheckboxTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement && target.type === "checkbox";
+
 /**
  * Runs the settings window's binding for a key. Nothing acts while a modal is open, during IME
- * composition, or when a component already handled the key. A handled key gets `preventDefault()`,
- * and a held key acts once.
+ * composition, or when a component already handled the key. From a text field only a combo that
+ * cannot type acts. Bare `Space` and `Enter` on a button or tab, and bare `Space` on a switch,
+ * are left to it. A handled key gets `preventDefault()`, and a held key acts once.
  *
  * @param event - The keydown event.
  * @param ctx - Pending-edit hook and actions.
@@ -31,8 +44,18 @@ export const dispatchSettingsWindowKey = (
   if (!combo) {
     return false;
   }
-  const action = findAction(combo, SETTINGS_WINDOW_BINDINGS, { shiftFallback: false });
+  if (
+    isBare(combo) &&
+    ((combo.key === "Space" && isCheckboxTarget(event.target)) ||
+      ((combo.key === "Space" || combo.key === "Enter") && isButtonTarget(event.target)))
+  ) {
+    return false;
+  }
+  const action = findAction(combo, ctx.bindings, { shiftFallback: false });
   if (!action) {
+    return false;
+  }
+  if (isTypingTarget(event.target) && !cannotTypeText(combo, event)) {
     return false;
   }
   event.preventDefault();

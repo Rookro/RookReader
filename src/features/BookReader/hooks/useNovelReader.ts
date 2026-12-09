@@ -11,7 +11,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { mouseButtonName } from "../input/combo";
-import { preventSideButtonRelease } from "../input/dispatch";
+import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
@@ -320,15 +320,29 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         doc.addEventListener("keydown", (ev: KeyboardEvent) => {
           contextRef.current.dispatchInput({ kind: "key", event: ev });
         });
+        const releaseGuard = createMouseReleaseGuard();
         doc.addEventListener("mousedown", (ev: MouseEvent) => {
-          if (mouseButtonName(ev.button) !== null) {
-            contextRef.current.dispatchInput({ kind: "button", event: ev, inReadingArea: true });
+          releaseGuard.clearHandledMiddle();
+          windowMouseReleaseGuard.clearHandledMiddle();
+          const name = mouseButtonName(ev.button);
+          if (name === null) {
+            return;
+          }
+          const handled = contextRef.current.dispatchInput({
+            kind: "button",
+            event: ev,
+            inReadingArea: true,
+          });
+          // The window's guard too: a press that switches the view is released outside the book.
+          if (handled && name === "MouseMiddle") {
+            releaseGuard.markHandledMiddle();
+            windowMouseReleaseGuard.markHandledMiddle();
           }
         });
         // The book's pointer events do not reach the window, where the side pane listens.
         doc.addEventListener("pointerdown", () => contextRef.current.releaseKeyboard());
-        doc.addEventListener("mouseup", preventSideButtonRelease);
-        doc.addEventListener("auxclick", preventSideButtonRelease);
+        doc.addEventListener("mouseup", releaseGuard.onMouseUp);
+        doc.addEventListener("auxclick", releaseGuard.onAuxClick);
       });
 
       if (isMounted) {

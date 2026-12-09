@@ -461,6 +461,16 @@ describe("HistoryViewer", () => {
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
     });
 
+    it("Ctrl+Escape is not taken by the box", async () => {
+      renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+
+      await user.type(searchbox, "abc");
+      expect(fireEvent.keyDown(searchbox, { key: "Escape", ctrlKey: true })).toBe(true);
+
+      expect(searchbox).toHaveValue("abc");
+    });
+
     it("keeps the search when Escape ends an IME composition", async () => {
       renderInPane();
       const searchbox = screen.getByRole("searchbox");

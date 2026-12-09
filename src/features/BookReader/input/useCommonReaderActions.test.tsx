@@ -18,6 +18,8 @@ vi.mock("../../../utils/WindowOpener", () => ({
   openSettingsWindow: vi.fn(() => Promise.resolve()),
 }));
 
+const KEYBOARD = { byKeyboard: true };
+
 const renderActions = (preloadedState: RootState) => {
   const store = createTestStore(preloadedState);
   const dispatch = vi.spyOn(store, "dispatch");
@@ -66,9 +68,9 @@ describe("useCommonReaderActions", () => {
     const { store, actions } = renderActions(preloadedState);
 
     act(() => {
-      actions.shiftSpread();
-      actions.toggleDirection();
-      actions.toggleSpread();
+      actions.shiftSpread(KEYBOARD);
+      actions.toggleDirection(KEYBOARD);
+      actions.toggleSpread(KEYBOARD);
     });
 
     expect(store.getState().reader.isSpreadShifted).toBe(true);
@@ -84,7 +86,7 @@ describe("useCommonReaderActions", () => {
       preloadedState.settings.reader.comic.enableSpread = true;
       const { dispatch, actions } = renderActions(preloadedState);
 
-      actions[action]();
+      actions[action](KEYBOARD);
 
       expect(dispatch).not.toHaveBeenCalled();
     },
@@ -95,7 +97,7 @@ describe("useCommonReaderActions", () => {
     preloadedState.settings.reader.comic.enableSpread = false;
     const { store, dispatch, actions } = renderActions(preloadedState);
 
-    actions.shiftSpread();
+    actions.shiftSpread(KEYBOARD);
 
     expect(dispatch).not.toHaveBeenCalled();
     expect(store.getState().reader.isSpreadShifted).toBe(false);
@@ -107,7 +109,7 @@ describe("useCommonReaderActions", () => {
     );
     const { actions } = renderActions(stateWithOpenBook());
 
-    act(() => actions.toggleBookmark());
+    act(() => actions.toggleBookmark(KEYBOARD));
 
     await waitFor(() => expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 4", 3, null));
   });
@@ -124,7 +126,7 @@ describe("useCommonReaderActions", () => {
     };
     const { store, actions } = renderActions(preloadedState);
 
-    actions.toggleBookmark();
+    actions.toggleBookmark(KEYBOARD);
 
     expect(api.createBookmark).not.toHaveBeenCalled();
     expect(api.deleteBookmark).not.toHaveBeenCalled();
@@ -136,17 +138,31 @@ describe("useCommonReaderActions", () => {
     preloadedState.settings.layout.sidePane = { isHidden: false, tabIndex: 2 };
     const { store, actions } = renderActions(preloadedState);
 
-    act(() => actions.toggleSidePane());
+    act(() => actions.toggleSidePane(KEYBOARD));
 
     expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: true, tabIndex: 2 });
   });
 
-  it("opens the settings window with the localized title", () => {
-    const { actions } = renderActions(createBasePreloadedState());
+  it.each([true, false])(
+    "opens the settings window with the localized title, byKeyboard %s",
+    (byKeyboard) => {
+      const { actions } = renderActions(createBasePreloadedState());
 
-    act(() => actions.openSettings());
+      act(() => actions.openSettings({ byKeyboard }));
 
-    expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", byKeyboard);
+    },
+  );
+
+  it.each([true, false])("switches to the bookshelf, byKeyboard %s", (byKeyboard) => {
+    const { store, actions } = renderActions(createBasePreloadedState());
+
+    act(() => actions.toggleReaderBookshelf({ byKeyboard }));
+
+    expect(store.getState().view).toEqual({
+      activeView: "bookshelf",
+      enteredByKeyboard: byKeyboard,
+    });
   });
 });
 
@@ -156,15 +172,15 @@ describe("useCommonReaderActions: side pane", () => {
     mockSettingsCommands();
   });
 
-  it("shows a hidden pane on its current tab with focusSidePane", () => {
+  it("shows a hidden pane on its current tab with enterPane", () => {
     const { store, actions } = renderPaneActions({ isHidden: true, tabIndex: 1 });
 
-    act(() => actions.focusSidePane());
+    act(() => actions.enterPane(KEYBOARD));
 
     expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: false, tabIndex: 1 });
   });
 
-  it("blurs the pane's focused element with focusReader", () => {
+  it("blurs the pane's focused element with returnToReader", () => {
     const { actions } = renderPaneActions({ isHidden: false, tabIndex: 0 });
     const pane = document.createElement("div");
     pane.setAttribute("data-side-pane", "");
@@ -173,7 +189,7 @@ describe("useCommonReaderActions: side pane", () => {
     document.body.appendChild(pane);
     button.focus();
 
-    act(() => actions.focusReader());
+    act(() => actions.returnToReader(KEYBOARD));
 
     expect(document.activeElement).toBe(document.body);
     pane.remove();
@@ -185,7 +201,7 @@ describe("useCommonReaderActions: side pane", () => {
   ] as const)("$action moves from panel $from to $to", ({ action, from, to }) => {
     const { store, actions } = renderPaneActions({ isHidden: false, tabIndex: from });
 
-    act(() => actions[action]());
+    act(() => actions[action](KEYBOARD));
 
     expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: false, tabIndex: to });
   });

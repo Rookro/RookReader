@@ -167,6 +167,22 @@ describe("BookshelfToolbar", () => {
     expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
   });
 
+  it("settings button aria-keyshortcuts follows openSettings", () => {
+    const first = renderWithProviders(navigationBar);
+    expect(screen.getByRole("button", { name: /settings/i })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+,",
+    );
+    first.unmount();
+
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.shortcuts.global = { openSettings: [] };
+    renderWithProviders(navigationBar, { preloadedState });
+    expect(screen.getByRole("button", { name: /settings/i })).not.toHaveAttribute(
+      "aria-keyshortcuts",
+    );
+  });
+
   // Verify that the book addition dialog is displayed when the add button is clicked
   it("should open add book dialog when add button is clicked", async () => {
     renderWithProviders(navigationBar);
@@ -427,7 +443,33 @@ describe("BookshelfToolbar", () => {
       expect(wrapper).not.toHaveAttribute("aria-label");
       await user.hover(wrapper);
       expect(await screen.findByRole("tooltip")).toHaveTextContent(
-        i18n.t("bookshelf.go-to-reading-book-tooltip"),
+        `${i18n.t("bookshelf.go-to-reading-book-tooltip")} (R)`,
+      );
+    });
+
+    it("go-to-reading-book tooltip and aria follow goToReadingBook", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.settings.shortcuts.bookshelf = { goToReadingBook: ["G"] };
+        }),
+      });
+      expect(goButton()).toHaveAttribute("aria-keyshortcuts", "G");
+      await user.hover(goButton().parentElement as HTMLElement);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        `${i18n.t("bookshelf.go-to-reading-book-tooltip")} (G)`,
+      );
+    });
+
+    it("drops the key from the tooltip and aria when goToReadingBook is unbound", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.settings.shortcuts.bookshelf = { goToReadingBook: [] };
+        }),
+      });
+      expect(goButton()).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(goButton().parentElement as HTMLElement);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        new RegExp(`^${i18n.t("bookshelf.go-to-reading-book-tooltip")}$`),
       );
     });
 

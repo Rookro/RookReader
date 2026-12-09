@@ -6,10 +6,11 @@
     "refresh": "再読み込み",
     "settings": "設定",
     "cancel": "キャンセル",
-    "close": "閉じる"
+    "close": "閉じる",
+    "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
-    "move-to-bookshelf": "本棚画面に移動する (L)",
+    "move-to-bookshelf": "本棚画面に移動する",
     "drop-to-open": "ドロップしてリーダーで開く",
     "empty-state": {
       "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
@@ -244,7 +245,7 @@
     "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
-    "return-to-reader": "読書に戻る (L)",
+    "return-to-reader": "読書に戻る",
     "return-to-reader-label": "読書に戻る",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
@@ -254,7 +255,7 @@
     },
     "add-books": "本を追加",
     "go-to-reading-book": "読書中の本へ",
-    "go-to-reading-book-tooltip": "読書中の本へ (R)",
+    "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
       "title": "追加したいファイルを選択してください",
       "ok-button": "決定",
@@ -390,16 +391,11 @@
       },
       "loupe": {
         "title": "ルーペ",
-        "description": "画像の一部を一時的に拡大表示する機能の設定です。設定したキーまたはマウスボタンで表示を切り替えられます。",
-        "toggle-key": "切り替えキー",
-        "toggle-key-description": "ルーペの表示を切り替えるキーボードのキーやマウスのボタンを設定します。",
+        "description": "画像の一部を一時的に拡大表示する機能の設定です。表示を切り替えるキーやマウスボタンは「設定 → ショートカット」で設定します。",
         "zoom": "倍率",
         "zoom-description": "ルーペで拡大する倍率を設定します。",
         "radius": "大きさ (半径)",
-        "radius-description": "ルーペの大きさをピクセル単位で設定します。",
-        "mouse-middle": "マウス中ボタン",
-        "mouse-back": "マウス戻るボタン",
-        "mouse-forward": "マウス進むボタン"
+        "radius-description": "ルーペの大きさをピクセル単位で設定します。"
       },
       "font": {
         "title": "書体",
@@ -505,7 +501,112 @@
         "dav1d": "dav1d ライセンス"
       }
     },
-    "file-unreadable": "起動時に設定ファイルを読み込めなかったため、既定の設定で、読書履歴を記録しない状態で起動しました。RookReader を再起動すると、もう一度読み込みます。"
+    "file-unreadable": "起動時に設定ファイルを読み込めなかったため、既定の設定で、読書履歴を記録しない状態で起動しました。RookReader を再起動すると、もう一度読み込みます。",
+    "shortcuts": {
+      "tab-name": "ショートカット",
+      "title": "ショートカット",
+      "reset-all": "すべてリセット",
+      "not-set": "未設定",
+      "add": "{{command}}にショートカットを追加",
+      "reset": "{{command}}を既定に戻す",
+      "remove-hint": "Delete キーで削除",
+      "owner": "{{group}}：{{command}}",
+      "groups": {
+        "pageTurning": "ページめくり",
+        "reader": "リーダー",
+        "sidePane": "サイドパネル",
+        "bookshelf": "本棚",
+        "global": "共通",
+        "settingsWindow": "設定ウィンドウ"
+      },
+      "group-notes": {
+        "sidePane": "サイドパネルにフォーカスがあるとき",
+        "global": "リーダー、サイドパネル、本棚で共通"
+      },
+      "commands": {
+        "pageLeft": "左へページをめくる",
+        "pageRight": "右へページをめくる",
+        "nextPage": "次のページ",
+        "previousPage": "前のページ",
+        "firstPage": "最初のページ",
+        "lastPage": "最後のページ",
+        "toggleSpread": "見開き表示を切り替える",
+        "shiftSpread": "見開きを 1 ページずらす",
+        "toggleDirection": "ページ送り方向を切り替える",
+        "toggleBookmark": "しおりを追加・削除",
+        "toggleSidePane": "サイドパネルの表示・非表示",
+        "historyBack": "開いた本をさかのぼる",
+        "historyForward": "開いた本を進む",
+        "toggleLoupe": "ルーペの切り替え（コミック）",
+        "returnToReader": "読書に戻る",
+        "nextSidePanel": "次のサイドパネル",
+        "previousSidePanel": "前のサイドパネル",
+        "fileNavigatorParentFolder": "上の階層へ（ファイルナビゲーター）",
+        "fileNavigatorHome": "ホームフォルダー（ファイルナビゲーター）",
+        "fileNavigatorBack": "戻る（ファイルナビゲーター）",
+        "fileNavigatorForward": "進む（ファイルナビゲーター）",
+        "fileNavigatorRefresh": "再読み込み（ファイルナビゲーター）",
+        "fileNavigatorFocusPath": "パス欄に移動（ファイルナビゲーター）",
+        "focusSearch": "検索",
+        "goToReadingBook": "読書中の本へ",
+        "toggleReaderBookshelf": "読書画面と本棚画面を切り替える",
+        "openSettings": "設定を開く",
+        "nextArea": "次の領域",
+        "previousArea": "前の領域",
+        "nextTab": "次のタブ",
+        "previousTab": "前のタブ",
+        "close": "閉じる（未保存の入力は先に保存）",
+        "closeNow": "すぐに閉じる"
+      },
+      "capture": {
+        "title": "{{command}}にショートカットを追加",
+        "region-label": "記録するショートカット",
+        "prompt": "キーかマウスボタンを押してください。",
+        "prompt-key": "キーを押してください。",
+        "hint": "Esc でキャンセル、Tab でボタンに移動します。",
+        "already-bound": "このコマンドには既にこのショートカットが設定されています。",
+        "held-by": "{{commands}}で使われています。「移動」でこちらに移します。",
+        "save": "保存",
+        "move": "移動",
+        "list-key-warning": "フォーカスのあるリスト、本のグリッド、タブの一覧では、この入力はそれぞれの操作に使われるため、そこではショートカットとして働きません。",
+        "mouse-scope": "マウスボタンを設定できるのは、リーダーと共通のコマンドだけです。"
+      },
+      "reset-dialog": {
+        "title": "{{command}}を既定に戻しますか？",
+        "description": "既定のショートカットは現在{{commands}}で使われています。既定に戻すと、そちらからは外れます。",
+        "confirm": "既定に戻す"
+      },
+      "reset-all-dialog": {
+        "title": "すべてのショートカットをリセットしますか？",
+        "description": "すべてのコマンドのショートカットを既定に戻します。ほかの設定はそのままです。",
+        "confirm": "すべてリセット"
+      },
+      "keys": {
+        "ArrowLeft": "←",
+        "ArrowRight": "→",
+        "ArrowUp": "↑",
+        "ArrowDown": "↓",
+        "PageUp": "Page Up",
+        "PageDown": "Page Down",
+        "Home": "Home",
+        "End": "End",
+        "Space": "スペース",
+        "Escape": "Esc",
+        "Enter": "Enter",
+        "Tab": "Tab",
+        "Backspace": "Backspace",
+        "Delete": "Delete",
+        "Insert": "Insert",
+        "ContextMenu": "Menu",
+        "Ctrl": "Ctrl",
+        "Alt": "Alt",
+        "Shift": "Shift",
+        "Meta": "Meta",
+        "MouseMiddle": "中ボタン",
+        "MouseBack": "戻るボタン",
+        "MouseForward": "進むボタン"
+      }
+    }
   },
   "error-message": {
     "headline": {

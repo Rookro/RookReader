@@ -2,6 +2,7 @@ import { IconButton } from "@mui/material";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
+import { useAppSelector } from "../../../store/store";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
 import { createReaderActionSpies, TestReader } from "../../../test/readerInput";
 import {
@@ -12,11 +13,17 @@ import {
   type RootState,
 } from "../../../test/utils";
 import { installFocusVisibleShim } from "../../../utils/focusVisibleShim";
+import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { BookshelfKeyboardProvider } from "../../Bookshelf/BookshelfKeyboardContext";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { setNovelDirection } from "../slice";
 import { ReaderInputProvider, useReaderInput } from "./ReaderInputContext";
 import type { PointerPosition, ReaderActions, ReaderInputApi } from "./types";
+
+vi.mock("../../../utils/WindowOpener", () => ({
+  openSettingsWindow: vi.fn(() => Promise.resolve()),
+}));
 
 const makeActions = () => ({
   ...createReaderActionSpies(),
@@ -54,6 +61,19 @@ const withHistory = (historyIndex: number) => {
   preloadedState.reader.historyIndex = historyIndex;
   return preloadedState;
 };
+
+/** The reader and the bookshelf, each active while its view is shown. */
+function BothViews() {
+  const activeView = useAppSelector((state) => state.view.activeView);
+  return (
+    <ReaderInputProvider>
+      <TestReader actions={makeActions()} testId="reading-area" />
+      <BookshelfKeyboardProvider isActive={activeView === "bookshelf"}>
+        {null}
+      </BookshelfKeyboardProvider>
+    </ReaderInputProvider>
+  );
+}
 
 // fireEvent has no auxClick.
 const auxClick = (button: number) =>
@@ -167,7 +187,7 @@ describe("ReaderInputProvider", () => {
 
   it("toggles the loupe with its button over the reading area, at the pointer", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     const { actions, getByTestId } = renderReader(preloadedState);
 
     fireEvent.mouseDown(getByTestId("reading-area"), { button: 1, clientX: 10, clientY: 20 });
@@ -177,7 +197,7 @@ describe("ReaderInputProvider", () => {
 
   it("does not toggle the loupe with its button outside the reading area", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     const { actions } = renderReader(preloadedState);
 
     fireEvent.mouseDown(document.body, { button: 1 });
@@ -243,9 +263,10 @@ describe("ReaderInputProvider: common actions", () => {
     expect(api.deleteBookmark).toHaveBeenCalledWith(1);
   });
 
-  it("toggles the loupe, not the side pane, when the loupe key is P", () => {
+  it("toggles the loupe, not the side pane, when P is moved to the loupe", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "P";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["P"];
+    preloadedState.settings.shortcuts.reader.toggleSidePane = [];
     const { actions, store } = renderReader(preloadedState);
 
     fireEvent.keyDown(document.body, { key: "p" });
@@ -355,9 +376,10 @@ describe("ReaderInputProvider: mouse side buttons", () => {
     expect(fireEvent(document.body, auxClick(1))).toBe(true);
   });
 
-  it("toggles only the loupe when its button is MouseBack, over the reading area", () => {
+  it("toggles only the loupe when MouseBack is moved to it, over the reading area", () => {
     const preloadedState = withHistory(1);
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseBack";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseBack"];
+    preloadedState.settings.shortcuts.reader.historyBack = [];
     const { actions, store, getByTestId } = renderReader(preloadedState);
 
     fireEvent.mouseDown(getByTestId("reading-area"), { button: 3 });
@@ -366,15 +388,100 @@ describe("ReaderInputProvider: mouse side buttons", () => {
     expect(store.getState().reader.historyIndex).toBe(1);
   });
 
-  it("goes back in the history when the loupe's MouseBack is pressed outside the reading area", () => {
-    const preloadedState = withHistory(1);
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseBack";
-    const { actions, store } = renderReader(preloadedState);
+  it("mouse shortcuts run in the capture phase, before a component prevents the press", () => {
+    const { store } = renderReader(withHistory(1));
+    const child = document.createElement("div");
+    child.addEventListener("mousedown", (e) => e.preventDefault());
+    document.body.appendChild(child);
+    onTestFinished(() => child.remove());
 
-    fireEvent.mouseDown(document.body, { button: 3 });
+    fireEvent.mouseDown(child, { button: 3 });
 
-    expect(actions.toggleLoupe).not.toHaveBeenCalled();
     expect(store.getState().reader.historyIndex).toBe(0);
+  });
+
+  it("a bound middle button prevents its mouseup and auxclick, until the next press", () => {
+    const { actions, getByTestId } = renderReader();
+    const area = getByTestId("reading-area");
+
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(1);
+    expect(fireEvent.mouseUp(area, { button: 1 })).toBe(false);
+    expect(fireEvent(area, auxClick(1))).toBe(false);
+
+    // A release with no auxclick leaves the mark for the next press to clear.
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(2);
+    expect(fireEvent.mouseUp(area, { button: 1 })).toBe(false);
+
+    // Outside the reading area the loupe yields, so this press is not handled.
+    fireEvent.mouseDown(document.body, { button: 1 });
+    expect(actions.toggleLoupe).toHaveBeenCalledTimes(2);
+    expect(fireEvent.mouseUp(document.body, { button: 1 })).toBe(true);
+    expect(fireEvent(document.body, auxClick(1))).toBe(true);
+  });
+
+  it("a window blur during a handled middle press keeps its mouseup and auxclick prevented", () => {
+    const { getByTestId } = renderReader();
+
+    fireEvent.mouseDown(getByTestId("reading-area"), { button: 1 });
+    fireEvent.blur(window);
+
+    expect(fireEvent.mouseUp(window, { button: 1 })).toBe(false);
+    expect(fireEvent(window, auxClick(1))).toBe(false);
+  });
+
+  it("a middle press that switches to the bookshelf still prevents its mouseup and auxclick", () => {
+    const preloadedState = withView("reader");
+    preloadedState.settings.shortcuts.reader.toggleLoupe = [];
+    preloadedState.settings.shortcuts.global.toggleReaderBookshelf = ["MouseMiddle"];
+    const store = createTestStore(preloadedState);
+    const Wrapper = createTestWrapper({ store });
+    const { getByTestId } = render(
+      <Wrapper>
+        <BothViews />
+      </Wrapper>,
+    );
+
+    fireEvent.mouseDown(getByTestId("reading-area"), { button: 1 });
+    expect(store.getState().view.activeView).toBe("bookshelf");
+
+    expect(fireEvent.mouseUp(window, { button: 1 })).toBe(false);
+    expect(fireEvent(window, auxClick(1))).toBe(false);
+  });
+
+  describe("over the side pane", () => {
+    const appendPaneRow = () => {
+      const pane = document.createElement("div");
+      pane.setAttribute("data-side-pane", "");
+      const row = document.createElement("div");
+      pane.appendChild(row);
+      document.body.appendChild(pane);
+      onTestFinished(() => pane.remove());
+      return row;
+    };
+
+    it("MouseBack bound to openSettings opens settings with byKeyboard false", () => {
+      const preloadedState = withHistory(1);
+      preloadedState.settings.shortcuts.reader.historyBack = [];
+      preloadedState.settings.shortcuts.global.openSettings = ["MouseBack"];
+      renderReader(preloadedState);
+
+      expect(fireEvent.mouseDown(appendPaneRow(), { button: 3 })).toBe(false);
+
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false);
+    });
+
+    it("MouseBack bound to toggleReaderBookshelf switches with byKeyboard false", () => {
+      const preloadedState = withHistory(1);
+      preloadedState.settings.shortcuts.reader.historyBack = [];
+      preloadedState.settings.shortcuts.global.toggleReaderBookshelf = ["MouseBack"];
+      const { store } = renderReader(preloadedState);
+
+      fireEvent.mouseDown(appendPaneRow(), { button: 3 });
+
+      expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
+    });
   });
 
   it("ignores the side buttons while a dialog is open", () => {
@@ -501,7 +608,7 @@ describe("ReaderInputProvider: while a book opens", () => {
   const loading = (historyIndex = 1) => {
     const preloadedState = withHistory(historyIndex);
     preloadedState.reader.isLoading = true;
-    preloadedState.settings.reader.comic.loupe.toggleKey = "MouseMiddle";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["MouseMiddle"];
     return preloadedState;
   };
 
@@ -638,7 +745,8 @@ describe("ReaderInputProvider: Space on a button", () => {
 
   it("yields Space to a keyboard-focused button even when Space toggles the loupe", () => {
     const preloadedState = createBasePreloadedState();
-    preloadedState.settings.reader.comic.loupe.toggleKey = "Space";
+    preloadedState.settings.shortcuts.reader.toggleLoupe = ["Space"];
+    preloadedState.settings.shortcuts.reader.nextPage = ["PageDown", "ArrowDown"];
     const { actions } = renderReader(preloadedState);
     const { el } = appendButton(true);
     el.focus();

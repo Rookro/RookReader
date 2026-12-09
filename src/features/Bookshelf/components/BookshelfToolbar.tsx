@@ -43,6 +43,7 @@ import type { SortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { isComposing } from "../../BookReader/input/guards";
 import { updateSettings } from "../../Settings/slice";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useAddBooksToBookshelf } from "../hooks/useAddBooksToBookshelf";
 import { selectGridItems } from "../selectors";
@@ -54,6 +55,8 @@ import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialo
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
 const BookshelfToolbar = memo(function BookshelfToolbar() {
   const { t } = useTranslation();
+  const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
+  const goToReading = useShortcutHint({ scope: "bookshelf", command: "goToReadingBook" });
   const dispatch = useAppDispatch();
   // Read when a key needs it, so a progress event does not render the toolbar.
   const store = useAppStore();
@@ -213,7 +216,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           <IconButton
             onClick={handleSettingsClicked}
             aria-label={t("common.settings")}
-            aria-keyshortcuts="Control+,"
+            aria-keyshortcuts={openSettings.aria}
           >
             <Settings />
           </IconButton>
@@ -259,7 +262,10 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           </Breadcrumbs>
         )}
         {/* describeChild: the span must not be named; the button has its own name. */}
-        <Tooltip title={t("bookshelf.go-to-reading-book-tooltip")} describeChild>
+        <Tooltip
+          title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
+          describeChild
+        >
           {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
           <Box component="span" sx={{ flexShrink: 0, marginRight: 1 }}>
             <Button
@@ -269,7 +275,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               startIcon={<MenuBook />}
               sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
               disabled={!hasReadingBook}
-              aria-keyshortcuts="R"
+              aria-keyshortcuts={goToReading.aria}
               onClick={goToReadingBook}
             >
               {t("bookshelf.go-to-reading-book")}

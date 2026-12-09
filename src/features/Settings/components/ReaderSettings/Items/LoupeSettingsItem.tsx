@@ -1,12 +1,7 @@
 import ZoomInOutlined from "@mui/icons-material/ZoomInOutlined";
-import { Box, ListItem, ListItemIcon, ListItemText, TextField } from "@mui/material";
-import { useCallback, useState } from "react";
+import { ListItem, ListItemIcon, ListItemText } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { useAppDispatch, useAppSelector } from "../../../../../store/store";
-import { keyValueOf } from "../../../../BookReader/input/combo";
 import { useNumberSettingField } from "../../../hooks/useNumberSettingField";
-import { defaultSettings } from "../../../settingsStore";
-import { updateSettings } from "../../../slice";
 import NumberSpinnerSettingItem from "../../ui/NumberSpinnerSettingItem";
 
 /**
@@ -14,143 +9,8 @@ import NumberSpinnerSettingItem from "../../ui/NumberSpinnerSettingItem";
  */
 export default function LoupeSettingsItem() {
   const { t } = useTranslation();
-  const readerSettings = useAppSelector((state) => state.settings.reader);
-  const dispatch = useAppDispatch();
-  const toggleKey =
-    readerSettings.comic.loupe.toggleKey || defaultSettings.reader.comic.loupe.toggleKey;
-  const [isFocused, setIsFocused] = useState(false);
   const zoom = useNumberSettingField("reader.comic.loupe.zoom");
   const radius = useNumberSettingField("reader.comic.loupe.radius");
-
-  const handleUpdate = useCallback(
-    async (newLoupeSettings: Partial<typeof readerSettings.comic.loupe>) => {
-      await dispatch(
-        updateSettings({ key: "reader", value: { comic: { loupe: newLoupeSettings } } }),
-      );
-    },
-    [dispatch],
-  );
-
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-
-      if (keyValueOf(e.nativeEvent) === "Tab") {
-        return; // Allow default tab behavior
-      }
-
-      e.preventDefault();
-      e.stopPropagation();
-
-      if (e.key === "Backspace" || e.key === "Delete") {
-        return;
-      }
-
-      const modifiers = [];
-      if (e.ctrlKey) {
-        modifiers.push("Ctrl");
-      }
-      if (e.altKey) {
-        modifiers.push("Alt");
-      }
-      if (e.shiftKey) {
-        modifiers.push("Shift");
-      }
-      if (e.metaKey) {
-        modifiers.push("Meta");
-      }
-
-      const isModifierOnly = ["Control", "Alt", "Shift", "Meta"].includes(e.key);
-      let keyName = e.key;
-
-      if (!isModifierOnly) {
-        if (keyName === " ") {
-          keyName = "Space";
-        } else if (keyName.length === 1) {
-          keyName = keyName.toUpperCase();
-        } else {
-          keyName = keyName.charAt(0).toUpperCase() + keyName.slice(1);
-        }
-      }
-
-      const keyCombo = [...modifiers, isModifierOnly ? "" : keyName].filter(Boolean).join("+");
-
-      if (keyCombo && !isModifierOnly) {
-        handleUpdate({ toggleKey: keyCombo });
-      }
-    },
-    [handleUpdate],
-  );
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLInputElement>) => {
-      if (!isFocused) return;
-
-      if (e.button === 1 || e.button === 3 || e.button === 4) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const modifiers = [];
-        if (e.ctrlKey) {
-          modifiers.push("Ctrl");
-        }
-        if (e.altKey) {
-          modifiers.push("Alt");
-        }
-        if (e.shiftKey) {
-          modifiers.push("Shift");
-        }
-        if (e.metaKey) {
-          modifiers.push("Meta");
-        }
-
-        let buttonName = "";
-        if (e.button === 1) {
-          buttonName = "MouseMiddle";
-        } else if (e.button === 3) {
-          buttonName = "MouseBack";
-        } else if (e.button === 4) {
-          buttonName = "MouseForward";
-        }
-
-        const keyCombo = [...modifiers, buttonName].filter(Boolean).join("+");
-        if (keyCombo) {
-          handleUpdate({ toggleKey: keyCombo });
-        }
-      }
-    },
-    [handleUpdate, isFocused],
-  );
-
-  const formatKeyCombo = useCallback(
-    (keyCombo: string) => {
-      if (!keyCombo) return "";
-      return keyCombo
-        .split("+")
-        .map((part) => {
-          if (part === "MouseMiddle") {
-            return t("settings.reader.loupe.mouse-middle");
-          }
-          if (part === "MouseBack") {
-            return t("settings.reader.loupe.mouse-back");
-          }
-          if (part === "MouseForward") {
-            return t("settings.reader.loupe.mouse-forward");
-          }
-          return part;
-        })
-        .join("+");
-    },
-    [t],
-  );
 
   return (
     <>
@@ -163,36 +23,6 @@ export default function LoupeSettingsItem() {
           secondary={t("settings.reader.loupe.description")}
           slotProps={{ secondary: { sx: { whiteSpace: "pre-wrap" } } }}
         />
-      </ListItem>
-
-      <ListItem sx={{ paddingLeft: 9 }}>
-        <ListItemText
-          primary={t("settings.reader.loupe.toggle-key")}
-          secondary={t("settings.reader.loupe.toggle-key-description")}
-          sx={{ marginRight: "10px" }}
-          slotProps={{ secondary: { sx: { whiteSpace: "pre-wrap" } } }}
-        />
-        <Box component="form" sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <TextField
-            variant="standard"
-            name="toggleKey"
-            value={formatKeyCombo(toggleKey)}
-            onChange={() => {}} // dummy to avoid React warning
-            onKeyDown={handleKeyDown}
-            onMouseDown={handleMouseDown}
-            onContextMenu={handleContextMenu}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            size="small"
-            slotProps={{ input: { readOnly: true } }}
-            sx={{
-              "& .MuiInputBase-input": {
-                cursor: "pointer",
-                textAlign: "center",
-              },
-            }}
-          />
-        </Box>
       </ListItem>
 
       <NumberSpinnerSettingItem

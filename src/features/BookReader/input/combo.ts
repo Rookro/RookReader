@@ -1,4 +1,4 @@
-/** A key or mouse button with its modifiers, in the loupe's notation. */
+/** A key or mouse button with its modifiers, as the shortcut notation names them. */
 export interface Combo {
   key: string;
   ctrl: boolean;
@@ -9,42 +9,128 @@ export interface Combo {
 
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
-// The modifiers prefix is matched explicitly so that the "+" key itself parses ("Shift++").
-const NOTATION = /^((?:(?:Ctrl|Alt|Shift|Meta)\+)*)(.+)$/;
+const MOUSE_BUTTONS = ["MouseMiddle", "MouseBack", "MouseForward"];
+
+/** The notation's modifier tokens, in canonical order, with the combo field each one sets. */
+const MODIFIERS = [
+  { token: "Ctrl", field: "ctrl" },
+  { token: "Alt", field: "alt" },
+  { token: "Shift", field: "shift" },
+  { token: "Meta", field: "meta" },
+] as const;
+
+/** Key names that are never a binding: modifiers, locks and IME or composition keys. Mirrors Rust's `NON_BINDABLE_KEYS`. */
+export const NON_BINDABLE_KEYS: ReadonlySet<string> = new Set([
+  "Control",
+  "Alt",
+  "Shift",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+  "NumLock",
+  "ScrollLock",
+  "OS",
+  "Fn",
+  "FnLock",
+  "Super",
+  "Hyper",
+  "Symbol",
+  "SymbolLock",
+  "Process",
+  "Dead",
+  "Compose",
+  "Convert",
+  "NonConvert",
+  "ModeChange",
+  "AllCandidates",
+  "CodeInput",
+  "NextCandidate",
+  "PreviousCandidate",
+  "SingleCandidate",
+  "GroupFirst",
+  "GroupLast",
+  "GroupNext",
+  "GroupPrevious",
+  "Alphanumeric",
+  "KanaMode",
+  "KanjiMode",
+  "Hiragana",
+  "Katakana",
+  "HiraganaKatakana",
+  "Zenkaku",
+  "Hankaku",
+  "ZenkakuHankaku",
+  "Eisu",
+  "Romaji",
+  "HangulMode",
+  "HanjaMode",
+  "JunjaMode",
+  "FinalMode",
+]);
 
 /**
- * `" "` → `"Space"`, one character → upper case, anything else unchanged.
+ * `" "` → `"Space"`, one ASCII letter `a`-`z` → upper case, anything else unchanged.
  *
  * @param key - A `KeyboardEvent.key` or the key part of a notation.
- * @returns The key in the loupe's notation.
+ * @returns The key in the shortcut notation.
  */
 export const normalizeKey = (key: string): string => {
   if (key === " ") {
     return "Space";
   }
-  return key.length === 1 ? key.toUpperCase() : key;
+  return /^[a-z]$/.test(key) ? key.toUpperCase() : key;
+};
+
+const isBindableKey = (key: string): boolean =>
+  key !== "" &&
+  (key === "+" || !key.includes("+")) &&
+  !/\p{Cc}/u.test(key) &&
+  key !== "Unidentified" &&
+  (!key.startsWith("Mouse") || MOUSE_BUTTONS.includes(key)) &&
+  !NON_BINDABLE_KEYS.has(key);
+
+/**
+ * Parses `"Ctrl+Shift+L"` by the grammar the backend validates: known case-sensitive modifiers
+ * without repeats, then exactly one bindable key (`+` itself is allowed).
+ *
+ * @param notation - A key or button combo as the settings record it.
+ * @returns The combo, or null when the notation is not a bindable combo.
+ */
+export const parseCombo = (notation: string): Combo | null => {
+  const combo: Combo = { key: notation, ctrl: false, alt: false, shift: false, meta: false };
+  for (;;) {
+    const modifier = MODIFIERS.find(({ token }) => combo.key.startsWith(`${token}+`));
+    if (!modifier) {
+      break;
+    }
+    if (combo[modifier.field]) {
+      return null;
+    }
+    combo[modifier.field] = true;
+    combo.key = combo.key.slice(modifier.token.length + 1);
+  }
+  combo.key = normalizeKey(combo.key);
+  return isBindableKey(combo.key) ? combo : null;
 };
 
 /**
- * Parses `"Ctrl+Shift+L"`; null for an empty string.
+ * A combo's parts in the canonical order `Ctrl`, `Alt`, `Shift`, `Meta`, then the key.
  *
- * @param notation - A key or button combo as the settings record it.
- * @returns The combo, or null when the notation is empty.
+ * @param combo - The combo to split.
+ * @returns The modifier tokens it holds, followed by its key.
  */
-export const parseCombo = (notation: string): Combo | null => {
-  const match = NOTATION.exec(notation);
-  if (!match) {
-    return null;
-  }
-  const modifiers = match[1].split("+");
-  return {
-    key: normalizeKey(match[2]),
-    ctrl: modifiers.includes("Ctrl"),
-    alt: modifiers.includes("Alt"),
-    shift: modifiers.includes("Shift"),
-    meta: modifiers.includes("Meta"),
-  };
-};
+export const comboParts = (combo: Combo): string[] => [
+  ...MODIFIERS.filter(({ field }) => combo[field]).map(({ token }) => token),
+  combo.key,
+];
+
+/**
+ * Writes a combo in the canonical order `Ctrl+Alt+Shift+Meta+Key`.
+ *
+ * @param combo - The combo to write.
+ * @returns Its notation, which {@link parseCombo} reads back.
+ */
+export const comboToNotation = (combo: Combo): string => comboParts(combo).join("+");
 
 /**
  * 1 → `MouseMiddle`, 3 → `MouseBack`, 4 → `MouseForward`, otherwise null.

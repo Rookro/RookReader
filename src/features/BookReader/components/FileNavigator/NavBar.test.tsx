@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
@@ -104,6 +105,19 @@ describe("FileNavigator/NavBar", () => {
     await user.click(backButton);
 
     expect(FileNavigatorSlice.goBackNavigatorHistory).toHaveBeenCalled();
+    expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+      dirPath: "/",
+      forceUpdate: true,
+    });
+  });
+
+  it("hands the path input to pathInputRef", () => {
+    const pathInputRef = createRef<HTMLInputElement>();
+    renderWithProviders(<NavBar pathInputRef={pathInputRef} />, {
+      preloadedState: defaultPreloadedState,
+    });
+
+    expect(pathInputRef.current).toBe(screen.getByDisplayValue("/home/user/books"));
   });
 
   it("should dispatch loadDirectory with parent dir when up button is clicked", async () => {
@@ -185,6 +199,10 @@ describe("FileNavigator/NavBar", () => {
     await user.click(forwardButton);
 
     expect(FileNavigatorSlice.goForwardNavigatorHistory).toHaveBeenCalled();
+    expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+      dirPath: "/home",
+      forceUpdate: true,
+    });
   });
 
   it("should use homeDir if settingsStore home-directory is missing", async () => {
@@ -297,6 +315,20 @@ describe("FileNavigator/NavBar", () => {
       expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
       await user.keyboard("{ArrowDown}");
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("Ctrl+Escape is not taken by the box", async () => {
+      renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+
+      await user.type(searchbox, "abc");
+      expect(fireEvent.keyDown(searchbox, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(searchbox).toHaveValue("abc");
+
+      await user.type(pathInput, "/new");
+      expect(fireEvent.keyDown(pathInput, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(pathInput).toHaveValue("/home/user/books/new");
     });
 
     it("keeps an edited path when Escape ends an IME composition", async () => {

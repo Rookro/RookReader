@@ -23,6 +23,49 @@ describe("ReaderToolbar", () => {
     vi.spyOn(SettingsReducer, "updateSettings");
   });
 
+  describe("shortcut hints", () => {
+    const withGlobal = (global: Record<string, string[]>) => {
+      const state = createBasePreloadedState();
+      state.settings.shortcuts.global = global;
+      return state;
+    };
+
+    it("move-to-bookshelf tooltip and aria-keyshortcuts follow toggleReaderBookshelf", async () => {
+      const first = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ toggleReaderBookshelf: ["K"] }),
+      });
+      const button = screen.getByRole("button", { name: "library" });
+      expect(button).toHaveAttribute("aria-keyshortcuts", "K");
+      await user.hover(button);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Move to Bookshelf (K)");
+      first.unmount();
+
+      renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ toggleReaderBookshelf: [] }),
+      });
+      const unbound = screen.getByRole("button", { name: "library" });
+      expect(unbound).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(unbound);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Move to Bookshelf$/);
+    });
+
+    it("settings button aria-keyshortcuts follows openSettings", () => {
+      const first = renderWithProviders(<ReaderToolbar />);
+      expect(screen.getByRole("button", { name: "settings" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "Control+,",
+      );
+      first.unmount();
+
+      renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ openSettings: ["MouseBack"] }),
+      });
+      expect(screen.getByRole("button", { name: "settings" })).not.toHaveAttribute(
+        "aria-keyshortcuts",
+      );
+    });
+  });
+
   it("should dispatch setActiveView('bookshelf') when library button is clicked", async () => {
     const { store } = renderWithProviders(<ReaderToolbar />);
 

@@ -11,6 +11,7 @@ import {
   renderWithProviders,
 } from "../../test/utils";
 import { setActiveView } from "../MainView/slice";
+import type { FileNavigatorCommand } from "../Shortcuts/shortcuts";
 import {
   type PanelFocusRequest,
   type SidePaneFocusApi,
@@ -23,14 +24,15 @@ interface ProbeProps {
   apiRef: { current: SidePaneFocusApi | null };
   focus: (request: PanelFocusRequest) => void;
   ready: boolean;
+  commands?: Partial<Record<FileNavigatorCommand, () => void>>;
 }
 
-function Probe({ apiRef, focus, ready }: ProbeProps) {
+function Probe({ apiRef, focus, ready, commands }: ProbeProps) {
   const api = useSidePaneFocus();
   useLayoutEffect(() => {
     apiRef.current = api;
   });
-  useRegisterSidePanel(focus, ready);
+  useRegisterSidePanel(focus, ready, commands);
   const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
   return (
     <>
@@ -49,18 +51,31 @@ const setup = ({
   ready = true,
   isHidden = false,
   tabIndex = 0,
+  commands,
 }: {
   ready?: boolean;
   isHidden?: boolean;
   tabIndex?: number;
+  commands?: ProbeProps["commands"];
 } = {}) => {
   const preloadedState = createBasePreloadedState();
   preloadedState.settings.layout.sidePane = { isHidden, tabIndex };
   const apiRef: { current: SidePaneFocusApi | null } = { current: null };
   const focus = vi.fn<(request: PanelFocusRequest) => void>();
-  const ui = (panelFocus: (request: PanelFocusRequest) => void, panelReady: boolean, key = "a") => (
+  const ui = (
+    panelFocus: (request: PanelFocusRequest) => void,
+    panelReady: boolean,
+    key = "a",
+    panelCommands = commands,
+  ) => (
     <SidePaneFocusProvider tabCount={4}>
-      <Probe key={key} apiRef={apiRef} focus={panelFocus} ready={panelReady} />
+      <Probe
+        key={key}
+        apiRef={apiRef}
+        focus={panelFocus}
+        ready={panelReady}
+        commands={panelCommands}
+      />
     </SidePaneFocusProvider>
   );
   const view = renderWithProviders(ui(focus, ready), { preloadedState });
@@ -79,7 +94,8 @@ const setup = ({
       panelFocus: (request: PanelFocusRequest) => void,
       panelReady: boolean,
       key?: string,
-    ) => view.rerender(ui(panelFocus, panelReady, key)),
+      panelCommands?: ProbeProps["commands"],
+    ) => view.rerender(ui(panelFocus, panelReady, key, panelCommands)),
   };
 };
 
@@ -98,6 +114,17 @@ describe("SidePaneFocusProvider", () => {
     expect(focus).toHaveBeenCalledWith("current");
     expect(api().isKeyboardInPaneNow()).toBe(true);
     expect(api().isKeyboardInPane).toBe(true);
+  });
+
+  it("enterPane(false) focuses without the keyboard-in-pane state", () => {
+    const { api, focus } = setup();
+
+    act(() => api().enterPane(false));
+
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledWith("current");
+    expect(api().isKeyboardInPaneNow()).toBe(false);
+    expect(api().isKeyboardInPane).toBe(false);
   });
 
   it("shows a hidden pane and focuses the panel only after it is shown", () => {
@@ -225,6 +252,43 @@ describe("SidePaneFocusProvider", () => {
 
     expect(api().isKeyboardInPaneNow()).toBe(false);
     expect(api().isKeyboardInPane).toBe(false);
+  });
+
+  describe("panel commands", () => {
+    it("runs a command the active panel registers", () => {
+      const refresh = vi.fn();
+      const { api } = setup({ commands: { fileNavigatorRefresh: refresh } });
+
+      expect(api().hasPanelCommand("fileNavigatorRefresh")).toBe(true);
+      act(() => api().runPanelCommand("fileNavigatorRefresh"));
+
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it("has no command on a panel that registers none", () => {
+      const { api } = setup();
+
+      expect(api().hasPanelCommand("fileNavigatorRefresh")).toBe(false);
+      expect(() => api().runPanelCommand("fileNavigatorRefresh")).not.toThrow();
+    });
+
+    it("has no command the panel does not register", () => {
+      const { api } = setup({ commands: { fileNavigatorRefresh: vi.fn() } });
+
+      expect(api().hasPanelCommand("fileNavigatorHome")).toBe(false);
+    });
+
+    it("runs the latest handler after the panel re-renders", () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const { api, focus, rerenderPanel } = setup({ commands: { fileNavigatorRefresh: first } });
+
+      rerenderPanel(focus, true, "a", { fileNavigatorRefresh: second });
+      act(() => api().runPanelCommand("fileNavigatorRefresh"));
+
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledOnce();
+    });
   });
 
   it("throws outside the provider", () => {

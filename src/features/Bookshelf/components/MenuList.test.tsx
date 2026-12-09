@@ -118,6 +118,25 @@ describe("MenuList", () => {
     expect(backButton).toHaveAttribute("data-testid", "return-to-reader");
   });
 
+  it("return-to-reader in MenuList follows toggleReaderBookshelf", async () => {
+    const bound = structuredClone(preloadedState);
+    bound.settings.shortcuts.global = { toggleReaderBookshelf: ["K"] };
+    const first = renderWithProviders(<MenuList {...defaultProps} />, { preloadedState: bound });
+    const button = screen.getByRole("button", { name: "Return to reader" });
+    expect(button).toHaveAttribute("aria-keyshortcuts", "K");
+    await user.hover(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Return to reader (K)");
+    first.unmount();
+
+    const unbound = structuredClone(preloadedState);
+    unbound.settings.shortcuts.global = { toggleReaderBookshelf: [] };
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState: unbound });
+    const unboundButton = screen.getByRole("button", { name: "Return to reader" });
+    expect(unboundButton).not.toHaveAttribute("aria-keyshortcuts");
+    await user.hover(unboundButton);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Return to reader$/);
+  });
+
   it("names the + buttons after what they create", () => {
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
     expect(screen.getByRole("button", { name: "New collection" })).toBeInTheDocument();

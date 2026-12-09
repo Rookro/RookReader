@@ -6,6 +6,7 @@ import type React from "react";
 import type { ReactElement } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
+import { DEFAULT_SHORTCUTS } from "../bindings/bindings";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
@@ -14,7 +15,12 @@ import translationEnUs from "../i18n/locales/en-US.json";
 import translationJaJp from "../i18n/locales/ja-JP.json";
 import type { ThunkExtra } from "../store/createCommandThunk";
 import { rootReducer } from "../store/rootReducer";
-import type { AppSettings } from "../types/AppSettings";
+import type {
+  AppSettings,
+  ShortcutScope,
+  ShortcutSettings,
+  ShortcutsPatch,
+} from "../types/AppSettings";
 import { mockTauri } from "./mocks/tauri";
 import { testTheme } from "./theme";
 
@@ -130,7 +136,7 @@ export function deferred<T = void>() {
 }
 
 /** Recursively merges `patch` into a clone of `base` (mirrors the backend deep-merge). */
-function deepMergeSettings<T>(base: T, patch: unknown): T {
+function deepMerge<T>(base: T, patch: unknown): T {
   if (
     typeof base !== "object" ||
     base === null ||
@@ -142,9 +148,44 @@ function deepMergeSettings<T>(base: T, patch: unknown): T {
   }
   const result = { ...(base as Record<string, unknown>) };
   for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
-    result[key] = deepMergeSettings(result[key], value);
+    result[key] = deepMerge(result[key], value);
   }
   return result as T;
+}
+
+/**
+ * Merges a settings patch into `base` as the backend does: a deep merge, except that
+ * `shortcuts` follows its merge-patch rules (a `null` scope becomes `{}`, a `null` command
+ * loses its override, and a list replaces the old one unless it equals the default, which
+ * drops the override).
+ *
+ * @param base - The current settings.
+ * @param patch - The patch `set_settings` received.
+ * @returns The merged settings.
+ */
+export function deepMergeSettings(base: AppSettings, patch: unknown): AppSettings {
+  const { shortcuts, ...rest } = (patch ?? {}) as { shortcuts?: ShortcutsPatch };
+  const merged = deepMerge(base, rest);
+  if (shortcuts === undefined) {
+    return merged;
+  }
+  const scopes: Record<string, Record<string, string[] | undefined>> = { ...merged.shortcuts };
+  for (const [scope, commands] of Object.entries(shortcuts)) {
+    const result: Record<string, string[] | undefined> =
+      commands === null ? {} : { ...scopes[scope] };
+    const defaults = DEFAULT_SHORTCUTS[scope as ShortcutScope] as
+      | Readonly<Record<string, readonly string[]>>
+      | undefined;
+    for (const [command, combos] of Object.entries(commands ?? {})) {
+      if (combos === null || JSON.stringify(combos) === JSON.stringify(defaults?.[command])) {
+        delete result[command];
+      } else if (combos) {
+        result[command] = combos;
+      }
+    }
+    scopes[scope] = result;
+  }
+  return { ...merged, shortcuts: scopes as ShortcutSettings };
 }
 
 /**
@@ -153,14 +194,24 @@ function deepMergeSettings<T>(base: T, patch: unknown): T {
  * returns the merged settings (which the slice then adopts). Other commands return `undefined`.
  *
  * @param base - The settings the fake backend starts from (defaults to {@link defaultSettings}).
+ * @param options - `stateful`: each `set_settings` merges into the result of the previous one,
+ * so sequential edits accumulate.
  */
-export function mockSettingsCommands(base: AppSettings = defaultSettings) {
+export function mockSettingsCommands(
+  base: AppSettings = defaultSettings,
+  { stateful = false }: { stateful?: boolean } = {},
+) {
+  let current = structuredClone(base);
   mockTauri.invoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
     if (command === "get_settings") {
-      return Promise.resolve(structuredClone(base));
+      return Promise.resolve(structuredClone(stateful ? current : base));
     }
     if (command === "set_settings") {
-      return Promise.resolve(deepMergeSettings(structuredClone(base), args?.patch));
+      const merged = deepMergeSettings(structuredClone(stateful ? current : base), args?.patch);
+      if (stateful) {
+        current = structuredClone(merged);
+      }
+      return Promise.resolve(merged);
     }
     return Promise.resolve(undefined);
   });

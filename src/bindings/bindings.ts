@@ -755,7 +755,9 @@ export const events = {
 };
 
 /* Constants */
-export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","clickToTurnPages":"anywhere","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"toggleKey":"MouseMiddle","zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
+export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","clickToTurnPages":"anywhere","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"shortcuts":{"bookshelf":{},"global":{},"reader":{},"settingsWindow":{},"sidePane":{}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
+
+export const DEFAULT_SHORTCUTS = {"bookshelf":{"focusSearch":["Ctrl+F"],"goToReadingBook":["R"]},"global":{"nextArea":["F6"],"openSettings":["Ctrl+,"],"previousArea":["Shift+F6"],"toggleReaderBookshelf":["L"]},"reader":{"firstPage":["Home"],"historyBack":["MouseBack"],"historyForward":["MouseForward"],"lastPage":["End"],"nextPage":["Space","PageDown","ArrowDown"],"pageLeft":["ArrowLeft"],"pageRight":["ArrowRight"],"previousPage":["Shift+Space","PageUp","ArrowUp"],"shiftSpread":["Shift+S"],"toggleBookmark":["B"],"toggleDirection":["D"],"toggleLoupe":["MouseMiddle"],"toggleSidePane":["P"],"toggleSpread":["S"]},"settingsWindow":{"close":["Escape"],"closeNow":["Ctrl+W"],"nextTab":["Ctrl+Tab"],"previousTab":["Ctrl+Shift+Tab"]},"sidePane":{"fileNavigatorBack":[],"fileNavigatorFocusPath":[],"fileNavigatorForward":[],"fileNavigatorHome":[],"fileNavigatorParentFolder":[],"fileNavigatorRefresh":[],"nextSidePanel":["Ctrl+Tab"],"previousSidePanel":["Ctrl+Shift+Tab"],"returnToReader":["Escape"]}} as const;
 
 export const SETTINGS_BOUNDS = {"bookshelf.gridSize":{"integer":true,"max":2.0,"min":0.0},"layout.sidePane.tabIndex":{"integer":true,"max":100.0,"min":0.0},"reader.comic.cache.imageCacheSizeMib":{"integer":true,"max":65536.0,"min":1.0},"reader.comic.cache.pageReaderCount":{"integer":true,"max":64.0,"min":0.0},"reader.comic.cache.preloadPageCount":{"integer":true,"max":10000.0,"min":0.0},"reader.comic.loupe.radius":{"integer":false,"max":5000.0,"min":50.0},"reader.comic.loupe.zoom":{"integer":false,"max":100.0,"min":1.0},"reader.novel.fontSize":{"integer":false,"max":200.0,"min":1.0},"reader.rendering.maxImageHeight":{"integer":true,"max":65535.0,"min":0.0},"reader.rendering.pdfRenderResolutionHeight":{"integer":true,"max":20000.0,"min":1.0}} as const;
 
@@ -779,6 +781,8 @@ export type AppSettings_Deserialize = {
 	history?: HistorySettings_Deserialize,
 	/**  Settings related to the application's layout. */
 	layout?: LayoutSettings_Deserialize,
+	/**  The shortcuts that differ from their defaults. */
+	shortcuts?: ShortcutSettings_Deserialize,
 };
 
 /**  Represents the root configuration of the application settings. */
@@ -797,6 +801,8 @@ export type AppSettings_Serialize = {
 	history: HistorySettings_Serialize,
 	/**  Settings related to the application's layout. */
 	layout: LayoutSettings_Serialize,
+	/**  The shortcuts that differ from their defaults. */
+	shortcuts: ShortcutSettings_Serialize,
 };
 
 /**  Represents the application's visual theme. */
@@ -1044,6 +1050,13 @@ export type Bookmark_Serialize = {
  */
 export type BooksChanged = null;
 
+/**  A command of the bookshelf view. */
+export type BookshelfCommand = 
+/**  Focuses the search box. */
+"focusSearch" | 
+/**  Goes to the book being read. */
+"goToReadingBook";
+
 /**  Settings specific to the bookshelf view. */
 export type BookshelfSettings = BookshelfSettings_Serialize | BookshelfSettings_Deserialize;
 
@@ -1283,6 +1296,17 @@ export type GeneralSettings_Serialize = {
 	experimentalFeatures: { [key in string]: unknown },
 };
 
+/**  A command of the reader, the side pane and the bookshelf alike. */
+export type GlobalCommand = 
+/**  Switches between the reader and the bookshelf. */
+"toggleReaderBookshelf" | 
+/**  Opens the settings window. */
+"openSettings" | 
+/**  Moves the keyboard to the next area. */
+"nextArea" | 
+/**  Moves the keyboard to the previous area. */
+"previousArea";
+
 /**  Settings related to tracking user history. */
 export type HistorySettings = HistorySettings_Serialize | HistorySettings_Deserialize;
 
@@ -1422,8 +1446,6 @@ export type LoupeSettings_Deserialize = {
 	zoom?: number,
 	/**  The radius (size) of the loupe. */
 	radius?: number,
-	/**  The keyboard shortcut key to toggle the loupe. */
-	toggleKey?: string,
 };
 
 /**  Configuration for the Loupe (Magnifier) feature. */
@@ -1432,8 +1454,6 @@ export type LoupeSettings_Serialize = {
 	zoom: number,
 	/**  The radius (size) of the loupe. */
 	radius: number,
-	/**  The keyboard shortcut key to toggle the loupe. */
-	toggleKey: string,
 };
 
 /**  Configuration specific to reading novels (text-based content). */
@@ -1489,6 +1509,37 @@ export type OpenedBook_Serialize = {
 	/**  Why the book could not be recorded, when it could not. */
 	recordError: CommandError_Serialize | null,
 };
+
+/**  A command of the reader view, outside the side pane. */
+export type ReaderCommand = 
+/**  Turns to the page on the left. */
+"pageLeft" | 
+/**  Turns to the page on the right. */
+"pageRight" | 
+/**  Turns to the next page. */
+"nextPage" | 
+/**  Turns to the previous page. */
+"previousPage" | 
+/**  Goes to the first page. */
+"firstPage" | 
+/**  Goes to the last page. */
+"lastPage" | 
+/**  Turns the two-page spread on or off. */
+"toggleSpread" | 
+/**  Shifts the spread by one page. */
+"shiftSpread" | 
+/**  Switches the reading direction. */
+"toggleDirection" | 
+/**  Adds or removes a bookmark on the current page. */
+"toggleBookmark" | 
+/**  Shows or hides the side pane. */
+"toggleSidePane" | 
+/**  Goes back in the reading history. */
+"historyBack" | 
+/**  Goes forward in the reading history. */
+"historyForward" | 
+/**  Shows or hides the loupe. */
+"toggleLoupe";
 
 /**  Settings for the reading experience. */
 export type ReaderSettings = ReaderSettings_Serialize | ReaderSettings_Deserialize;
@@ -1698,19 +1749,24 @@ export type SettingsChanged_Serialize = AppSettings_Serialize;
  */
 export type SettingsPatch = 
 /**  A partial update to [`GeneralSettings`](crate::settings::GeneralSettings). */
-({ general: unknown }) & { bookshelf?: never; fileNavigator?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ general: unknown }) & { bookshelf?: never; fileNavigator?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`StartupSettings`](crate::settings::StartupSettings). */
-({ startup: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never } | 
+({ startup: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never } | 
 /**  A partial update to [`BookshelfSettings`](crate::settings::BookshelfSettings). */
-({ bookshelf: unknown }) & { fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ bookshelf: unknown }) & { fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`FileNavigatorSettings`](crate::settings::FileNavigatorSettings). */
-({ fileNavigator: unknown }) & { bookshelf?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ fileNavigator: unknown }) & { bookshelf?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`ReaderSettings`](crate::settings::ReaderSettings). */
-({ reader: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; startup?: never } | 
+({ reader: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`HistorySettings`](crate::settings::HistorySettings). */
-({ history: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; layout?: never; reader?: never; startup?: never } | 
+({ history: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`LayoutSettings`](crate::settings::LayoutSettings). */
-({ layout: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; reader?: never; startup?: never };
+({ layout: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; reader?: never; shortcuts?: never; startup?: never } | 
+/**
+ *  A merge patch to [`ShortcutSettings`](crate::settings::ShortcutSettings), applied by
+ *  its own rules rather than the deep merge.
+ */
+({ shortcuts: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never };
 
 /**
  *  A single settings field that failed validation, structured so the frontend can
@@ -1733,6 +1789,84 @@ export type SettingsValidationViolation = {
 	/**  The inclusive maximum valid value. */
 	max: number,
 };
+
+/**  A command of the settings window. */
+export type SettingsWindowCommand = 
+/**  Shows the next tab. */
+"nextTab" | 
+/**  Shows the previous tab. */
+"previousTab" | 
+/**  Saves an unsaved field, or else closes the window. */
+"close" | 
+/**  Closes the window. */
+"closeNow";
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings = ShortcutSettings_Serialize | ShortcutSettings_Deserialize;
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings_Deserialize = {
+	/**  Overrides for the reader view. */
+	reader?: Partial<{ [key in ReaderCommand]: string[] }>,
+	/**  Overrides for the side pane. */
+	sidePane?: Partial<{ [key in SidePaneCommand]: string[] }>,
+	/**  Overrides for the bookshelf view. */
+	bookshelf?: Partial<{ [key in BookshelfCommand]: string[] }>,
+	/**  Overrides for the reader, the side pane and the bookshelf alike. */
+	global?: Partial<{ [key in GlobalCommand]: string[] }>,
+	/**  Overrides for the settings window. */
+	settingsWindow?: Partial<{ [key in SettingsWindowCommand]: string[] }>,
+};
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings_Serialize = {
+	/**  Overrides for the reader view. */
+	reader: Partial<{ [key in ReaderCommand]: string[] }>,
+	/**  Overrides for the side pane. */
+	sidePane: Partial<{ [key in SidePaneCommand]: string[] }>,
+	/**  Overrides for the bookshelf view. */
+	bookshelf: Partial<{ [key in BookshelfCommand]: string[] }>,
+	/**  Overrides for the reader, the side pane and the bookshelf alike. */
+	global: Partial<{ [key in GlobalCommand]: string[] }>,
+	/**  Overrides for the settings window. */
+	settingsWindow: Partial<{ [key in SettingsWindowCommand]: string[] }>,
+};
+
+/**  A command of the side pane. */
+export type SidePaneCommand = 
+/**  Moves the keyboard back to the reader. */
+"returnToReader" | 
+/**  Shows the next side-pane panel. */
+"nextSidePanel" | 
+/**  Shows the previous side-pane panel. */
+"previousSidePanel" | 
+/**  Opens the parent folder in the File Navigator. */
+"fileNavigatorParentFolder" | 
+/**  Opens the home folder in the File Navigator. */
+"fileNavigatorHome" | 
+/**  Goes back in the File Navigator. */
+"fileNavigatorBack" | 
+/**  Goes forward in the File Navigator. */
+"fileNavigatorForward" | 
+/**  Reloads the File Navigator. */
+"fileNavigatorRefresh" | 
+/**  Focuses the File Navigator's path box. */
+"fileNavigatorFocusPath";
 
 /**  Settings for the side pane. */
 export type SidePaneSettings = SidePaneSettings_Serialize | SidePaneSettings_Deserialize;

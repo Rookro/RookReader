@@ -6,6 +6,7 @@ import {
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 
 /** Props for the ConfirmDialog component. */
@@ -42,8 +43,16 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
 
+  const handleClose = (event: object, reason: "backdropClick" | "escapeKeyDown") => {
+    if (reason === "escapeKeyDown") {
+      // MUI's Modal only stops propagation; this keeps the window's Esc from acting on it too.
+      (event as React.KeyboardEvent).preventDefault();
+    }
+    onCancel();
+  };
+
   return (
-    <Dialog open={open} onClose={onCancel} disableRestoreFocus={disableRestoreFocus}>
+    <Dialog open={open} onClose={handleClose} disableRestoreFocus={disableRestoreFocus}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{description}</DialogContentText>
