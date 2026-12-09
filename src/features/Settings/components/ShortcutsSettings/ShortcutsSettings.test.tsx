@@ -154,6 +154,31 @@ describe("ShortcutsSettings", () => {
     ]);
   });
 
+  it("asks before taking both halves back when resetting under By side of the page", async () => {
+    const settings = withShortcuts({
+      reader: {
+        pageLeft: ["ArrowLeft", "MouseLeft@left"],
+        pageRight: ["ArrowRight", "MouseLeft@right"],
+        nextPage: ["Space", "PageDown", "ArrowDown"],
+      },
+    });
+    mockSettingsCommands(settings);
+    renderTab(settings);
+
+    await user.click(resetButton("Next page"));
+    const dialog = screen.getByRole("dialog", { name: "Reset Next page?" });
+    expect(within(dialog).getByText(/Page turning: Turn page left/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Page turning: Turn page right/)).toBeInTheDocument();
+    expect(setSettingsPatches()).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Reset" }));
+    await waitFor(() =>
+      expect(setSettingsPatches()).toEqual([
+        { shortcuts: { reader: { pageLeft: null, pageRight: null, nextPage: null } } },
+      ]),
+    );
+  });
+
   it("resets everything after asking and focuses the first row's +", async () => {
     const settings = withShortcuts({ reader: { nextPage: ["J"] } });
     mockSettingsCommands(settings);

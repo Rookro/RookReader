@@ -8,7 +8,13 @@ import type {
   ShortcutsPatch,
   SidePaneCommand,
 } from "../../types/AppSettings";
-import { comboToNotation, isClickCombo, parseCombo, sameCombo } from "../BookReader/input/combo";
+import {
+  comboToNotation,
+  isBareClick,
+  isClickCombo,
+  parseCombo,
+  sameCombo,
+} from "../BookReader/input/combo";
 
 /** An action that moves through pages. */
 export type PageCommand =
@@ -299,3 +305,78 @@ export const resetCommandPatch = (
 export const RESET_ALL_PATCH: ShortcutsPatch = Object.fromEntries(
   SCOPES.map((scope) => [scope, null]),
 );
+
+/** A mode of **Click to turn pages**. */
+export type ClickPreset = "anywhere" | "bySide";
+
+/** The unmodified clicks each {@link ClickPreset} binds in `reader`. */
+export const CLICK_PRESETS: Readonly<
+  Record<ClickPreset, Readonly<Partial<Record<CommandOf<"reader">, readonly string[]>>>>
+> = {
+  anywhere: { nextPage: ["MouseLeft"], previousPage: ["MouseRight"] },
+  bySide: {
+    pageLeft: ["MouseLeft@left"],
+    pageRight: ["MouseLeft@right"],
+    previousPage: ["MouseRight"],
+  },
+};
+
+const PRESETS = Object.keys(CLICK_PRESETS) as ClickPreset[];
+
+const isBareClickInput = (notation: string): boolean => {
+  const combo = parseCombo(notation);
+  return combo !== null && isBareClick(combo);
+};
+
+// Each `command input` pair of an unmodified click.
+const bareClickPairs = (
+  commands: Readonly<Partial<Record<string, readonly string[]>>>,
+): Set<string> =>
+  new Set(
+    Object.entries(commands).flatMap(([command, list = []]) =>
+      list.filter(isBareClickInput).map((notation) => `${command} ${canonical(notation)}`),
+    ),
+  );
+
+/**
+ * The preset the reader's unmodified clicks match, comparing which command holds each click.
+ *
+ * @param resolved - The resolved shortcuts.
+ * @returns The matching preset, or `"custom"` when none matches (including no click at all).
+ */
+export const clickPresetOf = (resolved: ResolvedShortcuts): ClickPreset | "custom" => {
+  const current = bareClickPairs(resolved.reader);
+  return (
+    PRESETS.find((preset) => {
+      const pairs = bareClickPairs(CLICK_PRESETS[preset]);
+      return pairs.size === current.size && [...pairs].every((pair) => current.has(pair));
+    }) ?? "custom"
+  );
+};
+
+/**
+ * The patch that replaces every unmodified click in `reader` with a preset's, keeping keys,
+ * other mouse buttons and modified clicks.
+ *
+ * @param resolved - The resolved shortcuts.
+ * @param preset - The preset to apply.
+ * @returns The patch for every command whose list changes.
+ */
+export const applyClickPresetPatch = (
+  resolved: ResolvedShortcuts,
+  preset: ClickPreset,
+): ShortcutsPatch => {
+  const changes: Changes = new Map();
+  for (const command of Object.keys(resolved.reader) as CommandOf<"reader">[]) {
+    const ref: ShortcutRef = { scope: "reader", command };
+    const current = listOf(resolved, ref);
+    const list = [
+      ...current.filter((notation) => !isBareClickInput(notation)),
+      ...(CLICK_PRESETS[preset][command] ?? []),
+    ];
+    if (!sameList(list, current)) {
+      stage(changes, resolved, ref).list = list;
+    }
+  }
+  return toPatch(changes);
+};

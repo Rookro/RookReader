@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
+import type { ShortcutSettings, ShortcutsPatch } from "../../types/AppSettings";
 import {
   addBindingPatch,
+  applyClickPresetPatch,
   CLICK_SCOPES,
+  clickPresetOf,
   combosOverlap,
   findCollisions,
   isDefault,
@@ -222,5 +225,75 @@ describe("RESET_ALL_PATCH", () => {
     for (const scope of Object.keys(DEFAULT_SHORTCUTS)) {
       expect(RESET_ALL_PATCH).toHaveProperty(scope, null);
     }
+  });
+});
+
+// Lays a patch's `reader` part over stored `reader` overrides, as the backend does.
+const withPatch = (
+  stored: ShortcutSettings["reader"],
+  patch: ShortcutsPatch,
+): ShortcutSettings["reader"] =>
+  Object.fromEntries(
+    Object.entries({ ...stored, ...patch.reader }).filter(([, list]) => list !== null),
+  ) as ShortcutSettings["reader"];
+
+describe("clickPresetOf", () => {
+  const defaults = resolveShortcuts({});
+
+  it("finds Anywhere in the defaults", () => {
+    expect(clickPresetOf(defaults)).toBe("anywhere");
+  });
+
+  it("finds By side of the page once applied", () => {
+    const applied = withPatch({}, applyClickPresetPatch(defaults, "bySide"));
+    expect(clickPresetOf(resolveShortcuts({ reader: applied }))).toBe("bySide");
+  });
+
+  it("is custom when the left and right clicks are swapped", () => {
+    const swapped = resolveShortcuts({
+      reader: {
+        nextPage: ["Space", "PageDown", "ArrowDown", "MouseRight"],
+        previousPage: ["Shift+Space", "PageUp", "ArrowUp", "MouseLeft"],
+      },
+    });
+    expect(clickPresetOf(swapped)).toBe("custom");
+  });
+
+  it("is custom without any unmodified click", () => {
+    const none = resolveShortcuts({
+      reader: {
+        nextPage: ["Space", "PageDown", "ArrowDown"],
+        previousPage: ["Shift+Space", "PageUp", "ArrowUp"],
+      },
+    });
+    expect(clickPresetOf(none)).toBe("custom");
+  });
+
+  it("ignores modified clicks", () => {
+    const loupe = resolveShortcuts({ reader: { toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"] } });
+    expect(clickPresetOf(loupe)).toBe("anywhere");
+  });
+});
+
+describe("applyClickPresetPatch", () => {
+  const bySideLists = {
+    pageLeft: ["ArrowLeft", "MouseLeft@left"],
+    pageRight: ["ArrowRight", "MouseLeft@right"],
+    nextPage: ["Space", "PageDown", "ArrowDown"],
+  };
+
+  it("switches By side → Anywhere → By side and keeps a modified click", () => {
+    let stored: ShortcutSettings["reader"] = { toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"] };
+
+    const toBySide = applyClickPresetPatch(resolveShortcuts({ reader: stored }), "bySide");
+    expect(toBySide).toEqual({ reader: bySideLists });
+    stored = withPatch(stored, toBySide);
+
+    const toAnywhere = applyClickPresetPatch(resolveShortcuts({ reader: stored }), "anywhere");
+    expect(toAnywhere).toEqual({ reader: { pageLeft: null, pageRight: null, nextPage: null } });
+    stored = withPatch(stored, toAnywhere);
+
+    expect(applyClickPresetPatch(resolveShortcuts({ reader: stored }), "bySide")).toEqual(toBySide);
+    expect(stored).toEqual({ toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"] });
   });
 });

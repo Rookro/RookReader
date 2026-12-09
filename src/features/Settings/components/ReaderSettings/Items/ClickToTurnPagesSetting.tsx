@@ -1,49 +1,85 @@
 import MouseOutlined from "@mui/icons-material/MouseOutlined";
 import { MenuItem, type SelectChangeEvent } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
-import { useCallback } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
-import { type ClickToTurnPagesMode, clickToTurnPagesModes } from "../../../../../types/AppSettings";
+import { selectResolvedShortcuts } from "../../../../Shortcuts/selectors";
+import {
+  applyClickPresetPatch,
+  CLICK_PRESETS,
+  type ClickPreset,
+  clickPresetOf,
+} from "../../../../Shortcuts/shortcuts";
 import { updateSettings } from "../../../slice";
 import SelectSettingItem from "../../ui/SelectSettingItem";
 
-const isMode = (value: unknown): value is ClickToTurnPagesMode =>
-  clickToTurnPagesModes.includes(value as ClickToTurnPagesMode);
+const isPreset = (value: unknown): value is ClickPreset =>
+  typeof value === "string" && Object.hasOwn(CLICK_PRESETS, value);
 
 /**
  * Click to turn pages setting component.
  *
- * Controls whether a left-click anywhere in the reading area goes to the next page, or
- * turns towards the side of the page it lands on.
+ * A preset over the reader's click shortcuts: it shows the mode they match, or Custom, and
+ * choosing a mode rewrites their unmodified clicks. Leaving Custom asks first.
  */
 export default function ClickToTurnPagesSetting() {
   const { t } = useTranslation();
-  const readerSettings = useAppSelector((state) => state.settings.reader);
   const dispatch = useAppDispatch();
+  const resolved = useAppSelector(selectResolvedShortcuts);
+  const [confirmTarget, setConfirmTarget] = useState<ClickPreset | null>(null);
+  const preset = clickPresetOf(resolved);
 
-  const handleChange = useCallback(
-    async (e: SelectChangeEvent<unknown>) => {
-      const value = e.target.value;
-      if (!isMode(value)) {
-        return;
-      }
-      debug(`"click to turn pages" setting changed to ${value}`);
-      await dispatch(updateSettings({ key: "reader", value: { clickToTurnPages: value } }));
-    },
-    [dispatch],
-  );
+  const apply = async (value: ClickPreset) => {
+    debug(`"click to turn pages" preset changed to ${value}`);
+    await dispatch(
+      updateSettings({ key: "shortcuts", value: applyClickPresetPatch(resolved, value) }),
+    );
+  };
+
+  const handleChange = (e: SelectChangeEvent<unknown>) => {
+    const value = e.target.value;
+    if (!isPreset(value)) {
+      return;
+    }
+    if (preset === "custom") {
+      setConfirmTarget(value);
+    } else {
+      void apply(value);
+    }
+  };
 
   return (
-    <SelectSettingItem
-      icon={<MouseOutlined />}
-      primaryText={t("settings.reader.click-to-turn-pages.title")}
-      secondaryText={t("settings.reader.click-to-turn-pages.description")}
-      value={readerSettings.clickToTurnPages}
-      onChange={handleChange}
-    >
-      <MenuItem value="anywhere">{t("settings.reader.click-to-turn-pages.anywhere")}</MenuItem>
-      <MenuItem value="bySide">{t("settings.reader.click-to-turn-pages.bySide")}</MenuItem>
-    </SelectSettingItem>
+    <>
+      <SelectSettingItem
+        icon={<MouseOutlined />}
+        primaryText={t("settings.reader.click-to-turn-pages.title")}
+        secondaryText={t("settings.reader.click-to-turn-pages.description")}
+        value={preset}
+        onChange={handleChange}
+      >
+        <MenuItem value="anywhere">{t("settings.reader.click-to-turn-pages.anywhere")}</MenuItem>
+        <MenuItem value="bySide">{t("settings.reader.click-to-turn-pages.bySide")}</MenuItem>
+        {preset === "custom" && (
+          <MenuItem value="custom" disabled>
+            {t("settings.reader.click-to-turn-pages.custom")}
+          </MenuItem>
+        )}
+      </SelectSettingItem>
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        title={t("settings.reader.click-to-turn-pages.confirm-title")}
+        description={t("settings.reader.click-to-turn-pages.confirm-description")}
+        confirmLabel={t("settings.reader.click-to-turn-pages.confirm")}
+        onConfirm={() => {
+          if (confirmTarget) {
+            void apply(confirmTarget);
+          }
+          setConfirmTarget(null);
+        }}
+        onCancel={() => setConfirmTarget(null)}
+      />
+    </>
   );
 }

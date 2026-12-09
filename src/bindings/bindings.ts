@@ -755,7 +755,7 @@ export const events = {
 };
 
 /* Constants */
-export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","clickToTurnPages":"anywhere","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"shortcuts":{"bookshelf":{},"global":{},"reader":{},"settingsWindow":{},"sidePane":{}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
+export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"shortcuts":{"bookshelf":{},"global":{},"reader":{},"settingsWindow":{},"sidePane":{}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
 
 export const DEFAULT_SHORTCUTS = {"bookshelf":{"focusSearch":["Ctrl+F"],"goToReadingBook":["R"]},"global":{"nextArea":["F6"],"openSettings":["Ctrl+,"],"previousArea":["Shift+F6"],"toggleReaderBookshelf":["L"]},"reader":{"firstPage":["Home"],"historyBack":["MouseBack"],"historyForward":["MouseForward"],"lastPage":["End"],"nextPage":["Space","PageDown","ArrowDown","MouseLeft"],"pageLeft":["ArrowLeft"],"pageRight":["ArrowRight"],"previousPage":["Shift+Space","PageUp","ArrowUp","MouseRight"],"shiftSpread":["Shift+S"],"toggleBookmark":["B"],"toggleDirection":["D"],"toggleLoupe":["MouseMiddle"],"toggleSidePane":["P"],"toggleSpread":["S"]},"settingsWindow":{"close":["Escape"],"closeNow":["Ctrl+W"],"nextTab":["Ctrl+Tab"],"previousTab":["Ctrl+Shift+Tab"]},"sidePane":{"fileNavigatorBack":[],"fileNavigatorFocusPath":[],"fileNavigatorForward":[],"fileNavigatorHome":[],"fileNavigatorParentFolder":[],"fileNavigatorRefresh":[],"nextSidePanel":["Ctrl+Tab"],"previousSidePanel":["Ctrl+Shift+Tab"],"returnToReader":["Escape"]}} as const;
 
@@ -1079,13 +1079,6 @@ export type BookshelfSettings_Serialize = {
 	/**  Whether to enable automatic horizontal scrolling for overflowing text. */
 	enableAutoScroll: boolean,
 };
-
-/**  How a left-click in the reading area turns pages. */
-export type ClickToTurnPagesMode = 
-/**  A left-click anywhere goes to the next page. */
-"anywhere" | 
-/**  A left-click goes towards the half of the reading area it lands in. */
-"bySide";
 
 /**  Represents a collection entity used to organize books. */
 export type Collection = Collection_Serialize | Collection_Deserialize;
@@ -1554,8 +1547,6 @@ export type ReaderSettings_Deserialize = {
 	rendering?: RenderingSettings_Deserialize,
 	/**  Behavior when paging past the last/first page of a book (auto-open adjacent book). */
 	autoOpenAdjacentBook?: AutoOpenAdjacentBookMode,
-	/**  How a left-click in the reading area turns pages, for comics and novels alike. */
-	clickToTurnPages?: ClickToTurnPagesMode,
 	/**
 	 *  Whether opening an archive descends through a chain of single sub-folders to the
 	 *  first level that actually holds pages.
@@ -1577,8 +1568,6 @@ export type ReaderSettings_Serialize = {
 	rendering: RenderingSettings_Serialize,
 	/**  Behavior when paging past the last/first page of a book (auto-open adjacent book). */
 	autoOpenAdjacentBook: AutoOpenAdjacentBookMode,
-	/**  How a left-click in the reading area turns pages, for comics and novels alike. */
-	clickToTurnPages: ClickToTurnPagesMode,
 	/**
 	 *  Whether opening an archive descends through a chain of single sub-folders to the
 	 *  first level that actually holds pages.

@@ -473,10 +473,6 @@ mod tests {
             settings.reader.auto_open_adjacent_book,
             AutoOpenAdjacentBookMode::Ask
         ));
-        assert!(matches!(
-            settings.reader.click_to_turn_pages,
-            ClickToTurnPagesMode::Anywhere
-        ));
     }
 
     #[test]
@@ -504,10 +500,6 @@ mod tests {
             settings.reader.auto_open_adjacent_book,
             AutoOpenAdjacentBookMode::Ask
         ));
-        assert!(matches!(
-            settings.reader.click_to_turn_pages,
-            ClickToTurnPagesMode::BySide
-        ));
         assert!(settings.layout.side_pane.is_hidden);
         assert_eq!(settings.layout.side_pane.tab_index, 2);
 
@@ -516,6 +508,13 @@ mod tests {
         assert!(settings.startup.restore_last_book);
         assert_eq!(settings.reader.comic.loupe.radius, 200.0);
         assert_eq!(settings.reader.rendering.pdf_render_resolution_height, 2000);
+
+        // A stale `clickToTurnPages` does not block a later patch.
+        assert!(settings
+            .patched(SettingsPatch::Shortcuts(
+                json!({ "bookshelf": { "focusSearch": ["Ctrl+K"] } })
+            ))
+            .is_ok());
     }
 
     #[test]
@@ -564,22 +563,6 @@ mod tests {
         let cfg = AppSettings::normalize(doc, "/mock/home".into());
         assert_eq!(cfg.reader.novel.font_size, 16.0); // default restored
         assert!(!cfg.reader.comic.enable_spread); // preserved
-    }
-
-    #[test]
-    fn normalize_heals_unknown_click_mode() {
-        let mut doc = default_doc_with_home();
-        doc["reader"]["clickToTurnPages"] = json!("threeZones");
-        doc["reader"]["autoOpenAdjacentBook"] = json!("auto");
-        let cfg = AppSettings::normalize(doc, "/mock/home".into());
-        assert!(matches!(
-            cfg.reader.click_to_turn_pages,
-            ClickToTurnPagesMode::Anywhere
-        ));
-        assert!(matches!(
-            cfg.reader.auto_open_adjacent_book,
-            AutoOpenAdjacentBookMode::Auto
-        ));
     }
 
     // ---- repair_invalid_fields ----
