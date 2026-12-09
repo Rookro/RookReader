@@ -33,6 +33,11 @@ export default function ReaderToolbar() {
   const { t } = useTranslation();
   const toggleShelf = useShortcutHint({ scope: "global", command: "toggleReaderBookshelf" });
   const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
+  const historyBack = useShortcutHint({ scope: "reader", command: "historyBack" });
+  const historyForward = useShortcutHint({ scope: "reader", command: "historyForward" });
+  const toggleSpread = useShortcutHint({ scope: "reader", command: "toggleSpread" });
+  const shiftSpread = useShortcutHint({ scope: "reader", command: "shiftSpread" });
+  const toggleDirection = useShortcutHint({ scope: "reader", command: "toggleDirection" });
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
   const currentPath = useAppSelector(
     (state) => state.reader.history[state.reader.historyIndex] ?? "",
@@ -120,6 +125,10 @@ export default function ReaderToolbar() {
     e.stopPropagation();
   }, []);
 
+  const shiftSpreadLabel = isSpreadShifted
+    ? t("book-reader.reset-spread")
+    : t("book-reader.shift-spread");
+
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
       <Tooltip title={toggleShelf.tooltip(t("book-reader.move-to-bookshelf"))}>
@@ -131,16 +140,26 @@ export default function ReaderToolbar() {
           <LocalLibrary />
         </IconButton>
       </Tooltip>
-      <Tooltip title={t("common.back")}>
+      <Tooltip title={historyBack.tooltip(t("common.back"))} describeChild>
         <span>
-          <IconButton onClick={handleBackClicked} disabled={!canGoBack} aria-label="back">
+          <IconButton
+            onClick={handleBackClicked}
+            disabled={!canGoBack}
+            aria-label="back"
+            aria-keyshortcuts={canGoBack ? historyBack.aria : undefined}
+          >
             <ArrowBack />
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={t("common.forward")}>
+      <Tooltip title={historyForward.tooltip(t("common.forward"))} describeChild>
         <span>
-          <IconButton onClick={handleForwardClicked} disabled={!canGoForward} aria-label="forward">
+          <IconButton
+            onClick={handleForwardClicked}
+            disabled={!canGoForward}
+            aria-label="forward"
+            aria-keyshortcuts={canGoForward ? historyForward.aria : undefined}
+          >
             <ArrowForward />
           </IconButton>
         </span>
@@ -165,13 +184,25 @@ export default function ReaderToolbar() {
         />
       </Box>
       <BookmarkToggleButton />
-      <Tooltip title={t("book-reader.toggle-spread")}>
-        <IconButton onClick={handleSwitchTwoPagedClicked} aria-label="toggle-two-paged">
+      {/* The spread and direction keys do nothing in a novel, so its buttons show none. */}
+      <Tooltip
+        title={
+          isNovel
+            ? t("book-reader.toggle-spread")
+            : toggleSpread.tooltip(t("book-reader.toggle-spread"))
+        }
+      >
+        <IconButton
+          onClick={handleSwitchTwoPagedClicked}
+          aria-label="toggle-two-paged"
+          aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
+        >
           {enableSpread ? <LooksTwo /> : <LooksOne />}
         </IconButton>
       </Tooltip>
       <Tooltip
-        title={isSpreadShifted ? t("book-reader.reset-spread") : t("book-reader.shift-spread")}
+        title={isNovel ? shiftSpreadLabel : shiftSpread.tooltip(shiftSpreadLabel)}
+        describeChild
       >
         <span>
           <IconButton
@@ -179,6 +210,7 @@ export default function ReaderToolbar() {
             disabled={!enableSpread}
             color={isSpreadShifted ? "primary" : "default"}
             aria-label="shift-spread"
+            aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}
           >
             <ViewColumn />
           </IconButton>
@@ -188,22 +220,24 @@ export default function ReaderToolbar() {
         title={
           isNovel
             ? t("book-reader.direction-auto")
-            : isRtl
-              ? t("book-reader.switch-to-ltr")
-              : t("book-reader.switch-to-rtl")
+            : toggleDirection.tooltip(
+                isRtl ? t("book-reader.switch-to-ltr") : t("book-reader.switch-to-rtl"),
+              )
         }
+        describeChild
       >
         <span>
           <IconButton
             onClick={handleSwitchDirectionClicked}
             disabled={isNovel}
             aria-label="toggle-direction"
+            aria-keyshortcuts={isNovel ? undefined : toggleDirection.aria}
           >
             <ReadingDirectionIcon direction={isRtl ? "rtl" : "ltr"} />
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={t("common.settings")}>
+      <Tooltip title={openSettings.tooltip(t("common.settings"))}>
         <IconButton
           onClick={handleSettingsClicked}
           aria-label="settings"

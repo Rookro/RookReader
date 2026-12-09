@@ -183,6 +183,12 @@ describe("BookshelfToolbar", () => {
     );
   });
 
+  it("settings tooltip names openSettings' first binding", async () => {
+    renderWithProviders(navigationBar);
+    await user.hover(screen.getByRole("button", { name: /settings/i }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Settings (Ctrl+,)");
+  });
+
   // Verify that the book addition dialog is displayed when the add button is clicked
   it("should open add book dialog when add button is clicked", async () => {
     renderWithProviders(navigationBar);
@@ -431,6 +437,16 @@ describe("BookshelfToolbar", () => {
         }),
       });
       expect(goButton()).toBeDisabled();
+    });
+
+    it("has no aria-keyshortcuts while disabled", () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+      expect(goButton()).not.toHaveAttribute("aria-keyshortcuts");
     });
 
     it("shows its tooltip while disabled, without naming the wrapper", async () => {

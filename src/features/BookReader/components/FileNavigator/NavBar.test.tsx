@@ -460,9 +460,59 @@ describe("FileNavigator/NavBar", () => {
       preloadedState.fileNavigator.historyIndex = 1;
 
       renderWithProviders(<NavBar />, { preloadedState });
-      await user.hover(screen.getByLabelText(ariaLabel));
+      const button = screen.getByRole("button", { name: ariaLabel });
+      // The commands are unbound by default, so neither names a key.
+      expect(button).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(button);
 
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(tooltip);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
+    });
+
+    /** History mid-way, with every File Navigator button command bound. */
+    const boundState = () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.fileNavigator.history = ["/a", "/b", "/c"];
+      preloadedState.fileNavigator.historyIndex = 1;
+      preloadedState.settings.shortcuts.sidePane = {
+        fileNavigatorHome: ["Alt+H"],
+        fileNavigatorBack: ["Alt+J"],
+        fileNavigatorForward: ["Alt+K"],
+        fileNavigatorParentFolder: ["Alt+U"],
+        fileNavigatorRefresh: ["F5"],
+      };
+      return preloadedState;
+    };
+
+    it.each([
+      ["home", "Home folder (Alt+H)", "Alt+H"],
+      ["back", "Back (Alt+J)", "Alt+J"],
+      ["forward", "Forward (Alt+K)", "Alt+K"],
+      ["up", "Up one level (Alt+U)", "Alt+U"],
+      ["refresh", "Refresh (F5)", "F5"],
+    ])("names the %s button's bound key", async (ariaLabel, tooltip, keys) => {
+      renderWithProviders(<NavBar />, { preloadedState: boundState() });
+      const button = screen.getByRole("button", { name: ariaLabel });
+      expect(button).toHaveAttribute("aria-keyshortcuts", keys);
+
+      await user.hover(button);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
+    });
+
+    it("a disabled history button has no aria-keyshortcuts and its wrapper no name", async () => {
+      const preloadedState = boundState();
+      preloadedState.fileNavigator.history = ["/a"];
+      preloadedState.fileNavigator.historyIndex = 0;
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      for (const name of ["back", "forward"]) {
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        expect(button.parentElement).not.toHaveAttribute("aria-label");
+      }
+      // The tooltip keeps the key while the button is disabled.
+      await user.hover(screen.getByRole("button", { name: "back" }).parentElement as HTMLElement);
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
   });
   describe("sort order", () => {

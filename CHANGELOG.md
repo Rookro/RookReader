@@ -58,12 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and the arrow keys in the tab list show the tab they move to.
   * `Esc` or `Ctrl+W` closes the window. `Esc` first closes an open drop-down, and saves a box you changed before closing on the next press.
   * Screen readers announce which tab each settings page belongs to.
-* Keyboard shortcuts can be changed in the new **Shortcuts** tab of the settings window. (#467)
+* Keyboard shortcuts can be changed in the new **Shortcuts** tab of the settings window. (#467, #468)
   * Each command of the reader, the side pane, the bookshelf and the settings window can have several keys, and the reader's and the shared commands can also use the middle, back and forward mouse buttons. Add them by pressing them; remove them, and reset them per command or all at once.
   * A key already used elsewhere is shown with its command and can be moved.
   * The loupe's toggle key moved from **Settings → Reader** to this tab, and your choice is carried over.
   * `F6` / `Shift+F6` now move between areas in the reader, the side pane and the bookshelf alike.
   * New commands for the File Navigator, with no key by default: parent folder, home, back, forward, refresh and go to the path box.
+  * The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the shortcut of their command, and follow your changes.
 
 ### Changed
 
