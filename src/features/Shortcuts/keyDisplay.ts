@@ -23,6 +23,8 @@ const NAMED_KEYS = [
   "Alt",
   "Shift",
   "Meta",
+  "MouseLeft",
+  "MouseRight",
   "MouseMiddle",
   "MouseBack",
   "MouseForward",
@@ -46,9 +48,15 @@ export const displayCombo = (notation: string, t: TFunction): string => {
   if (!combo) {
     return notation;
   }
-  return comboParts(combo)
+  const name = comboParts(combo)
     .map((part) => (isNamed(part) ? t(`settings.shortcuts.keys.${part}`) : part))
     .join("+");
+  return combo.zone
+    ? t("settings.shortcuts.zone-format", {
+        combo: name,
+        zone: t(`settings.shortcuts.zones.${combo.zone}`),
+      })
+    : name;
 };
 
 /**

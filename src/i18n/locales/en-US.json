@@ -581,6 +581,11 @@
         "description": "Every command gets its default shortcuts back. Your other settings are kept.",
         "confirm": "Reset all"
       },
+      "zone-format": "{{combo}} ({{zone}})",
+      "zones": {
+        "left": "left half",
+        "right": "right half"
+      },
       "keys": {
         "ArrowLeft": "←",
         "ArrowRight": "→",
@@ -602,6 +607,8 @@
         "Alt": "Alt",
         "Shift": "Shift",
         "Meta": "Meta",
+        "MouseLeft": "Left click",
+        "MouseRight": "Right click",
         "MouseMiddle": "Middle button",
         "MouseBack": "Mouse Back",
         "MouseForward": "Mouse Forward"

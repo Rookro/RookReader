@@ -29,6 +29,20 @@ describe("useShortcutHint", () => {
     expect(hintFor(["MouseBack"])).toBe("Settings (Mouse Back)|none");
   });
 
+  it("leaves clicks out of the tooltip", () => {
+    const hint = (combos: string[]) => {
+      const state = createBasePreloadedState();
+      state.settings.shortcuts.reader = { nextPage: combos };
+      const { container } = renderWithProviders(
+        <Hint shortcut={{ scope: "reader", command: "nextPage" }} />,
+        { preloadedState: state },
+      );
+      return within(container).getByRole("status").textContent;
+    };
+    expect(hint(["MouseLeft", "B"])).toBe("Settings (B)|B");
+    expect(hint(["MouseLeft"])).toBe("Settings|none");
+  });
+
   it("leaves the label alone and gives no aria when the command is unbound", () => {
     expect(hintFor([])).toBe("Settings|none");
   });

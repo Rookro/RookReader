@@ -80,7 +80,7 @@ describe("ShortcutsSettings", () => {
     expect(within(nextPage).getByRole("button", { name: "Space" })).toBeInTheDocument();
     expect(within(nextPage).getByRole("button", { name: "Page Down" })).toBeInTheDocument();
     expect(within(nextPage).getByRole("button", { name: "↓" })).toBeInTheDocument();
-    expect(within(nextPage).getByRole("button", { name: "MouseLeft" })).toBeInTheDocument();
+    expect(within(nextPage).getByRole("button", { name: "Left click" })).toBeInTheDocument();
     expect(within(row("Parent folder (File Navigator)")).getByText("Not set")).toBeInTheDocument();
   });
 
@@ -91,7 +91,7 @@ describe("ShortcutsSettings", () => {
     await user.click(within(chip("Next page", "Space")).getByTestId("CancelIcon"));
     await waitFor(() => expect(chip("Next page", "Page Down")).toHaveFocus());
 
-    await user.click(within(chip("Next page", "MouseLeft")).getByTestId("CancelIcon"));
+    await user.click(within(chip("Next page", "Left click")).getByTestId("CancelIcon"));
     await waitFor(() => expect(chip("Next page", "↓")).toHaveFocus());
 
     await user.click(within(chip("Next page", "↓")).getByTestId("CancelIcon"));

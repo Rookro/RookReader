@@ -581,6 +581,11 @@
         "description": "すべてのコマンドのショートカットを既定に戻します。ほかの設定はそのままです。",
         "confirm": "すべてリセット"
       },
+      "zone-format": "{{combo}}({{zone}})",
+      "zones": {
+        "left": "左半分",
+        "right": "右半分"
+      },
       "keys": {
         "ArrowLeft": "←",
         "ArrowRight": "→",
@@ -602,6 +607,8 @@
         "Alt": "Alt",
         "Shift": "Shift",
         "Meta": "Meta",
+        "MouseLeft": "左クリック",
+        "MouseRight": "右クリック",
         "MouseMiddle": "中ボタン",
         "MouseBack": "マウス戻る",
         "MouseForward": "マウス進む"
