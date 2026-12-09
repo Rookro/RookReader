@@ -183,16 +183,17 @@ const takeFromHolders = (
  * @param resolved - The resolved shortcuts.
  * @param ref - The command to bind.
  * @param notation - The input to add.
- * @returns The patch for every command whose list changes; empty when the command already holds it.
+ * @returns The patch for every command whose list changes, or null when the command already holds
+ *   the input.
  */
 export const addBindingPatch = (
   resolved: ResolvedShortcuts,
   ref: ShortcutRef,
   notation: string,
-): ShortcutsPatch => {
+): ShortcutsPatch | null => {
   const wanted = canonical(notation);
   if (listOf(resolved, ref).some((held) => canonical(held) === wanted)) {
-    return {};
+    return null;
   }
   const changes: Changes = new Map();
   takeFromHolders(changes, resolved, ref, wanted);
@@ -206,17 +207,21 @@ export const addBindingPatch = (
  * @param resolved - The resolved shortcuts.
  * @param ref - The command to change.
  * @param notation - The input to remove.
- * @returns The patch for the command.
+ * @returns The patch for the command, or null when the command does not hold the input.
  */
 export const removeBindingPatch = (
   resolved: ResolvedShortcuts,
   ref: ShortcutRef,
   notation: string,
-): ShortcutsPatch => {
+): ShortcutsPatch | null => {
   const wanted = canonical(notation);
+  const current = listOf(resolved, ref);
+  const list = current.filter((held) => canonical(held) !== wanted);
+  if (list.length === current.length) {
+    return null;
+  }
   const changes: Changes = new Map();
-  const change = stage(changes, resolved, ref);
-  change.list = change.list.filter((held) => canonical(held) !== wanted);
+  stage(changes, resolved, ref).list = list;
   return toPatch(changes);
 };
 
@@ -241,10 +246,6 @@ export const resetCommandPatch = (
 };
 
 /** The patch that resets every scope to its defaults. */
-export const RESET_ALL_PATCH: ShortcutsPatch = {
-  reader: null,
-  sidePane: null,
-  bookshelf: null,
-  global: null,
-  settingsWindow: null,
-};
+export const RESET_ALL_PATCH: ShortcutsPatch = Object.fromEntries(
+  SCOPES.map((scope) => [scope, null]),
+);

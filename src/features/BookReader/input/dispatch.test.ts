@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createBasePreloadedState } from "../../../test/utils";
 import type { ShortcutSettings } from "../../../types/AppSettings";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
@@ -9,6 +9,7 @@ import {
   clickPosition,
   type DispatchContext,
   dispatchReaderInput,
+  windowMouseReleaseGuard,
 } from "./dispatch";
 import type { PointerPosition, ReaderActions } from "./types";
 
@@ -1099,6 +1100,22 @@ describe("dispatchReaderInput: Space on a button", () => {
     expect(r.previousPage).toHaveBeenCalledTimes(1);
   });
 
+  it("acts on Shift+Enter on a keyboard-focused button", () => {
+    const toolbarButton = appendButton();
+    const r = reader();
+    const input = at(toolbarButton, key("Enter", { shiftKey: true }));
+    expect(
+      dispatchReaderInput(input, {
+        ...ctx,
+        ...tables({ reader: { previousPage: ["Shift+Enter"] } }),
+        reader: r,
+        isKeyboardFocused: (target) => target === toolbarButton,
+      }),
+    ).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(r.previousPage).toHaveBeenCalledTimes(1);
+  });
+
   it("still turns the page on other page keys from a keyboard-focused button", () => {
     const toolbarButton = appendButton();
     const r = reader();
@@ -1196,5 +1213,29 @@ describe("clickPosition", () => {
     expect(clickPosition(pos(Number.NaN), area)).toBeNull();
     expect(clickPosition(pos(200), null)).toBeNull();
     expect(clickPosition(pos(200), { left: 100, width: 0 })).toBeNull();
+  });
+});
+
+describe("windowMouseReleaseGuard.hold", () => {
+  const releaseBack = () => {
+    const e = new MouseEvent("mouseup", { button: 3, cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it("keeps the listeners until every holder has released, each release counting once", () => {
+    const first = windowMouseReleaseGuard.hold();
+    const second = windowMouseReleaseGuard.hold();
+    onTestFinished(() => {
+      first();
+      second();
+    });
+
+    first();
+    first();
+    expect(releaseBack()).toBe(true);
+
+    second();
+    expect(releaseBack()).toBe(false);
   });
 });

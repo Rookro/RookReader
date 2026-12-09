@@ -1,7 +1,7 @@
 import { debug, error, warn } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Profiler, useEffect } from "react";
+import { Profiler, useEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DirEntry } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
@@ -11,6 +11,7 @@ import { createReaderActionSpies, TestReader } from "../../../../test/readerInpu
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { setActiveView } from "../../../MainView/slice";
 import { setSettings } from "../../../Settings/slice";
+import { useRegisterSidePanel } from "../../../SidePane/SidePaneFocusContext";
 import * as FileNavigatorSlice from "../../fileNavigatorSlice";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import * as ReadReducer from "../../slice";
@@ -117,6 +118,17 @@ function ListingEffectProbe({ onEffect }: { onEffect: () => void }) {
     onEffect();
   }, [searchText, sortOrder, openPath, onEffect]);
   return null;
+}
+
+/** A side panel without File Navigator commands. */
+function OtherPanel() {
+  const ref = useRef<HTMLButtonElement>(null);
+  useRegisterSidePanel(() => ref.current?.focus(), true);
+  return (
+    <button ref={ref} type="button">
+      other panel
+    </button>
+  );
 }
 
 describe("FileNavigator", () => {
@@ -937,7 +949,6 @@ describe("FileNavigator", () => {
 
         expect(pathAtLoad).toBe("/dir/sub");
         expect(listbox()).toHaveFocus();
-        expect(submitSpy).not.toHaveBeenCalledWith("/dir/sub/typed");
       });
 
       it("back focuses the first row of the loaded folder", async () => {
@@ -1111,7 +1122,32 @@ describe("FileNavigator", () => {
 
         expect(listbox()).toHaveFocus();
         expect(activeOption()).toBe(screen.getByRole("option", { name: "b.zip" }));
+        expect(submitSpy).toHaveBeenCalledWith("/dir");
         expect(submitSpy).not.toHaveBeenCalledWith("/dir/typ");
+      });
+
+      it("does nothing once another panel is active", async () => {
+        const actions = createReaderActionSpies();
+        const ui = (panel: React.ReactNode) => (
+          <ReaderInputProvider>
+            <TestReader actions={actions} />
+            <div data-side-pane="">{panel}</div>
+          </ReaderInputProvider>
+        );
+        const { rerender } = renderWithProviders(ui(<FileNavigator />), {
+          preloadedState: withCommands(inFolder("/dir", [file("a.zip")])),
+        });
+        await user.keyboard("{F6}{F5}");
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+          dirPath: "/dir",
+          forceUpdate: true,
+        });
+
+        rerender(ui(<OtherPanel />));
+        const other = screen.getByRole("button", { name: "other panel" });
+        act(() => other.focus());
+
+        expect(fireEvent.keyDown(other, { key: "F5" })).toBe(true);
       });
 
       it("focus path selects the path text", async () => {

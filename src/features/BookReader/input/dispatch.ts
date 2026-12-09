@@ -386,14 +386,19 @@ export const windowMouseReleaseGuard = {
    * Keeps the guard's `mouseup` and `auxclick` listeners on `window` until every holder has
    * released them.
    *
-   * @returns The release.
+   * @returns The release; calling it again does nothing.
    */
   hold: (): (() => void) => {
     if (windowGuardHolders++ === 0) {
       window.addEventListener("mouseup", windowGuard.onMouseUp);
       window.addEventListener("auxclick", windowGuard.onAuxClick);
     }
+    let released = false;
     return () => {
+      if (released) {
+        return;
+      }
+      released = true;
       if (--windowGuardHolders === 0) {
         window.removeEventListener("mouseup", windowGuard.onMouseUp);
         window.removeEventListener("auxclick", windowGuard.onAuxClick);

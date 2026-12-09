@@ -71,7 +71,11 @@ export default function ShortcutsSettings() {
 
   const remove = (ref: ShortcutRef, index: number) => {
     const list = listOf(resolved, ref);
-    void apply(removeBindingPatch(resolved, ref, list[index]), (saved) => {
+    const patch = removeBindingPatch(resolved, ref, list[index]);
+    if (!patch) {
+      return;
+    }
+    void apply(patch, (saved) => {
       if (!saved || index < list.length - 1) {
         return shortcutControlId(ref, index);
       }

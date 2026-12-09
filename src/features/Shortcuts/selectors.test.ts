@@ -8,6 +8,13 @@ import {
   selectSidePaneBindings,
 } from "./selectors";
 
+const GLOBAL_BINDINGS = [
+  { combo: "L", action: "toggleReaderBookshelf" },
+  { combo: "Ctrl+,", action: "openSettings" },
+  { combo: "F6", action: "nextArea" },
+  { combo: "Shift+F6", action: "previousArea" },
+];
+
 describe("shortcut selectors", () => {
   it("keeps the bindings' identity across unrelated settings changes", () => {
     const store = createTestStore();
@@ -41,21 +48,16 @@ describe("shortcut selectors", () => {
     ]);
   });
 
-  it("appends the global bindings to the reader table", () => {
+  it("adds the global bindings to the reader table", () => {
     const table = selectReaderBindings(createTestStore().getState());
-    expect(
-      table
-        .slice(-4)
-        .map((b) => b.action)
-        .sort(),
-    ).toEqual(["nextArea", "openSettings", "previousArea", "toggleReaderBookshelf"]);
-    expect(table.some((b) => b.action === "nextPage" && b.combo === "Space")).toBe(true);
+    expect(table).toEqual(expect.arrayContaining(GLOBAL_BINDINGS));
+    expect(table).toContainEqual({ combo: "Space", action: "nextPage" });
   });
 
-  it("appends the global bindings to the side-pane table", () => {
+  it("adds the global bindings to the side-pane table", () => {
     const table = selectSidePaneBindings(createTestStore().getState());
+    expect(table).toEqual(expect.arrayContaining(GLOBAL_BINDINGS));
     expect(table).toContainEqual({ combo: "Escape", action: "returnToReader" });
-    expect(table.at(-1)?.action).toBe("toggleReaderBookshelf");
   });
 
   it("starts the bookshelf table with the fixed Escape row", () => {

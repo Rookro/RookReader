@@ -281,6 +281,21 @@ describe("dispatchBookshelfKey", () => {
     expect(clicked.run.openSettings).toHaveBeenCalledOnce();
   });
 
+  it("Shift+Enter and Shift+Space on a keyboard-focused button still act", () => {
+    const target = button();
+    const bindings = tableOf({
+      global: { openSettings: ["Shift+Enter"] },
+      bookshelf: { goToReadingBook: ["Shift+Space"] },
+    });
+    const focused = context({ bindings, isKeyboardFocused: (t) => t === target });
+    const enter = keyAt(target, "Enter", { shiftKey: true });
+    expect(dispatchBookshelfKey(enter, focused)).toBe(true);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(focused.run.openSettings).toHaveBeenCalledOnce();
+    expect(dispatchBookshelfKey(keyAt(target, " ", { shiftKey: true }), focused)).toBe(true);
+    expect(focused.run.goToReadingBook).toHaveBeenCalledOnce();
+  });
+
   it("Space on a keyboard-focused button is left to it when bound", () => {
     const target = button();
     const bindings = tableOf({ bookshelf: { goToReadingBook: ["Space"] } });

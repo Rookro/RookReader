@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import vectors from "../../../../src-tauri/src/settings/shortcut_combo_vectors.json";
 import {
   comboOf,
+  comboParts,
   comboToNotation,
   mouseButtonName,
   NON_BINDABLE_KEYS,
@@ -57,6 +58,13 @@ describe("parseCombo", () => {
     expect(comboToNotation(combo!)).toBe(canonical);
   });
 
+  it.each(vectors.valid)("reads %s's canonical form %s back as itself", (notation, canonical) => {
+    const combo = parseCombo(canonical);
+    expect(combo).toEqual(parseCombo(notation));
+    // biome-ignore lint/style/noNonNullAssertion: equal to the parsed valid notation
+    expect(comboToNotation(combo!)).toBe(canonical);
+  });
+
   it.each(vectors.invalid)("rejects %j", (notation) => {
     expect(parseCombo(notation)).toBeNull();
   });
@@ -64,6 +72,23 @@ describe("parseCombo", () => {
   it("holds every non-bindable name the vectors list", () => {
     const first = vectors.invalid.indexOf("Control");
     expect([...NON_BINDABLE_KEYS]).toEqual(vectors.invalid.slice(first));
+  });
+});
+
+describe("comboParts", () => {
+  it("lists the modifiers in the order Ctrl, Alt, Shift, Meta, then the key", () => {
+    expect(comboParts({ key: "A", ctrl: true, alt: true, shift: true, meta: true })).toEqual([
+      "Ctrl",
+      "Alt",
+      "Shift",
+      "Meta",
+      "A",
+    ]);
+    expect(comboParts({ ...none, key: "Tab", shift: true, meta: true })).toEqual([
+      "Shift",
+      "Meta",
+      "Tab",
+    ]);
   });
 });
 

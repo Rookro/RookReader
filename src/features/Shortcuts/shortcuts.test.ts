@@ -107,7 +107,7 @@ describe("patches", () => {
   });
 
   it("does nothing when the command already holds the input", () => {
-    expect(addBindingPatch(resolved, nextPage, "Space")).toEqual({});
+    expect(addBindingPatch(resolved, nextPage, "Space")).toBeNull();
   });
 
   it("removes an input, sending [] when nothing is left", () => {
@@ -117,6 +117,10 @@ describe("patches", () => {
     expect(removeBindingPatch(resolved, toggleSpread, "S")).toEqual({
       reader: { toggleSpread: [] },
     });
+  });
+
+  it("returns null when the command does not hold the input", () => {
+    expect(removeBindingPatch(resolved, toggleSpread, "J")).toBeNull();
   });
 
   it("sends null when removing returns the default", () => {
@@ -145,5 +149,11 @@ describe("RESET_ALL_PATCH", () => {
       global: null,
       settingsWindow: null,
     });
+  });
+
+  it("nulls every scope of the defaults", () => {
+    for (const scope of Object.keys(DEFAULT_SHORTCUTS)) {
+      expect(RESET_ALL_PATCH).toHaveProperty(scope, null);
+    }
   });
 });

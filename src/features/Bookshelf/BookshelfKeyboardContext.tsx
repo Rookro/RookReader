@@ -15,7 +15,7 @@ import { isSyntheticKeyEvent } from "../../utils/syntheticKeyEvent";
 import { openSettingsWindow } from "../../utils/WindowOpener";
 import { comboOf, mouseButtonName } from "../BookReader/input/combo";
 import { type ActionSource, windowMouseReleaseGuard } from "../BookReader/input/dispatch";
-import { isButtonTarget } from "../BookReader/input/guards";
+import { useKeyboardFocus } from "../BookReader/input/useKeyboardFocus";
 import { setActiveView } from "../MainView/slice";
 import { selectBookshelfBindings } from "../Shortcuts/selectors";
 import type { BookshelfAction } from "./input/bindings";
@@ -103,6 +103,8 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       setIsKeyboardInUse(enteredByKeyboard);
     }
   }
+
+  const isKeyboardFocused = useKeyboardFocus(isActive);
 
   const areas = useRef(new Map<BookshelfArea, BookshelfAreaRegistration>());
   const userInputListeners = useRef(new Set<() => void>());
@@ -202,33 +204,9 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
         notify();
       }
     };
-    // The element focused by the keyboard, whose Space and Enter are left to it when a button.
-    let keyboardFocused: Element | null = document.activeElement?.matches(":focus-visible")
-      ? document.activeElement
-      : null;
-    const onPointerDownCapture = (e: PointerEvent) => {
-      const focused = keyboardFocused;
-      keyboardFocused = null;
-      // MUI keeps a button's keyboard highlight until the button loses focus, and a click keeps the
-      // focus of a focused button; blur it so the click focuses it again as a mouse focus.
-      if (
-        e.button === 0 &&
-        focused instanceof HTMLElement &&
-        isButtonTarget(focused) &&
-        e.target instanceof Node &&
-        focused.contains(e.target)
-      ) {
-        focused.blur();
-      }
+    const onPointerDownCapture = () => {
       setIsKeyboardInUse(false);
       notify();
-    };
-    const onFocusIn = (e: FocusEvent) => {
-      keyboardFocused =
-        e.target instanceof Element && e.target.matches(":focus-visible") ? e.target : null;
-    };
-    const onFocusOut = () => {
-      keyboardFocused = null;
     };
     const onWheelCapture = () => {
       notify();
@@ -248,7 +226,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       bindings,
       isInGrid: (target) =>
         target instanceof Node && (areas.current.get("grid")?.root()?.contains(target) ?? false),
-      isKeyboardFocused: (target) => target !== null && target === keyboardFocused,
+      isKeyboardFocused,
       run,
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -267,8 +245,6 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
     window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("pointerdown", onPointerDownCapture, true);
     window.addEventListener("wheel", onWheelCapture, { capture: true, passive: true });
-    document.addEventListener("focusin", onFocusIn, true);
-    document.addEventListener("focusout", onFocusOut, true);
     window.addEventListener("keydown", onKeyDown);
     // Capture phase: a bound button acts before any component sees, or prevents, the press.
     window.addEventListener("mousedown", onMouseDown, true);
@@ -277,13 +253,11 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("pointerdown", onPointerDownCapture, true);
       window.removeEventListener("wheel", onWheelCapture, true);
-      document.removeEventListener("focusin", onFocusIn, true);
-      document.removeEventListener("focusout", onFocusOut, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown, true);
       releaseGuard();
     };
-  }, [isActive, bindings, dispatch, cycleArea, focusArea, goToReadingBook, t]);
+  }, [isActive, bindings, dispatch, cycleArea, focusArea, goToReadingBook, isKeyboardFocused, t]);
 
   const value = useMemo<BookshelfKeyboardApi>(
     () => ({

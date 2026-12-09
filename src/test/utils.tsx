@@ -6,6 +6,7 @@ import type React from "react";
 import type { ReactElement } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
+import { DEFAULT_SHORTCUTS } from "../bindings/bindings";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
@@ -14,7 +15,12 @@ import translationEnUs from "../i18n/locales/en-US.json";
 import translationJaJp from "../i18n/locales/ja-JP.json";
 import type { ThunkExtra } from "../store/createCommandThunk";
 import { rootReducer } from "../store/rootReducer";
-import type { AppSettings, ShortcutSettings, ShortcutsPatch } from "../types/AppSettings";
+import type {
+  AppSettings,
+  ShortcutScope,
+  ShortcutSettings,
+  ShortcutsPatch,
+} from "../types/AppSettings";
 import { mockTauri } from "./mocks/tauri";
 import { testTheme } from "./theme";
 
@@ -150,7 +156,8 @@ function deepMerge<T>(base: T, patch: unknown): T {
 /**
  * Merges a settings patch into `base` as the backend does: a deep merge, except that
  * `shortcuts` follows its merge-patch rules (a `null` scope becomes `{}`, a `null` command
- * loses its override, and a list replaces the old one).
+ * loses its override, and a list replaces the old one unless it equals the default, which
+ * drops the override).
  *
  * @param base - The current settings.
  * @param patch - The patch `set_settings` received.
@@ -166,8 +173,11 @@ export function deepMergeSettings(base: AppSettings, patch: unknown): AppSetting
   for (const [scope, commands] of Object.entries(shortcuts)) {
     const result: Record<string, string[] | undefined> =
       commands === null ? {} : { ...scopes[scope] };
+    const defaults = DEFAULT_SHORTCUTS[scope as ShortcutScope] as
+      | Readonly<Record<string, readonly string[]>>
+      | undefined;
     for (const [command, combos] of Object.entries(commands ?? {})) {
-      if (combos === null) {
+      if (combos === null || JSON.stringify(combos) === JSON.stringify(defaults?.[command])) {
         delete result[command];
       } else if (combos) {
         result[command] = combos;

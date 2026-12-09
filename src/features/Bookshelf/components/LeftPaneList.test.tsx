@@ -135,10 +135,9 @@ describe("LeftPaneList mouse buttons", () => {
     expect(store.getState().view.activeView).toBe("reader");
   });
 
-  it("an unbound MouseMiddle over a row does not focus the row", () => {
+  // jsdom moves no focus on mousedown, so the prevented default is what keeps the row unfocused.
+  it("an unbound MouseMiddle over a row has its default prevented, so it cannot focus the row", () => {
     renderList();
-    const row = screen.getAllByRole("option")[0];
-    expect(press(row, 1).defaultPrevented).toBe(true);
-    expect(document.activeElement).not.toBe(row);
+    expect(press(screen.getAllByRole("option")[0], 1).defaultPrevented).toBe(true);
   });
 });

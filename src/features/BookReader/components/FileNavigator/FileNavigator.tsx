@@ -284,22 +284,16 @@ export default function FileListViewer() {
     },
   };
 
-  const refreshEntries = useCallback(() => {
-    if (history[historyIndex]) {
-      dispatch(loadDirectory({ dirPath: history[historyIndex], forceUpdate: true }));
-    }
-  }, [history, historyIndex, dispatch]);
-
-  // Back and Forward only move the history, so this lists the folder they land on. A move
-  // into a folder already lists it, and returning from another tab already has its listing
-  // in the store; read without subscribing, so that listing settling does not run this again.
+  // Lists the folder the history points at when nothing has listed it yet. Moves list their
+  // folder themselves, and returning from another tab already has its listing in the store;
+  // read without subscribing, so that listing settling does not run this again.
   useEffect(() => {
     const currentPath = history[historyIndex];
     if (!currentPath || isDirectoryReadyOrPending(store.getState().fileNavigator, currentPath)) {
       return;
     }
-    refreshEntries();
-  }, [refreshEntries, store, history, historyIndex]);
+    refresh();
+  }, [refresh, store, history, historyIndex]);
 
   const isPanelReady = !isLoading && (filteredSortedEntries.length === 0 || list?.element != null);
   // A request made while the folder loads waits for its listing. Registered after the effect

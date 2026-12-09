@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { parseCombo } from "../BookReader/input/combo";
+import { comboParts, parseCombo } from "../BookReader/input/combo";
 
 // Keys with a name in `settings.shortcuts.keys`; any other key shows as it is.
 const NAMED_KEYS = [
@@ -46,14 +46,9 @@ export const displayCombo = (notation: string, t: TFunction): string => {
   if (!combo) {
     return notation;
   }
-  const name = (key: string) => (isNamed(key) ? t(`settings.shortcuts.keys.${key}`) : key);
-  return [
-    ...(combo.ctrl ? [name("Ctrl")] : []),
-    ...(combo.alt ? [name("Alt")] : []),
-    ...(combo.shift ? [name("Shift")] : []),
-    ...(combo.meta ? [name("Meta")] : []),
-    name(combo.key),
-  ].join("+");
+  return comboParts(combo)
+    .map((part) => (isNamed(part) ? t(`settings.shortcuts.keys.${part}`) : part))
+    .join("+");
 };
 
 /**
@@ -67,13 +62,7 @@ export const ariaKeyShortcut = (notation: string): string | undefined => {
   if (!combo || combo.key.startsWith("Mouse")) {
     return undefined;
   }
-  return [
-    ...(combo.ctrl ? ["Ctrl"] : []),
-    ...(combo.alt ? ["Alt"] : []),
-    ...(combo.shift ? ["Shift"] : []),
-    ...(combo.meta ? ["Meta"] : []),
-    combo.key,
-  ]
+  return comboParts(combo)
     .map((part) => ARIA_KEYS[part] ?? part)
     .join("+");
 };

@@ -14,9 +14,9 @@ import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { mouseButtonName } from "./combo";
 import { type DispatchContext, dispatchReaderInput, windowMouseReleaseGuard } from "./dispatch";
-import { isButtonTarget } from "./guards";
 import type { ReaderActions, ReaderInputApi } from "./types";
 import { useCommonReaderActions } from "./useCommonReaderActions";
+import { useKeyboardFocus } from "./useKeyboardFocus";
 
 interface Registration {
   actions: React.RefObject<ReaderActions>;
@@ -36,9 +36,6 @@ export interface ReaderInputProviderProps {
   children: React.ReactNode;
 }
 
-const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElement =>
-  target instanceof HTMLElement && target.matches(":focus-visible");
-
 /**
  * Receives the reader's keys and mouse buttons on `window` while the reader view is active,
  * and dispatches every input to the registered reader or the view's common actions.
@@ -55,11 +52,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
 
-  const keyboardFocusedRef = useRef<HTMLElement | null>(null);
-  const isKeyboardFocused = useCallback(
-    (target: EventTarget | null) => target !== null && target === keyboardFocusedRef.current,
-    [],
-  );
+  const isKeyboardFocused = useKeyboardFocus(activeView === "reader");
 
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
     isReaderActive: activeView === "reader",
@@ -124,33 +117,8 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   // the reader view is active.
   useEffect(() => {
     if (activeView !== "reader") {
-      keyboardFocusedRef.current = null;
       return;
     }
-    keyboardFocusedRef.current = isFocusVisibleElement(document.activeElement)
-      ? document.activeElement
-      : null;
-    const onFocusIn = (e: FocusEvent) => {
-      keyboardFocusedRef.current = isFocusVisibleElement(e.target) ? e.target : null;
-    };
-    const onFocusOut = () => {
-      keyboardFocusedRef.current = null;
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      const focused = keyboardFocusedRef.current;
-      keyboardFocusedRef.current = null;
-      // MUI keeps a button's keyboard highlight until the button loses focus, and a click keeps the
-      // focus of a focused button; blur it so the click focuses it again as a mouse focus.
-      if (
-        e.button === 0 &&
-        focused !== null &&
-        isButtonTarget(focused) &&
-        e.target instanceof Node &&
-        focused.contains(e.target)
-      ) {
-        focused.blur();
-      }
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       dispatchInput({ kind: "key", event: e });
     };
@@ -170,18 +138,11 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
         windowMouseReleaseGuard.markHandledMiddle();
       }
     };
-    document.addEventListener("focusin", onFocusIn, true);
-    document.addEventListener("focusout", onFocusOut, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
     // Capture phase: a bound button acts before any component sees, or prevents, the press.
     window.addEventListener("mousedown", onMouseDown, true);
     const releaseGuard = windowMouseReleaseGuard.hold();
     return () => {
-      keyboardFocusedRef.current = null;
-      document.removeEventListener("focusin", onFocusIn, true);
-      document.removeEventListener("focusout", onFocusOut, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown, true);
       releaseGuard();

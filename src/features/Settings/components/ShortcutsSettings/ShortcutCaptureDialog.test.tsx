@@ -81,11 +81,22 @@ describe("ShortcutCaptureDialog", () => {
     expect(within(region()).queryByText("Tab")).not.toBeInTheDocument();
   });
 
-  it("records a middle-button press on the region and moves focus to it", () => {
+  it("records a middle-button press on the region, prevents it there and moves focus to it", () => {
     open({ scope: "reader", command: "toggleBookmark" });
     cancelButton().focus();
-    const notPrevented = fireEvent.mouseDown(region(), { button: 1 });
-    expect(notPrevented).toBe(false);
+    const event = new MouseEvent("mousedown", { button: 1, bubbles: true, cancelable: true });
+    // Whether each preventDefault() ran at a node: the window's listener prevents the middle
+    // button anywhere, and the region's handler runs at a React container.
+    const preventedAtNode: boolean[] = [];
+    const preventDefault = event.preventDefault.bind(event);
+    vi.spyOn(event, "preventDefault").mockImplementation(() => {
+      preventedAtNode.push(event.currentTarget instanceof Node);
+      preventDefault();
+    });
+
+    fireEvent(region(), event);
+
+    expect(preventedAtNode).toEqual([false, true]);
     expect(within(region()).getByText("Middle button")).toBeInTheDocument();
     expect(region()).toHaveFocus();
   });

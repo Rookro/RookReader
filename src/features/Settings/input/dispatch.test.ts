@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SettingsWindowCommand } from "../../../types/AppSettings";
 import type { Binding } from "../../BookReader/input/bindings";
 import { dispatchSettingsWindowKey, type SettingsKeyContext } from "./dispatch";
 
-type Command = SettingsKeyContext["bindings"][number]["action"];
-
-const DEFAULT_BINDINGS: readonly Binding<Command>[] = [
+const DEFAULT_BINDINGS: readonly Binding<SettingsWindowCommand>[] = [
   { combo: "Ctrl+Tab", action: "nextTab" },
   { combo: "Ctrl+Shift+Tab", action: "previousTab" },
   { combo: "Escape", action: "close" },
@@ -228,7 +227,7 @@ describe("dispatchSettingsWindowKey", () => {
   });
 
   describe("bare Space and Enter bound to close", () => {
-    const bindings: readonly Binding<Command>[] = [
+    const bindings: readonly Binding<SettingsWindowCommand>[] = [
       { combo: "Space", action: "close" },
       { combo: "Enter", action: "close" },
     ];
@@ -277,6 +276,22 @@ describe("dispatchSettingsWindowKey", () => {
       sw.setAttribute("role", "switch");
       expect(dispatchSettingsWindowKey(press(sw, "Enter"), ctx)).toBe(true);
       expect(ctx.run.close).toHaveBeenCalledOnce();
+    });
+
+    it("acts on Shift+Space and Shift+Enter on a button", () => {
+      const ctx = context({
+        bindings: [
+          { combo: "Shift+Space", action: "close" },
+          { combo: "Shift+Enter", action: "close" },
+        ],
+      });
+      for (const key of [" ", "Enter"]) {
+        const e = new KeyboardEvent("keydown", { key, shiftKey: true, cancelable: true });
+        Object.defineProperty(e, "target", { value: document.createElement("button") });
+        expect(dispatchSettingsWindowKey(e, ctx)).toBe(true);
+        expect(e.defaultPrevented).toBe(true);
+      }
+      expect(ctx.run.close).toHaveBeenCalledTimes(2);
     });
 
     it("acts elsewhere", () => {

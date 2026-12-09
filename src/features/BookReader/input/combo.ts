@@ -11,8 +11,13 @@ const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 const MOUSE_BUTTONS = ["MouseMiddle", "MouseBack", "MouseForward"];
 
-/** The notation's modifier tokens, in canonical order. */
-const MODIFIER_TOKENS = ["Ctrl", "Alt", "Shift", "Meta"] as const;
+/** The notation's modifier tokens, in canonical order, with the combo field each one sets. */
+const MODIFIERS = [
+  { token: "Ctrl", field: "ctrl" },
+  { token: "Alt", field: "alt" },
+  { token: "Shift", field: "shift" },
+  { token: "Meta", field: "meta" },
+] as const;
 
 /** Key names that are never a binding: modifiers, locks and IME or composition keys. Mirrors Rust's `NON_BINDABLE_KEYS`. */
 export const NON_BINDABLE_KEYS: ReadonlySet<string> = new Set([
@@ -92,25 +97,32 @@ const isBindableKey = (key: string): boolean =>
  * @returns The combo, or null when the notation is not a bindable combo.
  */
 export const parseCombo = (notation: string): Combo | null => {
-  const held = [false, false, false, false];
-  let key = notation;
+  const combo: Combo = { key: notation, ctrl: false, alt: false, shift: false, meta: false };
   for (;;) {
-    const index = MODIFIER_TOKENS.findIndex((modifier) => key.startsWith(`${modifier}+`));
-    if (index < 0) {
+    const modifier = MODIFIERS.find(({ token }) => combo.key.startsWith(`${token}+`));
+    if (!modifier) {
       break;
     }
-    if (held[index]) {
+    if (combo[modifier.field]) {
       return null;
     }
-    held[index] = true;
-    key = key.slice(MODIFIER_TOKENS[index].length + 1);
+    combo[modifier.field] = true;
+    combo.key = combo.key.slice(modifier.token.length + 1);
   }
-  key = normalizeKey(key);
-  if (!isBindableKey(key)) {
-    return null;
-  }
-  return { key, ctrl: held[0], alt: held[1], shift: held[2], meta: held[3] };
+  combo.key = normalizeKey(combo.key);
+  return isBindableKey(combo.key) ? combo : null;
 };
+
+/**
+ * A combo's parts in the canonical order `Ctrl`, `Alt`, `Shift`, `Meta`, then the key.
+ *
+ * @param combo - The combo to split.
+ * @returns The modifier tokens it holds, followed by its key.
+ */
+export const comboParts = (combo: Combo): string[] => [
+  ...MODIFIERS.filter(({ field }) => combo[field]).map(({ token }) => token),
+  combo.key,
+];
 
 /**
  * Writes a combo in the canonical order `Ctrl+Alt+Shift+Meta+Key`.
@@ -118,14 +130,7 @@ export const parseCombo = (notation: string): Combo | null => {
  * @param combo - The combo to write.
  * @returns Its notation, which {@link parseCombo} reads back.
  */
-export const comboToNotation = (combo: Combo): string =>
-  [
-    ...(combo.ctrl ? ["Ctrl"] : []),
-    ...(combo.alt ? ["Alt"] : []),
-    ...(combo.shift ? ["Shift"] : []),
-    ...(combo.meta ? ["Meta"] : []),
-    combo.key,
-  ].join("+");
+export const comboToNotation = (combo: Combo): string => comboParts(combo).join("+");
 
 /**
  * 1 → `MouseMiddle`, 3 → `MouseBack`, 4 → `MouseForward`, otherwise null.

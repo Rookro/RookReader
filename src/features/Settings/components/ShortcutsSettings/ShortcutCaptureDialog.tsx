@@ -205,8 +205,9 @@ export default function ShortcutCaptureDialog({
           variant="contained"
           disabled={recorded === null || alreadyBound}
           onClick={() => {
-            if (recorded !== null) {
-              onSave(addBindingPatch(resolved, target, recorded));
+            const patch = recorded === null ? null : addBindingPatch(resolved, target, recorded);
+            if (patch !== null) {
+              onSave(patch);
             }
           }}
         >

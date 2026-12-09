@@ -566,16 +566,21 @@ pub(super) fn heal_shortcuts(raw: &mut Value) {
     }
     migrate_loupe_key(root, &mut rows);
     drop_colliding_inputs(&mut rows);
-    for row in &mut rows {
-        if row.stored.as_ref() == Some(&row.default) {
-            log::warn!(
-                "settings: dropping '{}', which equals its default",
-                row.path()
-            );
-            row.stored = None;
-        }
+    for path in drop_default_equal_overrides(&mut rows) {
+        log::warn!("settings: dropping '{path}', which equals its default");
     }
     root.insert("shortcuts".to_string(), overrides_json(&rows));
+}
+
+/// Drops each override equal to its default and returns the paths of those dropped.
+fn drop_default_equal_overrides(rows: &mut [Row]) -> Vec<String> {
+    rows.iter_mut()
+        .filter(|row| row.stored.as_ref() == Some(&row.default))
+        .map(|row| {
+            row.stored = None;
+            row.path()
+        })
+        .collect()
 }
 
 /// Reads the stored overrides into `rows`, dropping unknown scopes and commands, values that
@@ -645,6 +650,8 @@ fn migrate_loupe_key(root: &mut Map<String, Value>, rows: &mut [Row]) {
         ShortcutScope::Reader,
         ReaderCommand::ToggleLoupe.into(),
     ) else {
+        // Not reached: `rows` holds every command.
+        log::warn!("settings: dropping the loupe's toggle key {old}; the loupe has no shortcut");
         return;
     };
     if loupe.stored.is_some() {
@@ -833,11 +840,8 @@ pub(super) fn apply_shortcuts_patch(
         }
     }
 
-    for row in &mut rows {
-        if row.stored.as_ref() == Some(&row.default) {
-            row.stored = None;
-        }
-    }
+    drop_default_equal_overrides(&mut rows);
+    // `rows` erases the scope's command type; the JSON that heal writes restores it.
     Ok(serde_json::from_value(overrides_json(&rows))?)
 }
 
@@ -903,6 +907,11 @@ mod tests {
                 canonicalize_combo(&combo).as_deref(),
                 Some(canonical.as_str()),
                 "{combo:?}"
+            );
+            assert_eq!(
+                canonicalize_combo(&canonical).as_deref(),
+                Some(canonical.as_str()),
+                "{canonical:?} is stable"
             );
         }
     }
@@ -1073,6 +1082,33 @@ mod tests {
     }
 
     #[test]
+    fn heal_side_pane_override_beats_global_default() {
+        let healed = heal(json!({ "sidePane": { "returnToReader": ["F6"] } }));
+        assert_eq!(healed["sidePane"], json!({ "returnToReader": ["F6"] }));
+        assert_eq!(healed["global"], json!({ "nextArea": [] }));
+    }
+
+    #[test]
+    fn heal_bookshelf_override_beats_global_default() {
+        let healed = heal(json!({ "bookshelf": { "focusSearch": ["L"] } }));
+        assert_eq!(healed["bookshelf"], json!({ "focusSearch": ["L"] }));
+        assert_eq!(healed["global"], json!({ "toggleReaderBookshelf": [] }));
+    }
+
+    #[test]
+    fn heal_keeps_mouse_in_global_drops_it_in_settings_window() {
+        let healed = heal(json!({
+            "global": { "openSettings": ["Ctrl+MouseBack"] },
+            "settingsWindow": { "close": ["MouseBack"] },
+        }));
+        assert_eq!(
+            healed["global"],
+            json!({ "openSettings": ["Ctrl+MouseBack"] })
+        );
+        assert_eq!(healed["settingsWindow"], json!({}));
+    }
+
+    #[test]
     fn heal_settings_window_keeps_defaults() {
         let mut raw = serde_json::to_value(super::super::AppSettings::default()).unwrap();
         let before = raw.clone();
@@ -1237,6 +1273,45 @@ mod tests {
     fn patch_rejects_collision() {
         assert_rejected(json!({}), json!({ "reader": { "nextPage": ["S"] } }));
         assert_rejected(json!({}), json!({ "global": { "openSettings": ["S"] } }));
+    }
+
+    #[test]
+    fn patch_rejects_side_pane_against_global_default() {
+        assert_rejected(
+            json!({}),
+            json!({ "sidePane": { "returnToReader": ["F6"] } }),
+        );
+        assert_rejected(
+            json!({}),
+            json!({ "global": { "openSettings": ["Escape"] } }),
+        );
+    }
+
+    #[test]
+    fn patch_rejects_bookshelf_against_global_default() {
+        assert_rejected(json!({}), json!({ "bookshelf": { "focusSearch": ["L"] } }));
+        assert_rejected(json!({}), json!({ "global": { "openSettings": ["R"] } }));
+    }
+
+    #[test]
+    fn patch_accepts_mouse_in_global() {
+        let patched = patch(
+            json!({}),
+            json!({ "global": { "openSettings": ["Ctrl+MouseBack"] } }),
+        )
+        .unwrap();
+        assert_eq!(
+            patched["global"],
+            json!({ "openSettings": ["Ctrl+MouseBack"] })
+        );
+    }
+
+    #[test]
+    fn patch_rejects_mouse_in_settings_window() {
+        assert_rejected(
+            json!({}),
+            json!({ "settingsWindow": { "close": ["MouseBack"] } }),
+        );
     }
 
     #[test]
