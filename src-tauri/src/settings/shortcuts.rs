@@ -1526,4 +1526,25 @@ mod tests {
         .unwrap();
         assert_eq!(patched, no_overrides());
     }
+
+    #[test]
+    fn patch_switches_click_presets_beside_a_modified_click() {
+        let by_side = json!({ "reader": {
+            "pageLeft": ["ArrowLeft", "MouseLeft@left"],
+            "pageRight": ["ArrowRight", "MouseLeft@right"],
+            "nextPage": ["Space", "PageDown", "ArrowDown"],
+        } });
+        let anywhere =
+            json!({ "reader": { "pageLeft": null, "pageRight": null, "nextPage": null } });
+        let loupe = json!(["MouseMiddle", "Ctrl+MouseLeft"]);
+
+        let patched = patch(
+            json!({ "reader": { "toggleLoupe": loupe.clone() } }),
+            by_side.clone(),
+        )
+        .unwrap();
+        let patched = patch(patched, anywhere).unwrap();
+        assert_eq!(patched["reader"], json!({ "toggleLoupe": loupe }));
+        patch(patched, by_side).unwrap();
+    }
 }
