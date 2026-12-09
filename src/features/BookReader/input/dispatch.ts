@@ -236,11 +236,12 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     return move({ steps: input.steps, crossBook: input.crossBook });
   }
 
+  const { event } = input;
+  if (!ctx.isReaderActive || event.defaultPrevented || isModalOpen(document)) {
+    return false;
+  }
+
   if (input.kind === "click") {
-    const { event } = input;
-    if (!ctx.isReaderActive || event.defaultPrevented || isModalOpen(document)) {
-      return false;
-    }
     const combo: Combo = {
       key: input.button === "left" ? "MouseLeft" : "MouseRight",
       ctrl: event.ctrlKey,
@@ -260,13 +261,7 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     return true;
   }
 
-  const { event } = input;
-  if (
-    !ctx.isReaderActive ||
-    event.defaultPrevented ||
-    isModalOpen(document) ||
-    (input.kind === "key" && isComposing(input.event))
-  ) {
+  if (input.kind === "key" && isComposing(input.event)) {
     return false;
   }
   const combo = comboOf(event);
