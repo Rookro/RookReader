@@ -43,6 +43,10 @@ describe("useShortcutHint", () => {
     expect(hint(["MouseLeft"])).toBe("Settings|none");
   });
 
+  it("skips a binding that does not parse", () => {
+    expect(hintFor(["Ctrl+", "F2"])).toBe("Settings (F2)|F2");
+  });
+
   it("leaves the label alone and gives no aria when the command is unbound", () => {
     expect(hintFor([])).toBe("Settings|none");
   });

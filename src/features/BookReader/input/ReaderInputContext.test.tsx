@@ -3,7 +3,11 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { useAppSelector } from "../../../store/store";
-import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
+import {
+  BY_SIDE_READER_SHORTCUTS,
+  createMockBookmark,
+  createMockBookWithState,
+} from "../../../test/factories";
 import { createReaderActionSpies, TestReader } from "../../../test/readerInput";
 import {
   createBasePreloadedState,
@@ -531,20 +535,13 @@ const ClickProbe = () => {
 };
 
 describe("ReaderInputProvider: clicks", () => {
-  /** The "By side of the page" click bindings, with the reader's other defaults. */
-  const BY_SIDE = {
-    pageLeft: ["ArrowLeft", "MouseLeft@left"],
-    pageRight: ["ArrowRight", "MouseLeft@right"],
-    nextPage: ["Space", "PageDown", "ArrowDown"],
-  };
-
   /** A novel read in `direction` with the default or "By side" clicks, in a 100px-wide reading area. */
   const renderClicks = (clicks: "anywhere" | "bySide", direction: "ltr" | "rtl") => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.isNovel = true;
     preloadedState.reader.novelDirection = direction;
     if (clicks === "bySide") {
-      preloadedState.settings.shortcuts.reader = BY_SIDE;
+      preloadedState.settings.shortcuts.reader = BY_SIDE_READER_SHORTCUTS;
     }
     const actions = makeActions();
     const store = createTestStore(preloadedState);
@@ -607,7 +604,9 @@ describe("ReaderInputProvider: clicks", () => {
     expect(actions.nextPage).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      await store.dispatch(updateSettings({ key: "shortcuts", value: { reader: BY_SIDE } }));
+      await store.dispatch(
+        updateSettings({ key: "shortcuts", value: { reader: BY_SIDE_READER_SHORTCUTS } }),
+      );
     });
     clickAt(80);
 

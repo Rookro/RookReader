@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState } from "../../../test/utils";
 import type { ShortcutSettings } from "../../../types/AppSettings";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
@@ -85,13 +86,6 @@ const ctx: DispatchContext = {
   common: commonActions(),
   sidePane: sidePane(),
   isKeyboardFocused: () => false,
-};
-
-/** The "By side of the page" click bindings, with the reader's other defaults. */
-const BY_SIDE: ShortcutSettings["reader"] = {
-  pageLeft: ["ArrowLeft", "MouseLeft@left"],
-  pageRight: ["ArrowRight", "MouseLeft@right"],
-  nextPage: ["Space", "PageDown", "ArrowDown"],
 };
 
 const reader = () => ({
@@ -250,7 +244,7 @@ describe("dispatchReaderInput: page keys and clicks", () => {
       expect(
         dispatchReaderInput(click("left", clientX), {
           ...ctx,
-          ...tables({ reader: BY_SIDE }),
+          ...tables({ reader: BY_SIDE_READER_SHORTCUTS }),
           direction,
           reader: r,
         }),
@@ -265,7 +259,7 @@ describe("dispatchReaderInput: page keys and clicks", () => {
     const r = reader();
     dispatchReaderInput(click("right", clientX), {
       ...ctx,
-      ...tables({ reader: BY_SIDE }),
+      ...tables({ reader: BY_SIDE_READER_SHORTCUTS }),
       reader: r,
     });
     expect(r.previousPage).toHaveBeenCalledWith();
@@ -277,7 +271,7 @@ describe("dispatchReaderInput: page keys and clicks", () => {
     expect(
       dispatchReaderInput(click("left", 20), {
         ...ctx,
-        ...tables({ reader: BY_SIDE }),
+        ...tables({ reader: BY_SIDE_READER_SHORTCUTS }),
         readingArea: () => null,
         reader: r,
       }),

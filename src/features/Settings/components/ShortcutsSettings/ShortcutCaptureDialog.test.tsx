@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../../test/factories";
 import { renderWithProviders } from "../../../../test/utils";
 import type { ShortcutSettings } from "../../../../types/AppSettings";
 import { resolveShortcuts, type ShortcutRef } from "../../../Shortcuts/shortcuts";
@@ -41,13 +42,6 @@ const area = (name: "Whole area" | "Left half" | "Right half") =>
   screen.getByRole("button", { name });
 const click = (button: 0 | 2, init: MouseEventInit = {}) =>
   fireEvent.mouseDown(region(), { button, ...init });
-const BY_SIDE: Partial<ShortcutSettings> = {
-  reader: {
-    pageLeft: ["ArrowLeft", "MouseLeft@left"],
-    pageRight: ["ArrowRight", "MouseLeft@right"],
-    nextPage: ["Space", "PageDown", "ArrowDown"],
-  },
-};
 const auxClick = (target: Element, button: number) =>
   fireEvent(target, new MouseEvent("auxclick", { button, bubbles: true, cancelable: true }));
 
@@ -250,9 +244,10 @@ describe("ShortcutCaptureDialog", () => {
     ).toBeInTheDocument();
     expect(within(region()).getByText("J")).toBeInTheDocument();
   });
+
   describe("clicks", () => {
     it("records a click, offers its half and keeps the half for the next click", async () => {
-      open({ scope: "reader", command: "toggleBookmark" }, BY_SIDE);
+      open({ scope: "reader", command: "toggleBookmark" }, { reader: BY_SIDE_READER_SHORTCUTS });
       expect(areaGroup()).not.toBeInTheDocument();
 
       click(0);
@@ -307,7 +302,7 @@ describe("ShortcutCaptureDialog", () => {
     });
 
     it("replaces the command's half and moves the other half from its holder", async () => {
-      open({ scope: "reader", command: "pageLeft" }, BY_SIDE);
+      open({ scope: "reader", command: "pageLeft" }, { reader: BY_SIDE_READER_SHORTCUTS });
       click(0);
       expect(
         screen.getByText("Replaces Left click (left half) on this command."),

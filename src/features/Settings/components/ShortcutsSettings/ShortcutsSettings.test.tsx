@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../../test/factories";
 import { mockTauri } from "../../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
@@ -155,13 +156,7 @@ describe("ShortcutsSettings", () => {
   });
 
   it("asks before taking both halves back when resetting under By side of the page", async () => {
-    const settings = withShortcuts({
-      reader: {
-        pageLeft: ["ArrowLeft", "MouseLeft@left"],
-        pageRight: ["ArrowRight", "MouseLeft@right"],
-        nextPage: ["Space", "PageDown", "ArrowDown"],
-      },
-    });
+    const settings = withShortcuts({ reader: BY_SIDE_READER_SHORTCUTS });
     mockSettingsCommands(settings);
     renderTab(settings);
 

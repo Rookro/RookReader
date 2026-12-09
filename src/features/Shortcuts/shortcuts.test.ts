@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
+import { BY_SIDE_READER_SHORTCUTS } from "../../test/factories";
 import type { ShortcutSettings, ShortcutsPatch } from "../../types/AppSettings";
 import {
   addBindingPatch,
@@ -21,13 +22,7 @@ const nextPage = { scope: "reader", command: "nextPage" } as const;
 const toggleSpread = { scope: "reader", command: "toggleSpread" } as const;
 const pageLeft = { scope: "reader", command: "pageLeft" } as const;
 
-const bySide = resolveShortcuts({
-  reader: {
-    pageLeft: ["ArrowLeft", "MouseLeft@left"],
-    pageRight: ["ArrowRight", "MouseLeft@right"],
-    nextPage: ["Space", "PageDown", "ArrowDown"],
-  },
-});
+const bySide = resolveShortcuts({ reader: BY_SIDE_READER_SHORTCUTS });
 
 describe("resolveShortcuts", () => {
   it("resolves defaults when nothing is stored", () => {
@@ -276,17 +271,11 @@ describe("clickPresetOf", () => {
 });
 
 describe("applyClickPresetPatch", () => {
-  const bySideLists = {
-    pageLeft: ["ArrowLeft", "MouseLeft@left"],
-    pageRight: ["ArrowRight", "MouseLeft@right"],
-    nextPage: ["Space", "PageDown", "ArrowDown"],
-  };
-
   it("switches By side → Anywhere → By side and keeps a modified click", () => {
     let stored: ShortcutSettings["reader"] = { toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"] };
 
     const toBySide = applyClickPresetPatch(resolveShortcuts({ reader: stored }), "bySide");
-    expect(toBySide).toEqual({ reader: bySideLists });
+    expect(toBySide).toEqual({ reader: BY_SIDE_READER_SHORTCUTS });
     stored = withPatch(stored, toBySide);
 
     const toAnywhere = applyClickPresetPatch(resolveShortcuts({ reader: stored }), "anywhere");

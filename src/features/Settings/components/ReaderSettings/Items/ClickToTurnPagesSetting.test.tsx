@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../../../test/factories";
 import { mockTauri } from "../../../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
@@ -9,12 +10,6 @@ import {
 } from "../../../../../test/utils";
 import type { ShortcutSettings } from "../../../../../types/AppSettings";
 import ClickToTurnPagesSetting from "./ClickToTurnPagesSetting";
-
-const BY_SIDE = {
-  pageLeft: ["ArrowLeft", "MouseLeft@left"],
-  pageRight: ["ArrowRight", "MouseLeft@right"],
-  nextPage: ["Space", "PageDown", "ArrowDown"],
-};
 
 const stateWith = (reader: ShortcutSettings["reader"]) => {
   const preloadedState = createBasePreloadedState();
@@ -42,7 +37,9 @@ describe("ClickToTurnPagesSetting", () => {
   });
 
   it("shows the preset the click shortcuts match", () => {
-    renderWithProviders(<ClickToTurnPagesSetting />, { preloadedState: stateWith(BY_SIDE) });
+    renderWithProviders(<ClickToTurnPagesSetting />, {
+      preloadedState: stateWith(BY_SIDE_READER_SHORTCUTS),
+    });
 
     expect(screen.getByRole("combobox")).toHaveTextContent("By side of the page");
   });
@@ -54,7 +51,7 @@ describe("ClickToTurnPagesSetting", () => {
 
     await waitFor(() => {
       expect(mockTauri.invoke).toHaveBeenCalledWith("set_settings", {
-        patch: { shortcuts: { reader: BY_SIDE } },
+        patch: { shortcuts: { reader: BY_SIDE_READER_SHORTCUTS } },
       });
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -62,7 +59,7 @@ describe("ClickToTurnPagesSetting", () => {
 
   it("keeps a modified click through By side → Anywhere → By side", async () => {
     const preloadedState = stateWith({
-      ...BY_SIDE,
+      ...BY_SIDE_READER_SHORTCUTS,
       toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"],
     });
     mockSettingsCommands(preloadedState.settings, { stateful: true });
@@ -78,7 +75,7 @@ describe("ClickToTurnPagesSetting", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(setSettingsPatches()).toEqual([
       { shortcuts: { reader: { pageLeft: null, pageRight: null, nextPage: null } } },
-      { shortcuts: { reader: BY_SIDE } },
+      { shortcuts: { reader: BY_SIDE_READER_SHORTCUTS } },
     ]);
     expect(store.getState().settings.shortcuts.reader?.toggleLoupe).toEqual([
       "MouseMiddle",

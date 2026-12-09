@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState } from "../../../test/utils";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { type Binding, findAction, findClickAction } from "./bindings";
@@ -77,11 +78,7 @@ describe("findAction", () => {
 describe("findClickAction", () => {
   const BY_SIDE = (() => {
     const state = createBasePreloadedState();
-    state.settings.shortcuts.reader = {
-      pageLeft: ["ArrowLeft", "MouseLeft@left"],
-      pageRight: ["ArrowRight", "MouseLeft@right"],
-      nextPage: ["Space", "PageDown", "ArrowDown"],
-    };
+    state.settings.shortcuts.reader = BY_SIDE_READER_SHORTCUTS;
     return selectReaderBindings(state);
   })();
 

@@ -6,6 +6,7 @@ import {
   comboToNotation,
   isBareClick,
   isClickCombo,
+  isClickNotation,
   mouseButtonName,
   NON_BINDABLE_KEYS,
   normalizeKey,
@@ -204,6 +205,16 @@ describe("isClickCombo", () => {
     expect(isClickCombo(parseCombo("MouseLeft@left")!)).toBe(true);
     // biome-ignore lint/style/noNonNullAssertion: every notation parses
     expect(isClickCombo(parseCombo("MouseMiddle")!)).toBe(false);
+  });
+});
+
+describe("isClickNotation", () => {
+  it("holds left and right clicks, and nothing that does not parse", () => {
+    expect(isClickNotation("Ctrl+MouseRight")).toBe(true);
+    expect(isClickNotation("MouseLeft@left")).toBe(true);
+    expect(isClickNotation("MouseMiddle")).toBe(false);
+    expect(isClickNotation("J")).toBe(false);
+    expect(isClickNotation("MouseLeft@top")).toBe(false);
   });
 });
 

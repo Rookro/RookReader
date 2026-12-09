@@ -166,6 +166,18 @@ export const comboToNotation = (combo: Combo): string =>
 export const isClickCombo = (combo: Combo): boolean => isClickButton(combo.key);
 
 /**
+ * Whether a notation is a left or right click.
+ *
+ * @param notation - A key or button combo as the settings record it.
+ * @returns True for a `MouseLeft` or `MouseRight` notation, with any modifiers and zone; false
+ * for any other notation, including one that does not parse.
+ */
+export const isClickNotation = (notation: string): boolean => {
+  const combo = parseCombo(notation);
+  return combo !== null && isClickCombo(combo);
+};
+
+/**
  * Whether a combo is a click without modifiers.
  *
  * @param combo - The combo to check.

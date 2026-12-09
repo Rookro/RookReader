@@ -15,12 +15,7 @@ import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ShortcutsPatch } from "../../../../types/AppSettings";
-import {
-  type ClickZone,
-  isClickCombo,
-  mouseButtonName,
-  parseCombo,
-} from "../../../BookReader/input/combo";
+import { type ClickZone, isClickNotation, mouseButtonName } from "../../../BookReader/input/combo";
 import { isBareEscape, isComposing } from "../../../BookReader/input/guards";
 import { displayCombo } from "../../../Shortcuts/keyDisplay";
 import {
@@ -49,11 +44,6 @@ export interface ShortcutCaptureDialogProps {
 }
 
 type Refusal = Extract<CaptureResult, { refused: string }>["refused"];
-
-const isClick = (notation: string): boolean => {
-  const combo = parseCombo(notation);
-  return combo !== null && isClickCombo(combo);
-};
 
 /**
  * Records a key, click or mouse button for a command. Mount it only while open: it prevents the
@@ -106,7 +96,7 @@ export default function ShortcutCaptureDialog({
     }
     setRecorded(result.notation);
     setRefusal(null);
-    if (!isClick(result.notation)) {
+    if (!isClickNotation(result.notation)) {
       setZone(null);
     }
   };
@@ -149,7 +139,7 @@ export default function ShortcutCaptureDialog({
     onCancel();
   };
 
-  const recordedClick = recorded !== null && isClick(recorded);
+  const recordedClick = recorded !== null && isClickNotation(recorded);
   const effective = recordedClick && zone !== null ? `${recorded}@${zone}` : recorded;
   const alreadyBound = effective !== null && listOf(resolved, target).includes(effective);
   const owners =
