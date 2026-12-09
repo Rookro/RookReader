@@ -1,6 +1,8 @@
+import { MODIFIER_KEYS } from "./combo";
+
 /** Tells a right-button `contextmenu` from one the keyboard opened. */
 export interface RightClickTracker {
-  /** Whether a `contextmenu` came from the right button: its own button, and a right press since the last key. */
+  /** Whether a `contextmenu` came from the right button: its own button, and a right press since the last non-modifier key. */
   isRightClick: (e: MouseEvent) => boolean;
   /** Removes the tracker's listeners. */
   detach: () => void;
@@ -19,8 +21,11 @@ export const trackRightClicks = (target: Window | Document): RightClickTracker =
   const onMouseDown: EventListener = (e) => {
     pressed = (e as MouseEvent).button === 2;
   };
-  const onKeyDown: EventListener = () => {
-    pressed = false;
+  // A held modifier repeats its keydown on Windows, where `contextmenu` follows the release.
+  const onKeyDown: EventListener = (e) => {
+    if (!MODIFIER_KEYS.includes((e as KeyboardEvent).key)) {
+      pressed = false;
+    }
   };
   target.addEventListener("mousedown", onMouseDown, true);
   target.addEventListener("keydown", onKeyDown, true);

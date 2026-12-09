@@ -12,7 +12,8 @@ export interface Combo {
   zone?: ClickZone;
 }
 
-const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
+/** The `KeyboardEvent.key` values of the four modifiers. */
+export const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 const MOUSE_BUTTONS = ["MouseMiddle", "MouseBack", "MouseForward"];
 

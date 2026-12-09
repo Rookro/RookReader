@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { trackRightClicks } from "./rightClick";
 
 const mousedown = (button: number) => new MouseEvent("mousedown", { button });
-const keydown = () => new KeyboardEvent("keydown", { key: "ContextMenu" });
+const keydown = (key = "ContextMenu", init: KeyboardEventInit = {}) =>
+  new KeyboardEvent("keydown", { key, ...init });
 const contextmenu = (button: number) => new MouseEvent("contextmenu", { button });
 
 describe("trackRightClicks", () => {
@@ -46,6 +47,18 @@ describe("trackRightClicks", () => {
       last: 2,
       expected: false,
     },
+    {
+      name: "a right press, Shift, then F10 and a right contextmenu (Shift+F10)",
+      events: [mousedown(2), keydown("Shift"), keydown("F10", { shiftKey: true })],
+      last: 2,
+      expected: false,
+    },
+    ...["Control", "Shift", "Alt", "Meta"].map((key) => ({
+      name: `a right press, a repeated ${key}, then a right contextmenu`,
+      events: [mousedown(2), keydown(key, { repeat: true })],
+      last: 2,
+      expected: true,
+    })),
   ])("$name → $expected", ({ events, last, expected }) => {
     expect(isRightClickAfter(events, contextmenu(last))).toBe(expected);
   });
@@ -60,6 +73,7 @@ describe("trackRightClicks", () => {
   });
 
   it("stops tracking keys once detached", () => {
+    // Only proves the keydown listener is removed; the stale `true` is not a requirement.
     const tracker = trackRightClicks(document);
     document.dispatchEvent(mousedown(2));
     tracker.detach();
