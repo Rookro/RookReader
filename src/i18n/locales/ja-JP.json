@@ -603,8 +603,8 @@
         "Shift": "Shift",
         "Meta": "Meta",
         "MouseMiddle": "中ボタン",
-        "MouseBack": "戻るボタン",
-        "MouseForward": "進むボタン"
+        "MouseBack": "マウス戻る",
+        "MouseForward": "マウス進む"
       }
     }
   },

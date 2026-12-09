@@ -3,6 +3,7 @@ import BookmarkBorder from "@mui/icons-material/BookmarkBorder";
 import { IconButton, Tooltip } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppSelector } from "../../../store/store";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { selectCurrentBookmark, selectIsBookmarkListReady } from "../bookmarkSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 
@@ -17,13 +18,22 @@ export default function BookmarkToggleButton() {
   const isReady = useAppSelector(selectIsBookmarkListReady);
   const isBookmarked = useAppSelector((state) => selectCurrentBookmark(state) !== undefined);
   const toggleBookmark = useToggleBookmark();
+  const hint = useShortcutHint({ scope: "reader", command: "toggleBookmark" });
 
   return (
     <Tooltip
-      title={isBookmarked ? t("book-reader.remove-bookmark") : t("book-reader.add-bookmark")}
+      title={hint.tooltip(
+        isBookmarked ? t("book-reader.remove-bookmark") : t("book-reader.add-bookmark"),
+      )}
+      describeChild
     >
       <span>
-        <IconButton onClick={toggleBookmark} disabled={!isReady} aria-label="toggle-bookmark">
+        <IconButton
+          onClick={toggleBookmark}
+          disabled={!isReady}
+          aria-label="toggle-bookmark"
+          aria-keyshortcuts={isReady ? hint.aria : undefined}
+        >
           {isBookmarked ? <Bookmark /> : <BookmarkBorder />}
         </IconButton>
       </span>

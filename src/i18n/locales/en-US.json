@@ -603,8 +603,8 @@
         "Shift": "Shift",
         "Meta": "Meta",
         "MouseMiddle": "Middle button",
-        "MouseBack": "Back button",
-        "MouseForward": "Forward button"
+        "MouseBack": "Mouse Back",
+        "MouseForward": "Mouse Forward"
       }
     }
   },

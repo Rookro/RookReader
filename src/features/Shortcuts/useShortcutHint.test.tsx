@@ -25,8 +25,8 @@ describe("useShortcutHint", () => {
   });
 
   it("skips mouse buttons for aria but not for the tooltip", () => {
-    expect(hintFor(["MouseBack", "F2"])).toBe("Settings (Back button)|F2");
-    expect(hintFor(["MouseBack"])).toBe("Settings (Back button)|none");
+    expect(hintFor(["MouseBack", "F2"])).toBe("Settings (Mouse Back)|F2");
+    expect(hintFor(["MouseBack"])).toBe("Settings (Mouse Back)|none");
   });
 
   it("leaves the label alone and gives no aria when the command is unbound", () => {

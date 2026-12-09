@@ -281,6 +281,8 @@ The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File 
 ### Shortcuts
 The **Shortcuts** tab lists every command in groups (page turning, reader, side pane, bookshelf, everywhere, settings window) with its keys shown as chips. A group note tells where it applies: the side pane's commands work while the focus is in the side pane, and the commands under *Everywhere* work in the reader, the side pane and the bookshelf alike. A command can have several shortcuts, or none.
 
+The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the first shortcut of their command, so they follow your changes. In a novel, the spread and direction buttons show none, since their keys do nothing there.
+
 To add a shortcut, press the add button of the command, then press the key combination, or, for the reader's and the *Everywhere* commands, a middle, back or forward mouse button. Choose **Save** to keep it. To remove a shortcut, focus its chip and press `Delete`, or use its remove button. The reset button of a command restores its defaults, and **Reset all** restores every command's defaults after a confirmation; your other settings are kept.
 
 If the combination is already used by a command that would clash with it, the dialog names that command and offers **Move**, which takes the shortcut from it. Resetting a command whose default is now used by another one asks the same way. A mouse button can be used only for the reader's and the *Everywhere* commands.

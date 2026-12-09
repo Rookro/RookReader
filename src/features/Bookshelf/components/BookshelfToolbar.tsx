@@ -212,7 +212,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           onChange={handleSearchTextChanged}
           onContextMenu={handleContextMenu}
         />
-        <Tooltip title={t("common.settings")}>
+        <Tooltip title={openSettings.tooltip(t("common.settings"))}>
           <IconButton
             onClick={handleSettingsClicked}
             aria-label={t("common.settings")}
@@ -275,7 +275,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               startIcon={<MenuBook />}
               sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
               disabled={!hasReadingBook}
-              aria-keyshortcuts={goToReading.aria}
+              aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
               onClick={goToReadingBook}
             >
               {t("bookshelf.go-to-reading-book")}

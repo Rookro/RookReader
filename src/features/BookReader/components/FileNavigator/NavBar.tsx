@@ -24,6 +24,7 @@ import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/s
 import type { SortOrder } from "../../../../types/AppSettings";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
+import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
 import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
 import { isBareEscape, isComposing } from "../../input/guards";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
@@ -48,8 +49,15 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const { goHome, goBack, goForward, refresh } = useFileNavigatorCommands();
+  const homeHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorHome" });
+  const backHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorBack" });
+  const forwardHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorForward" });
+  const upHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorParentFolder" });
+  const refreshHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorRefresh" });
 
   const currentPath = history[historyIndex] ?? "";
+  const canGoBack = historyIndex > 0;
+  const canGoForward = history.length - historyIndex > 1;
 
   // Load the home folder once on startup when no folder has been opened yet. Re-check
   // `historyIndex` after awaiting `homeDir()` so a concurrent restore or drop wins.
@@ -230,36 +238,50 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           },
         }}
       >
-        <Tooltip title={t("book-reader.file-navigator.home")}>
-          <IconButton onClick={handleHomeClicked} aria-label="home">
+        <Tooltip title={homeHint.tooltip(t("book-reader.file-navigator.home"))}>
+          <IconButton
+            onClick={handleHomeClicked}
+            aria-label="home"
+            aria-keyshortcuts={homeHint.aria}
+          >
             <Home />
           </IconButton>
         </Tooltip>
-        <Tooltip title={t("common.back")}>
+        <Tooltip title={backHint.tooltip(t("common.back"))} describeChild>
           <span>
-            <IconButton onClick={handleBackClicked} disabled={historyIndex <= 0} aria-label="back">
+            <IconButton
+              onClick={handleBackClicked}
+              disabled={!canGoBack}
+              aria-label="back"
+              aria-keyshortcuts={canGoBack ? backHint.aria : undefined}
+            >
               <ArrowBack />
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title={t("common.forward")}>
+        <Tooltip title={forwardHint.tooltip(t("common.forward"))} describeChild>
           <span>
             <IconButton
               onClick={handleForwardClicked}
-              disabled={history.length - historyIndex <= 1}
+              disabled={!canGoForward}
               aria-label="forward"
+              aria-keyshortcuts={canGoForward ? forwardHint.aria : undefined}
             >
               <ArrowForward />
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title={t("common.up")}>
-          <IconButton onClick={handleParentClicked} aria-label="up">
+        <Tooltip title={upHint.tooltip(t("common.up"))}>
+          <IconButton onClick={handleParentClicked} aria-label="up" aria-keyshortcuts={upHint.aria}>
             <ArrowUpward />
           </IconButton>
         </Tooltip>
-        <Tooltip title={t("common.refresh")}>
-          <IconButton onClick={handleRefleshClicked} aria-label="refresh">
+        <Tooltip title={refreshHint.tooltip(t("common.refresh"))}>
+          <IconButton
+            onClick={handleRefleshClicked}
+            aria-label="refresh"
+            aria-keyshortcuts={refreshHint.aria}
+          >
             <Refresh />
           </IconButton>
         </Tooltip>
