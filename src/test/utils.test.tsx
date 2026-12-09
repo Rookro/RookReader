@@ -34,7 +34,7 @@ describe("deepMergeSettings", () => {
 
   it("drops a shortcut list equal to its default, as the backend does", () => {
     const merged = deepMergeSettings(base, {
-      shortcuts: { reader: { nextPage: ["Space", "PageDown", "ArrowDown"] } },
+      shortcuts: { reader: { nextPage: ["Space", "PageDown", "ArrowDown", "MouseLeft"] } },
     });
 
     expect(merged.shortcuts.reader).toEqual({ toggleBookmark: ["X"] });
@@ -42,10 +42,15 @@ describe("deepMergeSettings", () => {
 
   it("keeps a shortcut list that only reorders its default", () => {
     const merged = deepMergeSettings(base, {
-      shortcuts: { reader: { nextPage: ["PageDown", "Space", "ArrowDown"] } },
+      shortcuts: { reader: { nextPage: ["PageDown", "Space", "ArrowDown", "MouseLeft"] } },
     });
 
-    expect(merged.shortcuts.reader.nextPage).toEqual(["PageDown", "Space", "ArrowDown"]);
+    expect(merged.shortcuts.reader.nextPage).toEqual([
+      "PageDown",
+      "Space",
+      "ArrowDown",
+      "MouseLeft",
+    ]);
   });
 
   it("deep-merges the other categories", () => {

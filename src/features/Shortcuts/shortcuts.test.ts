@@ -2,21 +2,38 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
 import {
   addBindingPatch,
+  CLICK_SCOPES,
+  combosOverlap,
   findCollisions,
   isDefault,
   MOUSE_SCOPES,
   RESET_ALL_PATCH,
   removeBindingPatch,
+  replacedInputs,
   resetCommandPatch,
   resolveShortcuts,
 } from "./shortcuts";
 
 const nextPage = { scope: "reader", command: "nextPage" } as const;
 const toggleSpread = { scope: "reader", command: "toggleSpread" } as const;
+const pageLeft = { scope: "reader", command: "pageLeft" } as const;
+
+const bySide = resolveShortcuts({
+  reader: {
+    pageLeft: ["ArrowLeft", "MouseLeft@left"],
+    pageRight: ["ArrowRight", "MouseLeft@right"],
+    nextPage: ["Space", "PageDown", "ArrowDown"],
+  },
+});
 
 describe("resolveShortcuts", () => {
   it("resolves defaults when nothing is stored", () => {
-    expect(resolveShortcuts({}).reader.nextPage).toEqual(["Space", "PageDown", "ArrowDown"]);
+    expect(resolveShortcuts({}).reader.nextPage).toEqual([
+      "Space",
+      "PageDown",
+      "ArrowDown",
+      "MouseLeft",
+    ]);
   });
 
   it("lets an override replace and [] unbind", () => {
@@ -40,7 +57,7 @@ describe("isDefault", () => {
   it("compares the list and its order", () => {
     expect(isDefault(resolveShortcuts({}), nextPage)).toBe(true);
     const reordered = resolveShortcuts({
-      reader: { nextPage: ["PageDown", "Space", "ArrowDown"] },
+      reader: { nextPage: ["PageDown", "Space", "ArrowDown", "MouseLeft"] },
     });
     expect(isDefault(reordered, nextPage)).toBe(false);
   });
@@ -49,6 +66,26 @@ describe("isDefault", () => {
 describe("MOUSE_SCOPES", () => {
   it("holds reader and global", () => {
     expect([...MOUSE_SCOPES].sort()).toEqual(["global", "reader"]);
+  });
+});
+
+describe("CLICK_SCOPES", () => {
+  it("holds reader only", () => {
+    expect([...CLICK_SCOPES]).toEqual(["reader"]);
+  });
+});
+
+describe("combosOverlap", () => {
+  it("overlaps a whole-area click with its halves", () => {
+    expect(combosOverlap("MouseLeft", "MouseLeft@left")).toBe(true);
+    expect(combosOverlap("MouseLeft@right", "MouseLeft")).toBe(true);
+    expect(combosOverlap("MouseLeft", "MouseLeft")).toBe(true);
+  });
+
+  it("does not overlap across halves, modifiers or buttons", () => {
+    expect(combosOverlap("MouseLeft@left", "MouseLeft@right")).toBe(false);
+    expect(combosOverlap("Ctrl+MouseLeft", "MouseLeft@left")).toBe(false);
+    expect(combosOverlap("MouseLeft", "MouseRight")).toBe(false);
   });
 });
 
@@ -86,6 +123,10 @@ describe("findCollisions", () => {
   it("compares the canonical form", () => {
     expect(findCollisions(resolved, "reader", "s")).toEqual([toggleSpread]);
   });
+
+  it("finds the whole-area click that a half overlaps", () => {
+    expect(findCollisions(resolved, "reader", "MouseLeft@left")).toEqual([nextPage]);
+  });
 });
 
 describe("patches", () => {
@@ -93,13 +134,13 @@ describe("patches", () => {
 
   it("moves atomically when adding a held input", () => {
     expect(addBindingPatch(resolved, nextPage, "S")).toEqual({
-      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "MouseLeft", "S"], toggleSpread: [] },
     });
   });
 
   it("sends null when a collider returns to its default", () => {
     const moved = resolveShortcuts({
-      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "MouseLeft", "S"], toggleSpread: [] },
     });
     expect(addBindingPatch(moved, toggleSpread, "S")).toEqual({
       reader: { toggleSpread: null, nextPage: null },
@@ -112,7 +153,7 @@ describe("patches", () => {
 
   it("removes an input, sending [] when nothing is left", () => {
     expect(removeBindingPatch(resolved, nextPage, "Space")).toEqual({
-      reader: { nextPage: ["PageDown", "ArrowDown"] },
+      reader: { nextPage: ["PageDown", "ArrowDown", "MouseLeft"] },
     });
     expect(removeBindingPatch(resolved, toggleSpread, "S")).toEqual({
       reader: { toggleSpread: [] },
@@ -130,9 +171,35 @@ describe("patches", () => {
     });
   });
 
+  it("replaces a half on the command and takes the other half from its holder", () => {
+    expect(addBindingPatch(bySide, pageLeft, "MouseLeft")).toEqual({
+      reader: { pageLeft: ["ArrowLeft", "MouseLeft"], pageRight: null },
+    });
+    expect(replacedInputs(bySide, pageLeft, "MouseLeft")).toEqual(["MouseLeft@left"]);
+  });
+
+  it("replaces both halves on the command with the whole-area click", () => {
+    const halves = resolveShortcuts({
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "MouseLeft@left", "MouseLeft@right"] },
+    });
+    expect(addBindingPatch(halves, nextPage, "MouseLeft")).toEqual({
+      reader: { nextPage: null },
+    });
+    expect(replacedInputs(halves, nextPage, "MouseLeft")).toEqual([
+      "MouseLeft@left",
+      "MouseLeft@right",
+    ]);
+  });
+
+  it("resets a command, taking back both halves its default click overlaps", () => {
+    expect(resetCommandPatch(bySide, nextPage)).toEqual({
+      reader: { pageLeft: null, pageRight: null, nextPage: null },
+    });
+  });
+
   it("resets a command, taking back a held default", () => {
     const moved = resolveShortcuts({
-      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "S"], toggleSpread: [] },
+      reader: { nextPage: ["Space", "PageDown", "ArrowDown", "MouseLeft", "S"], toggleSpread: [] },
     });
     expect(resetCommandPatch(moved, toggleSpread)).toEqual({
       reader: { toggleSpread: null, nextPage: null },

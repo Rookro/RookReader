@@ -1,3 +1,6 @@
+/** A half of the reading area that a click binding may be limited to. */
+export type ClickZone = "left" | "right";
+
 /** A key or mouse button with its modifiers, as the shortcut notation names them. */
 export interface Combo {
   key: string;
@@ -5,11 +8,20 @@ export interface Combo {
   alt: boolean;
   shift: boolean;
   meta: boolean;
+  /** The half a click is limited to; absent for the whole area and for every other key. */
+  zone?: ClickZone;
 }
 
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 const MOUSE_BUTTONS = ["MouseMiddle", "MouseBack", "MouseForward"];
+
+/** The buttons bound as clicks in the reading area; only these take a `@left` / `@right` zone. */
+export const CLICK_BUTTONS = ["MouseLeft", "MouseRight"] as const;
+
+const isClickButton = (key: string): boolean => (CLICK_BUTTONS as readonly string[]).includes(key);
+
+const isClickZone = (zone: string): zone is ClickZone => zone === "left" || zone === "right";
 
 /** The notation's modifier tokens, in canonical order, with the combo field each one sets. */
 const MODIFIERS = [
@@ -86,12 +98,13 @@ const isBindableKey = (key: string): boolean =>
   (key === "+" || !key.includes("+")) &&
   !/\p{Cc}/u.test(key) &&
   key !== "Unidentified" &&
-  (!key.startsWith("Mouse") || MOUSE_BUTTONS.includes(key)) &&
+  (!key.startsWith("Mouse") || MOUSE_BUTTONS.includes(key) || isClickButton(key)) &&
   !NON_BINDABLE_KEYS.has(key);
 
 /**
  * Parses `"Ctrl+Shift+L"` by the grammar the backend validates: known case-sensitive modifiers
- * without repeats, then exactly one bindable key (`+` itself is allowed).
+ * without repeats, then exactly one bindable key (`+` itself is allowed). A click may end in
+ * `@left` or `@right`.
  *
  * @param notation - A key or button combo as the settings record it.
  * @returns The combo, or null when the notation is not a bindable combo.
@@ -109,12 +122,22 @@ export const parseCombo = (notation: string): Combo | null => {
     combo[modifier.field] = true;
     combo.key = combo.key.slice(modifier.token.length + 1);
   }
+  const button = CLICK_BUTTONS.find((b) => combo.key.startsWith(b));
+  if (button && combo.key !== button) {
+    const zone = combo.key.slice(button.length + 1);
+    if (combo.key[button.length] !== "@" || !isClickZone(zone)) {
+      return null;
+    }
+    combo.key = button;
+    combo.zone = zone;
+  }
   combo.key = normalizeKey(combo.key);
   return isBindableKey(combo.key) ? combo : null;
 };
 
 /**
- * A combo's parts in the canonical order `Ctrl`, `Alt`, `Shift`, `Meta`, then the key.
+ * A combo's parts in the canonical order `Ctrl`, `Alt`, `Shift`, `Meta`, then the key, without
+ * a click's zone.
  *
  * @param combo - The combo to split.
  * @returns The modifier tokens it holds, followed by its key.
@@ -125,12 +148,30 @@ export const comboParts = (combo: Combo): string[] => [
 ];
 
 /**
- * Writes a combo in the canonical order `Ctrl+Alt+Shift+Meta+Key`.
+ * Writes a combo in the canonical order `Ctrl+Alt+Shift+Meta+Key`, then a click's `@zone`.
  *
  * @param combo - The combo to write.
  * @returns Its notation, which {@link parseCombo} reads back.
  */
-export const comboToNotation = (combo: Combo): string => comboParts(combo).join("+");
+export const comboToNotation = (combo: Combo): string =>
+  comboParts(combo).join("+") + (combo.zone ? `@${combo.zone}` : "");
+
+/**
+ * Whether a combo is a left or right click.
+ *
+ * @param combo - The combo to check.
+ * @returns True for `MouseLeft` and `MouseRight`, with any modifiers and zone.
+ */
+export const isClickCombo = (combo: Combo): boolean => isClickButton(combo.key);
+
+/**
+ * Whether a combo is a click without modifiers.
+ *
+ * @param combo - The combo to check.
+ * @returns True for `MouseLeft` and `MouseRight` with no modifier held, in any zone.
+ */
+export const isBareClick = (combo: Combo): boolean =>
+  isClickCombo(combo) && !combo.ctrl && !combo.alt && !combo.shift && !combo.meta;
 
 /**
  * 1 → `MouseMiddle`, 3 → `MouseBack`, 4 → `MouseForward`, otherwise null.
@@ -187,7 +228,7 @@ export const comboOf = (e: KeyboardEvent | MouseEvent): Combo | null => {
 };
 
 /**
- * Exact equality of key and all four modifiers.
+ * Exact equality of key, all four modifiers and zone.
  *
  * @param a - A combo.
  * @param b - Another combo.
@@ -198,4 +239,5 @@ export const sameCombo = (a: Combo, b: Combo): boolean =>
   a.ctrl === b.ctrl &&
   a.alt === b.alt &&
   a.shift === b.shift &&
-  a.meta === b.meta;
+  a.meta === b.meta &&
+  a.zone === b.zone;

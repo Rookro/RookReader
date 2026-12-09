@@ -98,13 +98,4 @@ describe("findClickAction", () => {
     expect(findClickAction("bySide", "right", 0.1)).toBe("previousPage");
     expect(findClickAction("bySide", "right", null)).toBe("previousPage");
   });
-
-  it("leaves the left and right buttons out of the reader's combo bindings", () => {
-    expect(
-      findAction({ key: "MouseLeft", ctrl: false, alt: false, shift: false, meta: false }, READER),
-    ).toBeNull();
-    expect(
-      findAction({ key: "MouseRight", ctrl: false, alt: false, shift: false, meta: false }, READER),
-    ).toBeNull();
-  });
 });
