@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useAppSelector } from "../../store/store";
-import { isClickNotation, parseCombo } from "../BookReader/input/combo";
+import { isClickCombo, parseCombo } from "../BookReader/input/combo";
 import { ariaKeyShortcut, displayCombo } from "./keyDisplay";
 import { selectResolvedShortcuts } from "./selectors";
 import { listOf, type ShortcutRef } from "./shortcuts";
@@ -19,9 +19,10 @@ export const useShortcutHint = (
   const { t } = useTranslation();
   const resolved = useAppSelector(selectResolvedShortcuts);
   const combos = listOf(resolved, ref);
-  const first = combos.find(
-    (notation) => parseCombo(notation) !== null && !isClickNotation(notation),
-  );
+  const first = combos.find((notation) => {
+    const combo = parseCombo(notation);
+    return combo !== null && !isClickCombo(combo);
+  });
   const key = first === undefined ? undefined : displayCombo(first, t);
   return {
     tooltip: (label) => (key ? t("common.shortcut-tooltip", { label, key }) : label),
