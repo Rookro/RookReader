@@ -911,14 +911,21 @@ pub(super) fn apply_shortcuts_patch(
     for (index, row) in rows.iter().enumerate() {
         let colliding = collides_with(row.scope);
         for input in row.effective() {
-            if let Some(other) = rows[..index].iter().find(|other| {
-                colliding.contains(&other.scope)
-                    && other.effective().iter().any(|o| combos_overlap(o, input))
-            }) {
+            if let Some((other, o)) = rows[..index]
+                .iter()
+                .filter(|other| colliding.contains(&other.scope))
+                .find_map(|other| {
+                    other
+                        .effective()
+                        .iter()
+                        .find(|o| combos_overlap(o, input))
+                        .map(|o| (other, o))
+                })
+            {
                 return Err(invalid_patch(format!(
-                    "'{input}' is bound to both '{}' and '{}'",
-                    other.path(),
-                    row.path()
+                    "'{input}' in '{}' overlaps '{o}' in '{}'",
+                    row.path(),
+                    other.path()
                 )));
             }
         }
@@ -1440,7 +1447,7 @@ mod tests {
         assert_rejected_with(
             json!({}),
             json!({ "reader": { "toggleLoupe": ["MouseLeft@left"] } }),
-            "is bound to both",
+            "'MouseLeft@left' in 'shortcuts.reader.toggleLoupe' overlaps 'MouseLeft' in 'shortcuts.reader.nextPage'",
         );
     }
 
