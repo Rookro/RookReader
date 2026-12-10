@@ -62,7 +62,11 @@ export default function BookDeleteDialog({
       onClose={() => onClose("cancelled")}
       disableRestoreFocus={disableRestoreFocus}
     >
-      <DialogTitle>{t("bookshelf.book-deletion.title", { count: books.length })}</DialogTitle>
+      <DialogTitle>
+        {books.length === 1
+          ? t("bookshelf.book-deletion.title")
+          : t("bookshelf.book-deletion.title-multiple", { count: books.length })}
+      </DialogTitle>
 
       <DialogContent>
         <DialogContentText>

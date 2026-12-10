@@ -108,6 +108,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the loupe, when switched on with a keyboard key, appearing where the mouse was the last time the loupe was on, or at the top-left corner, instead of under the mouse. (#466)
 * Fixed browser shortcuts such as `F5` (reload), `Ctrl+P` (print) and `Shift+Esc` (the browser's task manager) working inside the app on Windows. (#470)
 * Fixed a tooltip staying on screen after switching between the reader and the bookshelf, until the mouse moved. (#472)
+* Fixed two bookshelf display problems. (#473)
+  * A series card showed an unnumbered volume on top of its stack instead of the first volume.
+  * In Japanese, the dialog for deleting a single book asked about "1 冊" instead of just asking for confirmation.
 
 ## [2.7.1] - 2026-11-16
 

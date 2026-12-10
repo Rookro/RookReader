@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
 import i18n from "../../../../i18n/config";
 import { createMockBookWithState, createMockCollection } from "../../../../test/factories";
-import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, renderWithProviders, testI18n } from "../../../../test/utils";
 import BookDeleteDialog from "./BookDeleteDialog";
 
 describe("BookDeleteDialog", () => {
@@ -27,9 +27,7 @@ describe("BookDeleteDialog", () => {
 
   it("should render correctly and show book name", () => {
     renderWithProviders(<BookDeleteDialog {...defaultProps} />);
-    expect(
-      screen.getByText(i18n.t("bookshelf.book-deletion.title", { count: 1 })),
-    ).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("bookshelf.book-deletion.title"))).toBeInTheDocument();
     expect(screen.getByText(/Test Book/)).toBeInTheDocument();
   });
 
@@ -123,16 +121,25 @@ describe("BookDeleteDialog", () => {
     expect(api.deleteBooks).not.toHaveBeenCalled();
   });
 
+  it("asks without a count in Japanese when one book is selected", async () => {
+    await testI18n.changeLanguage("ja-JP");
+    try {
+      renderWithProviders(<BookDeleteDialog {...defaultProps} />);
+
+      expect(screen.getByText("本当に削除しますか？")).toBeInTheDocument();
+    } finally {
+      await testI18n.changeLanguage("en-US");
+    }
+  });
+
   it("should use the plural title when several books are selected", () => {
     renderWithProviders(
       <BookDeleteDialog {...defaultProps} books={[mockBook, { ...mockBook, id: 2 }]} />,
     );
 
     expect(
-      screen.getByText(i18n.t("bookshelf.book-deletion.title", { count: 2 })),
+      screen.getByText(i18n.t("bookshelf.book-deletion.title-multiple", { count: 2 })),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(i18n.t("bookshelf.book-deletion.title", { count: 1 })),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("bookshelf.book-deletion.title"))).not.toBeInTheDocument();
   });
 });

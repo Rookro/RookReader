@@ -5,6 +5,7 @@ import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/Au
 import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Series } from "../../../domain/entities";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
+import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
 import CoverImage from "./CoverImage";
@@ -49,7 +50,7 @@ export default function SeriesCard({
 
   // Sort books by seriesOrder to ensure the first volume is on top if possible
   const sortedBooks = useMemo(() => {
-    return [...books].sort((a, b) => (a.seriesOrder ?? 0) - (b.seriesOrder ?? 0));
+    return [...books].sort(sortBySeriesOrder);
   }, [books]);
 
   // Use the first few books for the stack effect
