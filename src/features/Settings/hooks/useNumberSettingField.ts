@@ -9,7 +9,7 @@ import { useSettingsFieldError } from "./useSettingsFieldError";
 /** The props a number setting's spinner takes from {@link useNumberSettingField}. */
 export interface NumberSettingField {
   /** The stored value. */
-  defaultValue: number;
+  value: number;
   /** The smallest valid value. */
   min: number;
   /** The largest valid value. */
@@ -40,5 +40,5 @@ export function useNumberSettingField(path: SettingsFieldPath): NumberSettingFie
   );
 
   const { min, max } = SETTINGS_BOUNDS[path];
-  return { defaultValue: value, min, max, error, helperText, onValueCommitted };
+  return { value, min, max, error, helperText, onValueCommitted };
 }

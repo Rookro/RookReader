@@ -83,7 +83,7 @@ export default function FontSettings() {
           debug(
             `Font size of novel reader changed: ${value ?? defaultSettings.reader.novel.fontSize}`,
           );
-          fontSize.onValueCommitted(value);
+          return fontSize.onValueCommitted(value);
         }}
         inputSx={{ minWidth: "200px" }}
         unit="px"
