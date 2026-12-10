@@ -65,6 +65,19 @@ pub fn setup(app: &App) -> error::Result<()> {
         .unwrap_or_default();
     setup_logger(app, &log_settings)?;
 
+    // Release builds only: development builds keep F12 (DevTools) and F5 (reload). It runs
+    // after the logger so a failure on the main window is logged; the main window already
+    // exists, and the plugin covers the windows opened later.
+    #[cfg(target_os = "windows")]
+    if !cfg!(debug_assertions) {
+        for window in app.webview_windows().values() {
+            crate::browser_keys::disable(window.as_ref());
+        }
+        if let Err(e) = app.handle().plugin(crate::browser_keys::init()) {
+            log::warn!("Could not register the browser-keys plugin: {e}");
+        }
+    }
+
     // E2E only: register the WDIO plugins AFTER our logger has claimed the global `log`
     // logger, so tauri-plugin-wdio's own `set_boxed_logger` fails gracefully instead of
     // blocking ours. Then grant the WDIO ACL permission (the plugins must be registered

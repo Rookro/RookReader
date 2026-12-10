@@ -5,6 +5,8 @@ use tauri_plugin_window_state::StateFlags;
 use tauri_specta::{collect_commands, collect_events, Builder};
 
 mod blocking;
+#[cfg(target_os = "windows")]
+mod browser_keys;
 mod commands;
 mod container;
 pub mod domain;
