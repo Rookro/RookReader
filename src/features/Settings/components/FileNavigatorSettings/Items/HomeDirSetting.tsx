@@ -19,6 +19,11 @@ export default function HomeDirSetting() {
   const dispatch = useAppDispatch();
   const [homeDirPath, setHomeDirPath] = useState<string>(fileNavigatorSettings.homeDirectory);
   const [draft, setDraft] = useState<string>(fileNavigatorSettings.homeDirectory);
+  const [shownHomeDir, setShownHomeDir] = useState(fileNavigatorSettings.homeDirectory);
+  if (fileNavigatorSettings.homeDirectory !== shownHomeDir) {
+    setShownHomeDir(fileNavigatorSettings.homeDirectory);
+    if (fileNavigatorSettings.homeDirectory) setHomeDirPath(fileNavigatorSettings.homeDirectory);
+  }
   const inputRef = useRef<HTMLInputElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: mounted once
