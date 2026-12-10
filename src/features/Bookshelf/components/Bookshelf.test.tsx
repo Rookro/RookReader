@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { type JSX, type ReactNode, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookWithState } from "../../../domain/entities";
+import { ViewShownContext } from "../../../hooks/useViewShown";
 import { createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import * as ReadReducer from "../../BookReader/slice";
@@ -11,6 +12,13 @@ import * as ViewReducer from "../../MainView/slice";
 import * as CollectionReducer from "../slice";
 import * as TagReducer from "../tagSlice";
 import Bookshelf from "./Bookshelf";
+
+/** The bookshelf in a view that is shown or hidden, as `MainView` renders it. */
+const inView = (shown: boolean) => (
+  <ViewShownContext value={shown}>
+    <Bookshelf />
+  </ViewShownContext>
+);
 
 // Allotment as the shared mock has it, but with its latest `onChange` reachable, so a test can
 // lay the panes out again the way Allotment does when it is shown.
@@ -260,7 +268,7 @@ describe("Bookshelf", () => {
   });
 
   it("no listener is attached while the bookshelf is hidden", () => {
-    renderWithProviders(<Bookshelf isActive={false} />, { preloadedState: defaultPreloadedState });
+    renderWithProviders(inView(false), { preloadedState: defaultPreloadedState });
 
     fireEvent.keyDown(document.body, { key: "l" });
 
@@ -319,7 +327,7 @@ describe("Bookshelf", () => {
         .mockReturnValue({ width, height: 600 } as DOMRect);
 
     it("renders no grid while inactive", () => {
-      renderWithProviders(<Bookshelf isActive={false} />, {
+      renderWithProviders(inView(false), {
         preloadedState: defaultPreloadedState,
       });
 
@@ -328,25 +336,25 @@ describe("Bookshelf", () => {
     });
 
     it("mounts the grid when it becomes active", () => {
-      const { rerender } = renderWithProviders(<Bookshelf isActive={false} />, {
+      const { rerender } = renderWithProviders(inView(false), {
         preloadedState: defaultPreloadedState,
       });
 
-      rerender(<Bookshelf isActive={true} />);
+      rerender(inView(true));
 
       expect(screen.getByTestId("book-grid")).toBeInTheDocument();
     });
 
     it("waits for Allotment again when the width changed while hidden", () => {
       layOutAt(1000);
-      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+      const { rerender } = renderWithProviders(inView(true), {
         preloadedState: defaultPreloadedState,
       });
       expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
 
-      rerender(<Bookshelf isActive={false} />);
+      rerender(inView(false));
       layOutAt(1200);
-      rerender(<Bookshelf isActive={true} />);
+      rerender(inView(true));
       expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "false");
 
       act(() => allotment.onChange?.([200, 1000]));
@@ -355,12 +363,12 @@ describe("Bookshelf", () => {
 
     it("does not wait when the width is unchanged", () => {
       layOutAt(1000);
-      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+      const { rerender } = renderWithProviders(inView(true), {
         preloadedState: defaultPreloadedState,
       });
 
-      rerender(<Bookshelf isActive={false} />);
-      rerender(<Bookshelf isActive={true} />);
+      rerender(inView(false));
+      rerender(inView(true));
 
       expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
     });
@@ -368,13 +376,13 @@ describe("Bookshelf", () => {
     // A minimised window, or no layout at all.
     it("does not wait when it measures no width", () => {
       layOutAt(1000);
-      const { rerender } = renderWithProviders(<Bookshelf isActive={true} />, {
+      const { rerender } = renderWithProviders(inView(true), {
         preloadedState: defaultPreloadedState,
       });
 
-      rerender(<Bookshelf isActive={false} />);
+      rerender(inView(false));
       layOutAt(0);
-      rerender(<Bookshelf isActive={true} />);
+      rerender(inView(true));
 
       expect(screen.getByTestId("book-grid")).toHaveAttribute("data-layout-ready", "true");
     });

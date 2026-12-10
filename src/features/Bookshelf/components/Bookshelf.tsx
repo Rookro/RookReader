@@ -3,6 +3,7 @@ import { Allotment } from "allotment";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { BookWithState } from "../../../domain/entities";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
+import { useViewShown } from "../../../hooks/useViewShown";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openBook } from "../../BookReader/slice";
 import { setActiveView } from "../../MainView/slice";
@@ -21,15 +22,13 @@ import MenuList from "./MenuList";
 export interface BookshelfProps {
   /** Sx props for the Bookshelf component */
   sx?: SxProps<Theme>;
-  /**
-   * Whether the bookshelf is on screen. While it is not, the grid is not mounted, so it does
-   * no work; the panes and the menu stay. Defaults to `true`.
-   */
-  isActive?: boolean;
 }
 
 /** Bookshelf component */
-export default function Bookshelf({ sx, isActive = true }: BookshelfProps) {
+export default function Bookshelf({ sx }: BookshelfProps) {
+  // While the bookshelf is hidden, the grid is not mounted, so it does no work; the panes and the
+  // menu stay.
+  const isActive = useViewShown();
   const dispatch = useAppDispatch();
   const selectedCollectionId = useAppSelector((state) => state.collection.selectedId);
   const bookshelfSortOrder = useAppSelector((state) => state.settings.bookshelf.sortOrder);

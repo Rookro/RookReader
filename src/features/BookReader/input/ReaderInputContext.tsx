@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { useViewShown } from "../../../hooks/useViewShown";
 import { useAppSelector } from "../../../store/store";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
@@ -41,7 +42,7 @@ export interface ReaderInputProviderProps {
  * and dispatches every input to the registered reader or the view's common actions.
  */
 export function ReaderInputProvider({ children }: ReaderInputProviderProps): React.JSX.Element {
-  const activeView = useAppSelector((state) => state.view.activeView);
+  const isReaderShown = useViewShown();
   const readerBindings = useAppSelector(selectReaderBindings);
   const sidePaneBindings = useAppSelector(selectSidePaneBindings);
   const direction = useReadingDirection();
@@ -51,10 +52,10 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
 
-  const isKeyboardFocused = useKeyboardFocus(activeView === "reader");
+  const isKeyboardFocused = useKeyboardFocus(isReaderShown);
 
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
-    isReaderActive: activeView === "reader",
+    isReaderActive: isReaderShown,
     direction,
     readerBindings,
     sidePaneBindings,
@@ -73,7 +74,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   useLayoutEffect(() => {
     isLoadingRef.current = isLoading;
     contextRef.current = {
-      isReaderActive: activeView === "reader",
+      isReaderActive: isReaderShown,
       direction,
       readerBindings,
       sidePaneBindings,
@@ -113,7 +114,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   // The reader stays mounted behind the bookshelf, so the listeners are attached only while
   // the reader view is active.
   useEffect(() => {
-    if (activeView !== "reader") {
+    if (!isReaderShown) {
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -144,7 +145,7 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
       window.removeEventListener("mousedown", onMouseDown, true);
       releaseGuard();
     };
-  }, [activeView, dispatchInput]);
+  }, [isReaderShown, dispatchInput]);
 
   const value = useMemo(() => ({ dispatchInput, register }), [dispatchInput, register]);
 

@@ -62,10 +62,7 @@ export default function MainContent({ sx }: MainContentProps) {
         <BookReader sx={{ display: activeView === "reader" ? undefined : "none" }} />
       </ViewShownContext>
       <ViewShownContext value={activeView === "bookshelf"}>
-        <Bookshelf
-          isActive={activeView === "bookshelf"}
-          sx={{ display: activeView === "bookshelf" ? undefined : "none" }}
-        />
+        <Bookshelf sx={{ display: activeView === "bookshelf" ? undefined : "none" }} />
       </ViewShownContext>
       <UpdaterProgressDialog
         isUpdating={isUpdating}

@@ -11,10 +11,12 @@ import NotificationProvider from "../components/ui/Notification/NotificationCont
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
+import { ViewShownContext } from "../hooks/useViewShown";
 import translationEnUs from "../i18n/locales/en-US.json";
 import translationJaJp from "../i18n/locales/ja-JP.json";
 import type { ThunkExtra } from "../store/createCommandThunk";
 import { rootReducer } from "../store/rootReducer";
+import { useAppSelector } from "../store/store";
 import type {
   AppSettings,
   ShortcutScope,
@@ -44,6 +46,20 @@ export type AppStore = ReturnType<typeof createTestStore>;
 interface ExtendedRenderOptions extends Omit<RenderOptions, "queries"> {
   preloadedState?: Partial<RootState>;
   store?: AppStore;
+  /** The view the rendered UI belongs to; it is shown while the store's `activeView` is this view. */
+  view?: "reader" | "bookshelf";
+}
+
+/** Shows `view`'s context while the store's active view is `view`, as `MainView` does. */
+function ViewShownFromStore({
+  view,
+  children,
+}: {
+  view: "reader" | "bookshelf";
+  children: React.ReactNode;
+}): ReactElement {
+  const shown = useAppSelector((state) => state.view.activeView === view);
+  return <ViewShownContext value={shown}>{children}</ViewShownContext>;
 }
 
 export function createBasePreloadedState(): RootState {
@@ -221,17 +237,21 @@ export function mockSettingsCommands(
 export function createTestWrapper({
   preloadedState = {},
   store = createTestStore(preloadedState),
-}: Pick<ExtendedRenderOptions, "preloadedState" | "store"> = {}) {
+  view,
+}: Pick<ExtendedRenderOptions, "preloadedState" | "store" | "view"> = {}) {
   // biome-ignore lint/correctness/noComponentHookFactories: the wrapper closes over the per-test store
   return function Wrapper({ children }: { children: React.ReactNode }): ReactElement {
+    const providers = (
+      <SidePaneFocusProvider tabCount={4}>
+        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+      </SidePaneFocusProvider>
+    );
     return (
       <Provider store={store}>
         <ThemeProvider theme={testTheme}>
           <I18nextProvider i18n={testI18n}>
             <NotificationProvider>
-              <SidePaneFocusProvider tabCount={4}>
-                <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
-              </SidePaneFocusProvider>
+              {view ? <ViewShownFromStore view={view}>{providers}</ViewShownFromStore> : providers}
             </NotificationProvider>
           </I18nextProvider>
         </ThemeProvider>
@@ -245,8 +265,12 @@ export function renderWithProviders(
   {
     preloadedState = {},
     store = createTestStore(preloadedState),
+    view,
     ...renderOptions
   }: ExtendedRenderOptions = {},
 ) {
-  return { store, ...render(ui, { wrapper: createTestWrapper({ store }), ...renderOptions }) };
+  return {
+    store,
+    ...render(ui, { wrapper: createTestWrapper({ store, view }), ...renderOptions }),
+  };
 }

@@ -11,6 +11,7 @@ import {
 import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
+import { useViewShown } from "../../../../hooks/useViewShown";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
@@ -86,7 +87,7 @@ export default function ImageEntriesViewer() {
   const panelRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
-  const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
+  const isReaderShown = useViewShown();
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const panelPointer = usePointerFocusRelease();
   const { isKeyboardInPane, returnToReader } = useSidePaneFocus();

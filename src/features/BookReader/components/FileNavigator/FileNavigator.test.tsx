@@ -255,6 +255,7 @@ describe("FileNavigator", () => {
     );
     const { store } = renderWithProviders(<FileNavigator />, {
       preloadedState: dirWithOpenBook(fiftyFiles(), "/dir/f04.zip"),
+      view: "reader",
     });
 
     act(() => {
