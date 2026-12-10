@@ -26,7 +26,7 @@ describe("useNumberSettingField", () => {
 
   it("gives the stored value and the field's bounds", () => {
     const { result } = renderField();
-    expect(result.current).toMatchObject({ defaultValue: 15, min: 0, max: 10000, error: false });
+    expect(result.current).toMatchObject({ value: 15, min: 0, max: 10000, error: false });
   });
 
   it("saves a committed value at the field's path", async () => {

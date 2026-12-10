@@ -111,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed two bookshelf display problems. (#473)
   * A series card showed an unnumbered volume on top of its stack instead of the first volume.
   * In Japanese, the dialog for deleting a single book asked about "1 冊" instead of just asking for confirmation.
+* Fixed a number field in the settings staying empty after it was cleared, instead of showing the default value it saved. (#474)
 
 ## [2.7.1] - 2026-11-16
 

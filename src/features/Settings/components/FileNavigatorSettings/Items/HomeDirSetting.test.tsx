@@ -11,6 +11,7 @@ import {
   renderWithProviders,
 } from "../../../../../test/utils";
 import { commitPendingEdit } from "../../../pendingEdits";
+import { setSettings } from "../../../slice";
 import HomeDirSetting from "./HomeDirSetting";
 
 describe("HomeDirSetting", () => {
@@ -205,5 +206,24 @@ describe("HomeDirSetting", () => {
       });
       expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
     });
+  });
+
+  it("shows a home directory changed elsewhere", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+    const { store } = renderWithProviders(<HomeDirSetting />, { preloadedState });
+    await screen.findByDisplayValue("/saved/path");
+
+    const settings = store.getState().settings;
+    act(() => {
+      store.dispatch(
+        setSettings({
+          ...settings,
+          fileNavigator: { ...settings.fileNavigator, homeDirectory: "/other/path" },
+        }),
+      );
+    });
+
+    expect(await screen.findByDisplayValue("/other/path")).toBeInTheDocument();
   });
 });

@@ -1,8 +1,35 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/utils";
 import NumberSpinnerSettingItem from "./NumberSpinnerSettingItem";
+
+/** An item whose stored value changes only when the test finishes each save. */
+function SlowStore({
+  saves,
+  committed,
+}: {
+  saves: Array<() => void>;
+  committed: Array<number | null>;
+}) {
+  const [stored, setStored] = useState(100);
+  return (
+    <NumberSpinnerSettingItem
+      primaryText="Test Title"
+      value={stored}
+      onValueCommitted={(value) => {
+        committed.push(value);
+        return new Promise<void>((resolve) => {
+          saves.push(() => {
+            setStored(value ?? 16);
+            resolve();
+          });
+        });
+      }}
+    />
+  );
+}
 
 describe("NumberSpinnerSettingItem", () => {
   it("should render correctly with given texts", () => {
@@ -10,7 +37,7 @@ describe("NumberSpinnerSettingItem", () => {
       <NumberSpinnerSettingItem
         primaryText="Test Title"
         secondaryText="Test Description"
-        defaultValue={10}
+        value={10}
         onValueCommitted={vi.fn()}
       />,
     );
@@ -25,7 +52,7 @@ describe("NumberSpinnerSettingItem", () => {
       <NumberSpinnerSettingItem
         primaryText="Test Title"
         icon={<div data-testid="test-icon" />}
-        defaultValue={10}
+        value={10}
         onValueCommitted={vi.fn()}
       />,
     );
@@ -37,7 +64,7 @@ describe("NumberSpinnerSettingItem", () => {
     renderWithProviders(
       <NumberSpinnerSettingItem
         primaryText="Test Title"
-        defaultValue={10}
+        value={10}
         unit="px"
         onValueCommitted={vi.fn()}
       />,
@@ -50,7 +77,7 @@ describe("NumberSpinnerSettingItem", () => {
     renderWithProviders(
       <NumberSpinnerSettingItem
         primaryText="Test Title"
-        defaultValue={10}
+        value={10}
         error={true}
         helperText="Error message"
         onValueCommitted={vi.fn()}
@@ -64,7 +91,7 @@ describe("NumberSpinnerSettingItem", () => {
     renderWithProviders(
       <NumberSpinnerSettingItem
         primaryText="Test Title"
-        defaultValue={65535}
+        value={65535}
         min={0}
         max={65535}
         onValueCommitted={vi.fn()}
@@ -79,7 +106,7 @@ describe("NumberSpinnerSettingItem", () => {
     renderWithProviders(
       <NumberSpinnerSettingItem
         primaryText="Test Title"
-        defaultValue={0}
+        value={0}
         min={0}
         max={65535}
         onValueCommitted={vi.fn()}
@@ -96,7 +123,7 @@ describe("NumberSpinnerSettingItem", () => {
     renderWithProviders(
       <NumberSpinnerSettingItem
         primaryText="Test Title"
-        defaultValue={100}
+        value={100}
         min={0}
         max={200}
         onValueCommitted={onValueCommitted}
@@ -111,5 +138,68 @@ describe("NumberSpinnerSettingItem", () => {
     // Without allowOutOfRange the value would be clamped to 200; here it passes through so
     // the backend can validate and surface an inline message.
     expect(onValueCommitted.mock.calls.at(-1)?.[0]).toBe(500);
+  });
+
+  it("shows the stored value again when the field is cleared and the value does not change", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <NumberSpinnerSettingItem primaryText="Test Title" value={10} onValueCommitted={vi.fn()} />,
+    );
+
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.tab();
+
+    expect(input).toHaveValue("10");
+  });
+
+  it("follows a stored value changed elsewhere", () => {
+    const element = (value: number) => (
+      <NumberSpinnerSettingItem primaryText="Test Title" value={value} onValueCommitted={vi.fn()} />
+    );
+    const { rerender } = renderWithProviders(element(10));
+
+    rerender(element(20));
+
+    expect(screen.getByRole("textbox")).toHaveValue("20");
+  });
+
+  it("keeps a typed value that was not saved, for its inline error", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <NumberSpinnerSettingItem
+        primaryText="Test Title"
+        value={100}
+        max={200}
+        onValueCommitted={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "500");
+    await user.tab();
+
+    expect(input).toHaveValue("500");
+  });
+
+  it("keeps stepping from its own value while earlier saves are still on their way", async () => {
+    const user = userEvent.setup();
+    const saves: Array<() => void> = [];
+    const committed: Array<number | null> = [];
+    renderWithProviders(<SlowStore saves={saves} committed={committed} />);
+    const input = screen.getByRole("textbox");
+    await user.click(input);
+
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    await act(async () => saves.shift()?.());
+    expect(input).toHaveValue("102");
+
+    await user.keyboard("{ArrowUp}");
+    await act(async () => {
+      while (saves.length > 0) saves.shift()?.();
+    });
+    expect(committed).toEqual([101, 102, 103]);
+    expect(input).toHaveValue("103");
   });
 });
