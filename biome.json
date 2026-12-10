@@ -35,7 +35,13 @@
                 "message": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
               },
               "@mui/material/Tooltip": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
-            }
+            },
+            "patterns": [
+              {
+                "group": ["@mui/material/Tooltip/*"],
+                "message": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
+              }
+            ]
           }
         }
       }
