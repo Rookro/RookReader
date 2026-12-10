@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useViewShown } from "./useViewShown";
 
-/** Props for a MUI `Tooltip` on a list row, from {@link useRowTooltip}. */
+/** Props for the app `Tooltip` on a list row, from {@link useRowTooltip}. */
 export interface RowTooltipProps {
   /** Whether the tooltip is shown. */
   open: boolean;
@@ -23,7 +23,7 @@ export interface RowTooltipProps {
  * it was shown with while it fades out. The tooltip is closed while its view is hidden.
  *
  * @param keyboardActive - Whether the row is the keyboard's active row in a focused list.
- * @returns Props to spread onto the row's MUI `Tooltip`.
+ * @returns Props to spread onto the row's app `Tooltip`.
  */
 export function useRowTooltip(keyboardActive: boolean): RowTooltipProps {
   const shown = useViewShown();

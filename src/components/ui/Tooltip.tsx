@@ -6,6 +6,9 @@ import { useViewShown } from "../../hooks/useViewShown";
  * MUI's `Tooltip`, closed while the view it is in is hidden. A hidden view gets no `mouseleave` or
  * `blur`, so MUI alone would keep its tooltip shown over the other view.
  *
+ * MUI is always controlled here, so its handling of a disabled child does not apply: wrap a child
+ * that can be disabled in a `span`, as MUI recommends.
+ *
  * @param props - MUI's tooltip props.
  */
 export default function Tooltip({ open, onOpen, onClose, slotProps, ...props }: TooltipProps) {
