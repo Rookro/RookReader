@@ -1,6 +1,7 @@
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
-import { ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
+import { ListItem, ListItemButton, ListItemText } from "@mui/material";
 import { type CSSProperties, memo } from "react";
+import Tooltip from "../../../../components/ui/Tooltip";
 import type { DirEntry } from "../../../../domain/entities";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";

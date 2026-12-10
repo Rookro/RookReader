@@ -2,6 +2,7 @@ import { IconButton } from "@mui/material";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
+import { ViewShownContext } from "../../../hooks/useViewShown";
 import { useAppSelector } from "../../../store/store";
 import {
   BY_SIDE_READER_SHORTCUTS,
@@ -37,7 +38,7 @@ const makeActions = () => ({
 const renderReader = (preloadedState: RootState = createBasePreloadedState()) => {
   const actions = makeActions();
   const store = createTestStore(preloadedState);
-  const Wrapper = createTestWrapper({ store });
+  const Wrapper = createTestWrapper({ store, view: "reader" });
   const ui = (readerActions: ReaderActions) => (
     <Wrapper>
       <ReaderInputProvider>
@@ -70,12 +71,14 @@ const withHistory = (historyIndex: number) => {
 function BothViews() {
   const activeView = useAppSelector((state) => state.view.activeView);
   return (
-    <ReaderInputProvider>
-      <TestReader actions={makeActions()} testId="reading-area" />
-      <BookshelfKeyboardProvider isActive={activeView === "bookshelf"}>
-        {null}
-      </BookshelfKeyboardProvider>
-    </ReaderInputProvider>
+    <ViewShownContext value={activeView === "reader"}>
+      <ReaderInputProvider>
+        <TestReader actions={makeActions()} testId="reading-area" />
+        <BookshelfKeyboardProvider isActive={activeView === "bookshelf"}>
+          {null}
+        </BookshelfKeyboardProvider>
+      </ReaderInputProvider>
+    </ViewShownContext>
   );
 }
 

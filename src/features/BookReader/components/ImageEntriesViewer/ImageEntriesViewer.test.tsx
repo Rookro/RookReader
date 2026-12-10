@@ -497,7 +497,10 @@ describe("ImageEntriesViewer", () => {
     );
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.entries = pages(50);
-    const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
+    const { store } = renderWithProviders(<ImageEntriesViewer />, {
+      preloadedState,
+      view: "reader",
+    });
 
     act(() => {
       store.dispatch(setActiveView("bookshelf"));

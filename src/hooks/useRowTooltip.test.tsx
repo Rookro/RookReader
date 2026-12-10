@@ -1,8 +1,9 @@
-import { Tooltip } from "@mui/material";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Tooltip from "../components/ui/Tooltip";
 import { useRowTooltip } from "./useRowTooltip";
+import { ViewShownContext } from "./useViewShown";
 
 /** A row whose tooltip uses the hook. Only the row with the test id `row` has a size. */
 function Row({ keyboardActive, testId = "row" }: { keyboardActive: boolean; testId?: string }) {
@@ -150,5 +151,55 @@ describe("useRowTooltip", () => {
 
     expect(screen.getAllByRole("tooltip")).toHaveLength(1);
     expect(tooltipTransform()).toBe(AT_ROW);
+  });
+
+  it("forgets the hover while its view is hidden and stays closed on return", async () => {
+    const inView = (shown: boolean) => (
+      <ViewShownContext value={shown}>
+        <Row keyboardActive={false} />
+      </ViewShownContext>
+    );
+    const { rerender } = render(inView(true));
+    fireEvent.mouseOver(screen.getByTestId("row"));
+    await screen.findByRole("tooltip");
+
+    rerender(inView(false));
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    rerender(inView(true));
+    await flush();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  describe("while its view is hidden", () => {
+    let shown = true;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ViewShownContext value={shown}>{children}</ViewShownContext>
+    );
+
+    beforeEach(() => {
+      shown = true;
+    });
+
+    it("reports the tooltip closed", () => {
+      shown = false;
+      const { result } = renderHook(() => useRowTooltip(true), { wrapper });
+
+      expect(result.current.open).toBe(false);
+    });
+
+    it("keeps the tooltip at the cursor when the row was hovered and keyboard-active", () => {
+      const { result, rerender } = renderHook(() => useRowTooltip(true), { wrapper });
+      act(() => {
+        result.current.ref(document.createElement("div"));
+        result.current.onOpen();
+      });
+      expect(result.current.slotProps).toBeUndefined();
+
+      shown = false;
+      rerender();
+
+      expect(result.current.slotProps).toBeUndefined();
+    });
   });
 });

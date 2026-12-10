@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useViewShown } from "../../hooks/useViewShown";
 import { useAppSelector } from "../../store/store";
 import type { FileNavigatorCommand } from "../Shortcuts/shortcuts";
 import { useApplySidePane } from "./hooks/useApplySidePane";
@@ -80,7 +81,7 @@ export function SidePaneFocusProvider({
   tabCount,
   children,
 }: SidePaneFocusProviderProps): React.JSX.Element {
-  const activeView = useAppSelector((state) => state.view.activeView);
+  const isReaderShown = useViewShown();
   const { isHidden, tabIndex } = useAppSelector((state) => state.settings.layout.sidePane);
   const applySidePane = useApplySidePane();
 
@@ -189,7 +190,7 @@ export function SidePaneFocusProvider({
   // The reader stays mounted behind the bookshelf, so the listeners are attached only while
   // the reader view is active.
   useEffect(() => {
-    if (activeView !== "reader") {
+    if (!isReaderShown) {
       releaseKeyboard();
       return;
     }
@@ -222,7 +223,7 @@ export function SidePaneFocusProvider({
       window.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("focusin", onFocusIn);
     };
-  }, [activeView, releaseKeyboard, setFlag]);
+  }, [isReaderShown, releaseKeyboard, setFlag]);
 
   const value = useMemo<SidePaneFocusApi>(
     () => ({

@@ -1,7 +1,8 @@
-import { Badge, Box, Card, CardContent, Tooltip } from "@mui/material";
+import { Badge, Box, Card, CardContent } from "@mui/material";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
+import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Series } from "../../../domain/entities";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { useBookshelfActions } from "./BookshelfActionsContext";

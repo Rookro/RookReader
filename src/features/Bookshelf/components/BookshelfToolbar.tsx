@@ -20,7 +20,6 @@ import {
   type SelectChangeEvent,
   Stack,
   Toolbar,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
@@ -37,6 +36,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
+import Tooltip from "../../../components/ui/Tooltip";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { SortOrder } from "../../../types/AppSettings";

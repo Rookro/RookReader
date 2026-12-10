@@ -292,7 +292,7 @@ describe("BookReader", () => {
     it("shows nothing over the reader while the bookshelf is shown", () => {
       const preloadedState = createBasePreloadedState();
       preloadedState.view.activeView = "bookshelf";
-      renderWithProviders(<BookReader />, { preloadedState });
+      renderWithProviders(<BookReader />, { preloadedState, view: "reader" });
 
       act(() => lastHandlers().onDrag?.());
 

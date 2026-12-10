@@ -1,6 +1,7 @@
 import Image from "@mui/icons-material/Image";
-import { ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
+import { ListItem, ListItemButton, ListItemText } from "@mui/material";
 import { type CSSProperties, memo } from "react";
+import Tooltip from "../../../../components/ui/Tooltip";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";

@@ -1,14 +1,6 @@
 import DeleteSweep from "@mui/icons-material/DeleteSweep";
 import Search from "@mui/icons-material/Search";
-import {
-  Box,
-  IconButton,
-  InputAdornment,
-  OutlinedInput,
-  Stack,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Box, IconButton, InputAdornment, OutlinedInput, Stack, Typography } from "@mui/material";
 import { error } from "@tauri-apps/plugin-log";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,10 +12,12 @@ import {
 } from "react-window";
 import ConfirmDialog from "../../../../components/ui/ConfirmDialog";
 import { useContextMenuRegistry } from "../../../../components/ui/ContextMenu/useContextMenuRegistry";
+import Tooltip from "../../../../components/ui/Tooltip";
 import type { BookWithState } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
+import { useViewShown } from "../../../../hooks/useViewShown";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
@@ -102,7 +96,7 @@ export default function HistoryViewer() {
   const panelRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
-  const isReaderShown = useAppSelector((state) => state.view.activeView === "reader");
+  const isReaderShown = useViewShown();
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();

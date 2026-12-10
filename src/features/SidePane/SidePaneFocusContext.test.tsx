@@ -78,7 +78,7 @@ const setup = ({
       />
     </SidePaneFocusProvider>
   );
-  const view = renderWithProviders(ui(focus, ready), { preloadedState });
+  const view = renderWithProviders(ui(focus, ready), { preloadedState, view: "reader" });
   const api = () => {
     if (!apiRef.current) {
       throw new Error("The probe did not render");

@@ -1,7 +1,8 @@
 import Bookmark from "@mui/icons-material/Bookmark";
 import BookmarkBorder from "@mui/icons-material/BookmarkBorder";
-import { IconButton, Tooltip } from "@mui/material";
+import { IconButton } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../components/ui/Tooltip";
 import { useAppSelector } from "../../../store/store";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { selectCurrentBookmark, selectIsBookmarkListReady } from "../bookmarkSlice";

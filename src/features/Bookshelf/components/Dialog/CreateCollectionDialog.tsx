@@ -10,11 +10,11 @@ import {
   Radio,
   RadioGroup,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../../components/ui/Tooltip";
 import { isComposing } from "../../../BookReader/input/guards";
 import { CollectionIcons } from "../CollectionIcons";
 

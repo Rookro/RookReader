@@ -202,6 +202,7 @@ describe("HistoryViewer", () => {
     );
     const { store } = renderWithProviders(<HistoryViewer />, {
       preloadedState: withOpenBook("/b/4.zip"),
+      view: "reader",
     });
 
     act(() => {

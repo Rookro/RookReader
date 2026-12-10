@@ -1,5 +1,6 @@
-import { List, ListItem, ListItemButton, ListItemIcon, ListItemText, Tooltip } from "@mui/material";
+import { List, ListItem, ListItemButton, ListItemIcon, ListItemText } from "@mui/material";
 import { type ReactNode, useCallback, useImperativeHandle, useMemo, useRef } from "react";
+import Tooltip from "../../../components/ui/Tooltip";
 import {
   type ListFocusRequest,
   useListKeyboardNavigation,

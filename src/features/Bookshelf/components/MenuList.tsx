@@ -13,7 +13,6 @@ import {
   ListSubheader,
   MenuItem,
   Stack,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import {
@@ -30,6 +29,7 @@ import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../components/ui/ContextMenu/ContextMenu";
+import Tooltip from "../../../components/ui/Tooltip";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";

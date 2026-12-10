@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
+import { useViewShown } from "../../../hooks/useViewShown";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import SidePanels from "../../SidePane/components/SidePanels";
@@ -45,7 +46,7 @@ export default function BookReader({ sx }: BookReaderProps) {
   const { t } = useTranslation();
   useBookmarkSync();
   useFileNavigatorWatcher();
-  const activeView = useAppSelector((state) => state.view.activeView);
+  const isReaderShown = useViewShown();
   const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
   const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
@@ -78,7 +79,7 @@ export default function BookReader({ sx }: BookReaderProps) {
     },
     [dispatch],
   );
-  const isDragging = useWindowDrop(handleDropped, activeView === "reader");
+  const isDragging = useWindowDrop(handleDropped, isReaderShown);
 
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.

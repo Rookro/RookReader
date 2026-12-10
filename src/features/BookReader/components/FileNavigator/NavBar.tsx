@@ -13,13 +13,13 @@ import {
   Select,
   type SelectChangeEvent,
   Stack,
-  Tooltip,
 } from "@mui/material";
 import { dirname, homeDir } from "@tauri-apps/api/path";
 import { warn } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../../components/ui/Tooltip";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import type { SortOrder } from "../../../../types/AppSettings";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";

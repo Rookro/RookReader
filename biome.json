@@ -24,9 +24,35 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@mui/material": {
+                "importNames": ["Tooltip"],
+                "message": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
+              },
+              "@mui/material/Tooltip": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
+            },
+            "patterns": [
+              {
+                "group": ["@mui/material/Tooltip/*"],
+                "message": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
+              }
+            ]
+          }
+        }
+      }
     }
   },
+  "overrides": [
+    {
+      "includes": ["src/components/ui/Tooltip.tsx"],
+      "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "double"

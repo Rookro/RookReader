@@ -113,7 +113,7 @@ describe("ComicReader", () => {
     it("ignores a key press while the bookshelf view is active", () => {
       const preloadedState = createBasePreloadedState();
       preloadedState.view.activeView = "bookshelf";
-      renderWithProviders(<ProvidedComicReader />, { preloadedState });
+      renderWithProviders(<ProvidedComicReader />, { preloadedState, view: "reader" });
 
       fireEvent.keyDown(document.body, { key: "ArrowLeft" });
 
