@@ -8,7 +8,13 @@ import type {
   ShortcutsPatch,
   SidePaneCommand,
 } from "../../types/AppSettings";
-import { comboToNotation, parseCombo } from "../BookReader/input/combo";
+import {
+  comboToNotation,
+  isBareClick,
+  isClickCombo,
+  parseCombo,
+  sameCombo,
+} from "../BookReader/input/combo";
 
 /** An action that moves through pages. */
 export type PageCommand =
@@ -59,6 +65,9 @@ export const MOUSE_SCOPES: ReadonlySet<ShortcutScope> = new Set<ShortcutScope>([
   "global",
 ]);
 
+/** The scopes that take left and right clicks. */
+export const CLICK_SCOPES: ReadonlySet<ShortcutScope> = new Set<ShortcutScope>(["reader"]);
+
 const SCOPES = Object.keys(DEFAULT_SHORTCUTS) as ShortcutScope[];
 
 const defaultsOf = (ref: ShortcutRef): readonly string[] =>
@@ -80,6 +89,30 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
 const canonical = (notation: string): string => {
   const combo = parseCombo(notation);
   return combo ? comboToNotation(combo) : notation;
+};
+
+/**
+ * Whether two inputs would both match one key or click: they are equal, or they are the same
+ * click with the same modifiers and at least one of them covers the whole area.
+ *
+ * @param a - An input, such as `MouseLeft`.
+ * @param b - Another input, such as `MouseLeft@left`.
+ * @returns True when the inputs overlap.
+ */
+export const combosOverlap = (a: string, b: string): boolean => {
+  const x = parseCombo(a);
+  const y = parseCombo(b);
+  if (!x || !y) {
+    return a === b;
+  }
+  if (sameCombo(x, y)) {
+    return true;
+  }
+  return (
+    isClickCombo(x) &&
+    (x.zone === undefined || y.zone === undefined) &&
+    sameCombo({ ...x, zone: y.zone }, y)
+  );
 };
 
 /**
@@ -115,7 +148,7 @@ export const isDefault = (resolved: ResolvedShortcuts, ref: ShortcutRef): boolea
   sameList(listOf(resolved, ref), defaultsOf(ref));
 
 /**
- * The commands that hold an input and would clash with a binding of `scope`.
+ * The commands that hold an input overlapping `notation` and would clash with a binding of `scope`.
  *
  * @param resolved - The resolved shortcuts.
  * @param scope - The scope the input is to be bound in.
@@ -129,13 +162,12 @@ export const findCollisions = (
   notation: string,
   except?: ShortcutRef,
 ): ShortcutRef[] => {
-  const wanted = canonical(notation);
   return SCOPE_COLLISIONS[scope].flatMap((other) =>
     Object.entries(resolved[other] as Readonly<Record<string, readonly string[]>>)
       .filter(
         ([command, list]) =>
           !(except?.scope === other && except.command === command) &&
-          list.some((held) => canonical(held) === wanted),
+          list.some((held) => combosOverlap(held, notation)),
       )
       .map(([command]) => ({ scope: other, command }) as ShortcutRef),
   );
@@ -163,22 +195,42 @@ const toPatch = (changes: Changes): ShortcutsPatch => {
   return patch as ShortcutsPatch;
 };
 
-// Takes `notation` from every command that holds it in a colliding scope.
+// Takes every input overlapping `notation` from the commands that hold one in a colliding scope.
 const takeFromHolders = (
   changes: Changes,
   resolved: ResolvedShortcuts,
   ref: ShortcutRef,
   notation: string,
 ) => {
-  const wanted = canonical(notation);
   for (const holder of findCollisions(resolved, ref.scope, notation, ref)) {
     const change = stage(changes, resolved, holder);
-    change.list = change.list.filter((held) => canonical(held) !== wanted);
+    change.list = change.list.filter((held) => !combosOverlap(held, notation));
   }
 };
 
 /**
- * The patch that binds an input to a command, taking it from any command that holds it.
+ * The inputs of a command that binding `notation` to it would replace: those overlapping it
+ * without being equal to it, such as both halves of a click being bound to the whole area.
+ *
+ * @param resolved - The resolved shortcuts.
+ * @param ref - The command to bind.
+ * @param notation - The input to add.
+ * @returns The command's inputs that overlap `notation` and are not equal to it.
+ */
+export const replacedInputs = (
+  resolved: ResolvedShortcuts,
+  ref: ShortcutRef,
+  notation: string,
+): string[] => {
+  const wanted = canonical(notation);
+  return listOf(resolved, ref).filter(
+    (held) => canonical(held) !== wanted && combosOverlap(held, wanted),
+  );
+};
+
+/**
+ * The patch that binds an input to a command, taking it from any command that holds an
+ * overlapping input and replacing the command's own overlapping inputs.
  *
  * @param resolved - The resolved shortcuts.
  * @param ref - The command to bind.
@@ -197,7 +249,11 @@ export const addBindingPatch = (
   }
   const changes: Changes = new Map();
   takeFromHolders(changes, resolved, ref, wanted);
-  stage(changes, resolved, ref).list = [...listOf(resolved, ref), wanted];
+  const replaced = replacedInputs(resolved, ref, wanted);
+  stage(changes, resolved, ref).list = [
+    ...listOf(resolved, ref).filter((held) => !replaced.includes(held)),
+    wanted,
+  ];
   return toPatch(changes);
 };
 
@@ -226,8 +282,8 @@ export const removeBindingPatch = (
 };
 
 /**
- * The patch that restores a command's defaults, taking each default input from any command
- * that holds it now.
+ * The patch that restores a command's defaults, taking each default input, and any input
+ * overlapping it, from any command that holds one now.
  *
  * @param resolved - The resolved shortcuts.
  * @param ref - The command to reset.
@@ -249,3 +305,87 @@ export const resetCommandPatch = (
 export const RESET_ALL_PATCH: ShortcutsPatch = Object.fromEntries(
   SCOPES.map((scope) => [scope, null]),
 );
+
+/** A mode of **Click to turn pages**. */
+export type ClickPreset = "anywhere" | "bySide";
+
+/** The unmodified clicks each {@link ClickPreset} binds in `reader`. */
+export const CLICK_PRESETS: Readonly<
+  Record<ClickPreset, Readonly<Partial<Record<CommandOf<"reader">, readonly string[]>>>>
+> = {
+  anywhere: { nextPage: ["MouseLeft"], previousPage: ["MouseRight"] },
+  bySide: {
+    pageLeft: ["MouseLeft@left"],
+    pageRight: ["MouseLeft@right"],
+    previousPage: ["MouseRight"],
+  },
+};
+
+const PRESETS = Object.keys(CLICK_PRESETS) as ClickPreset[];
+
+/**
+ * Whether `value` names a {@link ClickPreset}.
+ *
+ * @param value - The value to check.
+ * @returns `true` for a preset name.
+ */
+export const isClickPreset = (value: unknown): value is ClickPreset =>
+  PRESETS.includes(value as ClickPreset);
+
+const isBareClickInput = (notation: string): boolean => {
+  const combo = parseCombo(notation);
+  return combo !== null && isBareClick(combo);
+};
+
+// Each `command input` pair of an unmodified click.
+const bareClickPairs = (
+  commands: Readonly<Partial<Record<string, readonly string[]>>>,
+): Set<string> =>
+  new Set(
+    Object.entries(commands).flatMap(([command, list = []]) =>
+      list.filter(isBareClickInput).map((notation) => `${command} ${canonical(notation)}`),
+    ),
+  );
+
+/**
+ * The preset the reader's unmodified clicks match, comparing which command holds each click.
+ *
+ * @param resolved - The resolved shortcuts.
+ * @returns The matching preset, or `"custom"` when none matches (including no click at all).
+ */
+export const clickPresetOf = (resolved: ResolvedShortcuts): ClickPreset | "custom" => {
+  const current = bareClickPairs(resolved.reader);
+  return (
+    PRESETS.find((preset) => {
+      const pairs = bareClickPairs(CLICK_PRESETS[preset]);
+      return pairs.size === current.size && [...pairs].every((pair) => current.has(pair));
+    }) ?? "custom"
+  );
+};
+
+/**
+ * The patch that replaces every unmodified click in `reader` with a preset's, keeping keys,
+ * other mouse buttons and modified clicks.
+ *
+ * @param resolved - The resolved shortcuts.
+ * @param preset - The preset to apply.
+ * @returns The patch for every command whose list changes.
+ */
+export const applyClickPresetPatch = (
+  resolved: ResolvedShortcuts,
+  preset: ClickPreset,
+): ShortcutsPatch => {
+  const changes: Changes = new Map();
+  for (const command of Object.keys(resolved.reader) as CommandOf<"reader">[]) {
+    const ref: ShortcutRef = { scope: "reader", command };
+    const current = listOf(resolved, ref);
+    const list = [
+      ...current.filter((notation) => !isBareClickInput(notation)),
+      ...(CLICK_PRESETS[preset][command] ?? []),
+    ];
+    if (!sameList(list, current)) {
+      stage(changes, resolved, ref).list = list;
+    }
+  }
+  return toPatch(changes);
+};

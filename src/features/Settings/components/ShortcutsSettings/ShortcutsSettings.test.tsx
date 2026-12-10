@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../../test/factories";
 import { mockTauri } from "../../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
@@ -80,6 +81,7 @@ describe("ShortcutsSettings", () => {
     expect(within(nextPage).getByRole("button", { name: "Space" })).toBeInTheDocument();
     expect(within(nextPage).getByRole("button", { name: "Page Down" })).toBeInTheDocument();
     expect(within(nextPage).getByRole("button", { name: "↓" })).toBeInTheDocument();
+    expect(within(nextPage).getByRole("button", { name: "Left click" })).toBeInTheDocument();
     expect(within(row("Parent folder (File Navigator)")).getByText("Not set")).toBeInTheDocument();
   });
 
@@ -89,6 +91,9 @@ describe("ShortcutsSettings", () => {
 
     await user.click(within(chip("Next page", "Space")).getByTestId("CancelIcon"));
     await waitFor(() => expect(chip("Next page", "Page Down")).toHaveFocus());
+
+    await user.click(within(chip("Next page", "Left click")).getByTestId("CancelIcon"));
+    await waitFor(() => expect(chip("Next page", "↓")).toHaveFocus());
 
     await user.click(within(chip("Next page", "↓")).getByTestId("CancelIcon"));
     await waitFor(() => expect(chip("Next page", "Page Down")).toHaveFocus());
@@ -148,6 +153,25 @@ describe("ShortcutsSettings", () => {
     expect(setSettingsPatches()).toEqual([
       { shortcuts: { reader: { toggleBookmark: null, nextPage: null } } },
     ]);
+  });
+
+  it("asks before taking both halves back when resetting under By side of the page", async () => {
+    const settings = withShortcuts({ reader: BY_SIDE_READER_SHORTCUTS });
+    mockSettingsCommands(settings);
+    renderTab(settings);
+
+    await user.click(resetButton("Next page"));
+    const dialog = screen.getByRole("dialog", { name: "Reset Next page?" });
+    expect(within(dialog).getByText(/Page turning: Turn page left/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Page turning: Turn page right/)).toBeInTheDocument();
+    expect(setSettingsPatches()).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Reset" }));
+    await waitFor(() =>
+      expect(setSettingsPatches()).toEqual([
+        { shortcuts: { reader: { pageLeft: null, pageRight: null, nextPage: null } } },
+      ]),
+    );
   });
 
   it("resets everything after asking and focuses the first row's +", async () => {

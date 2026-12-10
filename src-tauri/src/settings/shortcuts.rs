@@ -223,6 +223,10 @@ impl ShortcutScope {
     fn takes_mouse(self) -> bool {
         matches!(self, Self::Global | Self::Reader)
     }
+
+    fn takes_clicks(self) -> bool {
+        matches!(self, Self::Reader)
+    }
 }
 
 /// The stored shortcut overrides, one map per scope.
@@ -266,8 +270,14 @@ pub fn default_shortcuts() -> ShortcutSettings {
         reader: bindings(vec![
             (R::PageLeft, vec!["ArrowLeft"]),
             (R::PageRight, vec!["ArrowRight"]),
-            (R::NextPage, vec!["Space", "PageDown", "ArrowDown"]),
-            (R::PreviousPage, vec!["Shift+Space", "PageUp", "ArrowUp"]),
+            (
+                R::NextPage,
+                vec!["Space", "PageDown", "ArrowDown", "MouseLeft"],
+            ),
+            (
+                R::PreviousPage,
+                vec!["Shift+Space", "PageUp", "ArrowUp", "MouseRight"],
+            ),
             (R::FirstPage, vec!["Home"]),
             (R::LastPage, vec!["End"]),
             (R::ToggleSpread, vec!["S"]),
@@ -334,6 +344,11 @@ pub fn collides_with(scope: ShortcutScope) -> &'static [ShortcutScope] {
 const MODIFIERS: [&str; 4] = ["Ctrl", "Alt", "Shift", "Meta"];
 
 const MOUSE_BUTTONS: [&str; 3] = ["MouseMiddle", "MouseBack", "MouseForward"];
+
+/// The buttons bound as clicks in the reading area; only these take a `@left` / `@right` zone.
+const CLICK_BUTTONS: [&str; 2] = ["MouseLeft", "MouseRight"];
+
+const CLICK_ZONES: [&str; 2] = ["left", "right"];
 
 /// Keys that never form a shortcut: modifiers, locks, and the IME and composition keys.
 const NON_BINDABLE_KEYS: &[&str] = &[
@@ -413,17 +428,46 @@ fn join_combo(held: [bool; 4], key: &str) -> String {
         .join("+")
 }
 
+/// Splits a click's key into its button and zone. Any other key comes back whole, without a
+/// zone; `None` means a key that starts with a click button but is not one.
+fn split_zone(key: &str) -> Option<(&str, Option<&str>)> {
+    let Some(button) = CLICK_BUTTONS.into_iter().find(|b| key.starts_with(b)) else {
+        return Some((key, None));
+    };
+    match &key[button.len()..] {
+        "" => Some((button, None)),
+        rest => {
+            let zone = rest.strip_prefix('@')?;
+            CLICK_ZONES.contains(&zone).then_some((button, Some(zone)))
+        }
+    }
+}
+
+/// The modifiers, button and zone of a click combo, or `None` for any other combo.
+fn split_click(combo: &str) -> Option<([bool; 4], &str, Option<&str>)> {
+    let (held, key) = split_combo(combo)?;
+    let (button, zone) = split_zone(key)?;
+    CLICK_BUTTONS
+        .contains(&button)
+        .then_some((held, button, zone))
+}
+
 fn is_bindable_key(key: &str) -> bool {
+    let Some((key, _)) = split_zone(key) else {
+        return false;
+    };
     !key.is_empty()
         && (key == "+" || !key.contains('+'))
         && !key.chars().any(char::is_control)
         && key != "Unidentified"
-        && (!key.starts_with("Mouse") || MOUSE_BUTTONS.contains(&key))
+        && (!key.starts_with("Mouse")
+            || MOUSE_BUTTONS.contains(&key)
+            || CLICK_BUTTONS.contains(&key))
         && !NON_BINDABLE_KEYS.contains(&key)
 }
 
 /// Brings a combo to the notation `combo.ts` writes: `Ctrl+Alt+Shift+Meta+Key`, with `" "`
-/// as `Space` and a single ASCII letter upper-cased.
+/// as `Space`, a single ASCII letter upper-cased, and a click's `@left` / `@right` kept.
 ///
 /// # Arguments
 ///
@@ -453,6 +497,33 @@ pub fn canonicalize_combo(combo: &str) -> Option<String> {
 /// `true` when its key is `MouseMiddle`, `MouseBack` or `MouseForward`.
 pub fn is_mouse_combo(combo: &str) -> bool {
     split_combo(combo).is_some_and(|(_, key)| MOUSE_BUTTONS.contains(&key))
+}
+
+/// Whether a canonical combo is a left or right click, with or without modifiers and zone.
+///
+/// # Arguments
+///
+/// * `combo` - A canonical combo.
+///
+/// # Returns
+///
+/// `true` when its key is `MouseLeft` or `MouseRight`, with or without `@left` / `@right`.
+pub fn is_click_combo(combo: &str) -> bool {
+    split_click(combo).is_some()
+}
+
+/// Whether two canonical combos would both match one input: they are equal, or they are the
+/// same click with the same modifiers and at least one of them covers the whole area.
+fn combos_overlap(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    match (split_click(a), split_click(b)) {
+        (Some((held_a, button_a, zone_a)), Some((held_b, button_b, zone_b))) => {
+            held_a == held_b && button_a == button_b && (zone_a.is_none() || zone_b.is_none())
+        }
+        _ => false,
+    }
 }
 
 /// One command's default and stored override, with the scope erased so every scope goes
@@ -584,7 +655,8 @@ fn drop_default_equal_overrides(rows: &mut [Row]) -> Vec<String> {
 }
 
 /// Reads the stored overrides into `rows`, dropping unknown scopes and commands, values that
-/// are not lists, and combos that are invalid or not allowed in their scope.
+/// are not lists, combos that are invalid or not allowed in their scope, and combos that
+/// overlap an earlier one of the same command.
 fn read_stored_overrides(rows: &mut [Row], stored: &Map<String, Value>) {
     for (scope_key, commands) in stored {
         let Some(scope) = ShortcutScope::from_key(scope_key) else {
@@ -610,7 +682,10 @@ fn read_stored_overrides(rows: &mut [Row], stored: &Map<String, Value>) {
                 .filter_map(Value::as_str)
                 .filter_map(canonicalize_combo)
             {
-                if (scope.takes_mouse() || !is_mouse_combo(&combo)) && !kept.contains(&combo) {
+                if (scope.takes_mouse() || !is_mouse_combo(&combo))
+                    && (scope.takes_clicks() || !is_click_combo(&combo))
+                    && !kept.iter().any(|k| combos_overlap(k, &combo))
+                {
                     kept.push(combo);
                 }
             }
@@ -697,9 +772,12 @@ fn migrate_loupe_key(root: &mut Map<String, Value>, rows: &mut [Row]) {
 
 /// The canonical form of a toggle key the old loupe setting stored, or `None` when it cannot
 /// be carried over. The old capture upper-cased every single character; with Shift held, the
-/// upper-case key is what the runtime reads.
+/// upper-case key is what the runtime reads. It never recorded a click.
 fn legacy_combo(old: &str) -> Option<String> {
     let combo = canonicalize_combo(old)?;
+    if is_click_combo(&combo) {
+        return None;
+    }
     let (held, key) = split_combo(&combo)?;
     // What `ß` became.
     if key == "SS" {
@@ -715,8 +793,8 @@ fn legacy_combo(old: &str) -> Option<String> {
     }
 }
 
-/// Drops each input that a colliding scope already owns, visiting overrides before untouched
-/// defaults, each in healing order. A command left with nothing becomes `[]`.
+/// Drops each input that overlaps one a colliding scope already owns, visiting overrides
+/// before untouched defaults, each in healing order. A command left with nothing becomes `[]`.
 fn drop_colliding_inputs(rows: &mut [Row]) {
     let mut owned: Vec<(ShortcutScope, String)> = Vec::new();
     for overridden in [true, false] {
@@ -727,9 +805,9 @@ fn drop_colliding_inputs(rows: &mut [Row]) {
             let colliding = collides_with(row.scope);
             let (kept, lost): (Vec<String>, Vec<String>) =
                 row.effective().iter().cloned().partition(|input| {
-                    !owned
-                        .iter()
-                        .any(|(scope, owned)| colliding.contains(scope) && owned == input)
+                    !owned.iter().any(|(scope, owned)| {
+                        colliding.contains(scope) && combos_overlap(owned, input)
+                    })
                 });
             if !lost.is_empty() {
                 log::warn!(
@@ -765,8 +843,9 @@ fn invalid_patch(reason: impl Display) -> Error {
 /// # Errors
 ///
 /// Returns `Error::Settings` for an unknown scope or command, a value of the wrong shape, a
-/// malformed combo, a combo repeated within a command, a mouse button in a scope that does
-/// not take one, or an input bound in two colliding scopes.
+/// malformed combo, a combo that repeats or overlaps another within a command, a mouse button
+/// or a click in a scope that does not take one, or overlapping inputs bound in two colliding
+/// scopes.
 pub(super) fn apply_shortcuts_patch(
     current: &ShortcutSettings,
     patch: Value,
@@ -819,22 +898,34 @@ pub(super) fn apply_shortcuts_patch(
             if !scope.takes_mouse() && is_mouse_combo(combo) {
                 return Err(invalid_patch(format!("'{path}' takes no mouse button")));
             }
+            if !scope.takes_clicks() && is_click_combo(combo) {
+                return Err(invalid_patch(format!("'{path}' takes no click")));
+            }
         }
-        if (1..combos.len()).any(|i| combos[..i].contains(&combos[i])) {
-            return Err(invalid_patch(format!("'{path}' repeats a shortcut")));
+        if (1..combos.len()).any(|i| combos[..i].iter().any(|c| combos_overlap(c, &combos[i]))) {
+            return Err(invalid_patch(format!(
+                "'{path}' repeats or overlaps a shortcut"
+            )));
         }
     }
     for (index, row) in rows.iter().enumerate() {
         let colliding = collides_with(row.scope);
         for input in row.effective() {
-            if let Some(other) = rows[..index]
+            if let Some((other, o)) = rows[..index]
                 .iter()
-                .find(|other| colliding.contains(&other.scope) && other.effective().contains(input))
+                .filter(|other| colliding.contains(&other.scope))
+                .find_map(|other| {
+                    other
+                        .effective()
+                        .iter()
+                        .find(|o| combos_overlap(o, input))
+                        .map(|o| (other, o))
+                })
             {
                 return Err(invalid_patch(format!(
-                    "'{input}' is bound to both '{}' and '{}'",
-                    other.path(),
-                    row.path()
+                    "'{input}' in '{}' overlaps '{o}' in '{}'",
+                    row.path(),
+                    other.path()
                 )));
             }
         }
@@ -898,6 +989,15 @@ mod tests {
         );
     }
 
+    /// Asserts that `patch_value` is rejected with an error naming `reason`.
+    fn assert_rejected_with(current: Value, patch_value: Value, reason: &str) {
+        let result = patch(current, patch_value.clone());
+        assert!(
+            matches!(&result, Err(Error::Settings(message)) if message.contains(reason)),
+            "{patch_value} gave {result:?}"
+        );
+    }
+
     // ---- canonicalize_combo ----
 
     #[test]
@@ -924,6 +1024,20 @@ mod tests {
         }
         let first_key = invalid.iter().position(|c| c == "Control").unwrap();
         assert_eq!(NON_BINDABLE_KEYS, &invalid[first_key..]);
+    }
+
+    #[test]
+    fn combos_overlap_whole_and_half() {
+        assert!(combos_overlap("MouseLeft", "MouseLeft@left"));
+        assert!(combos_overlap("MouseLeft@right", "MouseLeft"));
+        assert!(combos_overlap("MouseLeft", "MouseLeft"));
+    }
+
+    #[test]
+    fn combos_overlap_not_across_halves_modifiers_or_buttons() {
+        assert!(!combos_overlap("MouseLeft@left", "MouseLeft@right"));
+        assert!(!combos_overlap("Ctrl+MouseLeft", "MouseLeft@left"));
+        assert!(!combos_overlap("MouseLeft", "MouseRight"));
     }
 
     // ---- defaults ----
@@ -956,8 +1070,8 @@ mod tests {
                 "reader": {
                     "pageLeft": ["ArrowLeft"],
                     "pageRight": ["ArrowRight"],
-                    "nextPage": ["Space", "PageDown", "ArrowDown"],
-                    "previousPage": ["Shift+Space", "PageUp", "ArrowUp"],
+                    "nextPage": ["Space", "PageDown", "ArrowDown", "MouseLeft"],
+                    "previousPage": ["Shift+Space", "PageUp", "ArrowUp", "MouseRight"],
                     "firstPage": ["Home"],
                     "lastPage": ["End"],
                     "toggleSpread": ["S"],
@@ -1057,6 +1171,47 @@ mod tests {
     }
 
     #[test]
+    fn heal_drops_overlap_within_command() {
+        let healed = heal(json!({
+            "reader": { "nextPage": ["Space", "MouseLeft", "MouseLeft@left"] }
+        }));
+        assert_eq!(
+            healed["reader"],
+            json!({ "nextPage": ["Space", "MouseLeft"] })
+        );
+        let current: ShortcutSettings = serde_json::from_value(healed).unwrap();
+        assert!(apply_shortcuts_patch(
+            &current,
+            json!({ "bookshelf": { "focusSearch": ["Ctrl+K"] } })
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn heal_drops_click_in_global() {
+        let healed = heal(json!({ "global": { "openSettings": ["MouseLeft"] } }));
+        assert_eq!(healed, no_overrides());
+        let current: ShortcutSettings = serde_json::from_value(healed).unwrap();
+        assert!(apply_shortcuts_patch(
+            &current,
+            json!({ "bookshelf": { "focusSearch": ["Ctrl+K"] } })
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn heal_half_override_takes_whole_click_from_default() {
+        let healed = heal(json!({ "reader": { "pageLeft": ["ArrowLeft", "MouseLeft@left"] } }));
+        assert_eq!(
+            healed["reader"],
+            json!({
+                "pageLeft": ["ArrowLeft", "MouseLeft@left"],
+                "nextPage": ["Space", "PageDown", "ArrowDown"],
+            })
+        );
+    }
+
+    #[test]
     fn heal_canonicalises_and_dedups() {
         let healed = heal(json!({ "reader": { "nextPage": ["j", "J", "ctrl+a"] } }));
         assert_eq!(healed["reader"], json!({ "nextPage": ["J"] }));
@@ -1119,13 +1274,17 @@ mod tests {
 
     #[test]
     fn heal_drops_default_equal_override() {
-        let healed = heal(json!({ "reader": { "nextPage": ["Space", "PageDown", "ArrowDown"] } }));
+        let healed = heal(json!({
+            "reader": { "nextPage": ["Space", "PageDown", "ArrowDown", "MouseLeft"] }
+        }));
         assert_eq!(healed["reader"], json!({}));
 
-        let healed = heal(json!({ "reader": { "nextPage": ["PageDown", "Space", "ArrowDown"] } }));
+        let healed = heal(json!({
+            "reader": { "nextPage": ["PageDown", "Space", "ArrowDown", "MouseLeft"] }
+        }));
         assert_eq!(
             healed["reader"],
-            json!({ "nextPage": ["PageDown", "Space", "ArrowDown"] })
+            json!({ "nextPage": ["PageDown", "Space", "ArrowDown", "MouseLeft"] })
         );
     }
 
@@ -1155,7 +1314,7 @@ mod tests {
         let healed = migrate(json!("Space"), json!({}));
         assert_eq!(
             healed["reader"],
-            json!({ "toggleLoupe": ["Space"], "nextPage": ["PageDown", "ArrowDown"] })
+            json!({ "toggleLoupe": ["Space"], "nextPage": ["PageDown", "ArrowDown", "MouseLeft"] })
         );
     }
 
@@ -1202,6 +1361,11 @@ mod tests {
     fn migrate_loupe_non_ascii_upper_with_shift_kept() {
         let healed = migrate(json!("Shift+Ü"), json!({}));
         assert_eq!(healed["reader"], json!({ "toggleLoupe": ["Shift+Ü"] }));
+    }
+
+    #[test]
+    fn legacy_combo_rejects_click() {
+        assert_eq!(legacy_combo("MouseLeft"), None);
     }
 
     #[test]
@@ -1266,6 +1430,33 @@ mod tests {
         assert_rejected(
             json!({}),
             json!({ "bookshelf": { "focusSearch": ["MouseBack"] } }),
+        );
+    }
+
+    #[test]
+    fn patch_rejects_click_in_global() {
+        assert_rejected_with(
+            json!({}),
+            json!({ "global": { "openSettings": ["MouseRight"] } }),
+            "takes no click",
+        );
+    }
+
+    #[test]
+    fn patch_rejects_overlap_across_commands() {
+        assert_rejected_with(
+            json!({}),
+            json!({ "reader": { "toggleLoupe": ["MouseLeft@left"] } }),
+            "'MouseLeft@left' in 'shortcuts.reader.toggleLoupe' overlaps 'MouseLeft' in 'shortcuts.reader.nextPage'",
+        );
+    }
+
+    #[test]
+    fn patch_rejects_overlap_within_command() {
+        assert_rejected_with(
+            json!({ "reader": { "previousPage": ["Shift+Space", "PageUp", "ArrowUp"] } }),
+            json!({ "reader": { "toggleLoupe": ["MouseRight@left", "MouseRight"] } }),
+            "repeats or overlaps",
         );
     }
 
@@ -1337,9 +1528,30 @@ mod tests {
     fn patch_drops_default_equal() {
         let patched = patch(
             json!({ "reader": { "nextPage": ["J"] } }),
-            json!({ "reader": { "nextPage": ["Space", "PageDown", "ArrowDown"] } }),
+            json!({ "reader": { "nextPage": ["Space", "PageDown", "ArrowDown", "MouseLeft"] } }),
         )
         .unwrap();
         assert_eq!(patched, no_overrides());
+    }
+
+    #[test]
+    fn patch_switches_click_presets_beside_a_modified_click() {
+        let by_side = json!({ "reader": {
+            "pageLeft": ["ArrowLeft", "MouseLeft@left"],
+            "pageRight": ["ArrowRight", "MouseLeft@right"],
+            "nextPage": ["Space", "PageDown", "ArrowDown"],
+        } });
+        let anywhere =
+            json!({ "reader": { "pageLeft": null, "pageRight": null, "nextPage": null } });
+        let loupe = json!(["MouseMiddle", "Ctrl+MouseLeft"]);
+
+        let patched = patch(
+            json!({ "reader": { "toggleLoupe": loupe.clone() } }),
+            by_side.clone(),
+        )
+        .unwrap();
+        let patched = patch(patched, anywhere).unwrap();
+        assert_eq!(patched["reader"], json!({ "toggleLoupe": loupe }));
+        patch(patched, by_side).unwrap();
     }
 }

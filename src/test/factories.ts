@@ -8,6 +8,14 @@ import type {
   Tag,
 } from "../domain/entities";
 import type { BookshelfActions } from "../features/Bookshelf/components/BookshelfActionsContext";
+import type { ShortcutSettings } from "../types/AppSettings";
+
+/** The reader overrides of **Click to turn pages: By side of the page**, with the other defaults. */
+export const BY_SIDE_READER_SHORTCUTS: ShortcutSettings["reader"] = {
+  pageLeft: ["ArrowLeft", "MouseLeft@left"],
+  pageRight: ["ArrowRight", "MouseLeft@right"],
+  nextPage: ["Space", "PageDown", "ArrowDown"],
+};
 
 /**
  * Creates a mock BookWithState object for testing.

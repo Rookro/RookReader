@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * While you drag, the window shows what a drop will do: open the book in the reader, or add the books to the collection it names.
   * While a series is open, dropped books are also added to that series.
   * After books are added, from the bookshelf or the **Add books** dialog, a notification tells how many were added and why any could not be.
-* A left-click can turn pages towards the side of the page you click. Choose **Click to turn pages → By side of the page** in **Settings → Reader**; the default is unchanged. (#419)
+* A left-click can turn pages towards the side of the page you click. Choose **Click to turn pages → By side of the page** in **Settings → Reader**; the default is unchanged. (#419, #469)
   * In EPUB books, clicks on the margins around the text turn pages too.
 * The bookshelf can be used from the keyboard to pick another book. (#458)
   * `L` switches between the reader and the bookshelf. Back on the bookshelf, the book you left is focused, or the book you are reading if it changed.
@@ -58,13 +58,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and the arrow keys in the tab list show the tab they move to.
   * `Esc` or `Ctrl+W` closes the window. `Esc` first closes an open drop-down, and saves a box you changed before closing on the next press.
   * Screen readers announce which tab each settings page belongs to.
-* Keyboard shortcuts can be changed in the new **Shortcuts** tab of the settings window. (#467, #468)
+* Keyboard shortcuts can be changed in the new **Shortcuts** tab of the settings window. (#467, #468, #469)
   * Each command of the reader, the side pane, the bookshelf and the settings window can have several keys, and the reader's and the shared commands can also use the middle, back and forward mouse buttons. Add them by pressing them; remove them, and reset them per command or all at once.
   * A key already used elsewhere is shown with its command and can be moved.
   * The loupe's toggle key moved from **Settings → Reader** to this tab, and your choice is carried over.
   * `F6` / `Shift+F6` now move between areas in the reader, the side pane and the bookshelf alike.
   * New commands for the File Navigator, with no key by default: parent folder, home, back, forward, refresh and go to the path box.
   * The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the shortcut of their command, and follow your changes.
+  * Left and right clicks in the reading area can be changed too, with modifier keys and an optional left or right half; **Click to turn pages** sets them.
+  * The `Menu` key and `Shift+F10` no longer turn back a page.
 
 ### Changed
 

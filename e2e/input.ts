@@ -24,8 +24,10 @@ export type NavigationKey = "ArrowLeft" | "ArrowRight";
 /**
  * Right-clicks the target. In the reader this moves the page back.
  *
- * PROVIDER-WORKAROUND — emulates the browser's `contextmenu` event. When the provider
- * synthesizes right-click, replace the body with:
+ * PROVIDER-WORKAROUND — emulates the browser's right-button `mousedown` and `contextmenu`
+ * events: the reader counts a `contextmenu` as a right click only after a right-button press,
+ * so that the Menu key does not turn the page. When the provider synthesizes right-click,
+ * replace the body with:
  *   const element = $(selector);
  *   await element.waitForDisplayed();
  *   await element.click({ button: "right" });
@@ -33,9 +35,13 @@ export type NavigationKey = "ArrowLeft" | "ArrowRight";
 export async function rightClick(selector: string): Promise<void> {
   await $(selector).waitForDisplayed();
   await browser.execute((sel: string) => {
-    document
-      .querySelector(sel)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    const el = document.querySelector(sel);
+    el?.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2, buttons: 2 }),
+    );
+    el?.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+    );
   }, selector);
 }
 

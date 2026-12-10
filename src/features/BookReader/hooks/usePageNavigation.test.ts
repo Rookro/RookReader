@@ -40,41 +40,73 @@ describe("usePageNavigation", () => {
     wheelGesture.reset();
   });
 
-  // Verify that onMoveForward is called on click
-  it("should call onMoveForward when clicked", () => {
+  const click = (init: MouseEventInit = {}) =>
+    new MouseEvent("click", { cancelable: true, ...init });
+  const contextmenu = (init: MouseEventInit = {}) =>
+    new MouseEvent("contextmenu", { cancelable: true, ...init });
+  const pressRight = () => window.dispatchEvent(new MouseEvent("mousedown", { button: 2 }));
+  /** Lets the hook's tracker on `window` see the `contextmenu`, as it does before the handler. */
+  const openMenu = (event: MouseEvent) => window.dispatchEvent(event);
+
+  it("turns forward on a click", () => {
     const { result } = renderNavigation();
-    result.current.handleClicked({} as MouseEvent);
+    result.current.handleClicked(click());
     expect(onMoveForward).toHaveBeenCalledWith();
   });
 
   it("hands a click to the dispatcher at the event's position", () => {
     const { result } = renderNavigation();
-    result.current.handleClicked({ clientX: 5, clientY: 6 } as MouseEvent);
+    const event = click({ clientX: 5, clientY: 6 });
+    result.current.handleClicked(event);
     expect(dispatchReaderInput).toHaveBeenCalledWith(
-      { kind: "click", button: "left", at: { clientX: 5, clientY: 6 } },
+      { kind: "click", button: "left", event, at: { clientX: 5, clientY: 6 } },
       expect.anything(),
     );
   });
 
   it("hands a click to the dispatcher at the given position", () => {
     const { result } = renderNavigation();
-    result.current.handleClicked({ clientX: 5, clientY: 6 } as MouseEvent, {
-      clientX: 70,
-      clientY: 1,
-    });
+    const event = click({ clientX: 5, clientY: 6 });
+    result.current.handleClicked(event, { clientX: 70, clientY: 1 });
     expect(dispatchReaderInput).toHaveBeenCalledWith(
-      { kind: "click", button: "left", at: { clientX: 70, clientY: 1 } },
+      { kind: "click", button: "left", event, at: { clientX: 70, clientY: 1 } },
       expect.anything(),
     );
   });
 
-  // Verify that onMoveBack is called and default behavior is prevented when context menu is triggered
-  it("should call onMoveBack and preventDefault when context menu is triggered", () => {
+  it("goes back on a right click and prevents the context menu", () => {
     const { result } = renderNavigation();
-    const mockEvent = { preventDefault: vi.fn() } as unknown as MouseEvent;
-    result.current.handleContextMenu(mockEvent);
-    expect(onMoveBack).toHaveBeenCalled();
-    expect(mockEvent.preventDefault).toHaveBeenCalled();
+    pressRight();
+    const event = contextmenu({ button: 2, clientX: 5, clientY: 6 });
+    openMenu(event);
+    result.current.handleContextMenu(event);
+    expect(dispatchReaderInput).toHaveBeenCalledWith(
+      { kind: "click", button: "right", event, at: { clientX: 5, clientY: 6 } },
+      expect.anything(),
+    );
+    expect(onMoveBack).toHaveBeenCalledWith();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    { name: "a context menu without the right button", button: 0, key: false },
+    { name: "the Menu key after a right press (WebKitGTK)", button: 2, key: true },
+  ])("turns nothing on $name, and still prevents the context menu", ({ button, key }) => {
+    const { result } = renderNavigation();
+    pressRight();
+    if (key) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu" }));
+    }
+    const event = contextmenu({ button });
+    openMenu(event);
+    result.current.handleContextMenu(event);
+    // The Menu key itself reaches the dispatcher from the window, as a key.
+    expect(dispatchReaderInput).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "click" }),
+      expect.anything(),
+    );
+    expect(onMoveBack).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
   });
 
   const wheel = (s: Record<string, unknown>) =>

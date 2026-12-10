@@ -3,7 +3,11 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { useAppSelector } from "../../../store/store";
-import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
+import {
+  BY_SIDE_READER_SHORTCUTS,
+  createMockBookmark,
+  createMockBookWithState,
+} from "../../../test/factories";
 import { createReaderActionSpies, TestReader } from "../../../test/readerInput";
 import {
   createBasePreloadedState,
@@ -531,12 +535,14 @@ const ClickProbe = () => {
 };
 
 describe("ReaderInputProvider: clicks", () => {
-  /** A novel read in `direction` with the given click mode, in a 100px-wide reading area. */
-  const renderClicks = (clickToTurnPages: "anywhere" | "bySide", direction: "ltr" | "rtl") => {
+  /** A novel read in `direction` with the default or "By side" clicks, in a 100px-wide reading area. */
+  const renderClicks = (clicks: "anywhere" | "bySide", direction: "ltr" | "rtl") => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.isNovel = true;
     preloadedState.reader.novelDirection = direction;
-    preloadedState.settings.reader.clickToTurnPages = clickToTurnPages;
+    if (clicks === "bySide") {
+      preloadedState.settings.shortcuts.reader = BY_SIDE_READER_SHORTCUTS;
+    }
     const actions = makeActions();
     const store = createTestStore(preloadedState);
     const Wrapper = createTestWrapper({ store });
@@ -557,7 +563,12 @@ describe("ReaderInputProvider: clicks", () => {
 
   const clickAt = (clientX: number, button: "left" | "right" = "left") => {
     act(() => {
-      dispatchInput({ kind: "click", button, at: { clientX, clientY: 0 } });
+      dispatchInput({
+        kind: "click",
+        button,
+        event: new MouseEvent(button === "left" ? "click" : "contextmenu", { cancelable: true }),
+        at: { clientX, clientY: 0 },
+      });
     });
   };
 
@@ -585,7 +596,7 @@ describe("ReaderInputProvider: clicks", () => {
     expect(actions.nextPage).not.toHaveBeenCalled();
   });
 
-  it("applies a mode changed while reading", async () => {
+  it("applies click bindings changed while reading", async () => {
     mockSettingsCommands();
     const { actions, store } = renderClicks("anywhere", "rtl");
 
@@ -594,7 +605,7 @@ describe("ReaderInputProvider: clicks", () => {
 
     await act(async () => {
       await store.dispatch(
-        updateSettings({ key: "reader", value: { clickToTurnPages: "bySide" } }),
+        updateSettings({ key: "shortcuts", value: { reader: BY_SIDE_READER_SHORTCUTS } }),
       );
     });
     clickAt(80);

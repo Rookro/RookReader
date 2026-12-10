@@ -13,6 +13,7 @@ import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
+import { trackRightClicks } from "../input/rightClick";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { holdWheelGesture } from "../utils/wheelGesture";
@@ -302,7 +303,12 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
             ? { clientX: rect.left + ev.clientX, clientY: rect.top + ev.clientY }
             : undefined;
         };
+        const rightClicks = trackRightClicks(doc);
         doc.addEventListener("click", (ev: MouseEvent) => {
+          // A click that ends a text selection does not turn the page.
+          if (doc.defaultView?.getSelection?.()?.isCollapsed === false) {
+            return;
+          }
           // Ignore click events on links.
           const target = ev.target as HTMLElement;
           if (target.closest("a")) {
@@ -311,8 +317,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
           contextRef.current.handleClicked(ev, toReader(ev));
         });
         doc.addEventListener("contextmenu", (ev: MouseEvent) => {
-          ev.preventDefault();
-          contextRef.current.handleContextMenu(ev, toReader(ev));
+          contextRef.current.handleContextMenu(ev, toReader(ev), rightClicks.isRightClick(ev));
         });
         doc.addEventListener("wheel", (ev: WheelEvent) => {
           contextRef.current.handleWheeled(ev);

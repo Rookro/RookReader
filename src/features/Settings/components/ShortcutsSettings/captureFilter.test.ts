@@ -14,8 +14,6 @@ describe("captureInput", () => {
     { name: "keyCode 229", event: key("Process", { keyCode: 229 }) },
     { name: "a repeated key", event: key("A", { repeat: true }) },
     { name: "Unidentified with a non-Tab code", event: key("Unidentified", { code: "KeyA" }) },
-    { name: "a left click", event: mouse(0) },
-    { name: "a right click", event: mouse(2) },
   ])("ignores $name", ({ event }) => {
     expect(captureInput(event, "reader")).toBeNull();
   });
@@ -63,6 +61,19 @@ describe("captureInput", () => {
 
   it("refuses a mouse button in a scope without mouse buttons", () => {
     expect(captureInput(mouse(3), "bookshelf")).toEqual({ refused: "mouse-scope" });
+  });
+
+  it("records a click with its modifiers and no zone in a scope that takes clicks", () => {
+    expect(captureInput(mouse(0, { ctrlKey: true }), "reader")).toEqual({
+      notation: "Ctrl+MouseLeft",
+    });
+    expect(captureInput(mouse(2), "reader")).toEqual({ notation: "MouseRight" });
+  });
+
+  it("ignores a left click and refuses a right click in a scope without clicks", () => {
+    expect(captureInput(mouse(0), "global")).toBeNull();
+    expect(captureInput(mouse(2), "global")).toEqual({ refused: "click-scope" });
+    expect(captureInput(mouse(2), "sidePane")).toEqual({ refused: "click-scope" });
   });
 });
 

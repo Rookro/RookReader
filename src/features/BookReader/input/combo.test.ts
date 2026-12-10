@@ -4,6 +4,9 @@ import {
   comboOf,
   comboParts,
   comboToNotation,
+  isBareClick,
+  isClickCombo,
+  isClickNotation,
   mouseButtonName,
   NON_BINDABLE_KEYS,
   normalizeKey,
@@ -89,6 +92,11 @@ describe("comboParts", () => {
       "Meta",
       "Tab",
     ]);
+  });
+
+  it("leaves out the zone", () => {
+    // biome-ignore lint/style/noNonNullAssertion: the notation parses
+    expect(comboParts(parseCombo("Ctrl+MouseLeft@left")!)).toEqual(["Ctrl", "MouseLeft"]);
   });
 });
 
@@ -176,5 +184,45 @@ describe("sameCombo", () => {
     expect(sameCombo(parseCombo("Ctrl+L")!, parseCombo("Ctrl+Shift+L")!)).toBe(false);
     // biome-ignore lint/style/noNonNullAssertion: both notations parse
     expect(sameCombo(parseCombo("Ctrl+L")!, parseCombo("Ctrl+l")!)).toBe(true);
+  });
+
+  it("tells the whole area and the halves apart", () => {
+    const clicks = ["MouseLeft", "MouseLeft@left", "MouseLeft@right"];
+    for (const a of clicks) {
+      for (const b of clicks) {
+        // biome-ignore lint/style/noNonNullAssertion: every notation parses
+        expect(sameCombo(parseCombo(a)!, parseCombo(b)!)).toBe(a === b);
+      }
+    }
+  });
+});
+
+describe("isClickCombo", () => {
+  it("holds the left and right buttons, with or without a zone", () => {
+    // biome-ignore lint/style/noNonNullAssertion: every notation parses
+    expect(isClickCombo(parseCombo("MouseLeft")!)).toBe(true);
+    // biome-ignore lint/style/noNonNullAssertion: every notation parses
+    expect(isClickCombo(parseCombo("MouseLeft@left")!)).toBe(true);
+    // biome-ignore lint/style/noNonNullAssertion: every notation parses
+    expect(isClickCombo(parseCombo("MouseMiddle")!)).toBe(false);
+  });
+});
+
+describe("isClickNotation", () => {
+  it("holds left and right clicks, and nothing that does not parse", () => {
+    expect(isClickNotation("Ctrl+MouseRight")).toBe(true);
+    expect(isClickNotation("MouseLeft@left")).toBe(true);
+    expect(isClickNotation("MouseMiddle")).toBe(false);
+    expect(isClickNotation("J")).toBe(false);
+    expect(isClickNotation("MouseLeft@top")).toBe(false);
+  });
+});
+
+describe("isBareClick", () => {
+  it("holds a click without modifiers, in any zone", () => {
+    // biome-ignore lint/style/noNonNullAssertion: every notation parses
+    expect(isBareClick(parseCombo("MouseRight@right")!)).toBe(true);
+    // biome-ignore lint/style/noNonNullAssertion: every notation parses
+    expect(isBareClick(parseCombo("Ctrl+MouseLeft")!)).toBe(false);
   });
 });

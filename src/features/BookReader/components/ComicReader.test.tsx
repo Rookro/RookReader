@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import * as adjacentBookNavigation from "../hooks/useAdjacentBookNavigation";
@@ -490,7 +491,7 @@ describe("ComicReader", () => {
     vi.mocked(pageNavigation.usePageNavigation).mockImplementation(actual.usePageNavigation);
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.readingDirection = "rtl";
-    preloadedState.settings.reader.clickToTurnPages = "bySide";
+    preloadedState.settings.shortcuts.reader = BY_SIDE_READER_SHORTCUTS;
     renderWithProviders(<ProvidedComicReader />, { preloadedState });
     const readerArea = screen.getByTestId("comic-reader-area");
     vi.spyOn(readerArea, "getBoundingClientRect").mockReturnValue({

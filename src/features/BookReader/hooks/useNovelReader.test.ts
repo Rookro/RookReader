@@ -242,55 +242,110 @@ describe("useNovelReader", () => {
   });
 
   /** A section document (the event target) shown in an iframe at `frameRect`. */
-  const sectionDoc = (frameRect: Pick<DOMRect, "left" | "top">) => {
+  const sectionDoc = (
+    frameRect: Pick<DOMRect, "left" | "top">,
+    selection?: Pick<Selection, "isCollapsed">,
+  ) => {
     const doc = document.createElement("div");
     Object.defineProperty(doc, "defaultView", {
       value: {
         frameElement: { getBoundingClientRect: () => frameRect },
         getComputedStyle: () => ({ writingMode: "horizontal-tb" }),
+        ...(selection && { getSelection: () => selection }),
       },
     });
     return doc;
   };
 
-  it("converts a click in the text to the reader's coordinates", async () => {
+  /** Opens a book and shows `doc` as its section. */
+  const loadSection = async (doc: HTMLElement) => {
     vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
     const { result } = setupHook();
     await waitFor(() => {
       expect(result.current.viewerRef.current?.querySelector("foliate-view")).not.toBeNull();
     });
     const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
-    const doc = sectionDoc({ left: -500, top: 40 });
     viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+  };
 
-    doc.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 700, clientY: 10 }));
+  // The Menu key itself reaches the dispatcher, as a key.
+  const expectNoClick = () =>
+    expect(dispatchInput).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "click" }));
+
+  it("converts a click in the text to the reader's coordinates", async () => {
+    const doc = sectionDoc({ left: -500, top: 40 });
+    await loadSection(doc);
+
+    const event = new MouseEvent("click", { bubbles: true, clientX: 700, clientY: 10 });
+    doc.dispatchEvent(event);
 
     expect(dispatchInput).toHaveBeenCalledWith({
       kind: "click",
       button: "left",
+      event,
       at: { clientX: 200, clientY: 50 },
     });
   });
 
   it("converts a right-click in the text to the reader's coordinates", async () => {
-    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
-    const { result } = setupHook();
-    await waitFor(() => {
-      expect(result.current.viewerRef.current?.querySelector("foliate-view")).not.toBeNull();
-    });
-    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
     const doc = sectionDoc({ left: -500, top: 40 });
-    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+    await loadSection(doc);
 
-    doc.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 700, clientY: 10 }),
-    );
+    doc.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: 700,
+      clientY: 10,
+    });
+    doc.dispatchEvent(event);
 
     expect(dispatchInput).toHaveBeenCalledWith({
       kind: "click",
       button: "right",
+      event,
       at: { clientX: 200, clientY: 50 },
     });
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    { name: "a context menu without the right button", button: 0, key: false },
+    { name: "the Menu key after a right press (WebKitGTK)", button: 2, key: true },
+  ])("turns nothing on $name in the text, and still prevents the menu", async ({ button, key }) => {
+    const doc = sectionDoc({ left: 0, top: 0 });
+    await loadSection(doc);
+
+    doc.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    if (key) {
+      doc.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ContextMenu" }));
+    }
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button });
+    doc.dispatchEvent(event);
+
+    expectNoClick();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("turns nothing on a click that leaves a selection in the text", async () => {
+    const doc = sectionDoc({ left: 0, top: 0 }, { isCollapsed: false });
+    await loadSection(doc);
+
+    doc.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expectNoClick();
+  });
+
+  it("turns nothing on a click on text inside a link", async () => {
+    const doc = sectionDoc({ left: 0, top: 0 });
+    const span = document.createElement("span");
+    doc.appendChild(document.createElement("a")).appendChild(span);
+    await loadSection(doc);
+
+    span.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expectNoClick();
   });
 
   it("should dispatch setNovelLocation on relocate event with different detail formats", async () => {

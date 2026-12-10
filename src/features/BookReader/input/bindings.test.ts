@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState } from "../../../test/utils";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { type Binding, findAction, findClickAction } from "./bindings";
@@ -75,36 +76,42 @@ describe("findAction", () => {
 });
 
 describe("findClickAction", () => {
-  it("turns to the next page on a left-click anywhere in anywhere mode", () => {
-    expect(findClickAction("anywhere", "left", 0.2)).toBe("nextPage");
-    expect(findClickAction("anywhere", "left", 0.9)).toBe("nextPage");
-    expect(findClickAction("anywhere", "left", null)).toBe("nextPage");
+  const BY_SIDE = (() => {
+    const state = createBasePreloadedState();
+    state.settings.shortcuts.reader = BY_SIDE_READER_SHORTCUTS;
+    return selectReaderBindings(state);
+  })();
+
+  it("turns to the next page on a left-click anywhere by default", () => {
+    expect(findClickAction(c("MouseLeft"), READER, 0.2)).toBe("nextPage");
+    expect(findClickAction(c("MouseLeft"), READER, 0.9)).toBe("nextPage");
+    expect(findClickAction(c("MouseLeft"), READER, null)).toBe("nextPage");
   });
 
-  it("goes to the previous page on a right-click in anywhere mode", () =>
-    expect(findClickAction("anywhere", "right", 0.2)).toBe("previousPage"));
+  it("goes to the previous page on a right-click by default", () =>
+    expect(findClickAction(c("MouseRight"), READER, 0.2)).toBe("previousPage"));
 
-  it("turns towards the clicked side in bySide mode, the middle line counting as the right", () => {
-    expect(findClickAction("bySide", "left", 0)).toBe("pageLeft");
-    expect(findClickAction("bySide", "left", 0.49)).toBe("pageLeft");
-    expect(findClickAction("bySide", "left", 0.5)).toBe("pageRight");
-    expect(findClickAction("bySide", "left", 1)).toBe("pageRight");
+  it("turns towards the clicked side by side, the middle line counting as the right", () => {
+    expect(findClickAction(c("MouseLeft"), BY_SIDE, 0)).toBe("pageLeft");
+    expect(findClickAction(c("MouseLeft"), BY_SIDE, 0.49)).toBe("pageLeft");
+    expect(findClickAction(c("MouseLeft"), BY_SIDE, 0.5)).toBe("pageRight");
+    expect(findClickAction(c("MouseLeft"), BY_SIDE, 1)).toBe("pageRight");
   });
 
-  it("does not match a left-click without a position in bySide mode", () =>
-    expect(findClickAction("bySide", "left", null)).toBeNull());
+  it("does not match a left-click without a position by side", () =>
+    expect(findClickAction(c("MouseLeft"), BY_SIDE, null)).toBeNull());
 
-  it("goes to the previous page on a right-click in bySide mode", () => {
-    expect(findClickAction("bySide", "right", 0.1)).toBe("previousPage");
-    expect(findClickAction("bySide", "right", null)).toBe("previousPage");
+  it("goes to the previous page on a right-click by side", () => {
+    expect(findClickAction(c("MouseRight"), BY_SIDE, 0.1)).toBe("previousPage");
+    expect(findClickAction(c("MouseRight"), BY_SIDE, null)).toBe("previousPage");
   });
 
-  it("leaves the left and right buttons out of the reader's combo bindings", () => {
-    expect(
-      findAction({ key: "MouseLeft", ctrl: false, alt: false, shift: false, meta: false }, READER),
-    ).toBeNull();
-    expect(
-      findAction({ key: "MouseRight", ctrl: false, alt: false, shift: false, meta: false }, READER),
-    ).toBeNull();
+  it("falls back to the unmodified click outside a modified click's half", () => {
+    const state = createBasePreloadedState();
+    state.settings.shortcuts.reader = { toggleLoupe: ["Ctrl+MouseLeft@left"] };
+    const table = selectReaderBindings(state);
+    expect(findClickAction(c("Ctrl+MouseLeft"), table, 0.75)).toBe("nextPage");
+    expect(findClickAction(c("Ctrl+MouseLeft"), table, 0.25)).toBe("toggleLoupe");
+    expect(findClickAction(c("MouseLeft"), table, null)).toBe("nextPage");
   });
 });

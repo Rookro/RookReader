@@ -83,9 +83,21 @@ describe("BookReader/NovelReader margins", () => {
     renderReader();
     await waitFor(() => expect(mockView.init).toHaveBeenCalled());
 
-    const notPrevented = fireEvent.contextMenu(foliateView());
+    fireEvent.mouseDown(foliateView(), { button: 2 });
+    const notPrevented = fireEvent.contextMenu(foliateView(), { button: 2 });
 
     expect(mockView.prev).toHaveBeenCalledTimes(1);
+    expect(notPrevented).toBe(false);
+  });
+
+  it("turns nothing on a context menu without the right button on the margins", async () => {
+    renderReader();
+    await waitFor(() => expect(mockView.init).toHaveBeenCalled());
+
+    const notPrevented = fireEvent.contextMenu(foliateView(), { button: 0 });
+
+    expect(mockView.prev).not.toHaveBeenCalled();
+    expect(mockView.next).not.toHaveBeenCalled();
     expect(notPrevented).toBe(false);
   });
 

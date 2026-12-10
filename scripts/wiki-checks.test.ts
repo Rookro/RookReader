@@ -81,21 +81,22 @@ describe("checkShortcutsTable", () => {
     global: { nextArea: ["F6"], previousArea: ["Shift+F6"], openSettings: ["Ctrl+,"] },
     bookshelf: { focusSearch: ["Ctrl+F"] },
   };
-  const table = (keyboard: string[]) =>
+  /** Builds a page whose table has one row per `[mouse, keyboard]` cell pair. */
+  const table = (rows: [mouse: string, keyboard: string][]) =>
     [
       "## Basic",
       "### Keyboard Shortcuts & Controls",
       "| Action | Mouse | Keyboard |",
       "| :--- | :--- | :--- |",
-      ...keyboard.map((cell) => `| **Row** | — | ${cell} |`),
+      ...rows.map(([mouse, keyboard]) => `| **Row** | ${mouse} | ${keyboard} |`),
       "",
       "### Next",
-      "| **Other** | — | `Q` |",
+      "| **Other** | `Mouse Back` | `Q` |",
     ].join("\n");
-  const full = [
-    "`Left Arrow`, `Space`, `Page Down`",
-    "`F6` / `Shift+F6`, or `Esc`",
-    "`Ctrl+Tab`, `Ctrl+,`",
+  const full: [string, string][] = [
+    ["Scroll Down", "`Left Arrow`, `Space`, `Page Down`"],
+    ["—", "`F6` / `Shift+F6`, or `Esc`"],
+    ["`Middle button`", "`Ctrl+Tab`, `Ctrl+,`"],
   ];
 
   it("passes when the table equals the defaults", () => {
@@ -103,29 +104,83 @@ describe("checkShortcutsTable", () => {
   });
 
   it("reports a missing default", () => {
-    const md = table(["`Left Arrow`, `Space`, `Page Down`", "`F6`, `Esc`", "`Ctrl+Tab`, `Ctrl+,`"]);
+    const md = table([
+      ["`Middle button`", "`Left Arrow`, `Space`, `Page Down`"],
+      ["—", "`F6`, `Esc`"],
+      ["—", "`Ctrl+Tab`, `Ctrl+,`"],
+    ]);
     expect(checkShortcutsTable(md, defaults).map((f) => f.message)).toEqual([
       "default shortcut Shift+F6 is not in the table",
     ]);
   });
 
   it("reports an extra key with its line", () => {
-    const findings = checkShortcutsTable(table([...full, "`X`"]), defaults);
+    const findings = checkShortcutsTable(table([...full, ["—", "`X`"]]), defaults);
     expect(findings).toEqual([{ line: 8, message: "`X` in the table is not a default shortcut" }]);
   });
 
-  it("ignores mouse defaults and unbound commands", () => {
+  it("ignores unbound commands and checks mouse defaults", () => {
     const mouseOnly = {
       reader: { historyBack: ["MouseBack"], toggleLoupe: ["MouseMiddle"] },
       sidePane: { fileNavigatorHome: [] },
       global: { openSettings: ["Ctrl+,"], nextArea: ["MouseForward"] },
     };
-    expect(checkShortcutsTable(table(["`Ctrl+,`"]), mouseOnly)).toEqual([]);
+    const md = table([
+      ["`Mouse Back` / `Mouse Forward`", "—"],
+      ["`Middle button`", "`Ctrl+,`"],
+    ]);
+    expect(checkShortcutsTable(md, mouseOnly)).toEqual([]);
+  });
+
+  describe("the Mouse column", () => {
+    const clicks = {
+      reader: {
+        nextPage: ["Space", "MouseLeft"],
+        previousPage: ["MouseRight"],
+        toggleLoupe: ["MouseMiddle"],
+      },
+    };
+
+    it("reports a missing mouse default", () => {
+      const md = table([
+        ["`Left click`", "`Space`"],
+        ["`Right click`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks).map((f) => f.message)).toEqual([
+        "default shortcut MouseMiddle is not in the table",
+      ]);
+    });
+
+    it("reports an extra mouse input with its line", () => {
+      const md = table([
+        ["`Left click`", "`Space`"],
+        ["`Right click`", "—"],
+        ["`Middle button`", "—"],
+        ["`Mouse Back`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks)).toEqual([
+        { line: 8, message: "`MouseBack` in the table is not a default shortcut" },
+      ]);
+    });
+
+    it("reports a keyboard combo in the Mouse column", () => {
+      const md = table([
+        ["`Left click`, `Space`", "`Space`"],
+        ["`Right click`", "—"],
+        ["`Middle button`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks).map((f) => f.message)).toEqual([
+        "`Space` in the table is not a default shortcut",
+      ]);
+    });
   });
 
   it("maps Left Arrow, Esc and Page Down", () => {
     const md = table([
-      "`Left Arrow` `Esc` `Page Down` `Space` `F6` `Shift+F6` `Ctrl+Tab` `Ctrl+,`",
+      [
+        "`Middle button`",
+        "`Left Arrow` `Esc` `Page Down` `Space` `F6` `Shift+F6` `Ctrl+Tab` `Ctrl+,`",
+      ],
     ]);
     expect(checkShortcutsTable(md, defaults)).toEqual([]);
   });
