@@ -80,6 +80,11 @@ tauri-plugin-wdio-webdriver = { version = "1", optional = true }
 # Reads a window's content size for `window_size`; the version tauri itself uses.
 gtk = "0.18"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+# Turns off WebView2's browser shortcuts for `browser_keys`; the versions tauri itself uses.
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [dev-dependencies]
 crc32fast = "1"
 mockall = "0.15.0"
