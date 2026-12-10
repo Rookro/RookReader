@@ -127,7 +127,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     [dispatch, history, historyIndex],
   );
 
-  const handleRefleshClicked = useCallback(
+  const handleRefreshClicked = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
       releaseMouseFocus(e);
       refresh();
@@ -278,7 +278,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
         </Tooltip>
         <Tooltip title={refreshHint.tooltip(t("common.refresh"))}>
           <IconButton
-            onClick={handleRefleshClicked}
+            onClick={handleRefreshClicked}
             aria-label="refresh"
             aria-keyshortcuts={refreshHint.aria}
           >
