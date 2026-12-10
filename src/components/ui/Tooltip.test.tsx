@@ -135,6 +135,21 @@ describe("Tooltip", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Tip");
   });
 
+  // Once its anchor is display: none, MUI's popper measures it at (0,0), so a fade would show
+  // the tooltip at the window's corner.
+  it("removes the tooltip at once, without its fade, when its view hides", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Controlled shown open />);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+    rerender(<Controlled shown={false} open />);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    noTooltip();
+  });
+
   it("works like MUI's tooltip outside a view", async () => {
     const user = userEvent.setup();
     render(

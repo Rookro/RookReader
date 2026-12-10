@@ -8,7 +8,7 @@ import { useViewShown } from "../../hooks/useViewShown";
  *
  * @param props - MUI's tooltip props.
  */
-export default function Tooltip({ open, onOpen, onClose, ...props }: TooltipProps) {
+export default function Tooltip({ open, onOpen, onClose, slotProps, ...props }: TooltipProps) {
   const shown = useViewShown();
   const shownRef = useRef(shown);
   useLayoutEffect(() => {
@@ -24,6 +24,8 @@ export default function Tooltip({ open, onOpen, onClose, ...props }: TooltipProp
   return (
     <MuiTooltip
       {...props}
+      // A hidden anchor measures at (0,0), so a fade would show the tooltip at the window's corner.
+      slotProps={shown ? slotProps : { ...slotProps, transition: { timeout: 0 } }}
       open={shown && (isControlled ? open : isOpen)}
       onOpen={(event) => {
         // MUI's enter delay calls the handler of the render that started it.
