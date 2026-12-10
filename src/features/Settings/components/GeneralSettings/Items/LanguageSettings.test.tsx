@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { testI18n as i18n, renderWithProviders } from "../../../../../test/utils";
@@ -33,5 +33,18 @@ describe("LanguageSettings", () => {
     await user.click(englishOption);
 
     expect(i18n.language).toBe("en-US");
+  });
+
+  it("shows a language changed elsewhere", async () => {
+    renderWithProviders(<LanguageSettings />);
+    expect(screen.getByRole("combobox")).toHaveTextContent("English");
+
+    try {
+      await act(() => i18n.changeLanguage("ja-JP"));
+
+      expect(screen.getByRole("combobox")).toHaveTextContent("日本語");
+    } finally {
+      await act(() => i18n.changeLanguage("en-US"));
+    }
   });
 });
