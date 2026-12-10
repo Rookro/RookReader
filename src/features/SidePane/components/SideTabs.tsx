@@ -1,6 +1,7 @@
-import { Tab, Tabs, Tooltip } from "@mui/material";
+import { Tab, Tabs } from "@mui/material";
 import type React from "react";
 import { useCallback, useEffect } from "react";
+import Tooltip from "../../../components/ui/Tooltip";
 import { releaseMouseFocus } from "../../../utils/releaseMouseFocus";
 import { useApplySidePane } from "../hooks/useApplySidePane";
 import { useSidePaneFocus } from "../SidePaneFocusContext";

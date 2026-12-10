@@ -1,6 +1,7 @@
 import { Box, type SxProps, type Theme } from "@mui/material";
 import { useEffect } from "react";
 import { useFlushReadingStateOnClose } from "../../../hooks/useFlushReadingStateOnClose";
+import { ViewShownContext } from "../../../hooks/useViewShown";
 import { useAppSelector } from "../../../store/store";
 import BookReader from "../../BookReader/components/BookReader";
 import Bookshelf from "../../Bookshelf/components/Bookshelf";
@@ -57,11 +58,15 @@ export default function MainContent({ sx }: MainContentProps) {
 
   return (
     <Box sx={sx} data-testid="main-content">
-      <BookReader sx={{ display: activeView === "reader" ? undefined : "none" }} />
-      <Bookshelf
-        isActive={activeView === "bookshelf"}
-        sx={{ display: activeView === "bookshelf" ? undefined : "none" }}
-      />
+      <ViewShownContext value={activeView === "reader"}>
+        <BookReader sx={{ display: activeView === "reader" ? undefined : "none" }} />
+      </ViewShownContext>
+      <ViewShownContext value={activeView === "bookshelf"}>
+        <Bookshelf
+          isActive={activeView === "bookshelf"}
+          sx={{ display: activeView === "bookshelf" ? undefined : "none" }}
+        />
+      </ViewShownContext>
       <UpdaterProgressDialog
         isUpdating={isUpdating}
         updateProgress={updateProgress}

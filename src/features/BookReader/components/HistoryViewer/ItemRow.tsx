@@ -1,19 +1,12 @@
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
-import {
-  Box,
-  ListItem,
-  ListItemButton,
-  ListItemText,
-  MenuItem,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Box, ListItem, ListItemButton, ListItemText, MenuItem, Typography } from "@mui/material";
 import { type CSSProperties, memo, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../../components/ui/ContextMenu/ContextMenu";
 import { useContextMenuAnchor } from "../../../../components/ui/ContextMenu/useContextMenuAnchor";
+import Tooltip from "../../../../components/ui/Tooltip";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";

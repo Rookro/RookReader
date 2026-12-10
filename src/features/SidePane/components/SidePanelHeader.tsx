@@ -1,7 +1,8 @@
 import Close from "@mui/icons-material/Close";
-import { Divider, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import { Divider, IconButton, Stack, Typography } from "@mui/material";
 import { type ReactNode, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../components/ui/Tooltip";
 import { useAppSelector } from "../../../store/store";
 import { useApplySidePane } from "../hooks/useApplySidePane";
 import { useSidePaneFocus } from "../SidePaneFocusContext";
