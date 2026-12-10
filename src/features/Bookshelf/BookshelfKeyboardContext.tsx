@@ -95,13 +95,12 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
   const enteredByKeyboard = useAppSelector((state) => state.view.enteredByKeyboard);
   const bindings = useAppSelector(selectBookshelfBindings);
   const [isKeyboardInUse, setIsKeyboardInUse] = useState(isActive && enteredByKeyboard);
-  // Each activation starts from how the bookshelf was entered, before its first paint.
+  // Each activation starts from how the bookshelf was entered, before its first paint, and hiding
+  // the bookshelf forgets the keyboard.
   const [wasActive, setWasActive] = useState(isActive);
   if (wasActive !== isActive) {
     setWasActive(isActive);
-    if (isActive) {
-      setIsKeyboardInUse(enteredByKeyboard);
-    }
+    setIsKeyboardInUse(isActive && enteredByKeyboard);
   }
 
   const isKeyboardFocused = useKeyboardFocus(isActive);

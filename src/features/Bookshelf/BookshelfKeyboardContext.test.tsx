@@ -152,6 +152,26 @@ describe("BookshelfKeyboardProvider", () => {
     expect(screen.getByTestId("in-use")).toHaveTextContent("true");
   });
 
+  it("keyboard in use: it is cleared when the bookshelf hides", () => {
+    const state = createBasePreloadedState();
+    state.view = { activeView: "bookshelf", enteredByKeyboard: true };
+    const { rerender } = renderWithProviders(
+      <BookshelfKeyboardProvider isActive>
+        <Probe />
+      </BookshelfKeyboardProvider>,
+      { preloadedState: state },
+    );
+    expect(screen.getByTestId("in-use")).toHaveTextContent("true");
+
+    rerender(
+      <BookshelfKeyboardProvider isActive={false}>
+        <Probe />
+      </BookshelfKeyboardProvider>,
+    );
+
+    expect(screen.getByTestId("in-use")).toHaveTextContent("false");
+  });
+
   it("onUserInput fires for a key, a pointer press and the wheel, not for a repeat or a lone Shift", () => {
     renderAreas(["grid"]);
     const listener = vi.fn();
