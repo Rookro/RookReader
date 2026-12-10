@@ -12,11 +12,11 @@ import {
   Radio,
   RadioGroup,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../../components/ui/Tooltip";
 import { getReadableTextColor } from "../../../../utils/ColorUtils";
 import { isComposing } from "../../../BookReader/input/guards";
 
