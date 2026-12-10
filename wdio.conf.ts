@@ -82,7 +82,8 @@ export const config = {
   // window-state/focus). The overlay is applied only here, so production keeps it disabled.
   onPrepare: () => {
     // Self-healing cleanup: remove any leftover data dirs from previous runs whose
-    // onComplete could not delete them (the app briefly holds the SQLite file on exit).
+    // onComplete could not delete them (the app briefly holds the SQLite file on exit),
+    // and the EPUB fixture folders the specs leave behind.
     const tmp = os.tmpdir();
     for (const entry of readdirSync(tmp)) {
       if (entry.startsWith("rookreader-e2e-") && path.join(tmp, entry) !== dataDir) {
