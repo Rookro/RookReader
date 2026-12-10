@@ -147,7 +147,10 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
     }
     return utils;
   };
-  const deletionTitle = (count: number) => i18n.t("bookshelf.book-deletion.title", { count });
+  const deletionTitle = (count: number) =>
+    count === 1
+      ? i18n.t("bookshelf.book-deletion.title")
+      : i18n.t("bookshelf.book-deletion.title-multiple", { count });
 
   it("Delete asks to remove the focused book, or the selection when there is one", async () => {
     const { grid, user } = renderFocused(1); // B
