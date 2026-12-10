@@ -107,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the item reached with the keyboard not being highlighted on Linux once the mouse had been clicked in the window, in both the main window and the settings window. (#464)
 * Fixed the loupe, when switched on with a keyboard key, appearing where the mouse was the last time the loupe was on, or at the top-left corner, instead of under the mouse. (#466)
 * Fixed browser shortcuts such as `F5` (reload), `Ctrl+P` (print) and `Shift+Esc` (the browser's task manager) working inside the app on Windows. (#470)
+* Fixed a tooltip staying on screen after switching between the reader and the bookshelf, until the mouse moved. (#472)
 
 ## [2.7.1] - 2026-11-16
 
