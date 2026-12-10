@@ -37,11 +37,11 @@ pub(crate) fn app_data_dir<R: Runtime, M: Manager<R>>(manager: &M) -> error::Res
     Ok(manager.path().app_data_dir()?)
 }
 
-#[cfg(test)]
+// The override exists only in debug and E2E builds, so its tests do too.
+#[cfg(all(test, any(debug_assertions, feature = "e2e-test")))]
 mod tests {
     use super::*;
 
-    #[cfg(any(debug_assertions, feature = "e2e-test"))]
     #[test]
     fn env_override_used_when_non_empty() {
         assert_eq!(
@@ -50,7 +50,6 @@ mod tests {
         );
     }
 
-    #[cfg(any(debug_assertions, feature = "e2e-test"))]
     #[test]
     fn env_override_ignored_when_absent_or_empty() {
         assert_eq!(data_dir_from_env(None), None);
