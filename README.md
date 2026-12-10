@@ -23,8 +23,9 @@ RookReader is a fast, modern, cross-platform desktop e-book and comic reader for
 - **Comfortable page display:** Two-page spread view (with cover detection and spread pairing shift) and a high-detail magnifier (loupe) for small text and artwork.
 - **Continuous reading & resume:** Automatically open the next or previous volume at book boundaries, save named bookmarks, and resume from your reading history.
 - **Bookshelf organization:** Organize books into custom collections with icons, group volumes into ordered series, filter with colored tags, and search or sort your library.
+- **Keyboard & mouse control:** Use the reader, side pane, bookshelf, and settings window from the keyboard, and change shortcut keys, the middle / back / forward mouse buttons, and clicks in the reading area in **Settings → Shortcuts**.
 - **Fast & native:** Powered by a Rust + Tauri backend with background page preloading and sharp downscaling to avoid moiré.
-- **Polished desktop UX:** Light and Dark themes, English and Japanese UI, keyboard-friendly navigation, and built-in update checks.
+- **Polished desktop UX:** Light and Dark themes, English and Japanese UI, and built-in update checks.
 
 ## Installation
 
