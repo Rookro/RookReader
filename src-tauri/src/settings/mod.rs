@@ -508,13 +508,6 @@ mod tests {
         assert!(settings.startup.restore_last_book);
         assert_eq!(settings.reader.comic.loupe.radius, 200.0);
         assert_eq!(settings.reader.rendering.pdf_render_resolution_height, 2000);
-
-        // A stale `clickToTurnPages` does not block a later patch.
-        assert!(settings
-            .patched(SettingsPatch::Shortcuts(
-                json!({ "bookshelf": { "focusSearch": ["Ctrl+K"] } })
-            ))
-            .is_ok());
     }
 
     #[test]
@@ -666,6 +659,20 @@ mod tests {
         let provider = RecordingProvider::new(doc);
         AppSettings::load_and_persist_normalized(&provider).unwrap();
         assert_eq!(provider.save_count(), 0);
+    }
+
+    #[test]
+    fn test_persist_normalized_removes_click_to_turn_pages() {
+        let mut doc = default_doc_with_home();
+        doc["reader"]["clickToTurnPages"] = json!("bySide");
+        doc["reader"]["autoOpenAdjacentBook"] = json!("auto");
+        let provider = RecordingProvider::new(doc);
+
+        AppSettings::load_and_persist_normalized(&provider).unwrap();
+
+        let stored = provider.get_all_settings().unwrap();
+        assert_eq!(stored["reader"].get("clickToTurnPages"), None);
+        assert_eq!(stored["reader"]["autoOpenAdjacentBook"], json!("auto"));
     }
 
     #[test]
