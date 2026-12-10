@@ -323,6 +323,15 @@ export const CLICK_PRESETS: Readonly<
 
 const PRESETS = Object.keys(CLICK_PRESETS) as ClickPreset[];
 
+/**
+ * Whether `value` names a {@link ClickPreset}.
+ *
+ * @param value - The value to check.
+ * @returns `true` for a preset name.
+ */
+export const isClickPreset = (value: unknown): value is ClickPreset =>
+  PRESETS.includes(value as ClickPreset);
+
 const isBareClickInput = (notation: string): boolean => {
   const combo = parseCombo(notation);
   return combo !== null && isBareClick(combo);

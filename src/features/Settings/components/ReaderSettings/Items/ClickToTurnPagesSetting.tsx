@@ -8,15 +8,12 @@ import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import { selectResolvedShortcuts } from "../../../../Shortcuts/selectors";
 import {
   applyClickPresetPatch,
-  CLICK_PRESETS,
   type ClickPreset,
   clickPresetOf,
+  isClickPreset,
 } from "../../../../Shortcuts/shortcuts";
 import { updateSettings } from "../../../slice";
 import SelectSettingItem from "../../ui/SelectSettingItem";
-
-const isPreset = (value: unknown): value is ClickPreset =>
-  typeof value === "string" && Object.hasOwn(CLICK_PRESETS, value);
 
 /**
  * Click to turn pages setting component.
@@ -40,7 +37,7 @@ export default function ClickToTurnPagesSetting() {
 
   const handleChange = (e: SelectChangeEvent<unknown>) => {
     const value = e.target.value;
-    if (!isPreset(value)) {
+    if (!isClickPreset(value)) {
       return;
     }
     if (preset === "custom") {

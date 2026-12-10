@@ -9,6 +9,7 @@ import {
   clickPresetOf,
   combosOverlap,
   findCollisions,
+  isClickPreset,
   isDefault,
   MOUSE_SCOPES,
   RESET_ALL_PATCH,
@@ -267,6 +268,16 @@ describe("clickPresetOf", () => {
   it("ignores modified clicks", () => {
     const loupe = resolveShortcuts({ reader: { toggleLoupe: ["MouseMiddle", "Ctrl+MouseLeft"] } });
     expect(clickPresetOf(loupe)).toBe("anywhere");
+  });
+});
+
+describe("isClickPreset", () => {
+  it("accepts only the preset names", () => {
+    expect(isClickPreset("anywhere")).toBe(true);
+    expect(isClickPreset("bySide")).toBe(true);
+    expect(isClickPreset("custom")).toBe(false);
+    expect(isClickPreset(1)).toBe(false);
+    expect(isClickPreset("toString")).toBe(false);
   });
 });
 
