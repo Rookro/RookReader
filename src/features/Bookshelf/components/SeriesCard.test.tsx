@@ -88,6 +88,30 @@ describe("SeriesCard", () => {
     expect(images.length).toBe(2);
   });
 
+  it("stacks the covers in series order, with unnumbered volumes last by name", () => {
+    const book = (id: number, displayName: string, seriesOrder: number | null) =>
+      createMockBookWithState({ id, displayName, seriesId: 1, seriesOrder });
+    const { container } = renderSeriesCard({
+      ...defaultProps,
+      books: [book(101, "Extra", null), book(102, "Book 2", 2), book(103, "Book 1", 1)],
+    });
+
+    const alts = [...container.querySelectorAll("img")].map((img) => img.alt);
+    expect(alts).toEqual(["Book 1", "Book 2", "Extra"]);
+  });
+
+  it("orders volumes with the same number by name", () => {
+    const book = (id: number, displayName: string) =>
+      createMockBookWithState({ id, displayName, seriesId: 1, seriesOrder: 1 });
+    const { container } = renderSeriesCard({
+      ...defaultProps,
+      books: [book(101, "Book B"), book(102, "Book A")],
+    });
+
+    const alts = [...container.querySelectorAll("img")].map((img) => img.alt);
+    expect(alts).toEqual(["Book A", "Book B"]);
+  });
+
   it("loads a volume's new cover after its old one failed", () => {
     const books = volumes();
     const { rerender } = renderSeriesCard({ ...defaultProps, books });
