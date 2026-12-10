@@ -91,7 +91,7 @@ export default function BookCard({
             return {
               width: "100%",
               height: "100%",
-              bgcolor: isReading ? alpha(theme.palette.secondary.main, 0.3) : "primary.paper",
+              bgcolor: isReading ? alpha(theme.palette.secondary.main, 0.3) : "background.paper",
               position: "relative",
               transition: "none",
               ...(isFocused
