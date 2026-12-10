@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+// Must resolve to the webdriverio copy @wdio/cli uses, or its instanceof check misses the error.
+import { SevereServiceError } from "webdriverio";
 
 /** Best-effort removal of a directory, tolerating Windows file locks and missing paths. */
 function removeDir(dir: string): void {
@@ -89,7 +91,7 @@ export const config = {
     }
 
     const e2eConfig = path.join(process.cwd(), "src-tauri", "tauri.conf.e2e.json");
-    spawnSync(
+    const build = spawnSync(
       "npm",
       [
         "run",
@@ -109,6 +111,13 @@ export const config = {
         env: { ...process.env, VITE_E2E: "true" },
       },
     );
+    // WebdriverIO stops the run only for a SevereServiceError; any other error is logged and ignored.
+    if (build.error) {
+      throw new SevereServiceError(`Failed to start the E2E build: ${build.error.message}`);
+    }
+    if (build.status !== 0) {
+      throw new SevereServiceError(`The E2E build failed with exit code ${build.status}`);
+    }
   },
 
   // Remove the ephemeral data directory once the run completes. Any dir that can't be
