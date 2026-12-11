@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-11
+
 ### Added
 
 * 履歴パネルと「設定 → リーダー」に「履歴をすべて消去」を追加。確認のあと、すべての履歴をまとめて削除できる (#409)
@@ -781,7 +783,8 @@
 * 自動見開き表示機能の追加 (#4)
 * ホイールの上下によるページ送り機能を追加 (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.7.1...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rookro/RookReader/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rookro/RookReader/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/Rookro/RookReader/compare/v2.6.0...v2.6.1
