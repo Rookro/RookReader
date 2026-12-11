@@ -6,10 +6,16 @@
     "refresh": "Refresh",
     "settings": "Settings",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
     "move-to-bookshelf": "Move to Bookshelf",
+    "drop-to-open": "Drop to open in the reader",
+    "empty-state": {
+      "how-to-open": "Drop a file or folder here, or choose one from the File Navigator.",
+      "formats": "Supported formats: zip / cbz, rar / cbr, pdf, epub, image folders"
+    },
     "file-navigator": {
       "title": "File Navigator",
       "home": "Home folder",
@@ -30,7 +36,13 @@
         "remove": "Remove history"
       },
       "no-history": "No history.",
-      "no-search-results": "No results for \"{{searchText}}\"."
+      "no-search-results": "No results for \"{{searchText}}\".",
+      "clear-all": "Clear all history",
+      "clear-all-dialog": {
+        "title": "Clear all reading history?",
+        "description": "Every book is removed from the history, and the saved reading positions and the progress shown on bookshelf covers are reset. Your books, bookmarks, collections, tags and series are kept. This action cannot be undone.",
+        "confirm": "Clear all"
+      }
     },
     "pages-viewer": {
       "title": "Pages",
@@ -80,6 +92,8 @@
   },
   "bookshelf": {
     "title": "Bookshelves",
+    "drop-to-add": "Drop to add to \"{{name}}\"",
+    "drop-to-add-to-series": "Drop to add to the series \"{{name}}\"",
     "delete": "Delete",
     "remove-book_one": "Remove book",
     "remove-book_other": "Remove books",
@@ -101,6 +115,35 @@
         "icon-selection-title": "Select an icon",
         "creation-button": "Create",
         "cancel-button": "Cancel"
+      },
+      "icons": {
+        "book": "Book",
+        "menu-book": "Open book",
+        "auto-stories": "Turning pages",
+        "library-books": "Stack of books",
+        "local-library": "Person reading",
+        "chrome-reader-mode": "Reading mode",
+        "library-add": "Add to library",
+        "library-add-check": "Added to library",
+        "book-online": "Book on a phone",
+        "import-contacts": "Open pages",
+        "article": "Article",
+        "newspaper": "Newspaper",
+        "collections-bookmark": "Bookmarked collection",
+        "collections": "Pictures",
+        "bookmark": "Bookmark",
+        "bookmarks": "Two bookmarks",
+        "bookmark-add": "Add bookmark",
+        "category": "Shapes",
+        "style": "Cards",
+        "folder": "Folder",
+        "folder-open": "Open folder",
+        "folder-special": "Starred folder",
+        "archive": "Archive",
+        "inventory2": "Box",
+        "view-list": "List",
+        "view-module": "Tiles",
+        "apps": "Apps"
       }
     },
     "tag": {
@@ -125,6 +168,41 @@
         "no-tags-available": "No tags available.",
         "ok-button": "OK",
         "cancel-button": "Cancel"
+      },
+      "colors": {
+        "red": "Red",
+        "red-dark": "Dark red",
+        "pink": "Pink",
+        "pink-light": "Light pink",
+        "purple": "Purple",
+        "purple-dark": "Dark purple",
+        "deep-purple": "Deep purple",
+        "deep-purple-dark": "Dark deep purple",
+        "indigo": "Indigo",
+        "indigo-dark": "Dark indigo",
+        "blue": "Blue",
+        "blue-dark": "Dark blue",
+        "light-blue": "Light blue",
+        "light-blue-light": "Pale blue",
+        "cyan": "Cyan",
+        "cyan-dark": "Dark cyan",
+        "teal": "Teal",
+        "teal-light": "Light teal",
+        "green": "Green",
+        "green-dark": "Dark green",
+        "light-green": "Light green",
+        "lime": "Lime",
+        "yellow": "Yellow",
+        "amber": "Amber",
+        "amber-dark": "Dark amber",
+        "orange": "Orange",
+        "orange-dark": "Dark orange",
+        "deep-orange": "Deep orange",
+        "brown": "Brown",
+        "grey": "Grey",
+        "blue-grey": "Blue grey",
+        "blue-grey-dark": "Dark blue grey",
+        "black": "Black"
       }
     },
     "series": {
@@ -139,6 +217,7 @@
         "title": "Set Series",
         "none": "No series",
         "search-placeholder": "Search series…",
+        "search-label": "Search series",
         "no-search-results": "No results for \"{{searchText}}\"."
       },
       "ungroup-confirm": {
@@ -146,13 +225,28 @@
         "description": "\"{{name}}\" will be ungrouped and its books shown individually. The books themselves are not deleted."
       },
       "edit-order": {
-        "title": "Edit Series Order"
+        "title": "Edit Series Order",
+        "drag-handle": "Move {{name}}",
+        "role-description": "sortable book",
+        "instructions": "To pick up a book, press Space or Enter. Move it with the arrow keys, press Space or Enter again to drop it, or press Escape to cancel.",
+        "picked-up": "Picked up {{name}}.",
+        "moved": "{{name}} is at position {{position}} of {{total}}.",
+        "dropped": "{{name}} was dropped at position {{position}} of {{total}}.",
+        "cancelled": "Moving {{name}} was cancelled."
       }
     },
     "search-placeholder": "Search by title…",
+    "search-label": "Search books",
+    "grid": {
+      "label": "Books",
+      "series-label_one": "Series: {{name}}, {{count}} book",
+      "series-label_other": "Series: {{name}}, {{count}} books"
+    },
+    "breadcrumb-label": "Location",
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",
     "return-to-reader": "Return to reader",
+    "return-to-reader-label": "Return to reader",
     "grid-size-change": "Change grid size",
     "grid-size": {
       "small": "Small",
@@ -160,6 +254,8 @@
       "large": "Large"
     },
     "add-books": "Add books",
+    "go-to-reading-book": "Go to reading book",
+    "go-to-reading-book-tooltip": "Go to reading book",
     "book-addition": {
       "title": "Select files to add",
       "ok-button": "OK",
@@ -167,11 +263,19 @@
       "drag-drop": "Drop files here to add",
       "or": "or",
       "select-file": "Select files",
-      "selected-files": "Selected files ({{count}}):"
+      "selected-files": "Selected files ({{count}}):",
+      "remove-file": "Remove {{name}}",
+      "result": {
+        "added_one": "Added {{count}} book.",
+        "added_other": "Added {{count}} books.",
+        "partly-added": "Added {{added}} of {{total}}. The others could not be added:",
+        "none-added_one": "The item could not be added:",
+        "none-added_other": "None of the {{count}} items could be added:"
+      }
     },
     "book-deletion": {
-      "title_one": "Are you sure you want to delete this book?",
-      "title_other": "Are you sure you want to delete these {{count}} books?",
+      "title": "Are you sure you want to delete this book?",
+      "title-multiple": "Are you sure you want to delete these {{count}} books?",
       "description": "You are about to delete <bold>\"{{bookName}}\"</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
       "description-multiple": "You are about to delete <bold>{{count}} books</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
       "cancel-button": "Cancel",
@@ -191,6 +295,7 @@
     "reading-chip-label": "Reading"
   },
   "settings": {
+    "tabs-label": "Settings sections",
     "ui": {
       "autocomplete": {
         "no-options": "No options"
@@ -253,9 +358,20 @@
       "tab-name": "Reader",
       "title": "Reader Settings",
       "headers": {
+        "page-turning": "Page turning",
         "comic": "Comic",
         "novel": "Novel",
         "history": "History"
+      },
+      "click-to-turn-pages": {
+        "title": "Click to turn pages",
+        "description": "Left-click anywhere for the next page, or on the side of the page to turn towards. Right-click goes to the previous page. Each click can be changed in Settings → Shortcuts.",
+        "anywhere": "Anywhere",
+        "bySide": "By side of the page",
+        "custom": "Custom",
+        "confirm-title": "Replace your click shortcuts?",
+        "confirm-description": "The left and right clicks set in the Shortcuts tab are replaced. Clicks with Ctrl, Alt, Shift or Meta are kept.",
+        "confirm": "Replace"
       },
       "reading-direction": {
         "title": "Default page direction",
@@ -279,16 +395,11 @@
       },
       "loupe": {
         "title": "Loupe",
-        "description": "Settings for the magnifier tool. Toggle it using the configured key or mouse button.",
-        "toggle-key": "Toggle key",
-        "toggle-key-description": "The keyboard key or mouse button used to toggle the loupe.",
+        "description": "Settings for the magnifier tool. Set the key or mouse button that toggles it in Settings → Shortcuts.",
         "zoom": "Zoom level",
         "zoom-description": "The magnification level of the loupe.",
         "radius": "Radius",
-        "radius-description": "The size of the loupe in pixels.",
-        "mouse-middle": "Mouse middle button",
-        "mouse-back": "Mouse back button",
-        "mouse-forward": "Mouse forward button"
+        "radius-description": "The size of the loupe in pixels."
       },
       "font": {
         "title": "Font family",
@@ -300,6 +411,12 @@
       "history-feature": {
         "title": "Reading history",
         "description": "When enabled, reading history will be saved for each book you read."
+      },
+      "clear-history": {
+        "title": "Clear all history",
+        "description": "Removes every book from the reading history and resets the saved reading positions and the progress on bookshelf covers.",
+        "button": "Clear all",
+        "done": "Reading history cleared."
       }
     },
     "rendering": {
@@ -341,7 +458,7 @@
         },
         "page-reader-count": {
           "title": "Page reader threads",
-          "description": "How many threads may read pages at once. 0 lets the app choose.\nA ceiling, not a demand: formats that allow only one reader, such as solid RAR, EPUB and PDF, stay at one.\nLower this for books on a network drive, where the readers compete for one link rather than for cores.\nTakes effect the next time a book is opened."
+          "description": "How many threads may read pages at once. 0 lets the app choose.\nA ceiling, not a demand: formats that allow only one reader, such as solid RAR and EPUB, stay at one.\nLower this for books on a network drive, where the readers compete for one link rather than for cores.\nTakes effect the next time a book is opened."
         },
         "image-cache-size": {
           "title": "Image cache size (MiB)",
@@ -388,7 +505,126 @@
         "dav1d": "dav1d license"
       }
     },
-    "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again."
+    "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again.",
+    "shortcuts": {
+      "tab-name": "Shortcuts",
+      "title": "Shortcuts",
+      "reset-all": "Reset all",
+      "not-set": "Not set",
+      "add": "Add a shortcut for {{command}}",
+      "reset": "Reset {{command}} to its default",
+      "remove-hint": "Press Delete to remove",
+      "owner": "{{group}}: {{command}}",
+      "groups": {
+        "pageTurning": "Page turning",
+        "reader": "Reader",
+        "sidePane": "Side pane",
+        "bookshelf": "Bookshelf",
+        "global": "Everywhere",
+        "settingsWindow": "Settings window"
+      },
+      "group-notes": {
+        "sidePane": "while the focus is in the side pane",
+        "global": "the reader, the side pane and the bookshelf"
+      },
+      "commands": {
+        "pageLeft": "Turn page left",
+        "pageRight": "Turn page right",
+        "nextPage": "Next page",
+        "previousPage": "Previous page",
+        "firstPage": "First page",
+        "lastPage": "Last page",
+        "toggleSpread": "Toggle two-page spread",
+        "shiftSpread": "Shift the spread pairing",
+        "toggleDirection": "Toggle page direction",
+        "toggleBookmark": "Toggle bookmark",
+        "toggleSidePane": "Show / hide the side pane",
+        "historyBack": "Back through the books you opened",
+        "historyForward": "Forward through the books you opened",
+        "toggleLoupe": "Toggle the loupe (comics)",
+        "returnToReader": "Return to reader",
+        "nextSidePanel": "Next side panel",
+        "previousSidePanel": "Previous side panel",
+        "fileNavigatorParentFolder": "Parent folder (File Navigator)",
+        "fileNavigatorHome": "Home folder (File Navigator)",
+        "fileNavigatorBack": "Back (File Navigator)",
+        "fileNavigatorForward": "Forward (File Navigator)",
+        "fileNavigatorRefresh": "Refresh (File Navigator)",
+        "fileNavigatorFocusPath": "Focus the path box (File Navigator)",
+        "focusSearch": "Search",
+        "goToReadingBook": "Go to the book you are reading",
+        "toggleReaderBookshelf": "Switch between reader and bookshelf",
+        "openSettings": "Open settings",
+        "nextArea": "Next area",
+        "previousArea": "Previous area",
+        "nextTab": "Next tab",
+        "previousTab": "Previous tab",
+        "close": "Close (saves an unsaved field first)",
+        "closeNow": "Close now"
+      },
+      "capture": {
+        "title": "Add a shortcut for {{command}}",
+        "region-label": "Shortcut to record",
+        "prompt": "Press a key or a mouse button.",
+        "prompt-key": "Press a key.",
+        "prompt-click": "Press a key, click here, or press a mouse button.",
+        "hint": "Esc cancels, and Tab moves to the buttons.",
+        "already-bound": "This is already a shortcut for this command.",
+        "held-by": "Used by {{commands}}. Move takes it from them.",
+        "replaces": "Replaces {{inputs}} on this command.",
+        "save": "Save",
+        "move": "Move",
+        "list-key-warning": "A focused list, the book grid or the tab list keeps its own action for this input, so the shortcut does not act there.",
+        "mouse-scope": "Mouse buttons can be used only for Reader and Everywhere commands.",
+        "click-scope": "Clicks can be used only for Reader commands.",
+        "area-label": "Where to click",
+        "area-whole": "Whole area",
+        "area-left": "Left half",
+        "area-right": "Right half"
+      },
+      "reset-dialog": {
+        "title": "Reset {{command}}?",
+        "description": "Its default shortcut is now used by {{commands}}. Resetting takes it from them.",
+        "confirm": "Reset"
+      },
+      "reset-all-dialog": {
+        "title": "Reset all shortcuts?",
+        "description": "Every command gets its default shortcuts back. Your other settings are kept.",
+        "confirm": "Reset all"
+      },
+      "zone-format": "{{combo}} ({{zone}})",
+      "zones": {
+        "left": "left half",
+        "right": "right half"
+      },
+      "keys": {
+        "ArrowLeft": "←",
+        "ArrowRight": "→",
+        "ArrowUp": "↑",
+        "ArrowDown": "↓",
+        "PageUp": "Page Up",
+        "PageDown": "Page Down",
+        "Home": "Home",
+        "End": "End",
+        "Space": "Space",
+        "Escape": "Esc",
+        "Enter": "Enter",
+        "Tab": "Tab",
+        "Backspace": "Backspace",
+        "Delete": "Delete",
+        "Insert": "Insert",
+        "ContextMenu": "Menu",
+        "Ctrl": "Ctrl",
+        "Alt": "Alt",
+        "Shift": "Shift",
+        "Meta": "Meta",
+        "MouseLeft": "Left click",
+        "MouseRight": "Right click",
+        "MouseMiddle": "Middle button",
+        "MouseBack": "Mouse Back",
+        "MouseForward": "Mouse Forward"
+      }
+    }
   },
   "error-message": {
     "headline": {

@@ -12,8 +12,20 @@ import {
   type ViewerSettings,
   type ViewLayout,
 } from "../utils/ImageUtils";
-import { loadPageIntoCache, pagesToLoad } from "../utils/pageLoading";
+import { loadPageIntoCache, pagesAhead, pagesToLoad } from "../utils/pageLoading";
 import type { DisplaySize } from "./useDisplaySize";
+
+/** The last display generation handed out; seeded so a hot reload never goes back below one the backend has seen. */
+let lastGeneration = Date.now();
+
+/**
+ * Delay before sending a preload request so rapid page turns coalesce into one; it also
+ * delays the viewer's own loading ahead.
+ */
+const PRELOAD_DEBOUNCE_MS = 100;
+
+/** How many display units after the current one the viewer loads ahead. */
+const PRELOAD_UNITS = 2;
 
 /** What {@link usePageLoader} needs to load and lay out the current pages. */
 export interface PageLoaderOptions {
@@ -49,7 +61,9 @@ export interface PageLoader {
 
 /**
  * Loads the current page (and, in spread view, the next) into the cache, publishes the
- * layout once the pairing allows it, and asks the backend to preload around it.
+ * layout once the pairing allows it, loads the next units ahead once a measured book's
+ * current unit is shown (unless preloading is off), and asks the backend to preload around
+ * it.
  *
  * @param options See {@link PageLoaderOptions}.
  * @returns See {@link PageLoader}.
@@ -69,6 +83,8 @@ export const usePageLoader = ({
   const [isImageLoading, setIsImageLoading] = useState(false);
   const [layoutState, setLayoutState] = useState<{ layout: ViewLayout; path: string } | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Only turning preloading on or off re-runs the load; a new count leaves it in flight.
+  const loadsAhead = settings.preloadPageCount > 0;
 
   // When the reader last asked for a different page, and whether they have been shown
   // one since.
@@ -81,14 +97,21 @@ export const usePageLoader = ({
   const askedRef = useRef<number | null>(null);
   const shownRef = useRef(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: restart the wait whenever the reader asks for a different page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart the wait whenever the reader asks for a different page or the book's pages arrive.
   useEffect(() => {
     askedRef.current = perfStart();
     shownRef.current = false;
-  }, [containerPath, index]);
+  }, [containerPath, index, entries]);
 
   // Loads the missing images and updates the layout.
   useEffect(() => {
+    // The next book is still opening: nothing to load, and nothing of the last one to show.
+    if (entries.length === 0) {
+      setIsImageLoading(false);
+      setLayoutState(null);
+      return;
+    }
+
     // Nothing is asked for until the backend has answered for the viewport: a page
     // fetched before that is rendered for the previous one and fetched again. The
     // reader is waiting on that round trip as much as on the page itself.
@@ -153,15 +176,19 @@ export const usePageLoader = ({
           layoutResolved = true;
           reportDisplayed();
           setLayoutState({ layout, path: containerPath });
+          // A single-page unit is shown while the page after it, loaded for a spread, is
+          // still being read.
+          setIsImageLoading(false);
         }
       };
 
-      const loadAndUpdate = async (path: string, isPreview: boolean) => {
+      const loadAndUpdate = async (path: string, isPreview: boolean, generation: number) => {
         const result = await loadPageIntoCache(
           cache,
           containerPath,
           path,
           isPreview,
+          generation,
           controller.signal,
         );
         // The load settled a microtask ago, and a render in between may have moved the
@@ -185,26 +212,82 @@ export const usePageLoader = ({
         }
       };
 
+      /**
+       * Loads the next units' pages into the cache one at a time, neither publishing nor
+       * recording them. Only for a measured book: recording an unmeasured one's pages
+       * would re-run this effect. Nothing loads ahead while preloading is off.
+       *
+       * @param generation The run's generation, or null when the run took none.
+       */
+      const loadAhead = async (generation: number | null): Promise<void> => {
+        if (!chain || !loadsAhead || controller.signal.aborted) {
+          return;
+        }
+        // Page turns in a burst load nothing ahead of the pages passed through.
+        await new Promise<void>((resolve) => {
+          const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(() => {
+            controller.signal.removeEventListener("abort", onAbort);
+            resolve();
+          }, PRELOAD_DEBOUNCE_MS);
+          controller.signal.addEventListener("abort", onAbort, { once: true });
+        });
+        if (controller.signal.aborted) {
+          return;
+        }
+        const next = pagesAhead(chain, index, entries, PRELOAD_UNITS);
+        // Pages loaded ahead and then jumped past are never shown, so nothing else
+        // releases them.
+        const wanted = new Set([...pathsToLoad, ...next]);
+        for (const [entry, item] of cache) {
+          if (!wanted.has(entry)) {
+            item.decoded = undefined;
+          }
+        }
+        const ahead = next.filter((entry) => !cache.get(entry)?.fullUrl);
+        if (ahead.length === 0) {
+          return;
+        }
+        // A new generation supersedes only the queued requests of runs already aborted.
+        const g = generation ?? ++lastGeneration;
+        for (const entry of ahead) {
+          if (controller.signal.aborted) {
+            break;
+          }
+          await loadPageIntoCache(cache, containerPath, entry, false, g, controller.signal);
+        }
+      };
+
       const missingFullPaths = pathsToLoad.filter((p) => !cache.get(p)?.fullUrl);
       if (missingFullPaths.length === 0) {
         setIsImageLoading(pairing === null);
         const layout = layoutForCurrentIndex();
+        // No pairing yet: keep what is on screen while the loading state shows the wait.
         if (layout) {
           reportDisplayed();
+          setLayoutState({ layout, path: containerPath });
         }
-        setLayoutState(layout ? { layout, path: containerPath } : null);
+        void loadAhead(null);
         return;
       }
 
-      setIsImageLoading(true);
+      const generation = ++lastGeneration;
+      // A single-page unit may be ready already: only the page after it is missing.
+      publishLayout();
+      setIsImageLoading(!layoutResolved);
 
       const missingPreviewPaths =
         settings.enablePreview && hasPreviews
           ? pathsToLoad.filter((p) => !cache.get(p)?.previewUrl)
           : [];
 
-      const previewPromises = missingPreviewPaths.map((path) => loadAndUpdate(path, true));
-      const fullPromises = missingFullPaths.map((path) => loadAndUpdate(path, false));
+      const previewPromises = missingPreviewPaths.map((path) =>
+        loadAndUpdate(path, true, generation),
+      );
+      const fullPromises = missingFullPaths.map((path) => loadAndUpdate(path, false, generation));
 
       // Wait for previews first (if any are needed) to display something quickly
       if (previewPromises.length > 0) {
@@ -227,12 +310,16 @@ export const usePageLoader = ({
           const firstImg = cache.get(entries[index]);
           if (firstImg) {
             reportDisplayed();
-            setLayoutState({ layout: buildSinglePageLayout(firstImg), path: containerPath });
+            setLayoutState({
+              layout: buildSinglePageLayout(firstImg, entries[index]),
+              path: containerPath,
+            });
           }
         }
         if (previewPromises.length === 0) {
           setIsImageLoading(pairing === null);
         }
+        await loadAhead(generation);
       }
     };
 
@@ -246,7 +333,9 @@ export const usePageLoader = ({
     containerPath,
     index,
     entries,
-    settings,
+    settings.isTwoPagedView,
+    settings.enablePreview,
+    loadsAhead,
     hasPreviews,
     pairing,
     chain,
@@ -255,23 +344,44 @@ export const usePageLoader = ({
     cache,
   ]);
 
+  const hasShownPage = layoutState?.path === containerPath;
+  /** The book whose first preload request has gone out. */
+  const preloadedPathRef = useRef<string | null>(null);
+
   // Request preloading around the current index in the backend.
+  //
+  // Waits for the book's first page to be shown, so that page's read does not share the
+  // link with the window. The book's first request goes out at once; later ones (turns,
+  // viewport, setting) once a burst settles. The ref is set when a request goes out: a
+  // run cleaned up before its timer fires sent nothing.
   //
   // Gated on the viewport like the load effect, and re-run when it changes: a preload
   // issued before the backend has the viewport fills the cache with pages rendered for
-  // the previous one, and the backend drops the preload jobs still queued for a
-  // viewport the reader has left only when it is asked to preload for the new one.
+  // the previous one. The backend drops the preload still queued for the old viewport
+  // when it is told the new one, and this re-run queues the window afresh.
   useEffect(() => {
-    if (entries.length > 0 && reportedSize) {
-      // The same pages the layout effect above loads, named so the backend leaves them
-      // to the foreground requests already on their way.
-      const callerPages = settings.isTwoPagedView && index + 1 < entries.length ? 2 : 1;
+    if (!hasShownPage) {
+      preloadedPathRef.current = null;
+      return;
+    }
+    if (entries.length === 0 || !reportedSize) {
+      return;
+    }
+    // The same pages the layout effect above loads, named so the backend leaves them
+    // to the foreground requests already on their way.
+    const callerPages = settings.isTwoPagedView && index + 1 < entries.length ? 2 : 1;
+    const delay = preloadedPathRef.current === containerPath ? PRELOAD_DEBOUNCE_MS : 0;
+    const timer = setTimeout(() => {
+      preloadedPathRef.current = containerPath;
       api
         .requestPreloadAround(containerPath, index, settings.preloadPageCount, callerPages)
         .catch((e) => {
           warn(`Failed to request preload: ${String(e)}`);
         });
-    }
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [
     containerPath,
     index,
@@ -279,9 +389,12 @@ export const usePageLoader = ({
     settings.isTwoPagedView,
     entries.length,
     reportedSize,
+    hasShownPage,
   ]);
 
   const displayedLayout = layoutState?.path === containerPath ? layoutState?.layout : null;
 
-  return { displayedLayout, isImageLoading };
+  // Derived, not left to the effect: the render that empties the entries already shows no
+  // loading state.
+  return { displayedLayout, isImageLoading: isImageLoading && entries.length > 0 };
 };

@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { Tag } from "../../domain/entities";
+import { booksTagsUpdated } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 
 /**
@@ -36,23 +37,28 @@ export const fetchTags = createCommandThunk(
  */
 export const removeTag = createCommandThunk(
   "tag/removeTag",
-  async (id: number) => {
+  async (id: number, { dispatch, getState }) => {
     await api.deleteTag(id);
+    if (getState().tag.selectedId === id) {
+      dispatch(setSelectedTag(null));
+    }
     return id;
   },
   (id) => `Failed to remove tag(id: ${id}).`,
 );
 
 /**
- * Saves a new tag set for each given book.
+ * Saves a new tag set for each given book and patches Redux in place so
+ * reopening the tag dialog inside the debounce window reads fresh tags.
  *
  * @param updates - Each book with its complete new tag set.
  * @returns A thunk that resolves when every book is updated.
  */
 export const updateBooksTags = createCommandThunk(
   "tag/updateBooksTags",
-  async (updates: { bookId: number; tagIds: number[] }[]) => {
-    await Promise.all(updates.map(({ bookId, tagIds }) => api.setTagsForBook(bookId, tagIds)));
+  async (updates: { bookId: number; tagIds: number[] }[], { dispatch }) => {
+    await api.setTagsForBooks(updates);
+    dispatch(booksTagsUpdated(updates));
   },
   () => "Failed to update book tags.",
 );
@@ -80,8 +86,11 @@ const tagSlice = createSlice({
       .addCase(addTag.pending, (state) => {
         state.status = "loading";
       })
-      .addCase(addTag.fulfilled, (state) => {
+      .addCase(addTag.fulfilled, (state, action) => {
         state.status = "succeeded";
+        if (!state.tags.some((t) => t.id === action.payload.id)) {
+          state.tags.push(action.payload);
+        }
       })
       .addCase(addTag.rejected, (state) => {
         state.status = "failed";
@@ -99,11 +108,6 @@ const tagSlice = createSlice({
       })
       .addCase(removeTag.pending, (state) => {
         state.status = "loading";
-      })
-      .addCase(removeTag.fulfilled, (state, action) => {
-        if (state.selectedId === action.payload) {
-          state.selectedId = null;
-        }
       })
       .addCase(removeTag.rejected, (state) => {
         state.status = "failed";

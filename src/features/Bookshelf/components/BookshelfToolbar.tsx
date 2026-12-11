@@ -1,6 +1,8 @@
 import AccessTime from "@mui/icons-material/AccessTime";
 import Add from "@mui/icons-material/Add";
 import Home from "@mui/icons-material/Home";
+import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
+import MenuBook from "@mui/icons-material/MenuBook";
 import Search from "@mui/icons-material/Search";
 import Settings from "@mui/icons-material/Settings";
 import Sort from "@mui/icons-material/Sort";
@@ -18,30 +20,55 @@ import {
   type SelectChangeEvent,
   Stack,
   Toolbar,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
-import { type ChangeEvent, useCallback, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { useAppDispatch, useAppSelector } from "../../../store/store";
+import DropOverlay from "../../../components/ui/DropOverlay";
+import Tooltip from "../../../components/ui/Tooltip";
+import { useWindowDrop } from "../../../hooks/useWindowDrop";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { SortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { isComposing } from "../../BookReader/input/guards";
 import { updateSettings } from "../../Settings/slice";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
+import { useAddBooksToBookshelf } from "../hooks/useAddBooksToBookshelf";
+import { selectGridItems } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
-import { addBookToBookshelf, setSearchText } from "../slice";
+import { setSearchText } from "../slice";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialog";
 
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
-export default function BookshelfToolbar() {
+const BookshelfToolbar = memo(function BookshelfToolbar() {
   const { t } = useTranslation();
+  const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
+  const goToReading = useShortcutHint({ scope: "bookshelf", command: "goToReadingBook" });
   const dispatch = useAppDispatch();
+  // Read when a key needs it, so a progress event does not render the toolbar.
+  const store = useAppStore();
+  const sortLabelId = useId();
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
   const searchText = useAppSelector((state) => state.collection.searchText);
-  const collectionId = useAppSelector((state) => state.collection.selectedId);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
   const { openEditSeriesOrderDialog } = useBookshelfActions();
+  const { registerArea, requestGridFocus, goToReadingBook } = useBookshelfKeyboard();
+  const hasReadingBook = useAppSelector(
+    (state) => state.reader.book !== null && !state.reader.isLoading,
+  );
 
   const selectedSeries = useMemo(() => {
     return series.find((s) => s.id === selectedSeriesId);
@@ -50,9 +77,9 @@ export default function BookshelfToolbar() {
   const [isAddBookDialogOpen, setIsAddBookDialogOpen] = useState(false);
 
   const handleSettingsClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("Settings button clicked in bookshelf.");
-      await openSettingsWindow(t("common.settings"));
+      await openSettingsWindow(t("common.settings"), e.detail === 0);
     },
     [t],
   );
@@ -61,8 +88,38 @@ export default function BookshelfToolbar() {
     (e: React.MouseEvent) => {
       e.preventDefault();
       dispatch(setSelectedSeriesId(null));
+      // This button goes with the series; the focus must not drop to the body.
+      requestGridFocus();
     },
-    [dispatch],
+    [dispatch, requestGridFocus],
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (isComposing(e.nativeEvent) || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) {
+        return;
+      }
+      if (e.key === "Enter") {
+        if (selectGridItems(store.getState()).length > 0) {
+          e.preventDefault();
+          if (!e.repeat) {
+            requestGridFocus(0);
+          }
+        }
+      } else if (e.key === "Escape") {
+        // Once per press: a held Esc clears the text but does not leave the box too.
+        e.preventDefault();
+        if (e.repeat) {
+          return;
+        }
+        if (store.getState().collection.searchText) {
+          dispatch(setSearchText(""));
+        } else {
+          requestGridFocus();
+        }
+      }
+    },
+    [dispatch, store, requestGridFocus],
   );
 
   const handleSearchTextChanged = useCallback(
@@ -87,25 +144,47 @@ export default function BookshelfToolbar() {
 
   const handleEditOrderClicked = useCallback(() => {
     if (selectedSeriesId !== null) {
-      openEditSeriesOrderDialog(selectedSeriesId);
+      openEditSeriesOrderDialog(selectedSeriesId, { kind: "pointer" });
     }
   }, [openEditSeriesOrderDialog, selectedSeriesId]);
 
+  const addBooks = useAddBooksToBookshelf();
   const handleAddBooks = useCallback(
     (paths: string[]) => {
-      paths.forEach((bookPath) => {
-        dispatch(addBookToBookshelf({ collectionId, bookPath }));
-      });
+      void addBooks(paths);
     },
-    [dispatch, collectionId],
+    [addBooks],
   );
+
+  const collectionId = useAppSelector((state) => state.collection.selectedId);
+  const collections = useAppSelector((state) => state.collection.collections);
+  // While the Add books dialog is open, it takes the drop itself.
+  const takesDrop = !isAddBookDialogOpen;
+  const isDragging = useWindowDrop(handleAddBooks, takesDrop);
+  const dropTargetName =
+    collections.find((collection) => collection.id === collectionId)?.name ??
+    t("bookshelf.collection.all-books");
 
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
   }, []);
 
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(
+    () =>
+      registerArea("topBar", {
+        root: () => toolbarRef.current,
+        focus: () => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        },
+      }),
+    [registerArea],
+  );
+
   return (
-    <Stack>
+    <Stack ref={toolbarRef}>
       <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
         <OutlinedInput
           type="search"
@@ -127,11 +206,18 @@ export default function BookshelfToolbar() {
               <Search />
             </InputAdornment>
           }
+          inputRef={searchInputRef}
+          inputProps={{ "aria-label": t("bookshelf.search-label") }}
+          onKeyDown={handleSearchKeyDown}
           onChange={handleSearchTextChanged}
           onContextMenu={handleContextMenu}
         />
-        <Tooltip title={t("common.settings")}>
-          <IconButton onClick={handleSettingsClicked} aria-label="settings">
+        <Tooltip title={openSettings.tooltip(t("common.settings"))}>
+          <IconButton
+            onClick={handleSettingsClicked}
+            aria-label={t("common.settings")}
+            aria-keyshortcuts={openSettings.aria}
+          >
             <Settings />
           </IconButton>
         </Tooltip>
@@ -139,7 +225,7 @@ export default function BookshelfToolbar() {
       <Toolbar variant="dense" disableGutters sx={{ paddingBottom: 1, justifyContent: "flex-end" }}>
         {selectedSeriesId !== null && (
           <Breadcrumbs
-            aria-label="breadcrumb"
+            aria-label={t("bookshelf.breadcrumb-label")}
             sx={{
               flex: 1,
               minWidth: 0,
@@ -154,12 +240,15 @@ export default function BookshelfToolbar() {
             }}
           >
             <Link
+              component="button"
+              type="button"
               underline="hover"
               sx={{
                 display: "flex",
                 alignItems: "center",
                 cursor: "pointer",
                 color: "inherit",
+                font: "inherit",
                 whiteSpace: "nowrap",
               }}
               onClick={handleBackToBookshelf}
@@ -172,12 +261,34 @@ export default function BookshelfToolbar() {
             </Typography>
           </Breadcrumbs>
         )}
+        {/* describeChild: the span must not be named; the button has its own name. */}
+        <Tooltip
+          title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
+          describeChild
+        >
+          {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
+          <Box component="span" sx={{ flexShrink: 0, marginRight: 1 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              color="secondary"
+              startIcon={<MenuBook />}
+              sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
+              disabled={!hasReadingBook}
+              aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
+              onClick={goToReadingBook}
+            >
+              {t("bookshelf.go-to-reading-book")}
+            </Button>
+          </Box>
+        </Tooltip>
         {selectedSeriesId === null && (
           <>
-            <Typography variant="body2" sx={{ alignContent: "center" }}>
+            <Typography id={sortLabelId} variant="body2" sx={{ alignContent: "center" }}>
               {t("bookshelf.sort.title")}
             </Typography>
             <Select
+              labelId={sortLabelId}
               size="small"
               autoWidth
               sx={{ marginX: 1 }}
@@ -237,6 +348,19 @@ export default function BookshelfToolbar() {
         onClose={() => setIsAddBookDialogOpen(false)}
         onAddBooks={handleAddBooks}
       />
+      <DropOverlay
+        open={isDragging}
+        message={
+          selectedSeriesId !== null
+            ? t("bookshelf.drop-to-add-to-series", { name: selectedSeries?.name ?? "" })
+            : t("bookshelf.drop-to-add", { name: dropTargetName })
+        }
+        icon={LibraryAddOutlined}
+        // Sits below the toolbar rows, over the book grid only.
+        sx={{ top: toolbarRef.current?.offsetHeight ?? 0 }}
+      />
     </Stack>
   );
-}
+});
+
+export default BookshelfToolbar;

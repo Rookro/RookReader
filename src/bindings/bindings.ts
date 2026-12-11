@@ -151,38 +151,41 @@ export const commands = {
 	/**
 	 *  Retrieves a list of all font families installed on the system.
 	 * 
-	 *  This function queries the system's font source to get a list of all available
-	 *  font family names, which are then sorted alphabetically.
+	 *  The system is scanned on a blocking thread the first time, and the list is reused for
+	 *  the rest of the app run; fonts installed meanwhile appear after a restart.
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Vec<String>` containing the sorted names of all installed font families.
-	 *  If the system's font source cannot be accessed or no families are found,
-	 *  it returns an empty vector.
+	 *  A `Vec<String>` containing the sorted names of all installed font families. If the
+	 *  system's font source cannot be read, an empty vector; the next call scans again.
 	 */
 	getFonts: () => __TAURI_INVOKE<string[]>("get_fonts"),
 	/**
-	 *  Registers a book or returns its ID if it already exists, without updating reading state.
+	 *  Registers multiple books in a single database transaction, optionally adding them to a
+	 *  collection and/or assigning them to a series in input order.
 	 * 
-	 *  The book's item type, display name, and page count are read from its container.
+	 *  Container opening and cover thumbnail generation run with bounded concurrency (`min(4, cores)`).
+	 *  Duplicate paths are deduplicated preserving first-seen order. Per-path container failures are
+	 *  returned in [`RegisterBooksResult::failures`] without aborting valid paths; a database error
+	 *  rolls back the transaction and returns `Err` without emitting [`BooksChanged`].
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `file_path` - The unique file or directory path.
+	 *  * `paths` - The file or directory paths to register.
+	 *  * `collection_id` - Optional collection to attach every registered book to.
+	 *  * `series_id` - Optional series to assign every registered book to, preserving input order.
 	 *  * `repo` - The managed book repository state.
 	 *  * `app` - The Tauri AppHandle.
-	 *  * `state` - The managed container state.
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Result` containing the ID of the registered book.
+	 *  A `Result` containing the registered book IDs and any per-path preparation failures.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an `Err` if the container cannot be opened, `EmptyContainer` when it holds no
-	 *  readable pages, or an `Err` if the repository operation fails.
+	 *  Returns an `Err` if persisting the prepared batch to the database fails.
 	 */
-	registerBook: (filePath: string) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("register_book", { filePath })),
+	registerBooks: (paths: string[], collectionId: number | null, seriesId: number | null) => typedError<RegisterBooksResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("register_books", { paths, collectionId, seriesId })),
 	/**
 	 *  Opens a book as the open book and records it in the library, and in the reading history
 	 *  while that is on.
@@ -211,11 +214,11 @@ export const commands = {
 	 */
 	openBook: (path: string) => typedError<OpenedBook_Serialize, CommandError_Serialize>(__TAURI_INVOKE("open_book", { path })),
 	/**
-	 *  Deletes a book by its unique ID, along with its thumbnail file.
+	 *  Deletes multiple books by their unique IDs, along with their stored thumbnail files.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `id` - The unique identifier of the book to delete.
+	 *  * `ids` - The unique identifiers of the books to delete.
 	 *  * `repo` - The managed book repository state.
 	 *  * `app` - The Tauri AppHandle.
 	 * 
@@ -223,7 +226,7 @@ export const commands = {
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	deleteBook: (id: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_book", { id })),
+	deleteBooks: (ids: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_books", { ids })),
 	/**
 	 *  Clears the reading history for a specific book.
 	 * 
@@ -322,6 +325,23 @@ export const commands = {
 	 */
 	getRecentlyReadBooks: () => typedError<BookWithState_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_recently_read_books")),
 	/**
+	 *  Retrieves the most recently opened book, for restoring it at startup.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `repo` - The managed book repository state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  A `Result` containing the book without its `landscape_bits`, or `None` when no book
+	 *  has been opened.
+	 * 
+	 *  # Errors
+	 * 
+	 *  This function will return an `Err` if the underlying repository operation fails.
+	 */
+	getLatestReadBook: () => typedError<BookWithState_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("get_latest_read_book")),
+	/**
 	 *  Saves where the reader is in a book and announces it.
 	 * 
 	 *  # Arguments
@@ -392,65 +412,49 @@ export const commands = {
 	 */
 	getAllCollections: () => typedError<Collection_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_all_collections")),
 	/**
-	 *  Adds a book to a specific collection.
+	 *  Removes multiple books from a specific collection.
 	 * 
 	 *  # Arguments
 	 * 
 	 *  * `collection_id` - The ID of the collection.
-	 *  * `book_id` - The ID of the book to add.
-	 *  * `repo` - The managed collection repository state.
-	 * 
-	 *  # Errors
-	 * 
-	 *  This function will return an `Err` if the underlying repository operation fails
-	 *  (e.g., due to a database error, connection issue, or query execution failure).
-	 */
-	addBookToCollection: (collectionId: number, bookId: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("add_book_to_collection", { collectionId, bookId })),
-	/**
-	 *  Removes a book from a specific collection.
-	 * 
-	 *  # Arguments
-	 * 
-	 *  * `collection_id` - The ID of the collection.
-	 *  * `book_id` - The ID of the book to remove.
+	 *  * `book_ids` - The IDs of the books to remove.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	removeBookFromCollection: (collectionId: number, bookId: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("remove_book_from_collection", { collectionId, bookId })),
+	removeBooksFromCollection: (collectionId: number, bookIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("remove_books_from_collection", { collectionId, bookIds })),
 	/**
-	 *  Retrieves the IDs of the collections that contain a book.
+	 *  Retrieves the collection memberships for multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The ID of the book.
+	 *  * `book_ids` - The IDs of the books.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Result` containing the collection IDs.
+	 *  A `Result` containing one `BookCollections` entry per unique requested book ID.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	getCollectionsForBook: (bookId: number) => typedError<number[], CommandError_Serialize>(__TAURI_INVOKE("get_collections_for_book", { bookId })),
+	getCollectionsForBooks: (bookIds: number[]) => typedError<BookCollections[], CommandError_Serialize>(__TAURI_INVOKE("get_collections_for_books", { bookIds })),
 	/**
-	 *  Replaces the collections that contain a book with the given ones.
+	 *  Replaces the collections that contain each book in the batch.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The ID of the book.
-	 *  * `collection_ids` - The IDs of the collections that should contain the book.
+	 *  * `updates` - Per-book target collection IDs.
 	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	setCollectionsForBook: (bookId: number, collectionIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_collections_for_book", { bookId, collectionIds })),
+	setCollectionsForBooks: (updates: BookCollectionsUpdate[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_collections_for_books", { updates })),
 	/**
 	 *  Deletes a collection from the database.
 	 * 
@@ -470,7 +474,7 @@ export const commands = {
 	 *  # Arguments
 	 * 
 	 *  * `collection_id` - The ID of the collection.
-	 *  * `repo` - The managed book repository state.
+	 *  * `repo` - The managed collection repository state.
 	 * 
 	 *  # Returns
 	 * 
@@ -536,7 +540,7 @@ export const commands = {
 	 *  # Arguments
 	 * 
 	 *  * `series_id` - The unique identifier of the series to filter by.
-	 *  * `repo` - The managed book repository state.
+	 *  * `repo` - The managed series repository state.
 	 * 
 	 *  # Returns
 	 * 
@@ -549,19 +553,19 @@ export const commands = {
 	 */
 	getBooksBySeries: (seriesId: number) => typedError<BookWithState_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("get_books_by_series", { seriesId })),
 	/**
-	 *  Updates the series associated with a specific book.
+	 *  Updates the series associated with multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The unique identifier of the book.
-	 *  * `series_id` - The unique identifier of the series to associate with the book, or `None` to remove.
+	 *  * `book_ids` - The unique identifiers of the books in desired append order.
+	 *  * `series_id` - The unique identifier of the series to associate with the books, or `None` to remove.
 	 *  * `repo` - The managed series repository state.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails.
 	 */
-	setSeriesForBook: (bookId: number, seriesId: number | null) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_series_for_book", { bookId, seriesId })),
+	setSeriesForBooks: (bookIds: number[], seriesId: number | null) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_series_for_books", { bookIds, seriesId })),
 	/**
 	 *  Updates the `series_order` for a given list of book IDs.
 	 * 
@@ -625,38 +629,19 @@ export const commands = {
 	 */
 	deleteTag: (id: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_tag", { id })),
 	/**
-	 *  Retrieves the IDs of all tags associated with a specific book.
+	 *  Replaces the tags associated with multiple books.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `book_id` - The unique identifier of the book.
+	 *  * `updates` - Per-book target tag IDs.
 	 *  * `repo` - The managed tag repository state.
 	 * 
-	 *  # Returns
-	 * 
-	 *  A `Result` containing a vector of tag IDs.
-	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
-	getTagsForBook: (bookId: number) => typedError<number[], CommandError_Serialize>(__TAURI_INVOKE("get_tags_for_book", { bookId })),
-	/**
-	 *  Updates the tags associated with a specific book.
-	 * 
-	 *  # Arguments
-	 * 
-	 *  * `book_id` - The unique identifier of the book.
-	 *  * `tag_ids` - A list of tag IDs to associate with the book.
-	 *  * `repo` - The managed book repository state.
-	 * 
-	 *  # Errors
-	 * 
-	 *  This function will return an `Err` if the underlying repository operation fails
-	 *  (e.g., due to a database error, connection issue, or query execution failure).
-	 */
-	setTagsForBook: (bookId: number, tagIds: number[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_tags_for_book", { bookId, tagIds })),
+	setTagsForBooks: (updates: BookTagsUpdate[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_tags_for_books", { updates })),
 	/**
 	 *  Creates a bookmark for a book and returns its complete entity.
 	 * 
@@ -757,6 +742,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	bookOpened: makeEvent<BookOpened_Serialize, BookOpened_Deserialize>("book-opened"),
+	bookThumbnailUpdated: makeEvent<BookThumbnailUpdated, BookThumbnailUpdated>("book-thumbnail-updated"),
 	booksChanged: makeEvent<BooksChanged, BooksChanged>("books-changed"),
 	collectionsChanged: makeEvent<CollectionsChanged, CollectionsChanged>("collections-changed"),
 	localeChanged: makeEvent<LocaleChanged, LocaleChanged>("locale-changed"),
@@ -768,7 +755,9 @@ export const events = {
 };
 
 /* Constants */
-export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"toggleKey":"MouseMiddle","zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
+export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"shortcuts":{"bookshelf":{},"global":{},"reader":{},"settingsWindow":{},"sidePane":{}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
+
+export const DEFAULT_SHORTCUTS = {"bookshelf":{"focusSearch":["Ctrl+F"],"goToReadingBook":["R"]},"global":{"nextArea":["F6"],"openSettings":["Ctrl+,"],"previousArea":["Shift+F6"],"toggleReaderBookshelf":["L"]},"reader":{"firstPage":["Home"],"historyBack":["MouseBack"],"historyForward":["MouseForward"],"lastPage":["End"],"nextPage":["Space","PageDown","ArrowDown","MouseLeft"],"pageLeft":["ArrowLeft"],"pageRight":["ArrowRight"],"previousPage":["Shift+Space","PageUp","ArrowUp","MouseRight"],"shiftSpread":["Shift+S"],"toggleBookmark":["B"],"toggleDirection":["D"],"toggleLoupe":["MouseMiddle"],"toggleSidePane":["P"],"toggleSpread":["S"]},"settingsWindow":{"close":["Escape"],"closeNow":["Ctrl+W"],"nextTab":["Ctrl+Tab"],"previousTab":["Ctrl+Shift+Tab"]},"sidePane":{"fileNavigatorBack":[],"fileNavigatorFocusPath":[],"fileNavigatorForward":[],"fileNavigatorHome":[],"fileNavigatorParentFolder":[],"fileNavigatorRefresh":[],"nextSidePanel":["Ctrl+Tab"],"previousSidePanel":["Ctrl+Shift+Tab"],"returnToReader":["Escape"]}} as const;
 
 export const SETTINGS_BOUNDS = {"bookshelf.gridSize":{"integer":true,"max":2.0,"min":0.0},"layout.sidePane.tabIndex":{"integer":true,"max":100.0,"min":0.0},"reader.comic.cache.imageCacheSizeMib":{"integer":true,"max":65536.0,"min":1.0},"reader.comic.cache.pageReaderCount":{"integer":true,"max":64.0,"min":0.0},"reader.comic.cache.preloadPageCount":{"integer":true,"max":10000.0,"min":0.0},"reader.comic.loupe.radius":{"integer":false,"max":5000.0,"min":50.0},"reader.comic.loupe.zoom":{"integer":false,"max":100.0,"min":1.0},"reader.novel.fontSize":{"integer":false,"max":200.0,"min":1.0},"reader.rendering.maxImageHeight":{"integer":true,"max":65535.0,"min":0.0},"reader.rendering.pdfRenderResolutionHeight":{"integer":true,"max":20000.0,"min":1.0}} as const;
 
@@ -792,6 +781,8 @@ export type AppSettings_Deserialize = {
 	history?: HistorySettings_Deserialize,
 	/**  Settings related to the application's layout. */
 	layout?: LayoutSettings_Deserialize,
+	/**  The shortcuts that differ from their defaults. */
+	shortcuts?: ShortcutSettings_Deserialize,
 };
 
 /**  Represents the root configuration of the application settings. */
@@ -810,6 +801,8 @@ export type AppSettings_Serialize = {
 	history: HistorySettings_Serialize,
 	/**  Settings related to the application's layout. */
 	layout: LayoutSettings_Serialize,
+	/**  The shortcuts that differ from their defaults. */
+	shortcuts: ShortcutSettings_Serialize,
 };
 
 /**  Represents the application's visual theme. */
@@ -829,6 +822,66 @@ export type AutoOpenAdjacentBookMode =
 "ask" | 
 /**  Open the adjacent book automatically. */
 "auto";
+
+/**  Collection memberships for a single book returned by a batch lookup. */
+export type BookCollections = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The IDs of the collections that contain the book. */
+	collectionIds: number[],
+};
+
+/**  Desired collection memberships for a single book in a batch update. */
+export type BookCollectionsUpdate = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The complete list of collection IDs that should contain the book. */
+	collectionIds: number[],
+};
+
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened = BookOpened_Serialize | BookOpened_Deserialize;
+
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened_Deserialize = {
+	/**  The opened book, without `landscape_bits`: only the reader needs them. */
+	book: BookWithState_Deserialize,
+	/**  Whether the open was recorded in the reading history. */
+	recordedHistory: boolean,
+};
+
+/**
+ *  A book was opened. Carries its record so the frontend updates the bookshelf and the
+ *  history in place instead of refetching them.
+ */
+export type BookOpened_Serialize = {
+	/**  The opened book, without `landscape_bits`: only the reader needs them. */
+	book: BookWithState_Serialize,
+	/**  Whether the open was recorded in the reading history. */
+	recordedHistory: boolean,
+};
+
+/**  Desired tag assignments for a single book in a batch update. */
+export type BookTagsUpdate = {
+	/**  The unique identifier of the book. */
+	bookId: number,
+	/**  The complete list of tag IDs that should be attached to the book. */
+	tagIds: number[],
+};
+
+/**  A book's cover thumbnail was written in the background. */
+export type BookThumbnailUpdated = {
+	/**  The book whose cover was written. */
+	bookId: number,
+	/**  The path of the new cover thumbnail. */
+	thumbnailPath: string,
+};
 
 /**
  *  Represents a book along with its optional reading state.
@@ -991,9 +1044,18 @@ export type Bookmark_Serialize = {
 
 /**
  *  A book was registered or deleted, or its collections, tags, series or reading state
- *  changed, so the book list of any collection may differ.
+ *  changed, so the book list of any collection may differ. A book registered by opening
+ *  it, and a cover written in the background, are announced by [`BookOpened`] and
+ *  [`BookThumbnailUpdated`] instead.
  */
 export type BooksChanged = null;
+
+/**  A command of the bookshelf view. */
+export type BookshelfCommand = 
+/**  Focuses the search box. */
+"focusSearch" | 
+/**  Goes to the book being read. */
+"goToReadingBook";
 
 /**  Settings specific to the bookshelf view. */
 export type BookshelfSettings = BookshelfSettings_Serialize | BookshelfSettings_Deserialize;
@@ -1060,8 +1122,8 @@ export type ComicCacheSettings_Deserialize = {
 	/**
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
-	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR, an
-	 *  EPUB, a PDF — stays at one however high this goes. Worth lowering where the
+	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
+	 *  EPUB — stays at one however high this goes. Worth lowering where the
 	 *  pages come over a network, since there the readers compete for one link rather
 	 *  than for cores, and each read gets slower as more of them run.
 	 */
@@ -1077,8 +1139,8 @@ export type ComicCacheSettings_Serialize = {
 	/**
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
-	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR, an
-	 *  EPUB, a PDF — stays at one however high this goes. Worth lowering where the
+	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
+	 *  EPUB — stays at one however high this goes. Worth lowering where the
 	 *  pages come over a network, since there the readers compete for one link rather
 	 *  than for cores, and each read gets slower as more of them run.
 	 */
@@ -1227,6 +1289,17 @@ export type GeneralSettings_Serialize = {
 	experimentalFeatures: { [key in string]: unknown },
 };
 
+/**  A command of the reader, the side pane and the bookshelf alike. */
+export type GlobalCommand = 
+/**  Switches between the reader and the bookshelf. */
+"toggleReaderBookshelf" | 
+/**  Opens the settings window. */
+"openSettings" | 
+/**  Moves the keyboard to the next area. */
+"nextArea" | 
+/**  Moves the keyboard to the previous area. */
+"previousArea";
+
 /**  Settings related to tracking user history. */
 export type HistorySettings = HistorySettings_Serialize | HistorySettings_Deserialize;
 
@@ -1366,8 +1439,6 @@ export type LoupeSettings_Deserialize = {
 	zoom?: number,
 	/**  The radius (size) of the loupe. */
 	radius?: number,
-	/**  The keyboard shortcut key to toggle the loupe. */
-	toggleKey?: string,
 };
 
 /**  Configuration for the Loupe (Magnifier) feature. */
@@ -1376,8 +1447,6 @@ export type LoupeSettings_Serialize = {
 	zoom: number,
 	/**  The radius (size) of the loupe. */
 	radius: number,
-	/**  The keyboard shortcut key to toggle the loupe. */
-	toggleKey: string,
 };
 
 /**  Configuration specific to reading novels (text-based content). */
@@ -1434,6 +1503,37 @@ export type OpenedBook_Serialize = {
 	recordError: CommandError_Serialize | null,
 };
 
+/**  A command of the reader view, outside the side pane. */
+export type ReaderCommand = 
+/**  Turns to the page on the left. */
+"pageLeft" | 
+/**  Turns to the page on the right. */
+"pageRight" | 
+/**  Turns to the next page. */
+"nextPage" | 
+/**  Turns to the previous page. */
+"previousPage" | 
+/**  Goes to the first page. */
+"firstPage" | 
+/**  Goes to the last page. */
+"lastPage" | 
+/**  Turns the two-page spread on or off. */
+"toggleSpread" | 
+/**  Shifts the spread by one page. */
+"shiftSpread" | 
+/**  Switches the reading direction. */
+"toggleDirection" | 
+/**  Adds or removes a bookmark on the current page. */
+"toggleBookmark" | 
+/**  Shows or hides the side pane. */
+"toggleSidePane" | 
+/**  Goes back in the reading history. */
+"historyBack" | 
+/**  Goes forward in the reading history. */
+"historyForward" | 
+/**  Shows or hides the loupe. */
+"toggleLoupe";
+
 /**  Settings for the reading experience. */
 export type ReaderSettings = ReaderSettings_Serialize | ReaderSettings_Deserialize;
 
@@ -1479,7 +1579,7 @@ export type ReaderSettings_Serialize = {
 	autoDescendSingleFolder: boolean,
 };
 
-/**  The recently-read list changed: a book was opened or deleted, or history was cleared. */
+/**  The recently-read list changed: a book was deleted, or history was cleared. */
 export type ReadingHistoryChanged = null;
 
 /**
@@ -1525,6 +1625,44 @@ export type ReadingState_Serialize = {
 	cfi: string | null,
 	/**  The timestamp when the book was last opened. */
 	lastOpenedAt: string | null,
+};
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure = RegisterBookFailure_Serialize | RegisterBookFailure_Deserialize;
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure_Deserialize = {
+	/**  The file or directory path that could not be registered. */
+	path: string,
+	/**  Why the path could not be opened or described. */
+	error: CommandError_Deserialize,
+};
+
+/**  A single path that failed container inspection during [`register_books`]. */
+export type RegisterBookFailure_Serialize = {
+	/**  The file or directory path that could not be registered. */
+	path: string,
+	/**  Why the path could not be opened or described. */
+	error: CommandError_Serialize,
+};
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult = RegisterBooksResult_Serialize | RegisterBooksResult_Deserialize;
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult_Deserialize = {
+	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
+	bookIds: number[],
+	/**  Paths that failed container opening or inspection, in input order. */
+	failures: RegisterBookFailure_Deserialize[],
+};
+
+/**  Summary returned by [`register_books`]. */
+export type RegisterBooksResult_Serialize = {
+	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
+	bookIds: number[],
+	/**  Paths that failed container opening or inspection, in input order. */
+	failures: RegisterBookFailure_Serialize[],
 };
 
 /**  Configuration for image and document rendering. */
@@ -1600,19 +1738,24 @@ export type SettingsChanged_Serialize = AppSettings_Serialize;
  */
 export type SettingsPatch = 
 /**  A partial update to [`GeneralSettings`](crate::settings::GeneralSettings). */
-({ general: unknown }) & { bookshelf?: never; fileNavigator?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ general: unknown }) & { bookshelf?: never; fileNavigator?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`StartupSettings`](crate::settings::StartupSettings). */
-({ startup: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never } | 
+({ startup: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never } | 
 /**  A partial update to [`BookshelfSettings`](crate::settings::BookshelfSettings). */
-({ bookshelf: unknown }) & { fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ bookshelf: unknown }) & { fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`FileNavigatorSettings`](crate::settings::FileNavigatorSettings). */
-({ fileNavigator: unknown }) & { bookshelf?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never } | 
+({ fileNavigator: unknown }) & { bookshelf?: never; general?: never; history?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`ReaderSettings`](crate::settings::ReaderSettings). */
-({ reader: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; startup?: never } | 
+({ reader: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`HistorySettings`](crate::settings::HistorySettings). */
-({ history: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; layout?: never; reader?: never; startup?: never } | 
+({ history: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; layout?: never; reader?: never; shortcuts?: never; startup?: never } | 
 /**  A partial update to [`LayoutSettings`](crate::settings::LayoutSettings). */
-({ layout: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; reader?: never; startup?: never };
+({ layout: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; reader?: never; shortcuts?: never; startup?: never } | 
+/**
+ *  A merge patch to [`ShortcutSettings`](crate::settings::ShortcutSettings), applied by
+ *  its own rules rather than the deep merge.
+ */
+({ shortcuts: unknown }) & { bookshelf?: never; fileNavigator?: never; general?: never; history?: never; layout?: never; reader?: never; startup?: never };
 
 /**
  *  A single settings field that failed validation, structured so the frontend can
@@ -1635,6 +1778,84 @@ export type SettingsValidationViolation = {
 	/**  The inclusive maximum valid value. */
 	max: number,
 };
+
+/**  A command of the settings window. */
+export type SettingsWindowCommand = 
+/**  Shows the next tab. */
+"nextTab" | 
+/**  Shows the previous tab. */
+"previousTab" | 
+/**  Saves an unsaved field, or else closes the window. */
+"close" | 
+/**  Closes the window. */
+"closeNow";
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings = ShortcutSettings_Serialize | ShortcutSettings_Deserialize;
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings_Deserialize = {
+	/**  Overrides for the reader view. */
+	reader?: Partial<{ [key in ReaderCommand]: string[] }>,
+	/**  Overrides for the side pane. */
+	sidePane?: Partial<{ [key in SidePaneCommand]: string[] }>,
+	/**  Overrides for the bookshelf view. */
+	bookshelf?: Partial<{ [key in BookshelfCommand]: string[] }>,
+	/**  Overrides for the reader, the side pane and the bookshelf alike. */
+	global?: Partial<{ [key in GlobalCommand]: string[] }>,
+	/**  Overrides for the settings window. */
+	settingsWindow?: Partial<{ [key in SettingsWindowCommand]: string[] }>,
+};
+
+/**
+ *  The stored shortcut overrides, one map per scope.
+ * 
+ *  A command that is absent uses its default, `[]` leaves it unbound, and a list replaces the
+ *  default.
+ */
+export type ShortcutSettings_Serialize = {
+	/**  Overrides for the reader view. */
+	reader: Partial<{ [key in ReaderCommand]: string[] }>,
+	/**  Overrides for the side pane. */
+	sidePane: Partial<{ [key in SidePaneCommand]: string[] }>,
+	/**  Overrides for the bookshelf view. */
+	bookshelf: Partial<{ [key in BookshelfCommand]: string[] }>,
+	/**  Overrides for the reader, the side pane and the bookshelf alike. */
+	global: Partial<{ [key in GlobalCommand]: string[] }>,
+	/**  Overrides for the settings window. */
+	settingsWindow: Partial<{ [key in SettingsWindowCommand]: string[] }>,
+};
+
+/**  A command of the side pane. */
+export type SidePaneCommand = 
+/**  Moves the keyboard back to the reader. */
+"returnToReader" | 
+/**  Shows the next side-pane panel. */
+"nextSidePanel" | 
+/**  Shows the previous side-pane panel. */
+"previousSidePanel" | 
+/**  Opens the parent folder in the File Navigator. */
+"fileNavigatorParentFolder" | 
+/**  Opens the home folder in the File Navigator. */
+"fileNavigatorHome" | 
+/**  Goes back in the File Navigator. */
+"fileNavigatorBack" | 
+/**  Goes forward in the File Navigator. */
+"fileNavigatorForward" | 
+/**  Reloads the File Navigator. */
+"fileNavigatorRefresh" | 
+/**  Focuses the File Navigator's path box. */
+"fileNavigatorFocusPath";
 
 /**  Settings for the side pane. */
 export type SidePaneSettings = SidePaneSettings_Serialize | SidePaneSettings_Deserialize;

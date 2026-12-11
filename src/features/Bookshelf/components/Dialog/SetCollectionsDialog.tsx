@@ -19,6 +19,7 @@ import { api } from "../../../../bindings/api";
 import type { Collection } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
+import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addCollection, setCollectionsForBooks } from "../../slice";
 import { CollectionIcons } from "../CollectionIcons";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
@@ -31,9 +32,16 @@ export interface SetCollectionsDialogProps {
   bookIds: number[];
   /** The available collections to choose from. */
   availableCollections: Collection[];
-  /** Callback to close the dialog. */
-  onClose: () => void;
+  /** Closes the dialog, telling whether it was confirmed or cancelled. */
+  onClose: (outcome: DialogOutcome) => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
+
+const loadCollectionsBatch = async (ids: number[]): Promise<Map<number, number[]>> => {
+  const rows = await api.getCollectionsForBooks(ids);
+  return new Map(rows.map((row) => [row.bookId, row.collectionIds]));
+};
 
 /** Dialog for setting the collections that contain books */
 export default function SetCollectionsDialog({
@@ -41,6 +49,7 @@ export default function SetCollectionsDialog({
   bookIds,
   availableCollections,
   onClose,
+  disableRestoreFocus,
 }: SetCollectionsDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
@@ -48,7 +57,7 @@ export default function SetCollectionsDialog({
     open,
     bookIds,
     ids: availableCollections.map((collection) => collection.id),
-    load: api.getCollectionsForBook,
+    loadBatch: loadCollectionsBatch,
     loadErrorMessage: "Failed to fetch collections for books",
   });
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -61,7 +70,7 @@ export default function SetCollectionsDialog({
 
   const handleSave = useCallback(async () => {
     if (bookIds.length === 0 || changes?.length === 0) {
-      onClose();
+      onClose("confirmed");
       return;
     }
     if (changes === null) return;
@@ -71,7 +80,7 @@ export default function SetCollectionsDialog({
     // On failure ErrorNotifier shows the error and the backend's
     // `books-changed` refetch reflects any partial success; stay open for retry.
     if (setCollectionsForBooks.fulfilled.match(result)) {
-      onClose();
+      onClose("confirmed");
     }
   }, [bookIds, changes, dispatch, onClose]);
 
@@ -87,7 +96,12 @@ export default function SetCollectionsDialog({
   );
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth>
+    <Dialog
+      open={open}
+      onClose={() => onClose("cancelled")}
+      disableRestoreFocus={disableRestoreFocus}
+      fullWidth
+    >
       <DialogTitle>{t("bookshelf.collection.set-title")}</DialogTitle>
       <DialogContent>
         <Box
@@ -119,6 +133,11 @@ export default function SetCollectionsDialog({
                     onChange={() => toggle(collection.id)}
                     checked={stateOf(collection.id) === "checked"}
                     indeterminate={stateOf(collection.id) === "mixed"}
+                    slotProps={{
+                      input: {
+                        "aria-labelledby": `checkbox-collection-list-label-${collection.id}`,
+                      },
+                    }}
                   />
                 </ListItem>
               );
@@ -141,7 +160,7 @@ export default function SetCollectionsDialog({
         </Button>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={() => onClose("cancelled")} sx={{ color: "text.secondary" }}>
           {t("bookshelf.collection.cancel-button")}
         </Button>
         <Button

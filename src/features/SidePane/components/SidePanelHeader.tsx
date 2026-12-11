@@ -1,25 +1,36 @@
 import Close from "@mui/icons-material/Close";
-import { Divider, IconButton, Stack, Tooltip, Typography } from "@mui/material";
-import { useCallback } from "react";
+import { Divider, IconButton, Stack, Typography } from "@mui/material";
+import { type ReactNode, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppDispatch, useAppSelector } from "../../../store/store";
-import { updateSettings } from "../../Settings/slice";
+import Tooltip from "../../../components/ui/Tooltip";
+import { useAppSelector } from "../../../store/store";
+import { useApplySidePane } from "../hooks/useApplySidePane";
+import { useSidePaneFocus } from "../SidePaneFocusContext";
+import { isInSidePane } from "../sidePaneDom";
 
-export default function SidePanelHeader(props: { title: string }) {
+/** Props for {@link SidePanelHeader}. */
+export interface SidePanelHeaderProps {
+  /** The panel's title. */
+  title: string;
+  /** Buttons shown before the close button. */
+  actions?: ReactNode;
+}
+
+/** Header of a side panel: its title, its own buttons, and the close button. */
+export default function SidePanelHeader({ title, actions }: SidePanelHeaderProps) {
   const { t } = useTranslation();
-  const dispatch = useAppDispatch();
+  const applySidePane = useApplySidePane();
+  const { returnToReader } = useSidePaneFocus();
   const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
 
   const handleCloseClicked = useCallback(
     (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(
-        updateSettings({
-          key: "layout",
-          value: { sidePane: { isHidden: true, tabIndex } },
-        }),
-      );
+      applySidePane({ isHidden: true, tabIndex });
+      if (isInSidePane(document.activeElement)) {
+        returnToReader();
+      }
     },
-    [dispatch, tabIndex],
+    [applySidePane, returnToReader, tabIndex],
   );
 
   return (
@@ -33,18 +44,21 @@ export default function SidePanelHeader(props: { title: string }) {
         }}
       >
         <Typography variant="body1" noWrap>
-          {props.title}
+          {title}
         </Typography>
-        <Tooltip title={t("common.close")}>
-          <IconButton
-            size="small"
-            sx={{ padding: 0 }}
-            onClick={handleCloseClicked}
-            aria-label="close-side-panel"
-          >
-            <Close fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
+          {actions}
+          <Tooltip title={t("common.close")}>
+            <IconButton
+              size="small"
+              sx={{ padding: 0 }}
+              onClick={handleCloseClicked}
+              aria-label="close-side-panel"
+            >
+              <Close fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Stack>
       </Stack>
       <Divider />
     </>

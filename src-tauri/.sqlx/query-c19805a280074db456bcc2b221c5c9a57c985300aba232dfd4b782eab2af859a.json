@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM books\n            WHERE id IN (SELECT value FROM json_each(?))\n            RETURNING thumbnail_path\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "thumbnail_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "books",
+            "name": "thumbnail_path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c19805a280074db456bcc2b221c5c9a57c985300aba232dfd4b782eab2af859a"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO books (file_path, item_type, display_name, total_pages, thumbnail_path, created_at)\n        VALUES (?, ?, ?, ?, ?, ?)\n        ON CONFLICT(file_path) DO UPDATE SET\n            display_name = excluded.display_name,\n            total_pages = excluded.total_pages,\n            thumbnail_path = COALESCE(excluded.thumbnail_path, books.thumbnail_path)\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "books",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "000d581db3a64e922771ba89a028dbba4e67cec12d3bfe96a028d564731cf498"
+}

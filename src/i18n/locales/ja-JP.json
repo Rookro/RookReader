@@ -6,10 +6,16 @@
     "refresh": "再読み込み",
     "settings": "設定",
     "cancel": "キャンセル",
-    "close": "閉じる"
+    "close": "閉じる",
+    "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
     "move-to-bookshelf": "本棚画面に移動する",
+    "drop-to-open": "ドロップしてリーダーで開く",
+    "empty-state": {
+      "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
+      "formats": "対応形式: zip / cbz、rar / cbr、pdf、epub、画像フォルダー"
+    },
     "file-navigator": {
       "title": "ファイルナビゲーター",
       "home": "ホームフォルダー",
@@ -30,7 +36,13 @@
         "remove": "履歴から削除"
       },
       "no-history": "履歴がありません。",
-      "no-search-results": "\"{{searchText}}\" に一致する履歴はありません。"
+      "no-search-results": "\"{{searchText}}\" に一致する履歴はありません。",
+      "clear-all": "履歴をすべて消去",
+      "clear-all-dialog": {
+        "title": "すべての読書履歴を消去しますか？",
+        "description": "すべての本を履歴から削除し、保存されている読書位置と本棚の表紙に表示される進捗もリセットします。本、ブックマーク、コレクション、タグ、シリーズは残ります。この操作は取り消せません。",
+        "confirm": "すべて消去"
+      }
     },
     "pages-viewer": {
       "title": "ページ",
@@ -80,6 +92,8 @@
   },
   "bookshelf": {
     "title": "本棚",
+    "drop-to-add": "ドロップして「{{name}}」に追加",
+    "drop-to-add-to-series": "ドロップしてシリーズ「{{name}}」に追加",
     "delete": "削除",
     "remove-book_one": "本を削除",
     "remove-book_other": "本を削除",
@@ -101,6 +115,35 @@
         "icon-selection-title": "アイコンを選択",
         "creation-button": "作成",
         "cancel-button": "キャンセル"
+      },
+      "icons": {
+        "book": "本",
+        "menu-book": "開いた本",
+        "auto-stories": "ページをめくる本",
+        "library-books": "重ねた本",
+        "local-library": "本を読む人",
+        "chrome-reader-mode": "読書モード",
+        "library-add": "本を追加",
+        "library-add-check": "追加済み",
+        "book-online": "スマートフォンの本",
+        "import-contacts": "見開き",
+        "article": "記事",
+        "newspaper": "新聞",
+        "collections-bookmark": "しおり付きコレクション",
+        "collections": "画像",
+        "bookmark": "しおり",
+        "bookmarks": "しおり（複数）",
+        "bookmark-add": "しおりを追加",
+        "category": "図形",
+        "style": "カード",
+        "folder": "フォルダー",
+        "folder-open": "開いたフォルダー",
+        "folder-special": "星付きフォルダー",
+        "archive": "アーカイブ",
+        "inventory2": "箱",
+        "view-list": "リスト",
+        "view-module": "タイル",
+        "apps": "アプリ"
       }
     },
     "tag": {
@@ -125,6 +168,41 @@
         "no-tags-available": "利用可能なタグがありません。",
         "ok-button": "決定",
         "cancel-button": "キャンセル"
+      },
+      "colors": {
+        "red": "赤",
+        "red-dark": "濃い赤",
+        "pink": "ピンク",
+        "pink-light": "薄いピンク",
+        "purple": "紫",
+        "purple-dark": "濃い紫",
+        "deep-purple": "青紫",
+        "deep-purple-dark": "濃い青紫",
+        "indigo": "藍",
+        "indigo-dark": "濃い藍",
+        "blue": "青",
+        "blue-dark": "濃い青",
+        "light-blue": "水色",
+        "light-blue-light": "薄い水色",
+        "cyan": "シアン",
+        "cyan-dark": "濃いシアン",
+        "teal": "青緑",
+        "teal-light": "薄い青緑",
+        "green": "緑",
+        "green-dark": "濃い緑",
+        "light-green": "黄緑",
+        "lime": "ライム",
+        "yellow": "黄",
+        "amber": "琥珀",
+        "amber-dark": "濃い琥珀",
+        "orange": "オレンジ",
+        "orange-dark": "濃いオレンジ",
+        "deep-orange": "朱色",
+        "brown": "茶",
+        "grey": "灰",
+        "blue-grey": "青灰",
+        "blue-grey-dark": "濃い青灰",
+        "black": "黒"
       }
     },
     "series": {
@@ -139,6 +217,7 @@
         "title": "シリーズを設定",
         "none": "シリーズなし",
         "search-placeholder": "シリーズ名で検索…",
+        "search-label": "シリーズを検索",
         "no-search-results": "\"{{searchText}}\" に一致するシリーズはありません。"
       },
       "ungroup-confirm": {
@@ -146,13 +225,28 @@
         "description": "「{{name}}」のまとまりを解除し、本を個別に表示します。本自体は削除されません。"
       },
       "edit-order": {
-        "title": "シリーズの並び替え"
+        "title": "シリーズの並び替え",
+        "drag-handle": "{{name}} を移動",
+        "role-description": "並べ替えできる本",
+        "instructions": "本を持ち上げるには Space か Enter を押します。矢印キーで動かし、もう一度 Space か Enter で置きます。Esc で取り消します。",
+        "picked-up": "{{name}} を持ち上げました。",
+        "moved": "{{name}} は {{total}} 冊中 {{position}} 番目です。",
+        "dropped": "{{name}} を {{total}} 冊中 {{position}} 番目に置きました。",
+        "cancelled": "{{name}} の移動を取り消しました。"
       }
     },
     "search-placeholder": "タイトルで検索…",
+    "search-label": "本を検索",
+    "grid": {
+      "label": "本の一覧",
+      "series-label_one": "シリーズ：{{name}}（{{count}} 冊）",
+      "series-label_other": "シリーズ：{{name}}（{{count}} 冊）"
+    },
+    "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
     "return-to-reader": "読書に戻る",
+    "return-to-reader-label": "読書に戻る",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
       "small": "小",
@@ -160,6 +254,8 @@
       "large": "大"
     },
     "add-books": "本を追加",
+    "go-to-reading-book": "読書中の本へ",
+    "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
       "title": "追加したいファイルを選択してください",
       "ok-button": "決定",
@@ -167,11 +263,19 @@
       "drag-drop": "ファイルをここにドラッグ＆ドロップ",
       "or": "または",
       "select-file": "ファイルを選択する",
-      "selected-files": "選択されたファイル ({{count}}):"
+      "selected-files": "選択されたファイル ({{count}}):",
+      "remove-file": "{{name}} を外す",
+      "result": {
+        "added_one": "{{count}} 冊を追加しました。",
+        "added_other": "{{count}} 冊を追加しました。",
+        "partly-added": "{{total}} 件中 {{added}} 件を追加しました。残りは追加できませんでした:",
+        "none-added_one": "追加できませんでした:",
+        "none-added_other": "{{count}} 件を追加できませんでした:"
+      }
     },
     "book-deletion": {
-      "title_one": "本当に削除しますか？",
-      "title_other": "{{count}} 冊を本当に削除しますか？",
+      "title": "本当に削除しますか？",
+      "title-multiple": "{{count}} 冊を本当に削除しますか？",
       "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消すことができません。",
       "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消すことができません。",
       "cancel-button": "キャンセル",
@@ -191,6 +295,7 @@
     "reading-chip-label": "読書中"
   },
   "settings": {
+    "tabs-label": "設定の項目",
     "ui": {
       "autocomplete": {
         "no-options": "候補が見つかりません"
@@ -253,9 +358,20 @@
       "tab-name": "リーダー設定",
       "title": "リーダー設定",
       "headers": {
+        "page-turning": "ページめくり",
         "comic": "コミック",
         "novel": "小説",
         "history": "履歴"
+      },
+      "click-to-turn-pages": {
+        "title": "クリックでのページめくり",
+        "description": "どこを左クリックしても次のページへ進むか、クリックした側へめくるかを選びます。右クリックは前のページに戻ります。個々のクリックは設定 → ショートカットで変更できます。",
+        "anywhere": "どこでも",
+        "bySide": "ページの左右",
+        "custom": "カスタム",
+        "confirm-title": "クリックのショートカットを置き換えますか？",
+        "confirm-description": "ショートカットタブで設定した左クリックと右クリックを置き換えます。Ctrl、Alt、Shift、Meta 付きのクリックはそのまま残ります。",
+        "confirm": "置き換える"
       },
       "reading-direction": {
         "title": "既定のページ送り方向",
@@ -279,16 +395,11 @@
       },
       "loupe": {
         "title": "ルーペ",
-        "description": "画像の一部を一時的に拡大表示する機能の設定です。設定したキーまたはマウスボタンで表示を切り替えられます。",
-        "toggle-key": "切り替えキー",
-        "toggle-key-description": "ルーペの表示を切り替えるキーボードのキーやマウスのボタンを設定します。",
+        "description": "画像の一部を一時的に拡大表示する機能の設定です。表示を切り替えるキーやマウスボタンは「設定 → ショートカット」で設定します。",
         "zoom": "倍率",
         "zoom-description": "ルーペで拡大する倍率を設定します。",
         "radius": "大きさ (半径)",
-        "radius-description": "ルーペの大きさをピクセル単位で設定します。",
-        "mouse-middle": "マウス中ボタン",
-        "mouse-back": "マウス戻るボタン",
-        "mouse-forward": "マウス進むボタン"
+        "radius-description": "ルーペの大きさをピクセル単位で設定します。"
       },
       "font": {
         "title": "書体",
@@ -300,6 +411,12 @@
       "history-feature": {
         "title": "読書履歴機能",
         "description": "有効にすると、開いた本と読み終えたページを記録します。"
+      },
+      "clear-history": {
+        "title": "履歴をすべて消去",
+        "description": "読書履歴からすべての本を削除し、保存されている読書位置と本棚の表紙の進捗もリセットします。",
+        "button": "すべて消去",
+        "done": "読書履歴を消去しました。"
       }
     },
     "rendering": {
@@ -341,7 +458,7 @@
         },
         "page-reader-count": {
           "title": "ページ読み込みスレッド数",
-          "description": "同時にページを読み込むスレッド数です。0 を指定すると自動で決定します。\n上限値のため、ソリッド RAR、EPUB、PDF など 1 つしか読み込めない形式は 1 のままです。\nネットワーク上の本では、読み込みが CPU よりも回線を奪い合うため小さくすると速くなります。\n次に本を開いたときから有効になります。"
+          "description": "同時にページを読み込むスレッド数です。0 を指定すると自動で決定します。\n上限値のため、ソリッド RAR や EPUB など 1 つしか読み込めない形式は 1 のままです。\nネットワーク上の本では、読み込みが CPU よりも回線を奪い合うため小さくすると速くなります。\n次に本を開いたときから有効になります。"
         },
         "image-cache-size": {
           "title": "画像キャッシュサイズ (MiB)",
@@ -388,7 +505,126 @@
         "dav1d": "dav1d ライセンス"
       }
     },
-    "file-unreadable": "起動時に設定ファイルを読み込めなかったため、既定の設定で、読書履歴を記録しない状態で起動しました。RookReader を再起動すると、もう一度読み込みます。"
+    "file-unreadable": "起動時に設定ファイルを読み込めなかったため、既定の設定で、読書履歴を記録しない状態で起動しました。RookReader を再起動すると、もう一度読み込みます。",
+    "shortcuts": {
+      "tab-name": "ショートカット",
+      "title": "ショートカット",
+      "reset-all": "すべてリセット",
+      "not-set": "未設定",
+      "add": "{{command}}にショートカットを追加",
+      "reset": "{{command}}を既定に戻す",
+      "remove-hint": "Delete キーで削除",
+      "owner": "{{group}}：{{command}}",
+      "groups": {
+        "pageTurning": "ページめくり",
+        "reader": "リーダー",
+        "sidePane": "サイドパネル",
+        "bookshelf": "本棚",
+        "global": "共通",
+        "settingsWindow": "設定ウィンドウ"
+      },
+      "group-notes": {
+        "sidePane": "サイドパネルにフォーカスがあるとき",
+        "global": "リーダー、サイドパネル、本棚で共通"
+      },
+      "commands": {
+        "pageLeft": "左へページをめくる",
+        "pageRight": "右へページをめくる",
+        "nextPage": "次のページ",
+        "previousPage": "前のページ",
+        "firstPage": "最初のページ",
+        "lastPage": "最後のページ",
+        "toggleSpread": "見開き表示を切り替える",
+        "shiftSpread": "見開きを 1 ページずらす",
+        "toggleDirection": "ページ送り方向を切り替える",
+        "toggleBookmark": "しおりを追加・削除",
+        "toggleSidePane": "サイドパネルの表示・非表示",
+        "historyBack": "開いた本をさかのぼる",
+        "historyForward": "開いた本を進む",
+        "toggleLoupe": "ルーペの切り替え（コミック）",
+        "returnToReader": "読書に戻る",
+        "nextSidePanel": "次のサイドパネル",
+        "previousSidePanel": "前のサイドパネル",
+        "fileNavigatorParentFolder": "上の階層へ（ファイルナビゲーター）",
+        "fileNavigatorHome": "ホームフォルダー（ファイルナビゲーター）",
+        "fileNavigatorBack": "戻る（ファイルナビゲーター）",
+        "fileNavigatorForward": "進む（ファイルナビゲーター）",
+        "fileNavigatorRefresh": "再読み込み（ファイルナビゲーター）",
+        "fileNavigatorFocusPath": "パス欄に移動（ファイルナビゲーター）",
+        "focusSearch": "検索",
+        "goToReadingBook": "読書中の本へ",
+        "toggleReaderBookshelf": "読書画面と本棚画面を切り替える",
+        "openSettings": "設定を開く",
+        "nextArea": "次の領域",
+        "previousArea": "前の領域",
+        "nextTab": "次のタブ",
+        "previousTab": "前のタブ",
+        "close": "閉じる（未保存の入力は先に保存）",
+        "closeNow": "すぐに閉じる"
+      },
+      "capture": {
+        "title": "{{command}}にショートカットを追加",
+        "region-label": "記録するショートカット",
+        "prompt": "キーかマウスボタンを押してください。",
+        "prompt-key": "キーを押してください。",
+        "prompt-click": "キーを押すか、ここをクリックするか、マウスボタンを押してください。",
+        "hint": "Esc でキャンセル、Tab でボタンに移動します。",
+        "already-bound": "このコマンドには既にこのショートカットが設定されています。",
+        "held-by": "{{commands}}で使われています。「移動」でこちらに移します。",
+        "replaces": "このコマンドの{{inputs}}を置き換えます。",
+        "save": "保存",
+        "move": "移動",
+        "list-key-warning": "フォーカスのあるリスト、本のグリッド、タブの一覧では、この入力はそれぞれの操作に使われるため、そこではショートカットとして働きません。",
+        "mouse-scope": "マウスボタンを設定できるのは、リーダーと共通のコマンドだけです。",
+        "click-scope": "クリックを設定できるのは、リーダーのコマンドだけです。",
+        "area-label": "クリックする場所",
+        "area-whole": "全体",
+        "area-left": "左半分",
+        "area-right": "右半分"
+      },
+      "reset-dialog": {
+        "title": "{{command}}を既定に戻しますか？",
+        "description": "既定のショートカットは現在{{commands}}で使われています。既定に戻すと、そちらからは外れます。",
+        "confirm": "既定に戻す"
+      },
+      "reset-all-dialog": {
+        "title": "すべてのショートカットをリセットしますか？",
+        "description": "すべてのコマンドのショートカットを既定に戻します。ほかの設定はそのままです。",
+        "confirm": "すべてリセット"
+      },
+      "zone-format": "{{combo}}({{zone}})",
+      "zones": {
+        "left": "左半分",
+        "right": "右半分"
+      },
+      "keys": {
+        "ArrowLeft": "←",
+        "ArrowRight": "→",
+        "ArrowUp": "↑",
+        "ArrowDown": "↓",
+        "PageUp": "Page Up",
+        "PageDown": "Page Down",
+        "Home": "Home",
+        "End": "End",
+        "Space": "スペース",
+        "Escape": "Esc",
+        "Enter": "Enter",
+        "Tab": "Tab",
+        "Backspace": "Backspace",
+        "Delete": "Delete",
+        "Insert": "Insert",
+        "ContextMenu": "Menu",
+        "Ctrl": "Ctrl",
+        "Alt": "Alt",
+        "Shift": "Shift",
+        "Meta": "Meta",
+        "MouseLeft": "左クリック",
+        "MouseRight": "右クリック",
+        "MouseMiddle": "中ボタン",
+        "MouseBack": "マウス戻る",
+        "MouseForward": "マウス進む"
+      }
+    }
   },
   "error-message": {
     "headline": {

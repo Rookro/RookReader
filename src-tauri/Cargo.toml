@@ -1,6 +1,6 @@
 [package]
 name = "rook-reader"
-version = "2.7.1"
+version = "2.8.0"
 description = "Comic Reader"
 authors = ["Rookro"]
 edition = "2021"
@@ -79,6 +79,11 @@ tauri-plugin-wdio-webdriver = { version = "1", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Reads a window's content size for `window_size`; the version tauri itself uses.
 gtk = "0.18"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# Turns off WebView2's browser shortcuts for `browser_keys`; the versions tauri itself uses.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [dev-dependencies]
 crc32fast = "1"

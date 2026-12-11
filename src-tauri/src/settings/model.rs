@@ -211,8 +211,8 @@ pub struct ComicCacheSettings {
     pub image_cache_size_mib: u64,
     /// How many threads may read pages at once (`0` = pick one from the machine).
     ///
-    /// A ceiling, not a demand: a format that admits only one reader — a solid RAR, an
-    /// EPUB, a PDF — stays at one however high this goes. Worth lowering where the
+    /// A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
+    /// EPUB — stays at one however high this goes. Worth lowering where the
     /// pages come over a network, since there the readers compete for one link rather
     /// than for cores, and each read gets slower as more of them run.
     #[garde(range(max = 64))]
@@ -242,22 +242,24 @@ fn default_image_cache_size_mib() -> u64 {
     1024
 }
 
+/// Minimum magnification factor of the loupe (`1.0` = no magnification).
+pub const LOUPE_ZOOM_MIN: f64 = 1.0;
+
+/// Maximum magnification factor of the loupe.
+pub const LOUPE_ZOOM_MAX: f64 = 100.0;
+
 /// Configuration for the Loupe (Magnifier) feature.
 #[derive(Debug, Clone, Serialize, Deserialize, Validate, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LoupeSettings {
     /// The magnification zoom level of the loupe (`1.0` = no magnification).
-    #[garde(range(min = 1.0, max = 100.0), custom(finite_f64))]
+    #[garde(range(min = LOUPE_ZOOM_MIN, max = LOUPE_ZOOM_MAX), custom(finite_f64))]
     #[serde(default = "default_loupe_zoom")]
     pub zoom: f64,
     /// The radius (size) of the loupe.
     #[garde(range(min = 50.0, max = 5000.0), custom(finite_f64))]
     #[serde(default = "default_loupe_radius")]
     pub radius: f64,
-    /// The keyboard shortcut key to toggle the loupe.
-    #[garde(skip)]
-    #[serde(default = "default_loupe_toggle_key")]
-    pub toggle_key: String,
 }
 
 impl Default for LoupeSettings {
@@ -265,7 +267,6 @@ impl Default for LoupeSettings {
         Self {
             zoom: default_loupe_zoom(),
             radius: default_loupe_radius(),
-            toggle_key: default_loupe_toggle_key(),
         }
     }
 }
@@ -276,10 +277,6 @@ fn default_loupe_zoom() -> f64 {
 
 fn default_loupe_radius() -> f64 {
     200.0
-}
-
-fn default_loupe_toggle_key() -> String {
-    "MouseMiddle".to_string()
 }
 
 /// Configuration specific to reading novels (text-based content).

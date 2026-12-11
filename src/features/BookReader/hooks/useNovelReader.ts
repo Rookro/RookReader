@@ -1,3 +1,4 @@
+import { useTheme } from "@mui/material";
 import { error } from "@tauri-apps/plugin-log";
 import type { TOCItem } from "foliate-js/epub.js";
 import { Paginator } from "foliate-js/paginator.js";
@@ -6,15 +7,17 @@ import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_wght.woff2";
 import { readNovelFile } from "../../../bindings/binaryApi";
-import { useAppTheme } from "../../../hooks/useAppTheme";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
+import { mouseButtonName } from "../input/combo";
+import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
+import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
+import { trackRightClicks } from "../input/rightClick";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import { usePageNavigation } from "./usePageNavigation";
-import { useReaderKeydown } from "./useReaderKeydown";
-import { useReadingDirection } from "./useReadingDirection";
 
 /**
  * Builds a mapping of section indices to their corresponding Table of Contents (TOC) labels.
@@ -66,10 +69,11 @@ export interface UseNovelReaderOptions {
  * Handles loading EPUB files, setting up the view, applying themes, and handling navigation.
  *
  * @param options - Configuration options including the file path.
- * @returns The viewer reference, the viewer's wheel handler, and the load error.
+ * @returns The viewer reference, the viewer's click, context menu and wheel handlers, and the
+ *   load error.
  */
 export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
-  const theme = useAppTheme();
+  const theme = useTheme();
   const viewerRef = useRef<HTMLDivElement>(null);
   /** Why the book's text could not be loaded, if it could not. */
   const [loadError, setLoadError] = useState<{ code: ErrorCode } | null>(null);
@@ -85,22 +89,34 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const index = useAppSelector((state) => state.reader.index);
   const cfi = useAppSelector((state) => state.reader.cfi);
   const isNovel = useAppSelector((state) => state.reader.isNovel);
-  // A novel pages in the direction its own writing mode dictates, not the comic setting.
-  const readingDirection = useReadingDirection();
   const fontFamily = useAppSelector((state) => state.settings.reader.novel.fontFamily);
   const fontSize = useAppSelector((state) => state.settings.reader.novel.fontSize);
   const dispatch = useAppDispatch();
 
-  // The novel reader has no adjacent-book hand-off, so its moves always count as moved.
+  // The novel reader has no adjacent-book hand-off, so once a section is shown its moves count
+  // as moved. Before that foliate-js has no renderer, and its next() and prev() reject.
   const onMoveForward = useCallback((): boolean => {
-    viewRef.current?.next();
+    if (!viewRef.current?.lastLocation) return false;
+    viewRef.current.next();
     return true;
   }, []);
 
   const onMoveBack = useCallback((): boolean => {
-    viewRef.current?.prev();
+    if (!viewRef.current?.lastLocation) return false;
+    viewRef.current.prev();
     return true;
   }, []);
+
+  // foliate-js's goToFraction needs an opened book and, unlike goTo, catches nothing itself.
+  const goToFraction = useCallback((fraction: number) => {
+    if (viewRef.current?.lastLocation) {
+      viewRef.current.goToFraction(fraction).catch((e) => {
+        error(`Failed to navigate to fraction(${fraction}): ${e}`);
+      });
+    }
+  }, []);
+  const onFirstPage = useCallback(() => goToFraction(0), [goToFraction]);
+  const onLastPage = useCallback(() => goToFraction(1), [goToFraction]);
 
   const applyThemeToView = useCallback(
     (view: View) => {
@@ -138,11 +154,18 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     [theme, fontFamily, fontSize],
   );
 
-  const { handleClicked, handleContextMenu, handleWheeled, handleKeydown } = usePageNavigation(
-    onMoveForward,
-    onMoveBack,
-    readingDirection,
+  useRegisterReaderActions(
+    {
+      nextPage: onMoveForward,
+      previousPage: onMoveBack,
+      firstPage: onFirstPage,
+      lastPage: onLastPage,
+    },
+    viewerRef,
   );
+  const { dispatchInput } = useReaderInput();
+  const { handleClicked, handleContextMenu, handleWheeled } = usePageNavigation();
+  const { releaseKeyboard } = useSidePaneFocus();
 
   // Use a ref to hold the latest callbacks and context to avoid re-triggering loadBook
   const contextRef = useRef({
@@ -153,7 +176,8 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     handleClicked,
     handleContextMenu,
     handleWheeled,
-    handleKeydown,
+    dispatchInput,
+    releaseKeyboard,
   });
 
   // Always keep the ref updated with the latest context values
@@ -166,7 +190,8 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       handleClicked,
       handleContextMenu,
       handleWheeled,
-      handleKeydown,
+      dispatchInput,
+      releaseKeyboard,
     };
   });
 
@@ -270,24 +295,59 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
           }
         }
 
+        // The section's iframe has no border, padding or transform, so its rect moves the
+        // click into the top document's coordinates.
+        const toReader = (ev: MouseEvent) => {
+          const rect = doc.defaultView?.frameElement?.getBoundingClientRect();
+          return rect
+            ? { clientX: rect.left + ev.clientX, clientY: rect.top + ev.clientY }
+            : undefined;
+        };
+        const rightClicks = trackRightClicks(doc);
         doc.addEventListener("click", (ev: MouseEvent) => {
+          // A click that ends a text selection does not turn the page.
+          if (doc.defaultView?.getSelection?.()?.isCollapsed === false) {
+            return;
+          }
           // Ignore click events on links.
           const target = ev.target as HTMLElement;
           if (target.closest("a")) {
             return;
           }
-          contextRef.current.handleClicked(ev);
+          contextRef.current.handleClicked(ev, toReader(ev));
         });
         doc.addEventListener("contextmenu", (ev: MouseEvent) => {
-          ev.preventDefault();
-          contextRef.current.handleContextMenu(ev);
+          contextRef.current.handleContextMenu(ev, toReader(ev), rightClicks.isRightClick(ev));
         });
         doc.addEventListener("wheel", (ev: WheelEvent) => {
           contextRef.current.handleWheeled(ev);
         });
         doc.addEventListener("keydown", (ev: KeyboardEvent) => {
-          contextRef.current.handleKeydown(ev);
+          contextRef.current.dispatchInput({ kind: "key", event: ev });
         });
+        const releaseGuard = createMouseReleaseGuard();
+        doc.addEventListener("mousedown", (ev: MouseEvent) => {
+          releaseGuard.clearHandledMiddle();
+          windowMouseReleaseGuard.clearHandledMiddle();
+          const name = mouseButtonName(ev.button);
+          if (name === null) {
+            return;
+          }
+          const handled = contextRef.current.dispatchInput({
+            kind: "button",
+            event: ev,
+            inReadingArea: true,
+          });
+          // The window's guard too: a press that switches the view is released outside the book.
+          if (handled && name === "MouseMiddle") {
+            releaseGuard.markHandledMiddle();
+            windowMouseReleaseGuard.markHandledMiddle();
+          }
+        });
+        // The book's pointer events do not reach the window, where the side pane listens.
+        doc.addEventListener("pointerdown", () => contextRef.current.releaseKeyboard());
+        doc.addEventListener("mouseup", releaseGuard.onMouseUp);
+        doc.addEventListener("auxclick", releaseGuard.onAuxClick);
       });
 
       if (isMounted) {
@@ -347,8 +407,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     }
   }, [cfi, index]);
 
-  useReaderKeydown(handleKeydown);
-
   // Until a section is shown no iframe takes the wheel, so the viewer continues the gesture;
   // afterwards wheel events here come from the margins around the iframe and do nothing.
   const handleViewerWheel = useCallback((e: React.WheelEvent) => {
@@ -357,5 +415,12 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     }
   }, []);
 
-  return { viewerRef, handleViewerWheel, loadError };
+  // Clicks on the margins around the section's iframe bubble to the viewer.
+  return {
+    viewerRef,
+    handleViewerClick: handleClicked,
+    handleViewerContextMenu: handleContextMenu,
+    handleViewerWheel,
+    loadError,
+  };
 };

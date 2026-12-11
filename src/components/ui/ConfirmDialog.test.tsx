@@ -53,9 +53,34 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
+  it("prevents the default of the Escape that cancels it, so the window does not act on it too", () => {
+    renderWithProviders(<ConfirmDialog {...defaultProps} />);
+
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    screen.getByRole("button", { name: "Cancel" }).dispatchEvent(esc);
+
+    expect(esc.defaultPrevented).toBe(true);
+    expect(defaultProps.onCancel).toHaveBeenCalledOnce();
+  });
+
   it("should render nothing when closed", () => {
     renderWithProviders(<ConfirmDialog {...defaultProps} open={false} />);
 
     expect(screen.queryByText("Delete this collection?")).not.toBeInTheDocument();
+  });
+
+  it("passes disableRestoreFocus to the dialog", async () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = renderWithProviders(
+      <ConfirmDialog {...defaultProps} disableRestoreFocus />,
+    );
+    expect(document.activeElement).not.toBe(opener);
+
+    rerender(<ConfirmDialog {...defaultProps} open={false} disableRestoreFocus />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.activeElement).not.toBe(opener);
+    opener.remove();
   });
 });

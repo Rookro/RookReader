@@ -19,6 +19,7 @@ export const mockPath = {
   join: vi.fn((...args) => args.join("/").replace(/\/+/g, "/")),
   dirname: vi.fn((path) => path.split("/").slice(0, -1).join("/")),
   basename: vi.fn((path) => path.split("/").pop()),
+  sep: vi.fn(() => "/"),
 };
 
 export const mockDialog = {
@@ -78,6 +79,9 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: vi.fn(() => ({
     onDragDropEvent: vi.fn(() => Promise.resolve(() => {})),
     onCloseRequested: vi.fn(() => Promise.resolve(() => {})),
+    onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
+    close: vi.fn(() => Promise.resolve()),
+    setTitle: vi.fn(() => Promise.resolve()),
     label: "main",
   })),
 }));

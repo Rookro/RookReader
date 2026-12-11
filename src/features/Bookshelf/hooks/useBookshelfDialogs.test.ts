@@ -1,7 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BookWithState } from "../../../domain/entities";
-import { useBookshelfDialogs } from "./useBookshelfDialogs";
+import { type BookDialogOptions, useBookshelfDialogs } from "./useBookshelfDialogs";
+
+const pointer: BookDialogOptions = { onSelection: false, origin: { kind: "pointer" } };
 
 describe("useBookshelfDialogs", () => {
   const mockBooks: BookWithState[] = [
@@ -50,13 +52,15 @@ describe("useBookshelfDialogs", () => {
     expect(result.current.dialogBookIds).toEqual([]);
     expect(result.current.dialogBooks).toEqual([]);
     expect(result.current.editSeriesOrderSeriesId).toBeNull();
+    expect(result.current.dialogOnSelection).toBe(false);
+    expect(result.current.dialogOrigin).toEqual({ kind: "pointer" });
   });
 
   it("should open a dialog with selected books", () => {
     const { result } = renderHook(() => useBookshelfDialogs());
 
     act(() => {
-      result.current.openDialog("set-collections", mockBooks);
+      result.current.openDialog("set-collections", mockBooks, pointer);
     });
 
     expect(result.current.dialogType).toBe("set-collections");
@@ -68,19 +72,24 @@ describe("useBookshelfDialogs", () => {
     const { result } = renderHook(() => useBookshelfDialogs());
 
     act(() => {
-      result.current.openEditSeriesOrderDialog(7);
+      result.current.openEditSeriesOrderDialog(7, { kind: "actionBar" });
     });
 
     expect(result.current.dialogType).toBe("edit-series-order");
     expect(result.current.editSeriesOrderSeriesId).toBe(7);
     expect(result.current.dialogBooks).toEqual([]);
+    expect(result.current.dialogOnSelection).toBe(false);
+    expect(result.current.dialogOrigin).toEqual({ kind: "actionBar" });
   });
 
   it("should close the dialog but keep the selected data", () => {
     const { result } = renderHook(() => useBookshelfDialogs());
 
     act(() => {
-      result.current.openDialog("delete-books", mockBooks);
+      result.current.openDialog("delete-books", mockBooks, {
+        onSelection: true,
+        origin: { kind: "grid", key: "book:1", index: 3 },
+      });
     });
 
     act(() => {
@@ -91,20 +100,22 @@ describe("useBookshelfDialogs", () => {
     // closeDialog only resets the type to null to allow for closing animations
     expect(result.current.dialogBookIds).toEqual([1, 2]);
     expect(result.current.dialogBooks).toEqual(mockBooks);
+    expect(result.current.dialogOnSelection).toBe(true);
+    expect(result.current.dialogOrigin).toEqual({ kind: "grid", key: "book:1", index: 3 });
   });
 
   it("should update state when opening a different dialog", () => {
     const { result } = renderHook(() => useBookshelfDialogs());
 
     act(() => {
-      result.current.openDialog("set-collections", [mockBooks[0]]);
+      result.current.openDialog("set-collections", [mockBooks[0]], pointer);
     });
 
     expect(result.current.dialogType).toBe("set-collections");
     expect(result.current.dialogBookIds).toEqual([1]);
 
     act(() => {
-      result.current.openDialog("set-series", [mockBooks[1]]);
+      result.current.openDialog("set-series", [mockBooks[1]], pointer);
     });
 
     expect(result.current.dialogType).toBe("set-series");

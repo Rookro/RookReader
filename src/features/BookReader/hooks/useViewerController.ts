@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import type { BookWithState } from "../../../bindings/bindings";
 import type { AppDispatch } from "../../../store/store";
 import { setSpreadDisplayed } from "../slice";
@@ -17,12 +17,18 @@ import { useSpreadPairing } from "./useSpreadPairing";
 export interface ViewerController {
   /** Layout to display. */
   displayedLayout: ViewLayout | null;
+  /** The viewport size the backend has been told to render pages for, or null before the first report. */
+  reportedSize: DisplaySize | null;
   /** Is loading a image. */
   isImageLoading: boolean;
   /** Moves forward by displayed units; returns false when it stopped short. */
   moveForward: PageMove;
   /** Moves back by displayed units; returns false when it stopped short. */
   moveBack: PageMove;
+  /** Jumps to the first page, never to the previous book. */
+  moveToFirst: () => void;
+  /** Jumps to the start of the last displayed unit, never to the next book. */
+  moveToLast: () => void;
 }
 
 /** What {@link useViewerController} needs to drive the viewer. */
@@ -85,7 +91,7 @@ export const useViewerController = ({
   onForwardBoundary,
   onBackwardBoundary,
 }: ViewerControllerOptions): ViewerController => {
-  const { cache, reportedSize } = usePageCache({
+  const { cache, reportedSize, showLayout } = usePageCache({
     containerPath,
     entries,
     index,
@@ -115,6 +121,12 @@ export const useViewerController = ({
     recordLoadedPage,
   });
 
+  // A layout effect, so the cache knows what this commit put on screen before its own
+  // effects let any page go.
+  useLayoutEffect(() => {
+    showLayout(displayedLayout);
+  }, [displayedLayout, showLayout]);
+
   // Publish what is actually on screen so the page list can highlight both pages of a
   // spread. Driven by the resolved layout rather than the unit decision, so a spread
   // that degraded to a single page is reported as one page.
@@ -123,7 +135,7 @@ export const useViewerController = ({
     dispatch(setSpreadDisplayed(isSpreadDisplayed));
   }, [isSpreadDisplayed, dispatch]);
 
-  const { moveForward, moveBack } = useSpreadNavigation({
+  const { moveForward, moveBack, moveToFirst, moveToLast } = useSpreadNavigation({
     pairing,
     pageCount: entries.length,
     index,
@@ -135,8 +147,11 @@ export const useViewerController = ({
 
   return {
     displayedLayout,
+    reportedSize,
     isImageLoading,
     moveForward,
     moveBack,
+    moveToFirst,
+    moveToLast,
   };
 };

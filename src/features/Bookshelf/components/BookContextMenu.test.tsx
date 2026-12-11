@@ -1,11 +1,9 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { BookWithState } from "../../../domain/entities";
-import { createMockBookWithState } from "../../../test/factories";
+import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
 import { renderWithProviders } from "../../../test/utils";
 import BookContextMenu, { type BookContextMenuProps } from "./BookContextMenu";
-import { BookSelectionContext } from "./BookSelectionContext";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 
 describe("BookContextMenu", () => {
@@ -14,39 +12,22 @@ describe("BookContextMenu", () => {
   const mockBook2 = createMockBookWithState({ id: 2, displayName: "Book 2" });
   const mockBook3 = createMockBookWithState({ id: 3, displayName: "Book 3" });
 
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn((): BookWithState[] => []),
-  };
+  const mockActions = createMockBookshelfActions();
 
   const defaultProps: BookContextMenuProps = {
-    book: mockBook1,
+    books: [mockBook1],
+    onSelection: false,
     anchor: { mouseX: 100, mouseY: 100 },
+    origin: { kind: "pointer" },
     onClose: vi.fn(),
   };
 
-  /** Renders the menu with the given books selected in the grid. */
-  const renderBookContextMenu = (
-    props = defaultProps,
-    selectedBooks: (typeof mockBook1)[] = [],
-  ) => {
-    mockActions.getSelectedBooks.mockReturnValue(selectedBooks);
-    const selection = {
-      selectedBookIds: new Set(selectedBooks.map((b) => b.id)),
-      toggleSelection: vi.fn(),
-      setSelection: vi.fn(),
-      clearSelection: vi.fn(),
-      handleSelectionClick: vi.fn(),
-    };
-    return renderWithProviders(
-      <BookSelectionContext.Provider value={selection}>
-        <BookshelfActionsContext.Provider value={mockActions}>
-          <BookContextMenu {...props} />
-        </BookshelfActionsContext.Provider>
-      </BookSelectionContext.Provider>,
+  const renderBookContextMenu = (props = defaultProps) =>
+    renderWithProviders(
+      <BookshelfActionsContext.Provider value={mockActions}>
+        <BookContextMenu {...props} />
+      </BookshelfActionsContext.Provider>,
     );
-  };
 
   it("should render menu items when anchor is provided", () => {
     renderBookContextMenu();
@@ -57,28 +38,26 @@ describe("BookContextMenu", () => {
     expect(screen.getByText(/Remove book/i)).toBeInTheDocument();
   });
 
-  it("should act on a single book when no books are selected", async () => {
-    renderBookContextMenu(defaultProps, []);
+  it("should act on its one book", async () => {
+    renderBookContextMenu();
 
     await user.click(screen.getByText(/Set collections/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("set-collections", [mockBook1]);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("set-collections", [mockBook1], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
-  it("should act on a single book when it is NOT part of the selection", async () => {
-    renderBookContextMenu(defaultProps, [mockBook2, mockBook3]);
+  it("should act on every book it was opened on", async () => {
+    const books = [mockBook2, mockBook3];
+    renderBookContextMenu({ ...defaultProps, books, onSelection: true });
 
     await user.click(screen.getByText(/Set Series/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("set-series", [mockBook1]);
-    expect(defaultProps.onClose).toHaveBeenCalled();
-  });
-
-  it("should act on all selected books when the clicked book IS part of the selection", async () => {
-    const selectedBooks = [mockBook1, mockBook2];
-    renderBookContextMenu(defaultProps, selectedBooks);
-
-    await user.click(screen.getByText(/Set tags/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("set-tags", selectedBooks);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("set-series", books, {
+      onSelection: true,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
@@ -86,7 +65,10 @@ describe("BookContextMenu", () => {
     renderBookContextMenu();
 
     await user.click(screen.getByText(/Remove book/i));
-    expect(mockActions.openDialog).toHaveBeenCalledWith("delete-books", [mockBook1]);
+    expect(mockActions.openDialog).toHaveBeenCalledWith("delete-books", [mockBook1], {
+      onSelection: false,
+      origin: { kind: "pointer" },
+    });
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 

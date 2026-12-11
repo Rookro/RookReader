@@ -6,7 +6,7 @@ describe("RookReader E2E Tests - Page Navigation", () => {
   it("should load a directory and navigate pages", async () => {
     const bookshelf = $('[data-testid="bookshelf"]');
     if (await bookshelf.isDisplayed()) {
-      const returnToReaderButton = $('button[aria-label="book-reader"]');
+      const returnToReaderButton = $('[data-testid="return-to-reader"]');
       await returnToReaderButton.waitForDisplayed();
       await expect(returnToReaderButton).toBeDisplayed();
       await returnToReaderButton.waitForClickable();

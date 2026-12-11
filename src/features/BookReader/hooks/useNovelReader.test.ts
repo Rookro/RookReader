@@ -1,22 +1,35 @@
-﻿import type { Theme } from "@mui/material";
-import { renderHook, waitFor } from "@testing-library/react";
+﻿import { createTheme, ThemeProvider } from "@mui/material";
+import {
+  renderHook as baseRenderHook,
+  type RenderHookOptions,
+  waitFor,
+} from "@testing-library/react";
 import { Paginator } from "foliate-js/paginator.js";
 import { type Book, makeBook, type View } from "foliate-js/view.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readNovelFile } from "../../../bindings/binaryApi";
-import { useAppTheme } from "../../../hooks/useAppTheme";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import { windowMouseReleaseGuard } from "../input/dispatch";
+import { useRegisterReaderActions } from "../input/ReaderInputContext";
+import type { ReaderActions } from "../input/types";
 import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { useNovelReader } from "./useNovelReader";
-import { useReaderKeydown } from "./useReaderKeydown";
 
 // Mocks
 vi.mock("../../../store/store");
-// The gate needs the real store; here the key press is handed straight to the handler.
-vi.mock("./useReaderKeydown");
-vi.mock("../../../hooks/useAppTheme");
+// The dispatcher is tested on its own; here only what the hook hands it is.
+const dispatchInput = vi.hoisted(() => vi.fn());
+vi.mock("../input/ReaderInputContext", () => ({
+  useReaderInput: () => ({ dispatchInput }),
+  useRegisterReaderActions: vi.fn(),
+}));
+const releaseKeyboard = vi.hoisted(() => vi.fn());
+vi.mock("../../SidePane/SidePaneFocusContext", () => ({
+  useSidePaneFocus: () => ({ releaseKeyboard }),
+}));
 vi.mock("@tauri-apps/plugin-log");
 vi.mock("foliate-js/view.js", () => ({
   makeBook: vi.fn(),
@@ -48,7 +61,7 @@ vi.mock("../slice", () => ({
 
 interface ExtendedView extends View {
   renderer: Paginator;
-  lastLocation: { cfi: string; section: { current: number; total: number } };
+  lastLocation: { cfi: string; section: { current: number; total: number } } | null;
 }
 
 // Mock foliate-view custom element
@@ -62,10 +75,11 @@ class MockView extends HTMLElement implements Partial<ExtendedView> {
   goTo = vi.fn<(location: string | number) => Promise<void>>().mockResolvedValue(undefined);
   next = vi.fn<(distance?: number) => Promise<void>>().mockResolvedValue(undefined);
   prev = vi.fn<(distance?: number) => Promise<void>>().mockResolvedValue(undefined);
+  goToFraction = vi.fn<(frac: number) => Promise<void>>().mockResolvedValue(undefined);
   renderer = new Paginator();
   // Mirrors foliate-js: `lastLocation` carries the section index under
   // `section.current` and has no `index` of its own.
-  lastLocation = {
+  lastLocation: ExtendedView["lastLocation"] = {
     cfi: "epubcfi(/6/4[chap01]!/4/2/2[p1])",
     section: { current: 0, total: 2 },
   };
@@ -75,15 +89,27 @@ if (!customElements.get("foliate-view")) {
   customElements.define("foliate-view", MockView);
 }
 
+const mockTheme = createTheme({
+  palette: {
+    mode: "light",
+    text: { primary: "#000", secondary: "#555" },
+    primary: { main: "#1976d2" },
+  },
+});
+
+/** Renders the hook under `mockTheme`, the theme it styles the book with. */
+const renderHook = <Result, Props>(
+  render: (props: Props) => Result,
+  options?: RenderHookOptions<Props>,
+) =>
+  baseRenderHook(render, {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(ThemeProvider, { theme: mockTheme }, children),
+    ...options,
+  });
+
 describe("useNovelReader", () => {
   const mockDispatch = vi.fn();
-  const mockTheme = {
-    palette: {
-      mode: "light",
-      text: { primary: "#000", secondary: "#555" },
-      primary: { main: "#1976d2" },
-    },
-  } as Theme;
 
   const defaultState = {
     reader: {
@@ -108,7 +134,6 @@ describe("useNovelReader", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
-    vi.mocked(useAppTheme).mockReturnValue(mockTheme);
     vi.mocked(useAppSelector).mockImplementation(<T>(selector: (state: RootState) => T): T => {
       return selector(defaultState as RootState);
     });
@@ -216,60 +241,111 @@ describe("useNovelReader", () => {
     });
   });
 
-  it("should navigate to next page", async () => {
-    const mockBook = {
-      sections: [],
-      toc: [],
-      destroy: vi.fn(),
-    } as Book;
-    vi.mocked(makeBook).mockResolvedValue(mockBook);
-
-    const { result } = setupHook();
-
-    await waitFor(() => {
-      const viewElement = result.current.viewerRef.current?.querySelector(
-        "foliate-view",
-      ) as MockView;
-      expect(viewElement).not.toBeNull();
+  /** A section document (the event target) shown in an iframe at `frameRect`. */
+  const sectionDoc = (
+    frameRect: Pick<DOMRect, "left" | "top">,
+    selection?: Pick<Selection, "isCollapsed">,
+  ) => {
+    const doc = document.createElement("div");
+    Object.defineProperty(doc, "defaultView", {
+      value: {
+        frameElement: { getBoundingClientRect: () => frameRect },
+        getComputedStyle: () => ({ writingMode: "horizontal-tb" }),
+        ...(selection && { getSelection: () => selection }),
+      },
     });
+    return doc;
+  };
 
+  /** Opens a book and shows `doc` as its section. */
+  const loadSection = async (doc: HTMLElement) => {
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+    const { result } = setupHook();
+    await waitFor(() => {
+      expect(result.current.viewerRef.current?.querySelector("foliate-view")).not.toBeNull();
+    });
     const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+  };
 
-    // Simulate "load" event to attach document event listeners
-    const mockDoc = document.createElement("div");
-    const loadEvent = new CustomEvent("load", { detail: { doc: mockDoc } });
-    viewElement.dispatchEvent(loadEvent);
+  // The Menu key itself reaches the dispatcher, as a key.
+  const expectNoClick = () =>
+    expect(dispatchInput).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "click" }));
 
-    // Simulate click on the document
-    mockDoc.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(viewElement.next).toHaveBeenCalled();
+  it("converts a click in the text to the reader's coordinates", async () => {
+    const doc = sectionDoc({ left: -500, top: 40 });
+    await loadSection(doc);
+
+    const event = new MouseEvent("click", { bubbles: true, clientX: 700, clientY: 10 });
+    doc.dispatchEvent(event);
+
+    expect(dispatchInput).toHaveBeenCalledWith({
+      kind: "click",
+      button: "left",
+      event,
+      at: { clientX: 200, clientY: 50 },
+    });
   });
 
-  it("should navigate to previous page on context menu", async () => {
-    const mockBook = {
-      sections: [],
-      toc: [],
-      destroy: vi.fn(),
-    } as Book;
-    vi.mocked(makeBook).mockResolvedValue(mockBook);
+  it("converts a right-click in the text to the reader's coordinates", async () => {
+    const doc = sectionDoc({ left: -500, top: 40 });
+    await loadSection(doc);
 
-    const { result } = setupHook();
-
-    await waitFor(() => {
-      const viewElement = result.current.viewerRef.current?.querySelector(
-        "foliate-view",
-      ) as MockView;
-      expect(viewElement).not.toBeNull();
+    doc.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: 700,
+      clientY: 10,
     });
+    doc.dispatchEvent(event);
 
-    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+    expect(dispatchInput).toHaveBeenCalledWith({
+      kind: "click",
+      button: "right",
+      event,
+      at: { clientX: 200, clientY: 50 },
+    });
+    expect(event.defaultPrevented).toBe(true);
+  });
 
-    const mockDoc = document.createElement("div");
-    const loadEvent = new CustomEvent("load", { detail: { doc: mockDoc } });
-    viewElement.dispatchEvent(loadEvent);
+  it.each([
+    { name: "a context menu without the right button", button: 0, key: false },
+    { name: "the Menu key after a right press (WebKitGTK)", button: 2, key: true },
+  ])("turns nothing on $name in the text, and still prevents the menu", async ({ button, key }) => {
+    const doc = sectionDoc({ left: 0, top: 0 });
+    await loadSection(doc);
 
-    mockDoc.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(viewElement.prev).toHaveBeenCalled();
+    doc.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    if (key) {
+      doc.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ContextMenu" }));
+    }
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button });
+    doc.dispatchEvent(event);
+
+    expectNoClick();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("turns nothing on a click that leaves a selection in the text", async () => {
+    const doc = sectionDoc({ left: 0, top: 0 }, { isCollapsed: false });
+    await loadSection(doc);
+
+    doc.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expectNoClick();
+  });
+
+  it("turns nothing on a click on text inside a link", async () => {
+    const doc = sectionDoc({ left: 0, top: 0 });
+    const span = document.createElement("span");
+    doc.appendChild(document.createElement("a")).appendChild(span);
+    await loadSection(doc);
+
+    span.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expectNoClick();
   });
 
   it("should dispatch setNovelLocation on relocate event with different detail formats", async () => {
@@ -482,60 +558,166 @@ describe("useNovelReader", () => {
     });
   });
 
-  it.each([
-    ["rtl", "ArrowLeft", "ArrowRight"],
-    ["ltr", "ArrowRight", "ArrowLeft"],
-  ])(
-    "should turn pages by the detected %s direction, ignoring the comic setting",
-    async (direction, forwardKey, backKey) => {
-      vi.mocked(useAppSelector).mockImplementation(<T>(selector: (state: RootState) => T): T => {
-        const state = {
-          ...defaultState,
-          reader: { index: 0, cfi: null, isNovel: true, novelDirection: direction },
-          settings: {
-            ...defaultState.settings,
-            reader: {
-              ...defaultState.settings.reader,
-              // The opposite comic setting must not reach the novel.
-              comic: { readingDirection: direction === "rtl" ? "ltr" : "rtl" },
-            },
-          },
-        };
-        return selector(state as RootState);
-      });
+  /** Loads a book and returns its rendered view element. */
+  const loadView = async () => {
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+    const { result } = setupHook();
+    await waitFor(() => {
+      expect(result.current.viewerRef.current?.querySelector("foliate-view")).not.toBeNull();
+    });
+    return result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+  };
 
-      const mockBook = { sections: [], toc: [], destroy: vi.fn() } as Book;
-      vi.mocked(makeBook).mockResolvedValue(mockBook);
+  // Which side is next is the dispatcher's; the reader only turns its view.
+  it("registers moves that turn the view's pages", async () => {
+    const viewElement = await loadView();
 
-      const { result } = setupHook();
+    const calls = vi.mocked(useRegisterReaderActions).mock.calls;
+    const actions = calls[calls.length - 1][0] as ReaderActions;
 
-      await waitFor(() => {
-        const viewElement = result.current.viewerRef.current?.querySelector(
-          "foliate-view",
-        ) as MockView;
-        expect(viewElement).not.toBeNull();
-      });
+    actions.nextPage();
+    expect(viewElement.next).toHaveBeenCalledTimes(1);
+    expect(viewElement.prev).not.toHaveBeenCalled();
 
-      const viewElement = result.current.viewerRef.current?.querySelector(
-        "foliate-view",
-      ) as MockView;
+    actions.previousPage();
+    expect(viewElement.prev).toHaveBeenCalledTimes(1);
+  });
 
-      const calls = vi.mocked(useReaderKeydown).mock.calls;
-      const pressKey = (key: string) =>
-        calls[calls.length - 1][0](new KeyboardEvent("keydown", { key }));
+  /** The actions the hook registered last. */
+  const registeredActions = (): ReaderActions => {
+    const calls = vi.mocked(useRegisterReaderActions).mock.calls;
+    return calls[calls.length - 1][0];
+  };
 
-      pressKey(forwardKey);
-      expect(viewElement.next).toHaveBeenCalledTimes(1);
-      expect(viewElement.prev).not.toHaveBeenCalled();
+  it("does not move before a section is shown", async () => {
+    const viewElement = await loadView();
+    viewElement.lastLocation = null;
 
-      pressKey(backKey);
-      expect(viewElement.prev).toHaveBeenCalledTimes(1);
+    expect(registeredActions().nextPage()).toBe(false);
+    expect(registeredActions().previousPage()).toBe(false);
+
+    expect(viewElement.next).not.toHaveBeenCalled();
+    expect(viewElement.prev).not.toHaveBeenCalled();
+  });
+
+  it("jumps to the start or the end of the book", async () => {
+    const viewElement = await loadView();
+
+    registeredActions().firstPage();
+    expect(viewElement.goToFraction).toHaveBeenCalledWith(0);
+    registeredActions().lastPage();
+    expect(viewElement.goToFraction).toHaveBeenCalledWith(1);
+  });
+
+  it("does not jump before the view has a location", async () => {
+    const viewElement = await loadView();
+    viewElement.lastLocation = null;
+
+    registeredActions().firstPage();
+    registeredActions().lastPage();
+
+    expect(viewElement.goToFraction).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed jump", async () => {
+    const { error } = await import("@tauri-apps/plugin-log");
+    const viewElement = await loadView();
+    viewElement.goToFraction.mockRejectedValue(new Error("boom"));
+
+    registeredActions().lastPage();
+
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining("boom")));
+  });
+
+  it("hands the book's key presses to the reader input", async () => {
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    const event = new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true });
+    mockDoc.dispatchEvent(event);
+
+    expect(dispatchInput).toHaveBeenCalledWith({ kind: "key", event });
+  });
+
+  it("hands the book's side-button presses to the reader input, as over the reading area", async () => {
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    const event = new MouseEvent("mousedown", { button: 3, cancelable: true });
+    mockDoc.dispatchEvent(event);
+    // The left and right buttons arrive as click and contextmenu.
+    mockDoc.dispatchEvent(new MouseEvent("mousedown", { button: 0, cancelable: true }));
+
+    expect(dispatchInput).toHaveBeenCalledTimes(1);
+    expect(dispatchInput).toHaveBeenCalledWith({ kind: "button", event, inReadingArea: true });
+  });
+
+  // The book's pointer events never reach the window, where the side pane listens for them.
+  it("returns the keys from the side pane on a pointer press in the book", async () => {
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    mockDoc.dispatchEvent(new Event("pointerdown"));
+
+    expect(releaseKeyboard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["mouseup", "auxclick"])(
+    "prevents the book's %s of a side button, and of no other button",
+    async (type) => {
+      const viewElement = await loadView();
+      const mockDoc = document.createElement("div");
+      viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+      const back = new MouseEvent(type, { button: 3, cancelable: true });
+      const forward = new MouseEvent(type, { button: 4, cancelable: true });
+      const middle = new MouseEvent(type, { button: 1, cancelable: true });
+      for (const event of [back, forward, middle]) {
+        mockDoc.dispatchEvent(event);
+      }
+
+      expect(back.defaultPrevented).toBe(true);
+      expect(forward.defaultPrevented).toBe(true);
+      expect(middle.defaultPrevented).toBe(false);
+      expect(dispatchInput).not.toHaveBeenCalled();
     },
   );
 
-  it("listens for keys through the reader gate", () => {
-    setupHook();
-    expect(vi.mocked(useReaderKeydown)).toHaveBeenCalledWith(expect.any(Function));
+  it("a handled middle-button mousedown in the EPUB iframe prevents its mouseup and auxclick; an unhandled one leaves them alone", async () => {
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+    const press = () => {
+      mockDoc.dispatchEvent(new MouseEvent("mousedown", { button: 1, cancelable: true }));
+      const up = new MouseEvent("mouseup", { button: 1, cancelable: true });
+      const aux = new MouseEvent("auxclick", { button: 1, cancelable: true });
+      mockDoc.dispatchEvent(up);
+      mockDoc.dispatchEvent(aux);
+      return [up.defaultPrevented, aux.defaultPrevented];
+    };
+
+    dispatchInput.mockReturnValueOnce(true);
+    expect(press()).toEqual([true, true]);
+
+    dispatchInput.mockReturnValueOnce(false);
+    expect(press()).toEqual([false, false]);
+  });
+
+  it("a handled middle press in the book also prevents its release outside the book", async () => {
+    onTestFinished(windowMouseReleaseGuard.hold());
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    dispatchInput.mockReturnValueOnce(true);
+    mockDoc.dispatchEvent(new MouseEvent("mousedown", { button: 1, cancelable: true }));
+    const up = new MouseEvent("mouseup", { button: 1, cancelable: true });
+    window.dispatchEvent(up);
+
+    expect(up.defaultPrevented).toBe(true);
   });
 
   it("should handle navigation failures and log errors", async () => {

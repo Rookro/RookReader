@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { createEvent, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
@@ -51,8 +51,38 @@ describe("HistoryViewer/ItemRow", () => {
       preloadedState,
     });
 
-    await user.click(screen.getByRole("button"));
+    await user.click(screen.getByRole("option"));
     expect(onClick).toHaveBeenCalledWith(expect.anything(), mockBook, 0);
+  });
+
+  it("is a listbox option that only the listbox focuses", () => {
+    renderWithProviders(<ItemRow entry={mockBook} index={0} selected={true} id="row-0" />, {
+      preloadedState,
+    });
+    const option = screen.getByRole("option", { name: "Test Book" });
+
+    expect(option).toHaveAttribute("id", "row-0");
+    expect(option).toHaveAttribute("aria-selected", "true");
+    expect(option).toHaveAttribute("tabindex", "-1");
+    expect(option).not.toHaveClass("Mui-focusVisible");
+  });
+
+  it("draws the keyboard's active row as focused", () => {
+    renderWithProviders(
+      <ItemRow entry={mockBook} index={0} selected={false} keyboardActive={true} />,
+      { preloadedState },
+    );
+
+    expect(screen.getByRole("option")).toHaveClass("Mui-focusVisible");
+  });
+
+  it("shows its tooltip while keyboard-active", () => {
+    renderWithProviders(
+      <ItemRow entry={mockBook} index={0} selected={false} keyboardActive={true} />,
+      { preloadedState },
+    );
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("/path/to/book.zip");
   });
 
   it("should open context menu on right click", async () => {
@@ -67,11 +97,26 @@ describe("HistoryViewer/ItemRow", () => {
     expect(screen.getByText("Remove history")).toBeInTheDocument();
   });
 
+  it("does not focus the row on a right-button mousedown", () => {
+    renderWithProviders(<ItemRow entry={mockBook} index={0} selected={false} />, {
+      preloadedState,
+    });
+    const row = screen.getByRole("option");
+
+    const right = createEvent.mouseDown(row, { button: 2, cancelable: true });
+    fireEvent(row, right);
+    const left = createEvent.mouseDown(row, { button: 0, cancelable: true });
+    fireEvent(row, left);
+
+    expect(right.defaultPrevented).toBe(true);
+    expect(left.defaultPrevented).toBe(false);
+  });
+
   it("should have Mui-selected class when selected is true", () => {
     renderWithProviders(<ItemRow entry={mockBook} index={0} selected={true} />, {
       preloadedState,
     });
-    const button = screen.getByRole("button");
+    const button = screen.getByRole("option");
     expect(button).toHaveClass("Mui-selected");
   });
 

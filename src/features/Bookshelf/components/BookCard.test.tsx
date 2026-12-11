@@ -1,21 +1,22 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { createMockBookWithState, createMockTag } from "../../../test/factories";
-import { renderWithProviders } from "../../../test/utils";
-import { useBookSelection } from "../hooks/useBookSelection";
-import BookCard from "./BookCard";
-import { BookSelectionProvider } from "./BookSelectionContext";
+import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockTag,
+} from "../../../test/factories";
+import { testTheme } from "../../../test/theme";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import BookCard, { type BookCardProps } from "./BookCard";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import { focusRingShadow } from "./focusRing";
 
-function SelectionSeeder() {
-  const { setSelection } = useBookSelection();
-  return (
-    <button type="button" onClick={() => setSelection(new Set([1, 2]))}>
-      seed-selection
-    </button>
-  );
-}
+/** The element's box-shadow, with the separators emotion drops normalized away. */
+const shadowOf = (element: HTMLElement) =>
+  getComputedStyle(element).boxShadow.replace(/,\s*/g, ",");
+const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
 
 describe("BookCard", () => {
   const user = userEvent.setup();
@@ -34,11 +35,7 @@ describe("BookCard", () => {
     createMockTag({ id: 2, name: "Tag2", colorCode: "#00ff00" }),
   ];
 
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
 
   const defaultProps = {
     book: mockBook,
@@ -46,17 +43,16 @@ describe("BookCard", () => {
     size: "medium" as const,
     enableAutoScroll: true,
     onBookClick: vi.fn(),
-    isReading: false,
   };
 
-  const renderBookCard = (props = defaultProps, selectionProviderProps = {}) => {
-    return renderWithProviders(
-      <BookshelfActionsContext.Provider value={mockActions}>
-        <BookSelectionProvider {...selectionProviderProps}>
-          <BookCard {...props} />
-        </BookSelectionProvider>
-      </BookshelfActionsContext.Provider>,
-    );
+  const bookCardElement = (props: BookCardProps = defaultProps) => (
+    <BookshelfActionsContext.Provider value={mockActions}>
+      <BookCard {...props} />
+    </BookshelfActionsContext.Provider>
+  );
+
+  const renderBookCard = (props: BookCardProps = defaultProps) => {
+    return renderWithProviders(bookCardElement(props));
   };
 
   it("should render book title and progress bar", () => {
@@ -95,55 +91,35 @@ describe("BookCard", () => {
     const onBookClick = vi.fn();
     renderBookCard({ ...defaultProps, onBookClick });
 
-    const actionArea = screen.getByRole("button");
-    await user.click(actionArea);
+    await user.click(screen.getByText("Test Book"));
 
     expect(onBookClick).toHaveBeenCalledWith(mockBook, expect.anything());
   });
 
-  it("should open context menu when right-clicked", async () => {
+  it("asks the grid's menu host to open the book menu when right-clicked", async () => {
     renderBookCard();
 
-    const actionArea = screen.getByRole("button");
-    await user.pointer({ keys: "[MouseRight]", target: actionArea });
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Test Book") });
 
-    // Verify context menu items are rendered
-    expect(await screen.findByText(/Set collections/i)).toBeInTheDocument();
+    expect(mockActions.openBookMenu).toHaveBeenCalledWith(mockBook, expect.anything());
   });
 
-  it("acts on the whole selection from the context menu when this book is selected", async () => {
-    const bookA = createMockBookWithState({ id: 1, displayName: "Book A", tagIds: [] });
-    const bookB = createMockBookWithState({ id: 2, displayName: "Book B", tagIds: [] });
-    const openDialog = vi.fn();
-    const getSelectedBooks = vi.fn(() => [bookA, bookB]);
-
-    renderWithProviders(
-      <BookshelfActionsContext.Provider
-        value={{ openDialog, openEditSeriesOrderDialog: vi.fn(), getSelectedBooks }}
-      >
-        <BookSelectionProvider>
-          <SelectionSeeder />
-          <BookCard {...defaultProps} book={bookA} />
-        </BookSelectionProvider>
-      </BookshelfActionsContext.Provider>,
-    );
-
-    // Select both books, then open this card's context menu.
-    await user.click(screen.getByText("seed-selection"));
-    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Book A") });
-
-    // The action applies to the whole selection, taken from the actions context
-    // rather than from a list drilled through every card.
-    await user.click(await screen.findByText(/Set collections/i));
-    expect(openDialog).toHaveBeenCalledWith("set-collections", [bookA, bookB]);
-  });
-
-  it("should display a checkmark when selected", () => {
-    // To test selection, we can preload the state or mock the context.
-    // BookSelectionProvider by default uses its own state.
-    // For simplicity, we can just check it's not there initially.
-    renderBookCard();
+  it("should display a checkmark only when selected", () => {
+    const { unmount } = renderBookCard();
     expect(screen.queryByTestId("CheckCircleIcon")).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(bookCardElement(), {
+      preloadedState: {
+        bookshelfSelection: {
+          selectedIds: { [mockBook.id]: true },
+          selectedCount: 1,
+          anchorBookId: null,
+          shiftRun: null,
+        },
+      },
+    });
+    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
   });
 
   it("should render the thumbnail with correct src", () => {
@@ -151,6 +127,35 @@ describe("BookCard", () => {
 
     const image = screen.getByAltText("Test Book");
     expect(image).toHaveAttribute("src", "asset://thumbnail.jpg");
+  });
+
+  it("loads the next book's cover when the card is reused after a failure", () => {
+    const { rerender } = renderBookCard({
+      ...defaultProps,
+      book: { ...mockBook, thumbnailPath: "broken.jpg" },
+    });
+    fireEvent.error(screen.getByAltText("Test Book"));
+    expect(screen.getByAltText("Test Book")).toHaveAttribute("src", dummy_thumbnail);
+
+    const other = createMockBookWithState({
+      id: 2,
+      displayName: "Other",
+      thumbnailPath: "good.jpg",
+    });
+    rerender(bookCardElement({ ...defaultProps, book: other }));
+    expect(screen.getByAltText("Other")).toHaveAttribute("src", "asset://good.jpg");
+  });
+
+  it("loads a regenerated cover of the same book after a failure", () => {
+    const { rerender } = renderBookCard({
+      ...defaultProps,
+      book: { ...mockBook, thumbnailPath: "broken.jpg" },
+    });
+    fireEvent.error(screen.getByAltText("Test Book"));
+    rerender(
+      bookCardElement({ ...defaultProps, book: { ...mockBook, thumbnailPath: "regenerated.jpg" } }),
+    );
+    expect(screen.getByAltText("Test Book")).toHaveAttribute("src", "asset://regenerated.jpg");
   });
 
   it("should render progress as 0 if totalPages is 0", () => {
@@ -188,10 +193,66 @@ describe("BookCard", () => {
     expect(progressBar).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it("should render reading chip when isReading is true", () => {
-    renderBookCard({ ...defaultProps, isReading: true });
+  it("should render reading chip for the book being read", () => {
+    const base = createBasePreloadedState();
+    renderWithProviders(bookCardElement(), {
+      preloadedState: { reader: { ...base.reader, book: mockBook } },
+    });
 
     expect(screen.getByText("Reading")).toBeInTheDocument();
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
+  });
+
+  describe("keyboard focus", () => {
+    const card = (container: HTMLElement) =>
+      container.querySelector(".MuiCard-root") as HTMLElement;
+    const selected = {
+      bookshelfSelection: {
+        selectedIds: { [mockBook.id]: true as const },
+        selectedCount: 1,
+        anchorBookId: mockBook.id,
+        shiftRun: null,
+      },
+    };
+
+    it("a focused card draws the N2 ring around its selection ring", () => {
+      const { container } = renderWithProviders(
+        bookCardElement({ ...defaultProps, isFocused: true }),
+        { preloadedState: selected },
+      );
+      expect(shadowOf(card(container))).toBe(
+        normalized(focusRingShadow(testTheme, testTheme.palette.primary.main, null)),
+      );
+    });
+
+    it("a focused reading card keeps its elevation", () => {
+      const state = createBasePreloadedState();
+      state.reader = { ...state.reader, book: mockBook };
+      const { container } = renderWithProviders(
+        bookCardElement({ ...defaultProps, isFocused: true }),
+        { preloadedState: state },
+      );
+      expect(shadowOf(card(container))).toBe(
+        normalized(
+          focusRingShadow(testTheme, testTheme.palette.secondary.main, testTheme.shadows[8]),
+        ),
+      );
+    });
+
+    it("the card has no transition", () => {
+      const { container } = renderBookCard();
+      expect(card(container)).toHaveStyle({ transition: "none" });
+    });
+
+    it("the card is not a button and not a Tab stop", () => {
+      const { container } = renderBookCard();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.querySelector("[tabindex]")).toBeNull();
+    });
+
+    it("the focused card shows its tooltip", async () => {
+      renderBookCard({ ...defaultProps, isFocused: true });
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Test Book");
+    });
   });
 });

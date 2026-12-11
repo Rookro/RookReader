@@ -1,5 +1,5 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
@@ -9,7 +9,9 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../test/utils";
+import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
+import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
 
 describe("ReaderToolbar", () => {
@@ -21,6 +23,158 @@ describe("ReaderToolbar", () => {
     vi.spyOn(SettingsReducer, "updateSettings");
   });
 
+  describe("shortcut hints", () => {
+    const withGlobal = (global: Record<string, string[]>) => {
+      const state = createBasePreloadedState();
+      state.settings.shortcuts.global = global;
+      return state;
+    };
+
+    it("move-to-bookshelf tooltip and aria-keyshortcuts follow toggleReaderBookshelf", async () => {
+      const first = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ toggleReaderBookshelf: ["K"] }),
+      });
+      const button = screen.getByRole("button", { name: "library" });
+      expect(button).toHaveAttribute("aria-keyshortcuts", "K");
+      await user.hover(button);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Move to Bookshelf (K)");
+      first.unmount();
+
+      renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ toggleReaderBookshelf: [] }),
+      });
+      const unbound = screen.getByRole("button", { name: "library" });
+      expect(unbound).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(unbound);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Move to Bookshelf$/);
+    });
+
+    it("settings button aria-keyshortcuts follows openSettings", () => {
+      const first = renderWithProviders(<ReaderToolbar />);
+      expect(screen.getByRole("button", { name: "settings" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "Control+,",
+      );
+      first.unmount();
+
+      renderWithProviders(<ReaderToolbar />, {
+        preloadedState: withGlobal({ openSettings: ["MouseBack"] }),
+      });
+      expect(screen.getByRole("button", { name: "settings" })).not.toHaveAttribute(
+        "aria-keyshortcuts",
+      );
+    });
+
+    /** A comic open mid-history with its bookmarks loaded, so every button is enabled. */
+    const enabledState = () => {
+      const state = createBasePreloadedState();
+      state.reader.history = ["/path/1", "/path/2", "/path/3"];
+      state.reader.historyIndex = 1;
+      state.reader.book = createMockBookWithState({ id: 42 });
+      state.reader.entries = ["p1", "p2"];
+      state.reader.readingDirection = "rtl";
+      state.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+      state.settings.reader.comic.enableSpread = true;
+      return state;
+    };
+
+    it.each([
+      ["back", "Back (Mouse Back)"],
+      ["forward", "Forward (Mouse Forward)"],
+      ["toggle-bookmark", "Add bookmark (B)"],
+      ["toggle-two-paged", "Toggle two-page spread (S)"],
+      ["shift-spread", "Shift the spread pairing by one page (Shift+S)"],
+      ["toggle-direction", "Switch to left-to-right (D)"],
+      ["settings", "Settings (Ctrl+,)"],
+    ])("the %s tooltip names its command's first binding", async (ariaLabel, tooltip) => {
+      renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
+      await user.hover(screen.getByRole("button", { name: ariaLabel }));
+
+      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
+    });
+
+    it.each([
+      ["toggle-bookmark", "B"],
+      ["toggle-two-paged", "S"],
+      ["shift-spread", "Shift+S"],
+      ["toggle-direction", "D"],
+    ])("the enabled %s button has aria-keyshortcuts %s", (ariaLabel, keys) => {
+      renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
+
+      expect(screen.getByRole("button", { name: ariaLabel })).toHaveAttribute(
+        "aria-keyshortcuts",
+        keys,
+      );
+    });
+
+    it("history buttons get aria-keyshortcuts only from a keyboard binding", () => {
+      const first = renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
+      expect(screen.getByRole("button", { name: "back" })).not.toHaveAttribute("aria-keyshortcuts");
+      first.unmount();
+
+      const state = enabledState();
+      state.settings.shortcuts.reader = {
+        historyBack: ["Alt+ArrowLeft"],
+        historyForward: ["Alt+ArrowRight"],
+      };
+      renderWithProviders(<ReaderToolbar />, { preloadedState: state });
+      expect(screen.getByRole("button", { name: "back" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "Alt+ArrowLeft",
+      );
+      expect(screen.getByRole("button", { name: "forward" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "Alt+ArrowRight",
+      );
+    });
+
+    it("a disabled button has no aria-keyshortcuts and its wrapper no name", async () => {
+      const state = createBasePreloadedState();
+      state.settings.shortcuts.reader = { historyBack: ["Alt+J"], historyForward: ["Alt+K"] };
+      state.settings.reader.comic.enableSpread = false;
+      renderWithProviders(<ReaderToolbar />, { preloadedState: state });
+
+      for (const name of ["back", "forward", "toggle-bookmark", "shift-spread"]) {
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        expect(button.parentElement).not.toHaveAttribute("aria-label");
+      }
+      // The tooltip keeps the key while the button is disabled.
+      await user.hover(screen.getByRole("button", { name: "back" }).parentElement as HTMLElement);
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
+    });
+
+    it("a novel's spread and direction buttons show no key", async () => {
+      const state = enabledState();
+      state.reader.isNovel = true;
+      renderWithProviders(<ReaderToolbar />, { preloadedState: state });
+
+      for (const name of ["toggle-two-paged", "shift-spread", "toggle-direction"]) {
+        expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-keyshortcuts");
+      }
+      await user.hover(screen.getByRole("button", { name: "toggle-two-paged" }));
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Toggle two-page spread");
+      await user.unhover(screen.getByRole("button", { name: "toggle-two-paged" }));
+      await user.hover(screen.getByRole("button", { name: "shift-spread" }));
+      await waitFor(() =>
+        expect(screen.getByRole("tooltip").textContent).toBe(
+          "Shift the spread pairing by one page",
+        ),
+      );
+      await user.unhover(screen.getByRole("button", { name: "shift-spread" }));
+
+      const direction = screen.getByRole("button", { name: "toggle-direction" });
+      expect(direction.parentElement).not.toHaveAttribute("aria-label");
+      await user.hover(direction.parentElement as HTMLElement);
+      await waitFor(() =>
+        expect(screen.getByRole("tooltip").textContent).toBe(
+          "Page direction follows the book's writing mode",
+        ),
+      );
+    });
+  });
+
   it("should dispatch setActiveView('bookshelf') when library button is clicked", async () => {
     const { store } = renderWithProviders(<ReaderToolbar />);
 
@@ -28,6 +182,17 @@ describe("ReaderToolbar", () => {
     await user.click(libraryButton);
 
     expect(store.getState().view.activeView).toBe("bookshelf");
+  });
+
+  it("tells the bookshelf whether its button was pressed from the keyboard", () => {
+    const { store } = renderWithProviders(<ReaderToolbar />);
+    const libraryButton = screen.getByRole("button", { name: "library" });
+
+    fireEvent.click(libraryButton, { detail: 0 });
+    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+
+    fireEvent.click(libraryButton, { detail: 1 });
+    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
   });
 
   it("should dispatch goBackBookHistory when back button is clicked", async () => {
@@ -148,6 +313,21 @@ describe("ReaderToolbar", () => {
     expect(store.getState().reader.historyIndex).toBe(1);
   });
 
+  it("shows the path of a book opened elsewhere", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.history = ["/a.zip"];
+    preloadedState.reader.historyIndex = 0;
+    const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+    act(() => {
+      store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
+    });
+
+    expect(screen.getByLabelText("container-path-input")).toHaveValue("/b.zip");
+    expect(screen.getByLabelText("back")).toBeEnabled();
+    expect(screen.getByLabelText("forward")).toBeDisabled();
+  });
+
   it("should disable forward button if historyIndex is at the end", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.history = ["/path/1"];
@@ -231,6 +411,22 @@ describe("ReaderToolbar", () => {
     await user.click(settingsButton);
 
     expect(WebviewWindow).toHaveBeenCalledWith("settings", expect.anything());
+  });
+
+  it("tells the settings window whether its button was pressed from the keyboard", () => {
+    const openSpy = vi.spyOn(WindowOpener, "openSettingsWindow").mockResolvedValue(undefined);
+    try {
+      renderWithProviders(<ReaderToolbar />);
+      const settingsButton = screen.getByLabelText("settings");
+
+      fireEvent.click(settingsButton, { detail: 1 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", false);
+
+      fireEvent.click(settingsButton, { detail: 0 });
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", true);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 
   describe("bookmark toggle", () => {
@@ -373,6 +569,30 @@ describe("ReaderToolbar", () => {
         expect(api.createBookmark).toHaveBeenCalled();
       });
       expect(api.deleteBookmark).not.toHaveBeenCalled();
+    });
+
+    it("follows a novel's bookmark by CFI within one section", () => {
+      const preloadedState = stateWithOpenBook({
+        index: 1,
+        cfi: "a",
+        isNovel: true,
+        entries: ["Chapter 1", "Chapter 2"],
+      });
+      preloadedState.bookmark.bookmarks = [
+        createMockBookmark({ id: 7, bookId: 42, pageIndex: 1, cfi: "a" }),
+      ];
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+      expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 1, cfi: "b" }));
+      });
+      expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 1, cfi: "a" }));
+      });
+      expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
     });
   });
 

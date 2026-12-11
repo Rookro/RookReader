@@ -8,4 +8,5 @@
     "types": ["node"],
   },
   "include": ["vite.config.ts", "wdio.conf.ts", "scripts/**/*.ts"],
+  "exclude": ["scripts/screenshots"],
 }

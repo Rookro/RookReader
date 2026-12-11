@@ -1,10 +1,13 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import * as SettingsReducer from "../../../Settings/slice";
 import { setSettings } from "../../../Settings/slice";
 import * as FileNavigatorSlice from "../../fileNavigatorSlice";
+import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import NavBar from "./NavBar";
 
 // Mock actions to track calls
@@ -102,6 +105,19 @@ describe("FileNavigator/NavBar", () => {
     await user.click(backButton);
 
     expect(FileNavigatorSlice.goBackNavigatorHistory).toHaveBeenCalled();
+    expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+      dirPath: "/",
+      forceUpdate: true,
+    });
+  });
+
+  it("hands the path input to pathInputRef", () => {
+    const pathInputRef = createRef<HTMLInputElement>();
+    renderWithProviders(<NavBar pathInputRef={pathInputRef} />, {
+      preloadedState: defaultPreloadedState,
+    });
+
+    expect(pathInputRef.current).toBe(screen.getByDisplayValue("/home/user/books"));
   });
 
   it("should dispatch loadDirectory with parent dir when up button is clicked", async () => {
@@ -183,6 +199,10 @@ describe("FileNavigator/NavBar", () => {
     await user.click(forwardButton);
 
     expect(FileNavigatorSlice.goForwardNavigatorHistory).toHaveBeenCalled();
+    expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+      dirPath: "/home",
+      forceUpdate: true,
+    });
   });
 
   it("should use homeDir if settingsStore home-directory is missing", async () => {
@@ -226,6 +246,205 @@ describe("FileNavigator/NavBar", () => {
     // Verified by code inspection: calls stopPropagation
   });
 
+  describe("Escape in the fields", () => {
+    /** Renders the bar inside the side pane, next to a reader that records its page turns. */
+    const renderInPane = () => {
+      const actions = createReaderActionSpies();
+      const view = renderWithProviders(
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <NavBar />
+          </div>
+        </ReaderInputProvider>,
+        { preloadedState: defaultPreloadedState },
+      );
+      return { ...view, actions };
+    };
+
+    it("clears the search on Escape, then returns to the reader", async () => {
+      const { actions } = renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+
+      await user.type(searchbox, "abc");
+      await user.keyboard("{Escape}");
+      expect(searchbox).toHaveValue("");
+      expect(searchbox).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+      expect(document.activeElement).toBe(document.body);
+      await user.keyboard("{ArrowDown}");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the search when Escape ends an IME composition", async () => {
+      renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+
+      await user.type(searchbox, "abc");
+      // WebKitGTK fires it after compositionend, with isComposing false.
+      fireEvent.keyDown(searchbox, { key: "Escape", keyCode: 229 });
+
+      expect(searchbox).toHaveValue("abc");
+      expect(searchbox).toHaveFocus();
+    });
+
+    it("reverts an edited path on Escape without navigating", async () => {
+      renderInPane();
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+
+      await user.clear(pathInput);
+      await user.type(pathInput, "/new/path");
+      await user.keyboard("{Escape}");
+      expect(pathInput).toHaveValue("/home/user/books");
+      expect(pathInput).toHaveFocus();
+
+      await user.tab();
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith({ dirPath: "/new/path" });
+    });
+
+    it("returns to the reader on Escape in an unedited path", async () => {
+      const { actions } = renderInPane();
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+      vi.mocked(FileNavigatorSlice.loadDirectory).mockClear();
+
+      await user.click(pathInput);
+      await user.keyboard("{Escape}");
+
+      expect(document.activeElement).toBe(document.body);
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      await user.keyboard("{ArrowDown}");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("Ctrl+Escape is not taken by the box", async () => {
+      renderInPane();
+      const searchbox = screen.getByRole("searchbox");
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+
+      await user.type(searchbox, "abc");
+      expect(fireEvent.keyDown(searchbox, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(searchbox).toHaveValue("abc");
+
+      await user.type(pathInput, "/new");
+      expect(fireEvent.keyDown(pathInput, { key: "Escape", ctrlKey: true })).toBe(true);
+      expect(pathInput).toHaveValue("/home/user/books/new");
+    });
+
+    it("keeps an edited path when Escape ends an IME composition", async () => {
+      renderInPane();
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+
+      await user.type(pathInput, "/new");
+      fireEvent.keyDown(pathInput, { key: "Escape", keyCode: 229 });
+
+      expect(pathInput).toHaveValue("/home/user/books/new");
+      expect(pathInput).toHaveFocus();
+    });
+  });
+
+  describe("buttons in the side pane", () => {
+    const renderInPane = () => {
+      const preloadedState = structuredClone(defaultPreloadedState);
+      preloadedState.fileNavigator.history = ["/", "/home", "/home/user"];
+      preloadedState.fileNavigator.historyIndex = 1;
+      const actions = createReaderActionSpies();
+      renderWithProviders(
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <NavBar />
+          </div>
+        </ReaderInputProvider>,
+        { preloadedState },
+      );
+      return actions;
+    };
+
+    it.each(["home", "back", "forward", "up", "refresh"])(
+      "leaves the keys to the reader after a mouse click on %s",
+      async (label) => {
+        const actions = renderInPane();
+
+        await user.click(screen.getByLabelText(label));
+        await user.keyboard("{ArrowDown}");
+
+        expect(actions.nextPage).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("leaves the keys to the reader after a sort order is picked with the mouse", async () => {
+      const actions = renderInPane();
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(await screen.findByRole("option", { name: "Name↓" }));
+      await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+      await user.keyboard("{ArrowRight}");
+
+      expect(SettingsReducer.updateSettings).toHaveBeenCalledWith({
+        key: "fileNavigator",
+        value: { sortOrder: "name_desc" },
+      });
+      expect([...actions.nextPage.mock.calls, ...actions.previousPage.mock.calls]).toHaveLength(1);
+    });
+
+    it("leaves the keys to the reader after the sort menu is closed with a click outside", async () => {
+      const actions = renderInPane();
+
+      await user.click(screen.getByRole("combobox"));
+      await screen.findByRole("listbox");
+      await user.click(document.querySelector(".MuiBackdrop-root") as HTMLElement);
+      await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+      await user.keyboard("{ArrowRight}");
+
+      expect([...actions.nextPage.mock.calls, ...actions.previousPage.mock.calls]).toHaveLength(1);
+    });
+
+    it("keeps focus on the sort order picked with the keyboard", async () => {
+      renderInPane();
+      const select = screen.getByRole("combobox");
+
+      act(() => select.focus());
+      await user.keyboard("{Enter}");
+      await screen.findByRole("listbox");
+      await user.keyboard("{ArrowDown}{Enter}");
+      await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+      expect(SettingsReducer.updateSettings).toHaveBeenCalledWith({
+        key: "fileNavigator",
+        value: { sortOrder: "name_desc" },
+      });
+      expect(select).toHaveFocus();
+    });
+
+    it("keeps focus on the sort order after Escape closes its menu", async () => {
+      renderInPane();
+      const select = screen.getByRole("combobox");
+
+      act(() => select.focus());
+      await user.keyboard("{Enter}");
+      await screen.findByRole("listbox");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+      expect(select).toHaveFocus();
+    });
+
+    it("keeps focus on a button pressed with the keyboard", async () => {
+      renderInPane();
+      const refreshButton = screen.getByLabelText("refresh");
+
+      act(() => refreshButton.focus());
+      await user.keyboard("{Enter}");
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+        dirPath: "/home",
+        forceUpdate: true,
+      });
+      expect(refreshButton).toHaveFocus();
+    });
+  });
+
   describe("tooltips", () => {
     it.each([
       ["home", "Home folder"],
@@ -241,9 +460,59 @@ describe("FileNavigator/NavBar", () => {
       preloadedState.fileNavigator.historyIndex = 1;
 
       renderWithProviders(<NavBar />, { preloadedState });
-      await user.hover(screen.getByLabelText(ariaLabel));
+      const button = screen.getByRole("button", { name: ariaLabel });
+      // The commands are unbound by default, so neither names a key.
+      expect(button).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(button);
 
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(tooltip);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
+    });
+
+    /** History mid-way, with every File Navigator button command bound. */
+    const boundState = () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.fileNavigator.history = ["/a", "/b", "/c"];
+      preloadedState.fileNavigator.historyIndex = 1;
+      preloadedState.settings.shortcuts.sidePane = {
+        fileNavigatorHome: ["Alt+H"],
+        fileNavigatorBack: ["Alt+J"],
+        fileNavigatorForward: ["Alt+K"],
+        fileNavigatorParentFolder: ["Alt+U"],
+        fileNavigatorRefresh: ["F5"],
+      };
+      return preloadedState;
+    };
+
+    it.each([
+      ["home", "Home folder (Alt+H)", "Alt+H"],
+      ["back", "Back (Alt+J)", "Alt+J"],
+      ["forward", "Forward (Alt+K)", "Alt+K"],
+      ["up", "Up one level (Alt+U)", "Alt+U"],
+      ["refresh", "Refresh (F5)", "F5"],
+    ])("names the %s button's bound key", async (ariaLabel, tooltip, keys) => {
+      renderWithProviders(<NavBar />, { preloadedState: boundState() });
+      const button = screen.getByRole("button", { name: ariaLabel });
+      expect(button).toHaveAttribute("aria-keyshortcuts", keys);
+
+      await user.hover(button);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
+    });
+
+    it("a disabled history button has no aria-keyshortcuts and its wrapper no name", async () => {
+      const preloadedState = boundState();
+      preloadedState.fileNavigator.history = ["/a"];
+      preloadedState.fileNavigator.historyIndex = 0;
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      for (const name of ["back", "forward"]) {
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        expect(button.parentElement).not.toHaveAttribute("aria-label");
+      }
+      // The tooltip keeps the key while the button is disabled.
+      await user.hover(screen.getByRole("button", { name: "back" }).parentElement as HTMLElement);
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
   });
   describe("sort order", () => {
@@ -289,6 +558,91 @@ describe("FileNavigator/NavBar", () => {
 
       // jsdom reports a zero width, which used to hide the control entirely.
       expect(screen.getByRole("combobox")).toBeInTheDocument();
+    });
+  });
+
+  describe("initial folder loading", () => {
+    it("loads the home directory on mount when historyIndex is -1", async () => {
+      const { homeDir } = await import("@tauri-apps/api/path");
+      vi.mocked(homeDir).mockResolvedValueOnce("/resolved/home");
+
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "";
+
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      await waitFor(() => {
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
+          dirPath: "/resolved/home",
+        });
+      });
+    });
+
+    it("does not clear searchText or loadDirectory when mounting on an empty loaded folder", () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.fileNavigator.history = ["/empty"];
+      preloadedState.fileNavigator.historyIndex = 0;
+      preloadedState.fileNavigator.loadedPath = "/empty";
+      preloadedState.fileNavigator.entries = [];
+      preloadedState.fileNavigator.searchText = "abc";
+
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      expect(FileNavigatorSlice.setSearchText).not.toHaveBeenCalled();
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+    });
+
+    it("does not overwrite a folder opened while homeDir() is resolving", async () => {
+      const { homeDir } = await import("@tauri-apps/api/path");
+      let resolveHome: (path: string) => void = () => {};
+      vi.mocked(homeDir).mockReturnValueOnce(
+        new Promise<string>((resolve) => {
+          resolveHome = resolve;
+        }),
+      );
+
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "";
+
+      const { store } = renderWithProviders(<NavBar />, { preloadedState });
+      await waitFor(() => expect(homeDir).toHaveBeenCalledTimes(1));
+
+      // Dispatch directoryPathOpened and resolve homeDir within the same act so the
+      // post-await store.getState().fileNavigator.historyIndex !== -1 guard is exercised.
+      await act(async () => {
+        store.dispatch(FileNavigatorSlice.directoryPathOpened("/restored"));
+        resolveHome("/system/home");
+        await Promise.resolve();
+      });
+
+      expect(FileNavigatorSlice.setSearchText).not.toHaveBeenCalled();
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith({
+        dirPath: "/system/home",
+      });
+    });
+
+    it("ignores homeDir() resolution after unmount", async () => {
+      const { homeDir } = await import("@tauri-apps/api/path");
+      let resolveHome: (path: string) => void = () => {};
+      vi.mocked(homeDir).mockReturnValueOnce(
+        new Promise<string>((resolve) => {
+          resolveHome = resolve;
+        }),
+      );
+
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "";
+
+      const { unmount } = renderWithProviders(<NavBar />, { preloadedState });
+      await waitFor(() => expect(homeDir).toHaveBeenCalledTimes(1));
+
+      unmount();
+      await act(async () => {
+        resolveHome("/system/home");
+        await Promise.resolve();
+      });
+
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
     });
   });
 });

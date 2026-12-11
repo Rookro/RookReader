@@ -21,6 +21,14 @@ describe("SettingsPanel", () => {
     expect(screen.getByText(testChildText)).toBeInTheDocument();
   });
 
+  it("renders an action next to the title", () => {
+    renderWithProviders(
+      <SettingsPanel title="Title" action={<button type="button">Act</button>} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Act" })).toBeInTheDocument();
+  });
+
   it("applies custom styles via sx prop", () => {
     const testTitle = "Styled Panel";
     const customMargin = "20px";

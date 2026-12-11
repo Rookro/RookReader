@@ -6,6 +6,7 @@ import {
   type AppStore,
   createBasePreloadedState,
   createTestStore,
+  deferred,
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
@@ -340,6 +341,34 @@ describe("ReaderReducer", () => {
     });
 
     describe("loadBook thunk", () => {
+      it("waits for the recorded positions to be written before opening", async () => {
+        const flushed = deferred();
+        const order: string[] = [];
+        const readingState = {
+          flush: vi.fn(() =>
+            flushed.promise.then(() => {
+              order.push("flushed");
+            }),
+          ),
+          discard: vi.fn(() => Promise.resolve()),
+        };
+        const store = createTestStore(undefined, { readingState });
+        vi.mocked(api.openBook).mockImplementationOnce(async () => {
+          order.push("open");
+          return opened();
+        });
+
+        store.dispatch(bookPathOpened({ path: "a.zip", origin: null }));
+        const loading = store.dispatch(loadBook("a.zip"));
+        await Promise.resolve();
+        expect(readingState.flush).toHaveBeenCalledTimes(1);
+        expect(api.openBook).not.toHaveBeenCalled();
+
+        flushed.resolve();
+        await loading;
+        expect(order).toEqual(["flushed", "open"]);
+      });
+
       // Verify that container is opened and state is updated on success
       it("should open container and update state on success", async () => {
         const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 1 });
@@ -405,25 +434,46 @@ describe("ReaderReducer", () => {
         expect(state.book).toBeNull();
       });
 
-      // The open-time window is the one that races the viewer's first request: it must
-      // leave the pages the viewer is about to ask for to the viewer.
-      it("leaves the pages the viewer will load out of the opening window", async () => {
-        const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 4 });
-
+      // The viewer starts the preload once the first page is shown; a window sent here
+      // would compete with that page's read.
+      it("sends no preload when a book opens", async () => {
         vi.mocked(api.openBook).mockResolvedValue(
-          opened({ entries: ["p1", "p2", "p3", "p4", "p5", "p6"], book: mockBook }),
+          opened({
+            entries: ["p1", "p2", "p3", "p4", "p5", "p6"],
+            book: createMockBookWithState({ id: 1, lastReadPageIndex: 4 }),
+          }),
         );
 
+        store.dispatch(bookPathOpened({ path: "path/to/book.zip", origin: null }));
         await store.dispatch(loadBook("path/to/book.zip"));
 
-        // The test store's default reader shows spreads, so the viewer will ask for two.
-        expect(api.requestPreloadAround).toHaveBeenCalledWith(
-          "path/to/book.zip",
-          4,
-          store.getState().settings.reader.comic.cache.preloadPageCount,
-          2,
-        );
+        expect(store.getState().reader.entries).toHaveLength(6);
+        expect(api.requestPreloadAround).not.toHaveBeenCalled();
       });
+
+      it.each([
+        { position: "last" as const, lastRead: 1, centre: 5 },
+        { position: "first" as const, lastRead: 4, centre: 0 },
+        { position: undefined, lastRead: 10, centre: 5 },
+        { position: undefined, lastRead: -1, centre: 0 },
+      ])(
+        "opens the book where it should ($position, last read $lastRead)",
+        async ({ position, lastRead, centre }) => {
+          vi.mocked(api.openBook).mockResolvedValue(
+            opened({
+              entries: ["p1", "p2", "p3", "p4", "p5", "p6"],
+              book: createMockBookWithState({ id: 1, lastReadPageIndex: lastRead }),
+            }),
+          );
+
+          store.dispatch(
+            bookPathOpened({ path: "path/to/book.zip", origin: null, initialPosition: position }),
+          );
+          await store.dispatch(loadBook("path/to/book.zip"));
+
+          expect(store.getState().reader.index).toBe(centre);
+        },
+      );
 
       // Verify the reader's own correction comes back with the book
       it("restores the spread shift from the book", async () => {
@@ -1034,10 +1084,9 @@ describe("ReaderReducer", () => {
       });
 
       it("restoreLastBook opens the newest book when history and restore are on", async () => {
-        vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(
           createMockBookWithState({ filePath: "/last/book.zip" }),
-          createMockBookWithState({ filePath: "/older/book.zip" }),
-        ]);
+        );
         store = storeWith(true, true);
 
         await store.dispatch(restoreLastBook());
@@ -1057,18 +1106,18 @@ describe("ReaderReducer", () => {
 
           await store.dispatch(restoreLastBook());
 
-          expect(api.getRecentlyReadBooks).not.toHaveBeenCalled();
+          expect(api.getLatestReadBook).not.toHaveBeenCalled();
           expect(store.getState().reader.history).toEqual([]);
         }
       });
 
       it("restoreLastBook opens nothing when no book was read", async () => {
-        vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([]);
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
         store = storeWith(true, true);
 
         await store.dispatch(restoreLastBook());
 
-        expect(api.getRecentlyReadBooks).toHaveBeenCalledTimes(1);
+        expect(api.getLatestReadBook).toHaveBeenCalledTimes(1);
         expect(store.getState().reader.history).toEqual([]);
       });
     });

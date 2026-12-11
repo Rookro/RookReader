@@ -6,7 +6,8 @@ import { packEpub } from "../fixtures/packEpub";
 
 describe("RookReader E2E Tests - EPUB scripts", () => {
   const epubPath = path.join(
-    mkdtempSync(path.join(os.tmpdir(), "rookreader-epub-")),
+    // The next run's onPrepare removes it with the other rookreader-e2e-* directories.
+    mkdtempSync(path.join(os.tmpdir(), "rookreader-e2e-epub-")),
     "scripted.epub",
   );
 
@@ -25,7 +26,7 @@ describe("RookReader E2E Tests - EPUB scripts", () => {
   it("does not run scripts inside an EPUB", async () => {
     const bookshelf = $('[data-testid="bookshelf"]');
     if (await bookshelf.isDisplayed()) {
-      const returnToReaderButton = $('button[aria-label="book-reader"]');
+      const returnToReaderButton = $('[data-testid="return-to-reader"]');
       await returnToReaderButton.waitForClickable();
       await returnToReaderButton.click();
     }

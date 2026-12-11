@@ -4,7 +4,6 @@ import type { BookWithState } from "../../../domain/entities";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import { createBasePreloadedState, createTestStore, createTestWrapper } from "../../../test/utils";
 import { loadBook } from "../../BookReader/slice";
-import { setActiveView } from "../../MainView/slice";
 import { setSelectedSeriesId } from "../seriesSlice";
 import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import { useRevealReadingBook } from "./useRevealReadingBook";
@@ -20,26 +19,25 @@ describe("useRevealReadingBook", () => {
   const setup = ({
     readingBook = volume2,
     books = [volume1, volume2, otherVolume, standalone],
-    activeView = "bookshelf",
     booksStatus = "succeeded",
     selectedSeriesId = null,
     tagId = null,
     searchText = "",
     readerLoading = false,
     booksRefreshing = false,
+    enabled = true,
   }: {
     readingBook?: BookWithState | null;
     books?: BookWithState[];
-    activeView?: "reader" | "bookshelf";
     booksStatus?: "idle" | "loading" | "succeeded" | "failed";
     selectedSeriesId?: number | null;
     tagId?: number | null;
     searchText?: string;
     readerLoading?: boolean;
     booksRefreshing?: boolean;
+    enabled?: boolean;
   } = {}) => {
     const state = createBasePreloadedState();
-    state.view.activeView = activeView;
     state.reader.book = readingBook;
     state.reader.history = ["/s/v2.zip"];
     state.reader.historyIndex = 0;
@@ -55,9 +53,14 @@ describe("useRevealReadingBook", () => {
     state.series.selectedId = selectedSeriesId;
     state.tag.selectedId = tagId;
     const store = createTestStore(state);
-    renderHook(() => useRevealReadingBook(), { wrapper: createTestWrapper({ store }) });
+    renderHook(() => useRevealReadingBook(enabled), { wrapper: createTestWrapper({ store }) });
     return store;
   };
+
+  it("disabled: does not enter the reading book's series", () => {
+    const store = setup({ enabled: false });
+    expect(store.getState().series.selectedId).toBeNull();
+  });
 
   it("opens the series that holds the reading book", () => {
     const store = setup();
@@ -145,12 +148,6 @@ describe("useRevealReadingBook", () => {
     expect(store.getState().series.selectedId).toBe(10);
   });
 
-  it("does nothing while the reader view is shown", () => {
-    const store = setup({ activeView: "reader" });
-
-    expect(store.getState().series.selectedId).toBeNull();
-  });
-
   it("waits for the books to finish loading", () => {
     const store = setup({ books: [], booksStatus: "loading" });
     expect(store.getState().series.selectedId).toBeNull();
@@ -164,7 +161,8 @@ describe("useRevealReadingBook", () => {
     expect(store.getState().series.selectedId).toBe(10);
   });
 
-  it("reveals once per visit, so going back with the breadcrumb sticks", () => {
+  // The grid, and this hook with it, mounts once per visit to the bookshelf.
+  it("reveals once per mount, so going back with the breadcrumb sticks", () => {
     const store = setup();
     expect(store.getState().series.selectedId).toBe(10);
 
@@ -173,12 +171,8 @@ describe("useRevealReadingBook", () => {
     });
     expect(store.getState().series.selectedId).toBeNull();
 
-    act(() => {
-      store.dispatch(setActiveView("reader"));
-    });
-    act(() => {
-      store.dispatch(setActiveView("bookshelf"));
-    });
+    // The next visit mounts it again.
+    renderHook(() => useRevealReadingBook(true), { wrapper: createTestWrapper({ store }) });
     expect(store.getState().series.selectedId).toBe(10);
   });
 

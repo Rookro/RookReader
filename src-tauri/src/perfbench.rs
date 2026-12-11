@@ -21,8 +21,11 @@ use zip::{write::FileOptions, ZipArchive, ZipWriter};
 
 use crate::{
     container::{
-        directory_container::DirectoryContainer, epub_container::EpubContainer,
-        pdf_container::PdfContainer, rar_container::RarContainer, traits::Container,
+        directory_container::DirectoryContainer,
+        epub_container::EpubContainer,
+        pdf_container::PdfContainer,
+        rar_container::RarContainer,
+        traits::{Container, PageReader},
         zip_container::ZipContainer,
     },
     image::{
@@ -31,7 +34,7 @@ use crate::{
     },
     page::{
         cache::Cache,
-        pipeline::Pipeline,
+        pipeline::{Fit, Pipeline},
         service::{PageService, Priority},
     },
 };
@@ -234,10 +237,14 @@ fn build_pdf(dir: &Path, pages: &[Vec<u8>]) -> PathBuf {
     };
 
     let path = dir.join("bench.pdf");
-    let lib = pdfium_lib_path();
-    let bindings = Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(&lib))
-        .expect("bind pdfium");
-    let pdfium = Pdfium::new(bindings);
+    // pdfium-render binds the library once per process, and a bind after that fails, so
+    // the worker binds first (a request returns only once it has) and this reuses it.
+    let bound = crate::container::pdf_worker::worker(&Some(pdfium_lib_path())).page_count("");
+    assert!(
+        !matches!(bound, Err(crate::error::Error::PdfUnavailable(_))),
+        "pdfium did not bind: {bound:?}"
+    );
+    let pdfium = Pdfium::default();
     let mut doc = pdfium.create_new_pdf().expect("create pdf");
     let size = PdfPagePaperSize::a4();
     let (w, h) = (size.width(), size.height());
@@ -268,14 +275,35 @@ const PIPELINE: Pipeline = Pipeline {
     resize_method: ResizeFilter::Bilinear,
 };
 
+/// A viewer's pipeline: pages fitted to a `VIEWPORT_W`x`VIEWPORT_H` box with the shipped
+/// default filter.
+const FITTED: Pipeline = Pipeline {
+    display: Some(Fit {
+        width: VIEWPORT_W,
+        height: VIEWPORT_H,
+    }),
+    max_image_height: 0,
+    resize_method: ResizeFilter::Lanczos3,
+};
+
 /// One page, read and prepared exactly as a `PageService` worker prepares it.
 fn page(container: &Arc<dyn Container>, entry: &str) -> Arc<Image> {
-    let bytes = container
+    page_with(&PIPELINE, PIPELINE.fit(), container, entry)
+}
+
+/// [`page`] through `pipeline`, fitted into `fit`.
+fn page_with(
+    pipeline: &Pipeline,
+    fit: Fit,
+    container: &Arc<dyn Container>,
+    entry: &str,
+) -> Arc<Image> {
+    let page = container
         .open_reader()
         .expect("open reader")
         .read_page(entry)
         .expect("read page");
-    PIPELINE.page(bytes, PIPELINE.fit()).expect("decode page")
+    pipeline.page(page, fit).expect("decode page").image
 }
 
 /// Every page's dimensions through one reader — the shape `PageService::dimensions` uses.
@@ -291,15 +319,52 @@ fn scan(
 }
 
 /// A page's thumbnail, the way a bookshelf entry gets one: the format's own cover when
-/// it has a cheaper path to one, and a full read shrunk here when it does not.
+/// it has a cheaper path to one, and a full read when it does not, fitted either way.
 fn thumbnail(container: &Arc<dyn Container>, entry: &str) -> Vec<u8> {
     let mut reader = container.open_reader().expect("open reader");
-    match reader.read_cover(entry).expect("cover") {
-        Some(bytes) => bytes,
-        None => Pipeline::thumbnail(&reader.read_page(entry).expect("read page"))
-            .expect("shrink page")
-            .data
-            .clone(),
+    let page = match reader.read_cover(entry).expect("cover") {
+        Some(cover) => cover,
+        None => reader.read_page(entry).expect("read page"),
+    };
+    Pipeline::thumbnail(&page)
+        .expect("shrink page")
+        .data
+        .clone()
+}
+
+/// A page's preview, the way the reader gets one while the page itself renders.
+fn preview(container: &Arc<dyn Container>, entry: &str) -> Arc<Image> {
+    let mut reader = container.open_reader().expect("open reader");
+    let page = reader
+        .read_preview(entry)
+        .expect("preview")
+        .expect("a format with previews");
+    Pipeline::preview(&page).expect("fit preview")
+}
+
+/// A container whose reader count the benchmark picks, so one document can be timed at
+/// each count.
+struct WithReaders(Arc<dyn Container>, usize);
+
+impl Container for WithReaders {
+    fn get_entries(&self) -> &Vec<String> {
+        self.0.get_entries()
+    }
+
+    fn is_directory(&self) -> bool {
+        self.0.is_directory()
+    }
+
+    fn has_previews(&self) -> bool {
+        self.0.has_previews()
+    }
+
+    fn max_readers(&self) -> usize {
+        self.1
+    }
+
+    fn open_reader(&self) -> crate::error::Result<Box<dyn PageReader>> {
+        self.0.open_reader()
     }
 }
 
@@ -573,7 +638,7 @@ fn perfbench_report() {
         ))
     };
     // A fresh cache per sample, or the second one measures a hash lookup.
-    let fresh = || mini_moka::sync::Cache::new(1_000);
+    let fresh = || Cache::new(mini_moka::sync::Cache::new(1_000));
 
     let svc_dim = bench("PageService::dimensions (200 pages)", 3, || {
         service_for(fresh()).dimensions().unwrap()
@@ -749,12 +814,9 @@ fn perfbench_report() {
     println!("--- PDF ---");
     use pdfium_render::prelude::PdfRenderConfig;
     let lib = pdfium_lib_path();
-    // Nothing here may construct a `Pdfium`. One thread owns the process's only instance
-    // and never drops it; a second one built to time a bind would call
-    // FPDF_DestroyLibrary on the way out and unload the library under that thread, which
-    // hangs the process. The per-call bind and document-load costs this section used to
-    // report no longer exist to be measured: the bind happens once per process, and the
-    // open documents are kept beside the library.
+    // The per-call bind and document-load costs this section used to report no longer
+    // exist to be measured: the bind happens once per process, and the open documents are
+    // kept beside the library.
     bench("PdfContainer::new (open)", 5, || {
         PdfContainer::new(
             pdf_path.to_string_lossy().as_ref(),
@@ -776,14 +838,102 @@ fn perfbench_report() {
     let p_img = bench("read_page (1 page: render + encode)", 10, || {
         page(&p, &p_entries[7])
     });
+    let mut p_reader = p.open_reader().expect("open reader");
+    bench("read_page alone (1 page)", 10, || {
+        p_reader.read_page(&p_entries[7]).expect("read page")
+    });
+    bench(
+        "read_page + pipeline, fitted 1000x1440 Lanczos3",
+        10,
+        || page_with(&FITTED, FITTED.fit(), &p, &p_entries[7]),
+    );
+    println!(
+        "  => encoded {} KiB unbounded, {} KiB fitted",
+        page(&p, &p_entries[7]).data.len() / 1024,
+        page_with(&FITTED, FITTED.fit(), &p, &p_entries[7])
+            .data
+            .len()
+            / 1024
+    );
     let p_dim = bench("scan (page sizes only)", 5, || scan(&p, &p_entries));
     let p_thumb = bench("thumbnail (1 page)", 10, || thumbnail(&p, &p_entries[7]));
+    bench("preview (1 page)", 10, || preview(&p, &p_entries[7]));
+    bench("read_preview alone (1 page)", 10, || {
+        p_reader.read_preview(&p_entries[7]).expect("preview")
+    });
+    bench("read_cover alone (1 page)", 10, || {
+        p_reader.read_cover(&p_entries[7]).expect("cover")
+    });
     println!(
         "  => dim scan {:.1} ms, preview/full {:.2}x
 ",
         ms(p_dim),
         ms(p_thumb) / ms(p_img)
     );
+
+    // ------------------------------------------------ PDF through PageService
+    //
+    // pdfium renders on one thread whatever the reader count. What more readers buy is
+    // one page's resize and encode, on its reader's thread, overlapping the next render.
+    println!("--- PDF via PageService ---");
+    let spread = [p_entries[100].clone(), p_entries[101].clone()];
+    for readers in 1..=3 {
+        let pdf: Arc<dyn Container> = Arc::new(WithReaders(Arc::clone(&p), readers));
+        let service_for = || {
+            Arc::new(PageService::new(
+                "bench-pdf".to_string(),
+                Arc::clone(&pdf),
+                FITTED,
+                Cache::new(mini_moka::sync::Cache::new(1_000)),
+                readers,
+            ))
+        };
+        bench(
+            &format!("{readers} reader(s): preload burst {BURST} pages, fitted"),
+            3,
+            || {
+                let service = service_for();
+                service.request_preload_around(0, BURST - 1, 0).unwrap();
+                while p_entries[..BURST]
+                    .iter()
+                    .any(|entry| service.cached(entry).is_none())
+                {
+                    std::thread::yield_now();
+                }
+            },
+        );
+        bench(
+            &format!("{readers} reader(s): a spread while preload runs"),
+            5,
+            || {
+                let service = service_for();
+                service.request_preload_around(0, BURST - 1, 0).unwrap();
+                // As the reader asks: each page's preview and the page itself, at once.
+                let requests: Vec<_> = spread
+                    .iter()
+                    .flat_map(|entry| {
+                        let (for_preview, preview_entry) = (Arc::clone(&service), entry.clone());
+                        let (for_page, page_entry) = (Arc::clone(&service), entry.clone());
+                        [
+                            std::thread::spawn(move || {
+                                for_preview
+                                    .preview_blocking(&preview_entry)
+                                    .expect("preview");
+                            }),
+                            std::thread::spawn(move || {
+                                for_page
+                                    .page_blocking(&page_entry, Priority::Foreground)
+                                    .expect("page");
+                            }),
+                        ]
+                    })
+                    .collect();
+                for request in requests {
+                    request.join().unwrap();
+                }
+            },
+        );
+    }
 
     println!("=============================================================\n");
 }
@@ -1119,6 +1269,7 @@ fn report_transport_formats(name: &str, sources: &[image::DynamicImage], encoded
         .map(|s| {
             crate::image::resizer::shrink_to_fit(s, VIEWPORT_W, VIEWPORT_H, ResizeFilter::Lanczos3)
                 .expect("resize")
+                .into_owned()
         })
         .collect();
     let shrunk = fitted

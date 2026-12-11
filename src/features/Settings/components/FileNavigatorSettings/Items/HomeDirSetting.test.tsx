@@ -1,7 +1,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import * as dialog from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockTauri } from "../../../../../test/mocks/tauri";
@@ -10,6 +10,8 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../../../test/utils";
+import { commitPendingEdit } from "../../../pendingEdits";
+import { setSettings } from "../../../slice";
 import HomeDirSetting from "./HomeDirSetting";
 
 describe("HomeDirSetting", () => {
@@ -133,5 +135,95 @@ describe("HomeDirSetting", () => {
     fireEvent(input, event);
 
     expect(event.stopPropagation).toHaveBeenCalled();
+  });
+
+  describe("pending edits", () => {
+    it("commits a typed path, saves settings and keeps focus on the same input", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+
+      renderWithProviders(<HomeDirSetting />, { preloadedState });
+
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+      await user.type(input, "/new/path");
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      await waitFor(() => {
+        expect(mockTauri.invoke).toHaveBeenCalledWith("set_settings", {
+          patch: { fileNavigator: { homeDirectory: "/new/path" } },
+        });
+      });
+      expect(document.activeElement).toBe(input);
+      expect(commitPendingEdit(input)).toBe(false);
+    });
+
+    it("reverts an empty field without saving", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+
+      renderWithProviders(<HomeDirSetting />, { preloadedState });
+
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+
+      let committed = false;
+      act(() => {
+        committed = commitPendingEdit(input);
+      });
+      expect(committed).toBe(true);
+      expect(input).toHaveValue("/saved/path");
+      expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+      expect(commitPendingEdit(input)).toBe(false);
+    });
+
+    it("returns false when unchanged", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+
+      renderWithProviders(<HomeDirSetting />, { preloadedState });
+
+      const input = await screen.findByDisplayValue("/saved/path");
+      expect(commitPendingEdit(input)).toBe(false);
+    });
+
+    it("reverts an empty field on blur without saving", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+
+      renderWithProviders(<HomeDirSetting />, { preloadedState });
+
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+      await user.tab();
+
+      await waitFor(() => {
+        expect(input).toHaveValue("/saved/path");
+      });
+      expect(mockTauri.invoke).not.toHaveBeenCalledWith("set_settings", expect.anything());
+    });
+  });
+
+  it("shows a home directory changed elsewhere", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.fileNavigator.homeDirectory = "/saved/path";
+    const { store } = renderWithProviders(<HomeDirSetting />, { preloadedState });
+    await screen.findByDisplayValue("/saved/path");
+
+    const settings = store.getState().settings;
+    act(() => {
+      store.dispatch(
+        setSettings({
+          ...settings,
+          fileNavigator: { ...settings.fileNavigator, homeDirectory: "/other/path" },
+        }),
+      );
+    });
+
+    expect(await screen.findByDisplayValue("/other/path")).toBeInTheDocument();
   });
 });

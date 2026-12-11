@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                UPDATE books\n                SET series_id = NULL, series_order = NULL\n                WHERE id IN (SELECT value FROM json_each(?))\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "9ca1b92924fb70bcac15de92f26a86f6d094380d9fd351e2fe746676ab1f6f47"
+}

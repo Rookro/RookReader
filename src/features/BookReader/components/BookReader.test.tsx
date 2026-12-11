@@ -1,9 +1,17 @@
+import { watchImmediate } from "@tauri-apps/plugin-fs";
 import { error } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
+import type { BookWithState } from "../../../domain/entities";
 import * as dragDrop from "../../../hooks/useDragDropEvent";
-import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { createReaderActionSpies } from "../../../test/readerInput";
+import {
+  createBasePreloadedState,
+  mockSettingsCommands,
+  renderWithProviders,
+} from "../../../test/utils";
 import * as readRed from "../slice";
 import { wheelGesture } from "../utils/wheelGesture";
 import BookReader from "./BookReader";
@@ -13,14 +21,21 @@ vi.mock("../../SidePane/components/SideTabs", () => ({
   default: () => <div data-testid="side-tabs" />,
 }));
 vi.mock("../../SidePane/components/SidePanels", () => ({
-  default: () => <div data-testid="side-panels" />,
+  default: ({ isHidden }: { isHidden: boolean }) => (
+    <div data-testid="side-panels" inert={isHidden} />
+  ),
 }));
 vi.mock("./ControlSlider", () => ({ default: () => <div data-testid="control-slider" /> }));
 vi.mock("./ReaderToolbar", () => ({ default: () => <div data-testid="reader-toolbar" /> }));
 vi.mock("./FileNavigator/FileNavigator", () => ({ default: () => <div /> }));
 vi.mock("./ImageEntriesViewer/ImageEntriesViewer", () => ({ default: () => <div /> }));
 vi.mock("./HistoryViewer/HistoryViewer", () => ({ default: () => <div /> }));
-vi.mock("./ComicReader", () => ({ default: () => <div data-testid="comic-reader" /> }));
+const comicMoves = createReaderActionSpies();
+// Registers with the reader input like the real one, so routing to it can be checked.
+vi.mock("./ComicReader", async () => {
+  const { TestReader } = await import("../../../test/readerInput");
+  return { default: () => <TestReader actions={comicMoves} testId="comic-reader" /> };
+});
 vi.mock("./NovelReader", () => ({ default: () => <div data-testid="novel-reader" /> }));
 
 vi.mock("../../../hooks/useDragDropEvent", () => ({
@@ -72,14 +87,49 @@ describe("BookReader", () => {
     expect(hold).toHaveBeenCalledTimes(1);
   });
 
+  it("routes a key press to the open reader", async () => {
+    renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+    await screen.findByTestId("comic-reader");
+
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+
+    // Right to left by default, so the left arrow moves forward.
+    expect(comicMoves.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a hidden side pane with F6", async () => {
+    mockSettingsCommands();
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.layout.sidePane.isHidden = true;
+    const { store } = renderWithProviders(<BookReader />, { preloadedState });
+    await screen.findByTestId("comic-reader");
+    expect(screen.getByTestId("side-panels")).toHaveAttribute("inert");
+
+    await userEvent.setup().keyboard("{F6}");
+
+    expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
+    expect(screen.getByTestId("side-panels")).not.toHaveAttribute("inert");
+  });
+
   it("dispatches restoreLastBook on mount", async () => {
     const state = createBasePreloadedState();
     state.settings.startup.restoreLastBook = true;
-    vi.mocked(api.getRecentlyReadBooks).mockResolvedValue([]);
+    vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
 
     renderWithProviders(<BookReader />, { preloadedState: state });
 
-    await waitFor(() => expect(api.getRecentlyReadBooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalledTimes(1));
+  });
+
+  it("watches the navigator folder even while FileNavigator is not mounted", async () => {
+    const state = createBasePreloadedState();
+    state.settings.fileNavigator.watchDirectoryChanges = true;
+    state.fileNavigator.history = ["/a"];
+    state.fileNavigator.historyIndex = 0;
+
+    renderWithProviders(<BookReader />, { preloadedState: state });
+
+    await waitFor(() => expect(watchImmediate).toHaveBeenCalledWith("/a", expect.any(Function)));
   });
 
   it("should update container when a file is dropped", async () => {
@@ -171,5 +221,83 @@ describe("BookReader", () => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     expect(setItemSpy).not.toHaveBeenCalledWith("book-reader-left-pane-sizes", expect.any(String));
+  });
+
+  describe("guidance while no book is open", () => {
+    const howToOpen = "Drop a file or folder here, or choose one from the File Navigator.";
+
+    it("explains how to open a book while none is open", async () => {
+      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+
+      expect(await screen.findByText(howToOpen)).toBeInTheDocument();
+      expect(
+        screen.getByText("Supported formats: zip / cbz, rar / cbr, pdf, epub, image folders"),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the comic reader mounted under the guidance", async () => {
+      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+
+      await screen.findByText(howToOpen);
+      expect(screen.getByTestId("comic-reader")).toBeInTheDocument();
+    });
+
+    it("shows no guidance once a book is open", async () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.history = ["/books/a.zip"];
+      preloadedState.reader.historyIndex = 0;
+      renderWithProviders(<BookReader />, { preloadedState });
+
+      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
+    });
+
+    it("waits for the last book to be restored", async () => {
+      let finishLookup: (book: BookWithState | null) => void = () => {};
+      vi.mocked(api.getLatestReadBook).mockReturnValueOnce(
+        new Promise<BookWithState | null>((resolve) => {
+          finishLookup = resolve;
+        }),
+      );
+      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+
+      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
+      expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
+
+      await act(async () => finishLookup(null));
+      expect(await screen.findByText(howToOpen)).toBeInTheDocument();
+    });
+  });
+
+  describe("drop indicator", () => {
+    const lastHandlers = () => {
+      const last = vi.mocked(dragDrop.useDragDropEvent).mock.lastCall?.[0];
+      if (!last) {
+        throw new Error("useDragDropEvent was not called");
+      }
+      return last;
+    };
+
+    it("shows that a drop opens the book", async () => {
+      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+
+      act(() => lastHandlers().onDrag?.());
+      expect(screen.getByText("Drop to open in the reader")).toBeInTheDocument();
+
+      act(() => lastHandlers().onLeave?.());
+      expect(screen.queryByText("Drop to open in the reader")).not.toBeInTheDocument();
+    });
+
+    it("shows nothing over the reader while the bookshelf is shown", () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.view.activeView = "bookshelf";
+      renderWithProviders(<BookReader />, { preloadedState, view: "reader" });
+
+      act(() => lastHandlers().onDrag?.());
+
+      expect(screen.queryByText("Drop to open in the reader")).not.toBeInTheDocument();
+      expect(lastHandlers().enabled).toBe(false);
+    });
   });
 });

@@ -1,9 +1,8 @@
 //! The one place in the process that owns a `Pdfium`.
 //!
-//! `Drop for Pdfium` calls `FPDF_DestroyLibrary()`, which unloads the library out from
-//! under any other live instance — two of them hang the process. Binding the library is
-//! therefore not something a container may do for itself: every PDF operation is a
-//! message to a single thread that owns the one instance and never drops it.
+//! pdfium-render binds the library once per process — a second bind fails — so one
+//! thread binds it at start and keeps the `Pdfium` for the life of the process; every
+//! PDF operation is a message to that thread.
 //!
 //! That thread also keeps the documents it has loaded, which is what a `PdfContainer`
 //! cannot do: a `PdfDocument<'a>` borrows the `Pdfium` that produced it, so the two can
@@ -15,15 +14,12 @@ use std::{
     thread,
 };
 
-use image::codecs::jpeg::JpegEncoder;
+use image::DynamicImage;
 use pdfium_render::prelude::{PdfDocument, PdfPageIndex, PdfRenderConfig, Pdfium};
 
 use crate::{
     error::{Error, Result},
-    image::{
-        thumbnail::{encode_thumbnail, ThumbnailSpec},
-        types::{Image, ImageDimensions},
-    },
+    image::types::ImageDimensions,
     perf,
     perf::Span,
 };
@@ -36,12 +32,27 @@ static WORKER: OnceLock<Worker> = OnceLock::new();
 
 /// Returns the process-wide PDF worker, starting it on first use.
 ///
-/// `library_path` is read only by the call that starts the worker. A `Pdfium` cannot be
-/// replaced while the process runs — replacing it means dropping the old one, which
-/// unloads the library — so a later change to the setting takes effect at the next app
-/// start rather than the next book.
+/// `library_path` is read only by the call that starts the worker. pdfium-render binds
+/// the library once per process and a second bind fails, so a `library_path` passed after
+/// that is ignored for the rest of the process.
 pub(crate) fn worker(library_path: &Option<String>) -> &'static Worker {
     WORKER.get_or_init(|| Worker::start(library_path.clone()))
+}
+
+#[cfg(test)]
+static PDF_TESTS: Mutex<()> = Mutex::new(());
+
+/// Serialises the tests that use the shared worker.
+///
+/// Its document cache holds two entries, so tests running side by side evict each
+/// other's documents — which is invisible to most of them and fatal to the ones that
+/// observe that cache.
+#[cfg(test)]
+pub(crate) fn pdf_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    // A panicking test must not take the other tests down with it.
+    PDF_TESTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// A handle on the worker thread. There is exactly one, reached through `&'static`.
@@ -61,7 +72,7 @@ enum Request {
         path: String,
         index: PdfPageIndex,
         config: Arc<PdfRenderConfig>,
-        reply: mpsc::Sender<Result<Image>>,
+        reply: mpsc::Sender<Result<DynamicImage>>,
     },
     Dimensions {
         path: String,
@@ -72,8 +83,8 @@ enum Request {
         path: String,
         index: PdfPageIndex,
         config: Arc<PdfRenderConfig>,
-        spec: ThumbnailSpec,
-        reply: mpsc::Sender<Result<Image>>,
+        min_embedded_size: u32,
+        reply: mpsc::Sender<Result<DynamicImage>>,
     },
     /// Counts one more container over the document, so a `Release` from another
     /// container of the same path — a page count of the book being read — does not
@@ -115,13 +126,13 @@ impl Worker {
         })
     }
 
-    /// Renders one page at `config`'s resolution, as a JPEG.
+    /// Renders one page at `config`'s resolution, as unencoded pixels.
     pub(crate) fn render_page(
         &self,
         path: &str,
         index: PdfPageIndex,
         config: Arc<PdfRenderConfig>,
-    ) -> Result<Image> {
+    ) -> Result<DynamicImage> {
         self.ask(|reply| Request::Page {
             path: path.to_string(),
             index,
@@ -143,20 +154,20 @@ impl Worker {
         })
     }
 
-    /// Renders one page at `spec`'s size, or returns the thumbnail the document carries,
-    /// shrunk and encoded to `spec`.
+    /// Renders one page with `config`, or returns the thumbnail the document carries when
+    /// its long edge is at least `min_embedded_size`.
     pub(crate) fn render_thumbnail(
         &self,
         path: &str,
         index: PdfPageIndex,
         config: Arc<PdfRenderConfig>,
-        spec: ThumbnailSpec,
-    ) -> Result<Image> {
+        min_embedded_size: u32,
+    ) -> Result<DynamicImage> {
         self.ask(|reply| Request::Preview {
             path: path.to_string(),
             index,
             config,
-            spec,
+            min_embedded_size,
             reply,
         })
     }
@@ -293,11 +304,11 @@ fn run(rx: mpsc::Receiver<Request>, library_path: Option<String>) {
                 path,
                 index,
                 config,
-                spec,
+                min_embedded_size,
                 reply,
             } => {
                 let result = document(&pdfium, &mut docs, &path)
-                    .and_then(|doc| render_thumbnail(doc, &config, index, &spec));
+                    .and_then(|doc| render_thumbnail(doc, &config, index, min_embedded_size));
                 let _ = reply.send(result);
             }
         }
@@ -322,10 +333,11 @@ fn document<'p, 'd>(
             docs.push(hit);
         }
         None => {
+            // Loaded first: a file that fails to load must not cost an open book its document.
+            let document = pdfium.load_pdf_from_file(path, None)?;
             if docs.len() >= MAX_OPEN_DOCUMENTS {
                 docs.remove(0);
             }
-            let document = pdfium.load_pdf_from_file(path, None)?;
             docs.push((path.to_string(), document));
         }
     }
@@ -333,23 +345,16 @@ fn document<'p, 'd>(
     Ok(&docs[docs.len() - 1].1)
 }
 
-/// Renders a PDF page to a JPEG using a specific config.
+/// Renders a PDF page using a specific config. Encoding is left to the caller, off this
+/// thread.
 fn render_page(
     pdf: &PdfDocument,
     render_config: &PdfRenderConfig,
     index: PdfPageIndex,
-) -> Result<Image> {
+) -> Result<DynamicImage> {
     let page = pdf.pages().get(index).map_err(Error::from)?;
-    let img = page.render_with_config(render_config)?.as_image()?;
-
-    let mut buffer = Vec::new();
-    JpegEncoder::new_with_quality(&mut buffer, 80).encode_image(&img)?;
-
-    Ok(Image {
-        data: buffer,
-        width: img.width(),
-        height: img.height(),
-    })
+    let image = page.render_with_config(render_config)?.as_image()?;
+    Ok(image)
 }
 
 /// Reads a PDF page's size, in points rounded to whole pixels.
@@ -366,7 +371,8 @@ fn page_size(pdf: &PdfDocument, index: PdfPageIndex) -> Result<ImageDimensions> 
     })
 }
 
-/// Renders a PDF page to a JPEG thumbnail shaped by `spec`.
+/// Returns the thumbnail the document carries for a page when its long edge is at least
+/// `min_embedded_size`, and otherwise renders the page with `render_config`.
 ///
 /// PDF is the one format where this is *cheaper* than reading the page: pdfium renders
 /// straight to the smaller size, or hands back a thumbnail the document already carries,
@@ -375,24 +381,20 @@ fn render_thumbnail(
     pdf: &PdfDocument,
     render_config: &PdfRenderConfig,
     index: PdfPageIndex,
-    spec: &ThumbnailSpec,
-) -> Result<Image> {
+    min_embedded_size: u32,
+) -> Result<DynamicImage> {
     let page = pdf.pages().get(index).map_err(Error::from)?;
-    // An embedded thumbnail smaller than the spec asks for would be upscaled on screen,
+    // An embedded thumbnail smaller than `min_embedded_size` would be upscaled on screen,
     // so the page is rendered instead.
     let embedded = page
         .embedded_thumbnail()
         .and_then(|thumbnail| thumbnail.as_image())
         .ok()
-        .filter(|img| img.width().max(img.height()) >= spec.min_embedded_size);
-    let img = match embedded {
-        Some(img) => img,
-        None => page.render_with_config(render_config)?.as_image()?,
-    };
-    // Cap both dimensions to the spec: embedded thumbnails have no
-    // spec-mandated size, and the render config constrains height only (a landscape
-    // page still exceeds the width cap). Other containers already uphold this.
-    encode_thumbnail(&img, spec)
+        .filter(|img| img.width().max(img.height()) >= min_embedded_size);
+    match embedded {
+        Some(img) => Ok(img),
+        None => Ok(page.render_with_config(render_config)?.as_image()?),
+    }
 }
 
 /// Binds the `pdfium` library. The only call site is [`run`], on the worker thread.

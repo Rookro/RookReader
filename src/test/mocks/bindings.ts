@@ -11,7 +11,7 @@ vi.mock("../../bindings/api", async () => {
   const passThrough = new Set<string>(["getSettings", "setSettings"]);
   // What a command resolves to when an empty list does not suit.
   const defaultResults = {
-    registerBook: () => 0,
+    registerBooks: () => ({ bookIds: [], failures: [] }),
     openBook: () => ({
       entries: [],
       isDirectory: false,
@@ -21,6 +21,7 @@ vi.mock("../../bindings/api", async () => {
       recordError: null,
     }),
     getFonts: () => ["Arial", "Times New Roman"],
+    getLatestReadBook: () => null,
     isUpdaterSupported: () => true,
     claimUpdatePrompt: () => true,
     isSettingsUnread: () => false,
@@ -31,7 +32,7 @@ vi.mock("../../bindings/api", async () => {
       name,
       passThrough.has(name)
         ? vi.fn(actual[name])
-        : vi.fn(() => Promise.resolve(defaults[name]?.() ?? [])),
+        : vi.fn(() => Promise.resolve(name in defaults ? defaults[name]?.() : [])),
     ]),
   );
   return { api };
@@ -39,7 +40,7 @@ vi.mock("../../bindings/api", async () => {
 
 vi.mock("../../bindings/binaryApi", () => ({
   getImage: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
-  getImageFull: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
+  getImageMagnified: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImagePreview: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   readNovelFile: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getEntriesInDir: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),

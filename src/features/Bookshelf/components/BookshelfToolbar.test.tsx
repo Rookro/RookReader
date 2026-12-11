@@ -1,7 +1,13 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
+import {
+  createMockBookshelfActions,
+  createMockBookWithState,
+  createMockCollection,
+} from "../../../test/factories";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
@@ -12,18 +18,65 @@ import { setSettings } from "../../Settings/slice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
 
+const { requestGridFocus, goToReadingBook } = vi.hoisted(() => ({
+  requestGridFocus: vi.fn(),
+  goToReadingBook: vi.fn(),
+}));
+vi.mock("../BookshelfKeyboardContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../BookshelfKeyboardContext")>();
+  return {
+    ...actual,
+    useBookshelfKeyboard: () => ({
+      isKeyboardInUse: false,
+      registerArea: () => () => {},
+      focusArea: vi.fn(),
+      requestGridFocus,
+      goToReadingBook,
+      onUserInput: () => () => {},
+      visitMemory: { current: { lastSeenReadingBookId: undefined, focusedItemKey: null } },
+    }),
+  };
+});
+
 // Mock WindowOpener
 vi.mock("../../../utils/WindowOpener", () => ({
   openSettingsWindow: vi.fn(),
 }));
 
+type DragDropHandlers = Parameters<
+  typeof import("../../../hooks/useDragDropEvent").useDragDropEvent
+>[0];
+
+const { listeners } = vi.hoisted(() => ({ listeners: new Set<DragDropHandlers>() }));
+
+vi.mock("../../../hooks/useDragDropEvent", async () => {
+  const { useEffect } = await import("react");
+  return {
+    useDragDropEvent: (handlers: DragDropHandlers) => {
+      useEffect(() => {
+        if (handlers.enabled === false) return;
+        listeners.add(handlers);
+        return () => {
+          listeners.delete(handlers);
+        };
+      }, [handlers]);
+    },
+  };
+});
+
+/** Sends a drag-drop event to every listener, like the window does. */
+const windowEvent = (type: "over" | "drop" | "leave", paths: string[] = []) =>
+  act(() => {
+    for (const handlers of listeners) {
+      if (type === "over") handlers.onDrag?.();
+      if (type === "drop") handlers.onDrop?.(paths);
+      if (type === "leave") handlers.onLeave?.();
+    }
+  });
+
 describe("BookshelfToolbar", () => {
   const user = userEvent.setup();
-  const mockActions = {
-    openDialog: vi.fn(),
-    openEditSeriesOrderDialog: vi.fn(),
-    getSelectedBooks: vi.fn(() => []),
-  };
+  const mockActions = createMockBookshelfActions();
   // The toolbar opens grid-hosted dialogs through the actions context.
   const navigationBar = (
     <BookshelfActionsContext.Provider value={mockActions}>
@@ -103,6 +156,39 @@ describe("BookshelfToolbar", () => {
     expect(openSettingsWindow).toHaveBeenCalled();
   });
 
+  it("tells the settings window whether its button was pressed from the keyboard", () => {
+    renderWithProviders(navigationBar);
+    const settingsButton = screen.getByRole("button", { name: /settings/i });
+
+    fireEvent.click(settingsButton, { detail: 1 });
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", false);
+
+    fireEvent.click(settingsButton, { detail: 0 });
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
+  });
+
+  it("settings button aria-keyshortcuts follows openSettings", () => {
+    const first = renderWithProviders(navigationBar);
+    expect(screen.getByRole("button", { name: /settings/i })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+,",
+    );
+    first.unmount();
+
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.shortcuts.global = { openSettings: [] };
+    renderWithProviders(navigationBar, { preloadedState });
+    expect(screen.getByRole("button", { name: /settings/i })).not.toHaveAttribute(
+      "aria-keyshortcuts",
+    );
+  });
+
+  it("settings tooltip names openSettings' first binding", async () => {
+    renderWithProviders(navigationBar);
+    await user.hover(screen.getByRole("button", { name: /settings/i }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Settings (Ctrl+,)");
+  });
+
   // Verify that the book addition dialog is displayed when the add button is clicked
   it("should open add book dialog when add button is clicked", async () => {
     renderWithProviders(navigationBar);
@@ -141,7 +227,7 @@ describe("BookshelfToolbar", () => {
     renderWithProviders(navigationBar, { preloadedState });
 
     const breadcrumbRow = screen
-      .getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") })
       .closest(".MuiToolbar-root");
     const editOrderRow = screen
       .getByRole("button", { name: i18n.t("bookshelf.series.edit-order.title") })
@@ -170,6 +256,246 @@ describe("BookshelfToolbar", () => {
     await user.click(bookshelfLink);
 
     expect(store.getState().series.selectedId).toBeNull();
+  });
+
+  describe("keyboard", () => {
+    const withBooks = () => {
+      const state = createBasePreloadedState();
+      state.collection = {
+        ...state.collection,
+        books: [createMockBookWithState({ id: 1, displayName: "A" })],
+        status: "succeeded",
+      };
+      return state;
+    };
+    const inSeries = () => {
+      const state = createBasePreloadedState();
+      state.series = {
+        series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
+        selectedId: 1,
+        books: [],
+        status: "idle",
+      };
+      return state;
+    };
+    const searchBox = () =>
+      screen.getByRole("searchbox", { name: i18n.t("bookshelf.search-label") });
+
+    it("Enter in the search box focuses the grid's first item", () => {
+      renderWithProviders(navigationBar, { preloadedState: withBooks() });
+      const event = fireEvent.keyDown(searchBox(), { key: "Enter" });
+      expect(requestGridFocus).toHaveBeenCalledWith(0);
+      expect(event).toBe(false);
+    });
+
+    it("Enter with nothing listed stays in the search box", () => {
+      renderWithProviders(navigationBar);
+      fireEvent.keyDown(searchBox(), { key: "Enter" });
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Enter while composing does nothing", () => {
+      renderWithProviders(navigationBar, { preloadedState: withBooks() });
+      fireEvent.keyDown(searchBox(), { key: "Enter", isComposing: true });
+      fireEvent.keyDown(searchBox(), { key: "Enter", keyCode: 229 });
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Esc clears the text first, then returns to the grid", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape" })).toBe(false);
+      expect(store.getState().collection.searchText).toBe("");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape" })).toBe(false);
+      expect(requestGridFocus).toHaveBeenCalledWith();
+    });
+
+    it("a held Esc clears the text and stays in the search box", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      fireEvent.keyDown(searchBox(), { key: "Escape" });
+      expect(fireEvent.keyDown(searchBox(), { key: "Escape", repeat: true })).toBe(false);
+
+      expect(store.getState().collection.searchText).toBe("");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Enter and Esc with a modifier are left alone", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+
+      for (const init of [
+        { ctrlKey: true },
+        { altKey: true },
+        { shiftKey: true },
+        { metaKey: true },
+      ]) {
+        expect(fireEvent.keyDown(searchBox(), { key: "Enter", ...init })).toBe(true);
+        expect(fireEvent.keyDown(searchBox(), { key: "Escape", ...init })).toBe(true);
+      }
+      expect(store.getState().collection.searchText).toBe("abc");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("Esc while composing does nothing", () => {
+      const state = withBooks();
+      state.collection.searchText = "abc";
+      const { store } = renderWithProviders(navigationBar, { preloadedState: state });
+      fireEvent.keyDown(searchBox(), { key: "Escape", isComposing: true });
+      expect(store.getState().collection.searchText).toBe("abc");
+      expect(requestGridFocus).not.toHaveBeenCalled();
+    });
+
+    it("the breadcrumb is a button reachable by Tab and leaves the series, focusing the grid", async () => {
+      const { store } = renderWithProviders(navigationBar, { preloadedState: inSeries() });
+      const back = screen.getByRole("button", { name: i18n.t("bookshelf.title") });
+      expect(back.tagName).toBe("BUTTON");
+      expect(back).not.toHaveAttribute("tabindex", "-1");
+
+      back.focus();
+      await user.keyboard("{Enter}");
+
+      expect(store.getState().series.selectedId).toBeNull();
+      expect(requestGridFocus).toHaveBeenCalledWith();
+    });
+
+    it("the search box, sort select and settings button have localized names", () => {
+      renderWithProviders(navigationBar);
+      expect(searchBox()).toBeInTheDocument();
+      expect(
+        screen.getByRole("combobox", { name: i18n.t("bookshelf.sort.title") }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: i18n.t("common.settings") })).toBeInTheDocument();
+    });
+  });
+
+  describe("Go to reading book", () => {
+    const withReading = (
+      adjust: (state: ReturnType<typeof createBasePreloadedState>) => void = () => {},
+    ) => {
+      const state = createBasePreloadedState();
+      state.reader = {
+        ...state.reader,
+        book: createMockBookWithState({ id: 5 }),
+        isLoading: false,
+      };
+      adjust(state);
+      return state;
+    };
+    const goButton = () =>
+      screen.getByRole("button", { name: i18n.t("bookshelf.go-to-reading-book") });
+    const precedes = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it("comes first in the second row, before Sort by and Add books", () => {
+      renderWithProviders(navigationBar, { preloadedState: withReading() });
+      const sortLabel = screen.getByText(i18n.t("bookshelf.sort.title"));
+      const add = screen.getByRole("button", { name: i18n.t("bookshelf.add-books") });
+      expect(goButton().closest(".MuiToolbar-root")).toBe(sortLabel.closest(".MuiToolbar-root"));
+      expect(precedes(goButton(), sortLabel)).toBe(true);
+      expect(precedes(sortLabel, add)).toBe(true);
+    });
+
+    it("sits between the breadcrumb and Edit Series Order in a series", () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.series = {
+            ...state.series,
+            series: [{ id: 1, name: "S", createdAt: "2026-03-01T15:30:00Z" }],
+            selectedId: 1,
+          };
+        }),
+      });
+      const breadcrumb = screen.getByRole("navigation", {
+        name: i18n.t("bookshelf.breadcrumb-label"),
+      });
+      const editOrder = screen.getByRole("button", {
+        name: i18n.t("bookshelf.series.edit-order.title"),
+      });
+      expect(precedes(breadcrumb, goButton())).toBe(true);
+      expect(precedes(goButton(), editOrder)).toBe(true);
+    });
+
+    it("is disabled, in place, with no reading book or while it loads", () => {
+      const { unmount } = renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+      unmount();
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.isLoading = true;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+    });
+
+    it("has no aria-keyshortcuts while disabled", () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      expect(goButton()).toBeDisabled();
+      expect(goButton()).not.toHaveAttribute("aria-keyshortcuts");
+    });
+
+    it("shows its tooltip while disabled, without naming the wrapper", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.reader.book = null;
+        }),
+      });
+      const wrapper = goButton().parentElement as HTMLElement;
+      expect(wrapper).not.toHaveAttribute("aria-label");
+      await user.hover(wrapper);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        `${i18n.t("bookshelf.go-to-reading-book-tooltip")} (R)`,
+      );
+    });
+
+    it("go-to-reading-book tooltip and aria follow goToReadingBook", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.settings.shortcuts.bookshelf = { goToReadingBook: ["G"] };
+        }),
+      });
+      expect(goButton()).toHaveAttribute("aria-keyshortcuts", "G");
+      await user.hover(goButton().parentElement as HTMLElement);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        `${i18n.t("bookshelf.go-to-reading-book-tooltip")} (G)`,
+      );
+    });
+
+    it("drops the key from the tooltip and aria when goToReadingBook is unbound", async () => {
+      renderWithProviders(navigationBar, {
+        preloadedState: withReading((state) => {
+          state.settings.shortcuts.bookshelf = { goToReadingBook: [] };
+        }),
+      });
+      expect(goButton()).not.toHaveAttribute("aria-keyshortcuts");
+      await user.hover(goButton().parentElement as HTMLElement);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        new RegExp(`^${i18n.t("bookshelf.go-to-reading-book-tooltip")}$`),
+      );
+    });
+
+    it("announces R as its shortcut and calls goToReadingBook when clicked", async () => {
+      renderWithProviders(navigationBar, { preloadedState: withReading() });
+      expect(goButton()).toHaveAttribute("aria-keyshortcuts", "R");
+      expect(goButton()).toBeEnabled();
+      await user.click(goButton());
+      expect(goToReadingBook).toHaveBeenCalledOnce();
+    });
   });
 
   it("should hide sort controls and add button when a series is selected", () => {
@@ -202,7 +528,7 @@ describe("BookshelfToolbar", () => {
     const editOrderButton = screen.getByText(i18n.t("bookshelf.series.edit-order.title"));
     await user.click(editOrderButton);
 
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1);
+    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1, { kind: "pointer" });
   });
   it("should reflect the stored sort order rather than only its initial value", () => {
     const preloadedState = createBasePreloadedState();
@@ -230,5 +556,72 @@ describe("BookshelfToolbar", () => {
     await waitFor(() =>
       expect(screen.getByRole("combobox")).toHaveTextContent(i18n.t("bookshelf.sort.date-asc")),
     );
+  });
+
+  describe("dropping books", () => {
+    const onBookshelf = (collectionId: number | null = 3) => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.view.activeView = "bookshelf";
+      preloadedState.collection.collections = [createMockCollection({ id: 3, name: "Manga" })];
+      preloadedState.collection.selectedId = collectionId;
+      return preloadedState;
+    };
+
+    it("adds books dropped on the bookshelf to the collection shown", async () => {
+      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
+
+      await windowEvent("drop", ["/a.zip"]);
+
+      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null));
+      expect(await screen.findByText("Added 1 book.")).toBeInTheDocument();
+    });
+
+    it("leaves a drop to the Add books dialog while it is open", async () => {
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
+      await user.click(screen.getByText(i18n.t("bookshelf.add-books")));
+
+      await windowEvent("drop", ["/a.zip"]);
+
+      expect(await screen.findByText("/a.zip")).toBeInTheDocument();
+      expect(api.registerBooks).not.toHaveBeenCalled();
+    });
+
+    it("shows where a drop goes while something is dragged over the bookshelf", async () => {
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
+
+      await windowEvent("over");
+      expect(screen.getByText('Drop to add to "Manga"')).toBeInTheDocument();
+
+      await windowEvent("leave");
+      expect(screen.queryByText('Drop to add to "Manga"')).not.toBeInTheDocument();
+    });
+
+    it("names All Books as the target when no collection is chosen", async () => {
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf(null) });
+
+      await windowEvent("over");
+
+      expect(screen.getByText('Drop to add to "All Books"')).toBeInTheDocument();
+    });
+
+    it("adds books dropped while a series is open to that series", async () => {
+      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      const preloadedState = onBookshelf();
+      preloadedState.series = {
+        series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],
+        selectedId: 5,
+        books: [],
+        status: "idle",
+      };
+      renderWithProviders(navigationBar, { preloadedState });
+
+      await windowEvent("over");
+      expect(screen.getByText('Drop to add to the series "Saga"')).toBeInTheDocument();
+
+      await windowEvent("drop", ["/a.zip"]);
+
+      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5));
+    });
   });
 });

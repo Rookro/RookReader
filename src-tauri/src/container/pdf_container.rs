@@ -1,10 +1,11 @@
+use image::DynamicImage;
 use pdfium_render::prelude::{PdfPageIndex, PdfPageRenderRotation, PdfRenderConfig};
 use std::sync::Arc;
 
 use crate::{
     container::{
         pdf_worker::{self, Worker},
-        traits::{Container, PageReader},
+        traits::{Container, PageData, PageReader},
     },
     error::Result,
     image::{
@@ -18,9 +19,9 @@ use crate::{
 /// This container treats each page of a PDF document as an entry, which can be
 /// rendered into an image.
 ///
-/// It holds no pdfium state of its own. `Drop for Pdfium` unloads the library, so exactly
-/// one instance may exist in the process; [`crate::container::pdf_worker`] owns it, and
-/// everything here is a message to that thread.
+/// It holds no pdfium state of its own: [`crate::container::pdf_worker`] owns the
+/// process's one `Pdfium` and the documents loaded from it, and everything here is a
+/// message to that thread.
 pub struct PdfContainer {
     /// The file path of the PDF container.
     path: String,
@@ -46,7 +47,7 @@ impl Container for PdfContainer {
     }
 
     fn max_readers(&self) -> usize {
-        1
+        2
     }
 
     fn has_previews(&self) -> bool {
@@ -67,9 +68,9 @@ impl Container for PdfContainer {
 /// A reader over one PDF document.
 ///
 /// Like the container, it holds no pdfium state — only the address of the worker and the
-/// configs to render with. A second reader would therefore be harmless, but
-/// [`Container::max_readers`] still caps this format at one: every request funnels through
-/// the single worker thread, so extra readers would only queue behind each other.
+/// configs to render with. Every render still goes through that one worker thread.
+/// [`Container::max_readers`] allows more than one reader only so that one page's resize
+/// and encode, done on its reader's thread, overlap the next page's render.
 struct PdfReader {
     path: String,
     render_config: Arc<PdfRenderConfig>,
@@ -79,41 +80,38 @@ struct PdfReader {
 }
 
 impl PageReader for PdfReader {
-    fn read_page(&mut self, entry: &str) -> Result<Vec<u8>> {
-        Ok(self
-            .worker
-            .render_page(&self.path, parse_index(entry)?, self.render_config.clone())?
-            .data)
+    fn read_page(&mut self, entry: &str) -> Result<PageData> {
+        let image =
+            self.worker
+                .render_page(&self.path, parse_index(entry)?, self.render_config.clone())?;
+        // pdfium clears the bitmap to opaque white before rendering, so alpha carries nothing.
+        Ok(PageData::Decoded(DynamicImage::ImageRgb8(
+            image.into_rgb8(),
+        )))
     }
 
     fn page_dimensions(&mut self, entry: &str) -> Result<ImageDimensions> {
         self.worker.page_dimensions(&self.path, parse_index(entry)?)
     }
 
-    fn read_preview(&mut self, entry: &str) -> Result<Option<Vec<u8>>> {
-        Ok(Some(
-            self.worker
-                .render_thumbnail(
-                    &self.path,
-                    parse_index(entry)?,
-                    self.thumbnail_render_config.clone(),
-                    PREVIEW,
-                )?
-                .data,
-        ))
+    fn read_preview(&mut self, entry: &str) -> Result<Option<PageData>> {
+        let image = self.worker.render_thumbnail(
+            &self.path,
+            parse_index(entry)?,
+            self.thumbnail_render_config.clone(),
+            PREVIEW.min_embedded_size,
+        )?;
+        Ok(Some(thumbnail_pixels(image)))
     }
 
-    fn read_cover(&mut self, entry: &str) -> Result<Option<Vec<u8>>> {
-        Ok(Some(
-            self.worker
-                .render_thumbnail(
-                    &self.path,
-                    parse_index(entry)?,
-                    self.cover_render_config.clone(),
-                    COVER,
-                )?
-                .data,
-        ))
+    fn read_cover(&mut self, entry: &str) -> Result<Option<PageData>> {
+        let image = self.worker.render_thumbnail(
+            &self.path,
+            parse_index(entry)?,
+            self.cover_render_config.clone(),
+            COVER.min_embedded_size,
+        )?;
+        Ok(Some(thumbnail_pixels(image)))
     }
 }
 
@@ -141,10 +139,8 @@ impl Drop for PdfContainer {
 impl PdfContainer {
     /// Creates a new `PdfContainer` from the PDF file at the specified path.
     ///
-    /// The page count comes from the worker rather than from a `Pdfium` built here. That
-    /// is not tidiness: a local instance would be dropped at the end of this function, and
-    /// that drop calls `FPDF_DestroyLibrary()` out from under the worker's live one —
-    /// opening a PDF would hang the process.
+    /// The page count comes from the worker, which loads the document to count its pages
+    /// and keeps it open for the reads that follow.
     ///
     /// # Arguments
     ///
@@ -178,6 +174,7 @@ impl PdfContainer {
             thumbnail_render_config: Arc::new(
                 PdfRenderConfig::default()
                     .set_target_height(PREVIEW.max_size as i32)
+                    .set_maximum_width(PREVIEW.max_size as i32)
                     .rotate(PdfPageRenderRotation::None, false)
                     .use_print_quality(false)
                     .set_image_smoothing(false)
@@ -186,10 +183,23 @@ impl PdfContainer {
             ),
             // A page's own config, only smaller: a cover should look like the page.
             cover_render_config: Arc::new(
-                PdfRenderConfig::default().set_target_height(COVER.max_size as i32),
+                PdfRenderConfig::default()
+                    .set_target_height(COVER.max_size as i32)
+                    .set_maximum_width(COVER.max_size as i32),
             ),
             worker,
         })
+    }
+}
+
+/// Hands a preview or cover over for the pipeline to fit.
+///
+/// pdfium clears a render to opaque white, so alpha carries nothing. A grayscale embedded
+/// thumbnail stays single-channel.
+fn thumbnail_pixels(image: DynamicImage) -> PageData {
+    match image {
+        DynamicImage::ImageLuma8(_) => PageData::Decoded(image),
+        _ => PageData::Decoded(DynamicImage::ImageRgb8(image.into_rgb8())),
     }
 }
 
@@ -204,6 +214,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+    use crate::container::pdf_worker::pdf_test_guard;
 
     pub fn get_pdfium_lib_path() -> String {
         let pdfium_path = path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -225,8 +236,22 @@ mod tests {
 
     // A minimal 1-page landscape PDF (MediaBox wider than tall). A height-capped
     // thumbnail render of this page exceeds the width cap, so it only stays within
-    // PREVIEW.max_size if create_thumbnail shrinks both dimensions.
+    // PREVIEW.max_size if the render config caps the width too.
     const LANDSCAPE_PAGE_PDF_DATA: &[u8] = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Count 1 /Kids [ 3 0 R ] >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] >> endobj\nxref\n0 4\n0000000000 65535 f\n0000000009 00000 n\n0000000057 00000 n\n0000000107 00000 n\ntrailer << /Size 4 /Root 1 0 R >> startxref\n157\n%%EOF\n";
+
+    // One 612x792 page with its left half filled red and its right half left white.
+    const HALF_RED_PDF_DATA: &[u8] = b"%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Count 1 /Kids [ 3 0 R ] >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length 25 >>
+stream
+1 0 0 rg 0 0 306 792 re f
+endstream
+endobj
+trailer << /Size 5 /Root 1 0 R >>
+%%EOF
+";
 
     // Create a dummy PDF file for testing.
     // A 2-page PDF whose pages differ in size, so an index mix-up is visible.
@@ -238,6 +263,17 @@ mod tests {
 trailer << /Size 5 /Root 1 0 R >>
 %%EOF
 ";
+
+    /// The size of a page or stand-in, however the reader handed it over.
+    fn dimensions(page: PageData) -> ImageDimensions {
+        match page {
+            PageData::Encoded(bytes) => crate::image::types::read_dimensions(&bytes).unwrap(),
+            PageData::Decoded(image) => ImageDimensions {
+                width: image.width(),
+                height: image.height(),
+            },
+        }
+    }
 
     /// Writes `data` into `dir` and opens it as a container.
     fn container_for(
@@ -268,21 +304,7 @@ trailer << /Size 5 /Root 1 0 R >>
         });
         done_rx
             .recv_timeout(std::time::Duration::from_secs(secs))
-            .expect("timed out: a second live Pdfium would hang here");
-    }
-
-    /// Serialises the tests in this module.
-    ///
-    /// They share one process-global worker whose document cache holds two entries, so
-    /// tests running side by side evict each other's documents — which is invisible to
-    /// most of them and fatal to the one that observes that cache.
-    static PDF_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    fn pdf_test_guard() -> std::sync::MutexGuard<'static, ()> {
-        // A panicking test must not take the rest of the module down with it.
-        PDF_TESTS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .expect("timed out: PDF work hung");
     }
 
     fn create_dummy_pdf(dir: &path::Path, filename: &str) -> path::PathBuf {
@@ -377,9 +399,11 @@ trailer << /Size 5 /Root 1 0 R >>
 
         let mut reader = container.open_reader().expect("failed to open a reader");
 
-        // The page comes back as encoded bytes, like every other format's.
-        let page = reader.read_page("0000").expect("read_page failed");
-        assert!(crate::image::types::read_dimensions(&page).is_ok());
+        // The page comes back as the rendered pixels; the pipeline encodes it.
+        let PageData::Decoded(page) = reader.read_page("0000").expect("read_page failed") else {
+            panic!("a PDF page should come back as pixels");
+        };
+        assert!(page.width() > 0);
 
         // Measured from the MediaBox, so it costs no render at all.
         assert_eq!(
@@ -396,14 +420,25 @@ trailer << /Size 5 /Root 1 0 R >>
             .read_preview("0000")
             .expect("read_preview failed")
             .expect("PDF must offer a preview");
-        let measured = crate::image::types::read_dimensions(&preview).unwrap();
+        let measured = dimensions(preview);
         assert!(measured.width <= PREVIEW.max_size);
         assert!(measured.height <= PREVIEW.max_size);
-        assert!(preview.len() < page.len());
+        assert!(measured.height < page.height());
 
         assert!(reader.read_page("9999").is_err());
-        // Only one `Pdfium` may be alive in the process at a time.
-        assert_eq!(container.max_readers(), 1);
+        assert!(reader.read_preview("9999").is_err());
+        assert!(reader.read_cover("9999").is_err());
+    }
+
+    #[test]
+    fn a_pdf_is_read_by_two_readers() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        let (_, container) = container_for(dir.path(), "test.pdf", SINGLE_PAGE_PDF_DATA);
+
+        // pdfium renders on one thread; the readers overlap each page's resize and encode
+        // with the next render.
+        assert_eq!(container.max_readers(), 2);
     }
 
     #[test]
@@ -432,12 +467,16 @@ trailer << /Size 5 /Root 1 0 R >>
             Some(get_pdfium_lib_path()),
         )
         .unwrap();
-        let page = container.open_reader().unwrap().read_page("0000").unwrap();
+        let PageData::Decoded(page) = container.open_reader().unwrap().read_page("0000").unwrap()
+        else {
+            panic!("a PDF page should come back as pixels");
+        };
 
-        let measured = crate::image::types::read_dimensions(&page).unwrap();
         assert!(
-            measured.width <= PDF_MAX_RENDER_WIDTH as u32,
-            "{measured:?}"
+            page.width() <= PDF_MAX_RENDER_WIDTH as u32,
+            "{}x{}",
+            page.width(),
+            page.height()
         );
     }
 
@@ -455,18 +494,18 @@ trailer << /Size 5 /Root 1 0 R >>
             .read_cover("0000")
             .unwrap()
             .expect("PDF must offer a cover");
-        let measured = crate::image::types::read_dimensions(&cover).unwrap();
+        let measured = dimensions(cover);
         assert_eq!(measured.height, COVER.max_size);
         assert!(measured.width < COVER.max_size);
 
-        // The render config caps the height only; the width is capped when encoding.
+        // The render config caps the width too.
         let cover = landscape
             .open_reader()
             .unwrap()
             .read_cover("0000")
             .unwrap()
             .expect("PDF must offer a cover");
-        let measured = crate::image::types::read_dimensions(&cover).unwrap();
+        let measured = dimensions(cover);
         assert_eq!(measured.width, COVER.max_size);
         assert!(measured.height < COVER.max_size);
     }
@@ -523,7 +562,7 @@ trailer << /Size 5 /Root 1 0 R >>
             .read_preview("0000")
             .unwrap()
             .expect("PDF offers a preview");
-        let measured = crate::image::types::read_dimensions(&preview).unwrap();
+        let measured = dimensions(preview);
         assert!(measured.width <= PREVIEW.max_size);
         assert!(measured.height <= PREVIEW.max_size);
     }
@@ -575,8 +614,94 @@ trailer << /Size 5 /Root 1 0 R >>
                 .expect("the new container failed");
         });
 
-        // The original reader is still usable: the library was never unloaded.
-        assert!(!reader.read_page("0000").unwrap().is_empty());
+        // The original reader is still usable.
+        assert!(
+            matches!(reader.read_page("0000").unwrap(), PageData::Decoded(image) if image.width() > 0)
+        );
+    }
+
+    #[test]
+    fn a_pdf_page_is_rendered_to_rgb_pixels_with_its_colours() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        let (_, container) = container_for(dir.path(), "red.pdf", HALF_RED_PDF_DATA);
+
+        let page = container.open_reader().unwrap().read_page("0000").unwrap();
+
+        let PageData::Decoded(image) = page else {
+            panic!("a PDF page should come back as pixels");
+        };
+        let image = image.as_rgb8().expect("an opaque RGB8 page");
+        let (width, height) = image.dimensions();
+        assert_eq!(image.get_pixel(width / 4, height / 2).0, [255, 0, 0]);
+        assert_eq!(
+            image.get_pixel(width * 3 / 4, height / 2).0,
+            [255, 255, 255]
+        );
+    }
+
+    #[test]
+    fn a_wide_page_previews_and_covers_within_both_dimensions() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        // 100:1; a height-only cap would render the preview 30000 px wide.
+        let pdf = String::from_utf8_lossy(SINGLE_PAGE_PDF_DATA)
+            .replace("/MediaBox [0 0 612 792]", "/MediaBox [0 0 10000 100]");
+        let (_, container) = container_for(dir.path(), "wide.pdf", pdf.as_bytes());
+        let mut reader = container.open_reader().unwrap();
+
+        let Some(PageData::Decoded(preview)) = reader.read_preview("0000").unwrap() else {
+            panic!("a PDF preview should come back as pixels");
+        };
+        assert!(
+            preview.width() <= PREVIEW.max_size && preview.height() <= PREVIEW.max_size,
+            "{}x{}",
+            preview.width(),
+            preview.height()
+        );
+        let Some(PageData::Decoded(cover)) = reader.read_cover("0000").unwrap() else {
+            panic!("a PDF cover should come back as pixels");
+        };
+        assert!(
+            cover.width() <= COVER.max_size && cover.height() <= COVER.max_size,
+            "{}x{}",
+            cover.width(),
+            cover.height()
+        );
+    }
+
+    #[test]
+    fn a_pdf_preview_and_cover_keep_the_page_colours() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        let (_, container) = container_for(dir.path(), "red.pdf", HALF_RED_PDF_DATA);
+        let mut reader = container.open_reader().unwrap();
+
+        for stand_in in [
+            reader.read_preview("0000").unwrap(),
+            reader.read_cover("0000").unwrap(),
+        ] {
+            let Some(PageData::Decoded(image)) = stand_in else {
+                panic!("a PDF stand-in should come back as pixels");
+            };
+            let image = image.as_rgb8().expect("an opaque RGB8 stand-in");
+            let (width, height) = image.dimensions();
+            assert_eq!(image.get_pixel(width / 4, height / 2).0, [255, 0, 0]);
+            assert_eq!(
+                image.get_pixel(width * 3 / 4, height / 2).0,
+                [255, 255, 255]
+            );
+        }
+    }
+
+    #[test]
+    fn a_gray_thumbnail_stays_gray_and_alpha_is_dropped() {
+        let gray = DynamicImage::new_luma8(4, 2);
+        assert_eq!(thumbnail_pixels(gray.clone()), PageData::Decoded(gray));
+        assert!(matches!(
+            thumbnail_pixels(DynamicImage::new_rgba8(4, 2)),
+            PageData::Decoded(DynamicImage::ImageRgb8(_))
+        ));
     }
 
     #[test]
@@ -609,8 +734,10 @@ trailer << /Size 5 /Root 1 0 R >>
         );
 
         for entry in ["0000", "0001"] {
-            assert!(!reader.read_page(entry).unwrap().is_empty());
-            assert!(!reader.read_preview(entry).unwrap().unwrap().is_empty());
+            assert!(
+                matches!(reader.read_page(entry).unwrap(), PageData::Decoded(image) if image.width() > 0)
+            );
+            assert!(reader.read_preview(entry).unwrap().is_some());
         }
     }
 
@@ -636,6 +763,32 @@ trailer << /Size 5 /Root 1 0 R >>
         assert!(
             worker.open_documents().unwrap().contains(&held),
             "the book being read was evicted by a thumbnail"
+        );
+    }
+
+    #[test]
+    fn a_pdf_that_fails_to_load_leaves_the_open_documents_alone() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        let (first, _first) = container_for(dir.path(), "first.pdf", SINGLE_PAGE_PDF_DATA);
+        let (second, _second) = container_for(dir.path(), "second.pdf", TWO_PAGE_PDF_DATA);
+        let broken = dir.path().join("broken.pdf");
+        std::fs::write(&broken, b"not a pdf").unwrap();
+
+        let opened = PdfContainer::new(
+            broken.to_string_lossy().as_ref(),
+            PdfRenderConfig::default(),
+            Some(get_pdfium_lib_path()),
+        );
+
+        assert!(opened.is_err());
+        let worker = crate::container::pdf_worker::worker(&None);
+        assert_eq!(
+            worker.open_documents().unwrap(),
+            vec![
+                first.to_string_lossy().to_string(),
+                second.to_string_lossy().to_string(),
+            ]
         );
     }
 
@@ -704,5 +857,48 @@ trailer << /Size 5 /Root 1 0 R >>
         drop(reader);
         drop(open);
         assert!(!worker.open_documents().unwrap().contains(&held));
+    }
+
+    /// The size of `entry` as `reader` renders it.
+    fn rendered_size(reader: &mut dyn PageReader, entry: &str) -> (u32, u32) {
+        match reader.read_page(entry).expect("read_page failed") {
+            PageData::Decoded(image) => (image.width(), image.height()),
+            PageData::Encoded(_) => panic!("a PDF page should come back as pixels"),
+        }
+    }
+
+    #[test]
+    fn readers_of_one_pdf_on_two_threads_each_get_their_own_page() {
+        let _guard = pdf_test_guard();
+        let dir = tempdir().unwrap();
+        let (_, container) = container_for(dir.path(), "two.pdf", TWO_PAGE_PDF_DATA);
+        let container = Arc::new(container);
+
+        let mut reader = container.open_reader().unwrap();
+        let expected = [
+            rendered_size(reader.as_mut(), "0000"),
+            rendered_size(reader.as_mut(), "0001"),
+        ];
+        // The two pages differ in size, so a mix-up shows.
+        assert_ne!(expected[0], expected[1]);
+
+        within_seconds(30, move || {
+            let threads: Vec<_> = ["0000", "0001"]
+                .into_iter()
+                .zip(expected)
+                .map(|(entry, size)| {
+                    let container = Arc::clone(&container);
+                    std::thread::spawn(move || {
+                        let mut reader = container.open_reader().unwrap();
+                        for _ in 0..5 {
+                            assert_eq!(rendered_size(reader.as_mut(), entry), size);
+                        }
+                    })
+                })
+                .collect();
+            for thread in threads {
+                thread.join().unwrap();
+            }
+        });
     }
 }

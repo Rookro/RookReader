@@ -1,8 +1,8 @@
-//! Turning a page's stored bytes into the image the viewer receives, at the size it is
-//! displayed at.
+//! Turning a page's stored bytes or rendered pixels into the image the viewer receives,
+//! at the size it is displayed at.
 //!
 //! This is the only place that decodes, and the only place that resamples. A
-//! [`PageReader`](crate::container::traits::PageReader) yields bytes and
+//! [`PageReader`](crate::container::traits::PageReader) yields bytes or pixels and
 //! [`PageService`](super::service::PageService) decides *when* they are read; what the
 //! pixels end up being is decided here, and nowhere else.
 //!
@@ -19,13 +19,15 @@ use image::{
 };
 
 use crate::{
-    error::Result,
+    container::traits::PageData,
+    error::{Error, Result},
     image::{
         avif,
-        resizer::{shrink_to_fit, ResizeFilter},
-        thumbnail::{generate_thumbnail, COVER},
+        resizer::{fitted_size, resize_exact, shrink_to_fit, ResizeFilter},
+        thumbnail::{encode_thumbnail, generate_thumbnail, ThumbnailSpec, COVER, PREVIEW},
         types::{is_animated, Image},
     },
+    settings::{LOUPE_ZOOM_MAX, LOUPE_ZOOM_MIN},
 };
 
 /// The box a page is fitted into, in pixels. `u32::MAX` on an axis means nothing bounds it.
@@ -50,7 +52,51 @@ impl Fit {
     }
 }
 
-/// How a page's encoded bytes become the image the viewer receives.
+/// What decides the size a page comes out at, in any box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// Shrunk into any box it does not fit. The size is the one the inside-the-box test
+    /// and the shrink both see: oriented for stored bytes, as rendered for pixels.
+    Scalable {
+        /// The page's width before any shrink.
+        width: u32,
+        /// The page's height before any shrink.
+        height: u32,
+    },
+    /// Comes out at this size in every box: animated, or too large to decode.
+    Fixed {
+        /// The page's width.
+        width: u32,
+        /// The page's height.
+        height: u32,
+    },
+}
+
+impl Shape {
+    /// The size [`Pipeline::page`] produces for a page of this shape in `fit`.
+    ///
+    /// # Returns
+    ///
+    /// `None` when `fit` has a zero side and the page would have to be shrunk into it,
+    /// which `page` refuses.
+    pub fn output_size(self, fit: Fit) -> Option<(u32, u32)> {
+        match self {
+            Shape::Fixed { width, height } => Some((width, height)),
+            Shape::Scalable { width, height } => fitted_size(width, height, fit.width, fit.height),
+        }
+    }
+}
+
+/// A page ready for the viewer, and the shape that predicts its size in any other box.
+#[derive(Debug, Clone)]
+pub struct Rendered {
+    /// The image the viewer receives.
+    pub image: Arc<Image>,
+    /// What the pipeline saw of the source.
+    pub shape: Shape,
+}
+
+/// How a page's bytes or pixels become the image the viewer receives.
 ///
 /// A value rather than a pair of arguments threaded through the scheduler: the scheduler
 /// has no opinion about pixels, and rendering at the display size belongs here rather
@@ -78,14 +124,36 @@ impl Pipeline {
         }
     }
 
-    /// The box a page is fitted into when the viewer magnifies it.
+    /// The box a page is fitted into for the loupe at `zoom`: the display box times the
+    /// zoom, so the lens draws the page at 1:1 wherever the screen does.
     ///
-    /// The loupe draws the page past 1:1, so the viewport does not bound it. The reader's
-    /// own height cap still does.
-    pub fn full_fit(&self) -> Fit {
+    /// `zoom` is clamped into the setting's bounds; NaN is taken as the minimum. At 1 this
+    /// is exactly [`Pipeline::fit`], which the cache already holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `zoom` - The loupe's magnification factor.
+    ///
+    /// # Returns
+    ///
+    /// The box to fit the magnified page into, capped by `max_image_height`.
+    pub fn magnified_fit(&self, zoom: f64) -> Fit {
+        let zoom = if zoom.is_nan() {
+            LOUPE_ZOOM_MIN
+        } else {
+            zoom.clamp(LOUPE_ZOOM_MIN, LOUPE_ZOOM_MAX)
+        };
+        let Some(display) = self.display else {
+            return Fit {
+                width: u32::MAX,
+                height: self.capped(u32::MAX),
+            };
+        };
+        // `as` saturates, so a huge display at zoom 100 cannot wrap.
+        let scaled = |side: u32| (side as f64 * zoom).round() as u32;
         Fit {
-            width: u32::MAX,
-            height: self.capped(u32::MAX),
+            width: scaled(display.width),
+            height: self.capped(scaled(display.height)),
         }
     }
 
@@ -103,47 +171,105 @@ impl Pipeline {
     /// A page already inside the box is passed through untouched — no decode, no encode —
     /// so the bytes reach the viewer exactly as the archive stored them. So is an animated
     /// page whatever its size: a resample keeps one frame, and the browser scaling an
-    /// animation is the lesser loss.
+    /// animation is the lesser loss. A decoded page has no stored bytes to pass on, so it
+    /// is always written as PNG, fitted first when it is outside the box.
     ///
     /// # Arguments
     ///
-    /// * `bytes` - The page's encoded bytes, as the reader delivered them.
-    /// * `fit` - The box to render into, from [`Pipeline::fit`] or [`Pipeline::full_fit`].
+    /// * `page` - The page, as the reader delivered it.
+    /// * `fit` - The box to render into, from [`Pipeline::fit`] or [`Pipeline::magnified_fit`].
+    ///
+    /// # Returns
+    ///
+    /// The image, and the shape that predicts its size in any box. A page passed
+    /// through because it fits is reported scalable without looking for frames, so the
+    /// pass-through stays free; in a box it does not fit, that predicts a shrunk size an
+    /// animation never comes out at, so the worst a wrong guess costs is a read.
     ///
     /// # Errors
     ///
-    /// Returns an `Err` if the bytes are not a supported image, or the resize fails.
-    pub fn page(&self, bytes: Vec<u8>, fit: Fit) -> Result<Arc<Image>> {
+    /// Returns an `Err` if the bytes are not a supported image, or the resize or the
+    /// encode fails.
+    pub fn page(&self, page: PageData, fit: Fit) -> Result<Rendered> {
+        let bytes = match page {
+            PageData::Encoded(bytes) => bytes,
+            PageData::Decoded(image) => {
+                let shape = Shape::Scalable {
+                    width: image.width(),
+                    height: image.height(),
+                };
+                // Checked first: `into_owned` below would copy a page that already fits.
+                let image = if fit.holds(image.width(), image.height()) {
+                    encode_png(&image, None)?
+                } else {
+                    let scaled = shrink_to_fit(&image, fit.width, fit.height, self.resize_method)?
+                        .into_owned();
+                    drop(image);
+                    encode_png(&scaled, None)?
+                };
+                return Ok(Rendered { image, shape });
+            }
+        };
         let image = Image::new(bytes)?;
-        if fit.holds(image.width, image.height) || is_animated(&image.data)? {
-            return Ok(Arc::new(image));
+        let (width, height) = (image.width, image.height);
+        if fit.holds(width, height) {
+            return Ok(Rendered {
+                image: Arc::new(image),
+                shape: Shape::Scalable { width, height },
+            });
         }
-        self.shrink(&image.data, fit)
+        if is_animated(&image.data)? {
+            return Ok(Rendered {
+                image: Arc::new(image),
+                shape: Shape::Fixed { width, height },
+            });
+        }
+        self.shrink(image, fit)
     }
 
-    /// Wraps a preview the format produced at a size of its own choosing.
+    /// Fits a reader's preview to `PREVIEW` and encodes it as JPEG.
     ///
-    /// Nothing is resized here: a format only answers `read_preview` when it can render
-    /// small directly, so shrinking its answer again would undo the point of asking.
+    /// Associated rather than a method, like [`Pipeline::thumbnail`]: a preview's size
+    /// owes nothing to the book's display settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `page` - The preview, as the reader's `read_preview` delivered it.
+    ///
+    /// # Returns
+    ///
+    /// A JPEG within `PREVIEW.max_size` on both sides.
     ///
     /// # Errors
     ///
-    /// Returns an `Err` if the bytes are not a supported image.
-    pub fn preview(&self, bytes: Vec<u8>) -> Result<Arc<Image>> {
-        Ok(Arc::new(Image::new(bytes)?))
+    /// Returns an `Err` if the bytes are not a supported image, or the resize or the
+    /// encode fails.
+    pub fn preview(page: &PageData) -> Result<Arc<Image>> {
+        fit_to_spec(page, &PREVIEW)
     }
 
-    /// Shrinks a full page to a bookshelf cover, for a format with no cover of its own.
+    /// Shrinks a reader's cover, or a full page when the format has no cover of its own,
+    /// to a bookshelf cover.
     ///
     /// Associated rather than a method: a thumbnail's size is fixed by what displays it,
     /// so unlike [`Pipeline::page`] it owes nothing to the book's display settings. It
     /// lives here because this is the only module that decodes.
     ///
+    /// # Arguments
+    ///
+    /// * `page` - The reader's `read_cover` answer, or its `read_page` answer when there
+    ///   is none.
+    ///
+    /// # Returns
+    ///
+    /// A JPEG within `COVER.max_size` on both sides.
+    ///
     /// # Errors
     ///
-    /// Returns an `Err` if the bytes are not a supported image, or the resize fails.
-    pub fn thumbnail(bytes: &[u8]) -> Result<Arc<Image>> {
-        generate_thumbnail(bytes, &COVER)
+    /// Returns an `Err` if the bytes are not a supported image, or the resize or the
+    /// encode fails.
+    pub fn thumbnail(page: &PageData) -> Result<Arc<Image>> {
+        fit_to_spec(page, &COVER)
     }
 
     /// Resizes into `fit` and writes the result as PNG.
@@ -158,7 +284,13 @@ impl Pipeline {
     /// also the cheapest of the candidates a browser reads: `image`'s JPEG encoder is
     /// scalar pure Rust and takes 27-42 ms a page against PNG's 4-10 ms, and on line art
     /// it comes out larger as well.
-    fn shrink(&self, data: &[u8], fit: Fit) -> Result<Arc<Image>> {
+    ///
+    /// The target is fitted from the size `image` reports, the one the inside-the-box
+    /// test used, so the shape predicts it exactly even where a header disagrees with
+    /// the pixels it describes.
+    fn shrink(&self, image: Image, fit: Fit) -> Result<Rendered> {
+        let (width, height) = (image.width, image.height);
+        let data = &image.data[..];
         let reader = ImageReader::new(Cursor::new(data)).with_guessed_format()?;
         let format = reader.format();
         let mut decoder = reader.into_decoder()?;
@@ -167,8 +299,14 @@ impl Pipeline {
         let decoded_bytes = decoder.total_bytes();
         if Limits::default().reserve(decoded_bytes).is_err() {
             log::warn!("A page of {decoded_bytes} decoded bytes is over the decode limit; showing it unresized");
-            return Ok(Arc::new(Image::new(data.to_vec())?));
+            drop(decoder);
+            return Ok(Rendered {
+                image: Arc::new(image),
+                shape: Shape::Fixed { width, height },
+            });
         }
+        let (target_width, target_height) = fitted_size(width, height, fit.width, fit.height)
+            .ok_or_else(|| Error::Other("Invalid image or max dimensions".into()))?;
         // `image`'s AVIF decoder reports no orientation; the container's own boxes do.
         let orientation = if format == Some(ImageFormat::Avif) {
             avif::orientation(data)?
@@ -180,23 +318,39 @@ impl Pipeline {
         dyn_image.apply_orientation(orientation);
 
         // Use SIMD accelerated resizing.
-        let scaled_image = shrink_to_fit(&dyn_image, fit.width, fit.height, self.resize_method)?;
-
-        let mut buffer = Vec::new();
-        let mut encoder = PngEncoder::new(&mut buffer);
-        if let Some(profile) = icc_profile {
-            encoder
-                .set_icc_profile(profile)
-                .map_err(ImageError::Unsupported)?;
-        }
-        scaled_image.write_with_encoder(encoder)?;
-
-        Ok(Arc::new(Image {
-            data: buffer,
-            width: scaled_image.width(),
-            height: scaled_image.height(),
-        }))
+        let scaled_image =
+            resize_exact(&dyn_image, target_width, target_height, self.resize_method)?;
+        Ok(Rendered {
+            image: encode_png(&scaled_image, icc_profile)?,
+            shape: Shape::Scalable { width, height },
+        })
     }
+}
+
+/// Fits `page` to `spec` and encodes it as JPEG.
+fn fit_to_spec(page: &PageData, spec: &ThumbnailSpec) -> Result<Arc<Image>> {
+    match page {
+        PageData::Encoded(bytes) => generate_thumbnail(bytes, spec),
+        PageData::Decoded(image) => Ok(Arc::new(encode_thumbnail(image, spec)?)),
+    }
+}
+
+/// Writes `image` as PNG, carrying `icc_profile` across when there is one.
+fn encode_png(image: &DynamicImage, icc_profile: Option<Vec<u8>>) -> Result<Arc<Image>> {
+    let mut buffer = Vec::new();
+    let mut encoder = PngEncoder::new(&mut buffer);
+    if let Some(profile) = icc_profile {
+        encoder
+            .set_icc_profile(profile)
+            .map_err(ImageError::Unsupported)?;
+    }
+    image.write_with_encoder(encoder)?;
+
+    Ok(Arc::new(Image {
+        data: buffer,
+        width: image.width(),
+        height: image.height(),
+    }))
 }
 
 #[cfg(test)]
@@ -282,13 +436,14 @@ mod tests {
 
         let page = displaying(800, 600)
             .page(
-                bytes.clone(),
+                PageData::Encoded(bytes.clone()),
                 Fit {
                     width: 800,
                     height: 600,
                 },
             )
-            .unwrap();
+            .unwrap()
+            .image;
 
         assert_eq!(page.width, 20000);
         assert_eq!(page.data, bytes);
@@ -303,7 +458,10 @@ mod tests {
         // The shipped default before this change, and still the path a page takes before
         // the viewer has reported a viewport: the bytes reach it as the archive stored
         // them.
-        let image = pipeline.page(bytes.clone(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!(image.data, bytes);
         assert_eq!((image.width, image.height), (4, 2));
     }
@@ -312,7 +470,10 @@ mod tests {
     fn page_passes_bytes_through_when_already_inside_the_box() {
         let bytes = opaque_png();
         let pipeline = displaying(100, 100);
-        let image = pipeline.page(bytes.clone(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!(image.data, bytes);
     }
 
@@ -324,7 +485,10 @@ mod tests {
         // The still fixture of the same size is shrunk by this box (see
         // `page_shrinks_to_the_display_box`); the animation is not, or it would lose
         // every frame but the first.
-        let image = pipeline.page(bytes.clone(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!(image.data, bytes);
         assert_eq!((image.width, image.height), (4, 2));
     }
@@ -333,8 +497,12 @@ mod tests {
     fn an_avif_page_shrinks_like_any_other() {
         let pipeline = displaying(2, 100);
         let image = pipeline
-            .page(crate::image::avif::tests::avif(), pipeline.fit())
-            .unwrap();
+            .page(
+                PageData::Encoded(crate::image::avif::tests::avif()),
+                pipeline.fit(),
+            )
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (2, 1));
         assert_eq!(image::guess_format(&image.data).unwrap(), ImageFormat::Png);
     }
@@ -342,7 +510,10 @@ mod tests {
     #[test]
     fn page_shrinks_to_the_display_box() {
         let pipeline = displaying(2, 100);
-        let image = pipeline.page(opaque_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .unwrap()
+            .image;
 
         // Width-bound: the box is narrower than the page but taller, and the aspect
         // ratio is kept. Only a `Fit` that carries both axes can express this.
@@ -352,7 +523,10 @@ mod tests {
     #[test]
     fn page_shrinks_to_the_height_cap() {
         let pipeline = pipeline(1);
-        let image = pipeline.page(opaque_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (2, 1));
     }
 
@@ -375,30 +549,90 @@ mod tests {
                 height: 1
             }
         );
-        let image = pipeline.page(opaque_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!(image.height, 1);
     }
 
     #[test]
-    fn full_fit_ignores_the_box_but_honours_the_height_cap() {
-        let uncapped = displaying(2, 2);
-        assert_eq!(uncapped.full_fit(), Fit::UNBOUNDED);
-        let image = uncapped.page(opaque_png(), uncapped.full_fit()).unwrap();
-        assert_eq!((image.width, image.height), (4, 2));
+    fn the_magnified_box_is_the_display_box_times_the_zoom() {
+        let pipeline = displaying(400, 300);
+        assert_eq!(pipeline.magnified_fit(1.0), pipeline.fit());
+        assert_eq!(
+            pipeline.magnified_fit(2.0),
+            Fit {
+                width: 800,
+                height: 600
+            }
+        );
+        assert_eq!(
+            pipeline.magnified_fit(1.5),
+            Fit {
+                width: 600,
+                height: 450
+            }
+        );
+        // 401 * 1.5 = 601.5 rounds to 602.
+        assert_eq!(
+            displaying(401, 300).magnified_fit(1.5),
+            Fit {
+                width: 602,
+                height: 450
+            }
+        );
+    }
 
+    #[test]
+    fn the_magnified_box_keeps_the_height_cap_and_the_zoom_bounds() {
         let capped = Pipeline {
             display: Some(Fit {
-                width: 2,
-                height: 2,
+                width: 400,
+                height: 300,
             }),
-            max_image_height: 1,
+            max_image_height: 500,
             resize_method: ResizeFilter::Bilinear,
         };
         assert_eq!(
-            capped.full_fit(),
+            capped.magnified_fit(2.0),
+            Fit {
+                width: 800,
+                height: 500
+            }
+        );
+
+        let pipeline = displaying(400, 300);
+        assert_eq!(pipeline.magnified_fit(0.5), pipeline.fit());
+        assert_eq!(pipeline.magnified_fit(f64::NAN), pipeline.fit());
+        assert_eq!(pipeline.magnified_fit(f64::NEG_INFINITY), pipeline.fit());
+        assert_eq!(
+            pipeline.magnified_fit(1000.0),
+            pipeline.magnified_fit(100.0)
+        );
+        assert_eq!(
+            pipeline.magnified_fit(f64::INFINITY),
+            pipeline.magnified_fit(100.0)
+        );
+        assert_eq!(
+            pipeline.magnified_fit(100.0),
+            Fit {
+                width: 40_000,
+                height: 30_000
+            }
+        );
+        // Saturates rather than wrapping.
+        assert_eq!(displaying(u32::MAX, 1).magnified_fit(100.0).width, u32::MAX);
+    }
+
+    #[test]
+    fn without_a_display_the_magnified_box_is_bounded_by_the_height_cap_only() {
+        assert_eq!(pipeline(0).magnified_fit(2.0), Fit::UNBOUNDED);
+        assert_eq!(
+            pipeline(7).magnified_fit(2.0),
             Fit {
                 width: u32::MAX,
-                height: 1
+                height: 7
             }
         );
     }
@@ -407,7 +641,10 @@ mod tests {
     fn a_shrunk_page_is_a_lossless_png() {
         let bytes = opaque_png();
         let pipeline = displaying(2, 100);
-        let image = pipeline.page(bytes.clone(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .unwrap()
+            .image;
 
         assert_eq!(
             image::guess_format(&image.data).unwrap(),
@@ -417,7 +654,9 @@ mod tests {
 
         // The bytes the viewer receives must decode back to the resize's own output,
         // pixel for pixel. This is the assertion the old JPEG encoder fails.
-        let expected = shrink_to_fit(&decode(&bytes), 2, 100, ResizeFilter::Bilinear).unwrap();
+        let expected = shrink_to_fit(&decode(&bytes), 2, 100, ResizeFilter::Bilinear)
+            .unwrap()
+            .into_owned();
         assert_eq!(decode(&image.data).to_rgb8(), expected.to_rgb8());
     }
 
@@ -446,7 +685,10 @@ mod tests {
         // The header says 4x2, so a 1-wide box shrinks it. Upright the page is 2x4, and
         // 2x4 into 1x100 is 1x2; unrotated it would have come out 1x1.
         let pipeline = displaying(1, 100);
-        let image = pipeline.page(rotated_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(rotated_png()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (1, 2));
 
         // Nothing is left for the browser to rotate again.
@@ -464,7 +706,10 @@ mod tests {
         // and 4x8 into 1x100 is 1x2; unrotated it would have come out 1x1.
         let bytes = crate::image::avif::tests::transformed_avif(&[(b"irot", &[1u8][..])]);
         let pipeline = displaying(1, 100);
-        let image = pipeline.page(bytes, pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(bytes), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (1, 2));
     }
 
@@ -482,7 +727,10 @@ mod tests {
     #[test]
     fn shrinking_keeps_the_icc_profile() {
         let pipeline = displaying(2, 100);
-        let image = pipeline.page(profiled_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(profiled_png()), pipeline.fit())
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (2, 1));
 
         let mut decoder =
@@ -496,7 +744,10 @@ mod tests {
     #[test]
     fn shrinking_keeps_alpha() {
         let pipeline = pipeline(1);
-        let image = pipeline.page(alpha_png(), pipeline.fit()).unwrap();
+        let image = pipeline
+            .page(PageData::Encoded(alpha_png()), pipeline.fit())
+            .unwrap()
+            .image;
 
         // Transparency survived the format change that made every page PNG; before it,
         // this was the one page that escaped being re-encoded as JPEG.
@@ -504,14 +755,39 @@ mod tests {
         assert!(decode(&image.data).color().has_alpha());
     }
 
+    fn large_png() -> Vec<u8> {
+        let mut buffer = Vec::new();
+        image::DynamicImage::new_rgb8(1200, 600)
+            .write_to(&mut Cursor::new(&mut buffer), ImageFormat::Png)
+            .unwrap();
+        buffer
+    }
+
     #[test]
-    fn preview_is_left_at_the_size_its_format_chose() {
-        let bytes = opaque_png();
-        // Even with a height cap below the preview's own height, nothing is resized: a
-        // format only offers a preview when it can render small directly.
-        let preview = pipeline(1).preview(bytes.clone()).unwrap();
-        assert_eq!(preview.data, bytes);
-        assert_eq!(preview.height, 2);
+    fn an_encoded_preview_is_fitted_to_the_preview_contract() {
+        let preview = Pipeline::preview(&PageData::Encoded(large_png())).unwrap();
+        assert_eq!(
+            image::guess_format(&preview.data).unwrap(),
+            ImageFormat::Jpeg
+        );
+        assert_eq!(
+            (preview.width, preview.height),
+            (PREVIEW.max_size, PREVIEW.max_size / 2)
+        );
+    }
+
+    #[test]
+    fn a_decoded_preview_is_fitted_to_the_preview_contract() {
+        let page = PageData::Decoded(image::DynamicImage::new_rgb8(1200, 600));
+        let preview = Pipeline::preview(&page).unwrap();
+        assert_eq!(
+            image::guess_format(&preview.data).unwrap(),
+            ImageFormat::Jpeg
+        );
+        assert_eq!(
+            (preview.width, preview.height),
+            (PREVIEW.max_size, PREVIEW.max_size / 2)
+        );
     }
 
     #[test]
@@ -521,8 +797,249 @@ mod tests {
             .write_to(&mut Cursor::new(&mut buffer), ImageFormat::Png)
             .unwrap();
 
-        let thumbnail = Pipeline::thumbnail(&buffer).unwrap();
+        let thumbnail = Pipeline::thumbnail(&PageData::Encoded(buffer)).unwrap();
         assert_eq!(thumbnail.width, COVER.max_size);
         assert!(thumbnail.height <= COVER.max_size);
+    }
+
+    fn decoded_page() -> PageData {
+        PageData::Decoded(decode(&opaque_png()))
+    }
+
+    #[test]
+    fn a_decoded_page_inside_the_box_is_encoded_as_png_at_its_size() {
+        let image = pipeline(0)
+            .page(decoded_page(), Fit::UNBOUNDED)
+            .unwrap()
+            .image;
+        assert_eq!(image::guess_format(&image.data).unwrap(), ImageFormat::Png);
+        assert_eq!((image.width, image.height), (4, 2));
+        // `as_rgb8` is `None` for RGBA, so this also pins that no alpha channel was added.
+        assert_eq!(
+            decode(&image.data).as_rgb8(),
+            decode(&opaque_png()).as_rgb8()
+        );
+    }
+
+    #[test]
+    fn a_decoded_page_outside_the_box_is_shrunk_and_encoded_as_png() {
+        let image = pipeline(0)
+            .page(
+                decoded_page(),
+                Fit {
+                    width: 2,
+                    height: 2,
+                },
+            )
+            .unwrap()
+            .image;
+        assert_eq!(image::guess_format(&image.data).unwrap(), ImageFormat::Png);
+        assert_eq!((image.width, image.height), (2, 1));
+        let decoded = decode(&image.data);
+        assert_eq!((decoded.width(), decoded.height()), (2, 1));
+        assert!(decoded.as_rgb8().is_some());
+    }
+
+    #[test]
+    fn a_decoded_page_shrinks_to_the_height_cap() {
+        let pipeline = pipeline(1);
+        let image = pipeline.page(decoded_page(), pipeline.fit()).unwrap().image;
+        assert_eq!((image.width, image.height), (2, 1));
+    }
+
+    #[test]
+    fn a_decoded_page_thumbnail_meets_the_cover_contract() {
+        // Larger than COVER, so the spec it shrinks to is pinned.
+        let page = PageData::Decoded(image::DynamicImage::new_rgb8(2000, 1000));
+        let thumbnail = Pipeline::thumbnail(&page).unwrap();
+        assert_eq!(
+            image::guess_format(&thumbnail.data).unwrap(),
+            ImageFormat::Jpeg
+        );
+        assert_eq!(
+            (thumbnail.width, thumbnail.height),
+            (COVER.max_size, COVER.max_size / 2)
+        );
+    }
+
+    /// Boxes around the small fixtures: unbounded, exact and transposed for each rotated
+    /// fixture, bound by width, by height, by both, and tiny.
+    const BOXES: [Fit; 9] = [
+        Fit::UNBOUNDED,
+        Fit {
+            width: 4,
+            height: 2,
+        },
+        Fit {
+            width: 2,
+            height: 4,
+        },
+        // The rotated AVIF: stored 8x4, upright 4x8.
+        Fit {
+            width: 8,
+            height: 4,
+        },
+        Fit {
+            width: 4,
+            height: 8,
+        },
+        Fit {
+            width: 2,
+            height: 100,
+        },
+        Fit {
+            width: 100,
+            height: 1,
+        },
+        Fit {
+            width: 3,
+            height: 3,
+        },
+        Fit {
+            width: 1,
+            height: 1,
+        },
+    ];
+
+    /// Renders `page` into every box, and checks that the shape seen in each predicts the
+    /// size produced in every other.
+    fn assert_shape_predicts_every_box(page: impl Fn() -> PageData) {
+        let pipeline = pipeline(0);
+        let rendered: Vec<Rendered> = BOXES
+            .iter()
+            .map(|&fit| pipeline.page(page(), fit).unwrap())
+            .collect();
+        for (seen_in, from) in BOXES.iter().zip(&rendered) {
+            for (fit, actual) in BOXES.iter().zip(&rendered) {
+                assert_eq!(
+                    from.shape.output_size(*fit),
+                    Some((actual.image.width, actual.image.height)),
+                    "shape seen in {seen_in:?}, predicted for {fit:?}"
+                );
+            }
+        }
+    }
+
+    /// A 40x1 PNG, so a shrink rounds its height below one pixel.
+    fn wide_png() -> Vec<u8> {
+        let mut buffer = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(40, 1))
+            .write_to(&mut Cursor::new(&mut buffer), ImageFormat::Png)
+            .expect("failed to encode the fixture");
+        buffer
+    }
+
+    #[test]
+    fn the_shape_of_a_still_page_predicts_its_size_in_every_box() {
+        assert_shape_predicts_every_box(|| PageData::Encoded(opaque_png()));
+        assert_shape_predicts_every_box(decoded_page);
+        assert_shape_predicts_every_box(|| PageData::Encoded(wide_png()));
+    }
+
+    #[test]
+    fn the_shape_of_a_rotated_page_predicts_its_size_in_every_box() {
+        // Each box pair holds the page only upright or only as stored: `Fit { 2, 4 }` and
+        // `Fit { 4, 2 }` for the PNG (4x2 stored), `Fit { 4, 8 }` and `Fit { 8, 4 }` for
+        // the AVIF (8x4 stored).
+        assert_shape_predicts_every_box(|| PageData::Encoded(rotated_png()));
+        assert_shape_predicts_every_box(|| {
+            PageData::Encoded(crate::image::avif::tests::transformed_avif(&[(
+                b"irot",
+                &[1u8][..],
+            )]))
+        });
+    }
+
+    #[test]
+    fn an_animated_page_is_fixed_once_seen_outside_the_box() {
+        let bytes = crate::image::types::tests::animated_gif();
+        let pipeline = pipeline(0);
+        let narrow = Fit {
+            width: 2,
+            height: 100,
+        };
+
+        // Passed through without looking for frames: the cheap path stays cheap.
+        let inside = pipeline
+            .page(PageData::Encoded(bytes.clone()), Fit::UNBOUNDED)
+            .unwrap();
+        assert_eq!(
+            inside.shape,
+            Shape::Scalable {
+                width: 4,
+                height: 2
+            }
+        );
+        // ...so it predicts a shrunk size this page never comes out at: a miss.
+        assert_eq!(inside.shape.output_size(narrow), Some((2, 1)));
+
+        let outside = pipeline.page(PageData::Encoded(bytes), narrow).unwrap();
+        assert_eq!(
+            outside.shape,
+            Shape::Fixed {
+                width: 4,
+                height: 2
+            }
+        );
+        assert_eq!(outside.shape.output_size(narrow), Some((4, 2)));
+    }
+
+    #[test]
+    fn a_page_over_the_decode_limit_is_fixed() {
+        let rendered = displaying(800, 600)
+            .page(
+                PageData::Encoded(oversized_png()),
+                Fit {
+                    width: 800,
+                    height: 600,
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            rendered.shape,
+            Shape::Fixed {
+                width: 20000,
+                height: 20000
+            }
+        );
+        assert_eq!(
+            rendered.shape.output_size(Fit {
+                width: 1,
+                height: 1
+            }),
+            Some((20000, 20000))
+        );
+    }
+
+    #[test]
+    fn a_zero_sized_box_has_no_predicted_size() {
+        let empty = Fit {
+            width: 0,
+            height: 4,
+        };
+        assert_eq!(
+            Shape::Scalable {
+                width: 4,
+                height: 2
+            }
+            .output_size(empty),
+            None
+        );
+        assert!(pipeline(0)
+            .page(PageData::Encoded(opaque_png()), empty)
+            .is_err());
+
+        // A fixed page needs no box: it comes out at its own size, as predicted.
+        let oversized = pipeline(0)
+            .page(PageData::Encoded(oversized_png()), empty)
+            .unwrap();
+        assert_eq!(
+            oversized.shape,
+            Shape::Fixed {
+                width: 20000,
+                height: 20000
+            }
+        );
+        assert_eq!(oversized.shape.output_size(empty), Some((20000, 20000)));
     }
 }

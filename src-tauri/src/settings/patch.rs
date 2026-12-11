@@ -29,6 +29,9 @@ pub enum SettingsPatch {
     History(#[specta(type = specta_typescript::Unknown)] Value),
     /// A partial update to [`LayoutSettings`](crate::settings::LayoutSettings).
     Layout(#[specta(type = specta_typescript::Unknown)] Value),
+    /// A merge patch to [`ShortcutSettings`](crate::settings::ShortcutSettings), applied by
+    /// its own rules rather than the deep merge.
+    Shortcuts(#[specta(type = specta_typescript::Unknown)] Value),
 }
 
 impl SettingsPatch {
@@ -43,6 +46,7 @@ impl SettingsPatch {
             SettingsPatch::Reader(v) => ("reader", v),
             SettingsPatch::History(v) => ("history", v),
             SettingsPatch::Layout(v) => ("layout", v),
+            SettingsPatch::Shortcuts(v) => ("shortcuts", v),
         };
         serde_json::json!({ key: value })
     }

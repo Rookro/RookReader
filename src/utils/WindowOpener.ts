@@ -5,8 +5,9 @@ import { error } from "@tauri-apps/plugin-log";
  * Opens the settings window, or brings it to the front if it is already open.
  *
  * @param title - Localized title shown in the window's title bar.
+ * @param byKeyboard - Whether a keyboard shortcut or key press triggered opening the window.
  */
-export async function openSettingsWindow(title: string): Promise<void> {
+export async function openSettingsWindow(title: string, byKeyboard: boolean): Promise<void> {
   try {
     const existing = await WebviewWindow.getByLabel("settings");
     if (existing) {
@@ -20,7 +21,7 @@ export async function openSettingsWindow(title: string): Promise<void> {
   }
 
   const settingsWindow = new WebviewWindow("settings", {
-    url: "/#/settings",
+    url: byKeyboard ? "/#/settings?keyboard=1" : "/#/settings",
     title,
     parent: "main",
     width: 940,
@@ -32,4 +33,18 @@ export async function openSettingsWindow(title: string): Promise<void> {
   void settingsWindow.once("tauri://error", (event) => {
     error(`Failed to open the settings window: ${JSON.stringify(event.payload)}`);
   });
+}
+
+/**
+ * Reports whether the settings window's URL hash marks a keyboard-triggered open.
+ *
+ * @param hash - The window location hash.
+ * @returns True when the hash query includes `keyboard=1`.
+ */
+export function wasSettingsOpenedByKeyboard(hash: string): boolean {
+  const queryIndex = hash.indexOf("?");
+  if (queryIndex === -1) {
+    return false;
+  }
+  return new URLSearchParams(hash.slice(queryIndex + 1)).get("keyboard") === "1";
 }

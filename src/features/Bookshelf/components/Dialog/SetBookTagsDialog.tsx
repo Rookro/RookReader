@@ -13,12 +13,12 @@ import {
   ListItemIcon,
   ListItemText,
 } from "@mui/material";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../../../bindings/api";
-import type { Tag } from "../../../../domain/entities";
+import type { BookWithState, Tag } from "../../../../domain/entities";
 import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
+import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addTag, updateBooksTags } from "../../tagSlice";
 import CreateBookTagDialog from "./CreateBookTagDialog";
 
@@ -26,67 +26,73 @@ import CreateBookTagDialog from "./CreateBookTagDialog";
 export interface SetBookTagsDialogProps {
   /** Whether the dialog is open or closed. */
   open: boolean;
-  /** The IDs of the books for which tags are being set. */
-  bookIds: number[];
+  /** The books for which tags are being set. */
+  books: BookWithState[];
   /** The available tags to choose from. */
   availableTags: Tag[];
-  /** Callback to close the dialog. */
-  onClose: () => void;
+  /** Closes the dialog, telling whether it was confirmed or cancelled. */
+  onClose: (outcome: DialogOutcome) => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /** Dialog for setting book tags */
 export default function SetBookTagsDialog({
   open,
-  bookIds,
+  books,
   availableTags,
   onClose,
+  disableRestoreFocus,
 }: SetBookTagsDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const itemsByBook = useMemo(() => new Map(books.map((book) => [book.id, book.tagIds])), [books]);
   const { stateOf, toggle, changes } = useBookCheckStates({
     open,
-    bookIds,
+    itemsByBook,
     ids: availableTags.map((tag) => tag.id),
-    load: api.getTagsForBook,
-    loadErrorMessage: "Failed to fetch book tags",
   });
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   // The books of the open session, or null while closed, so that a creation finishing in
   // a later session does not check its item there.
-  const sessionRef = useRef<number[] | null>(null);
+  const sessionRef = useRef<BookWithState[] | null>(null);
   useEffect(() => {
-    sessionRef.current = open ? bookIds : null;
-  }, [open, bookIds]);
+    sessionRef.current = open ? books : null;
+  }, [open, books]);
 
   const handleSave = useCallback(async () => {
-    if (bookIds.length === 0 || changes === null) return;
+    if (books.length === 0 || changes === null) return;
     if (changes.length === 0) {
-      onClose();
+      onClose("confirmed");
       return;
     }
     const result = await dispatch(
       updateBooksTags(changes.map(({ bookId, ids }) => ({ bookId, tagIds: ids }))),
     );
-    // On failure ErrorNotifier shows the error and the backend's
-    // `books-changed` refetch reflects any partial success; stay open for retry.
+    // On failure ErrorNotifier shows the error; stay open for retry.
     if (updateBooksTags.fulfilled.match(result)) {
-      onClose();
+      onClose("confirmed");
     }
-  }, [bookIds, changes, dispatch, onClose]);
+  }, [books, changes, dispatch, onClose]);
 
   const handleCreate = useCallback(
     async (name: string, colorCode: string) => {
       const result = await dispatch(addTag({ name, colorCode }));
       // The `tags-changed` refetch may list the tag only later; checking it now still saves it.
-      if (addTag.fulfilled.match(result) && sessionRef.current === bookIds) {
+      if (addTag.fulfilled.match(result) && sessionRef.current === books) {
         toggle(result.payload.id);
       }
     },
-    [bookIds, dispatch, toggle],
+    [books, dispatch, toggle],
   );
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth>
+    <Dialog
+      open={open}
+      onClose={() => onClose("cancelled")}
+      disableRestoreFocus={disableRestoreFocus}
+      fullWidth
+    >
       <DialogTitle>{t("bookshelf.tag.set.title")}</DialogTitle>
       <DialogContent>
         <Box
@@ -110,6 +116,9 @@ export default function SetBookTagsDialog({
                     onChange={() => toggle(tag.id)}
                     checked={stateOf(tag.id) === "checked"}
                     indeterminate={stateOf(tag.id) === "mixed"}
+                    slotProps={{
+                      input: { "aria-labelledby": `checkbox-tag-list-label-${tag.id}` },
+                    }}
                   />
                 </ListItem>
               );
@@ -125,20 +134,20 @@ export default function SetBookTagsDialog({
           startIcon={<Add />}
           fullWidth
           onClick={() => setIsCreateDialogOpen(true)}
-          disabled={bookIds.length > 0 && changes === null}
+          disabled={books.length > 0 && changes === null}
           sx={{ mt: 2, justifyContent: "flex-start", color: "text.secondary" }}
         >
           {t("bookshelf.tag.create")}
         </Button>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={() => onClose("cancelled")} sx={{ color: "text.secondary" }}>
           {t("bookshelf.tag.set.cancel-button")}
         </Button>
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={bookIds.length > 0 && changes === null}
+          disabled={books.length > 0 && changes === null}
         >
           {t("bookshelf.tag.set.ok-button")}
         </Button>

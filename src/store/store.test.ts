@@ -10,6 +10,7 @@ vi.mock("./middleware/readingStateMiddleware", () => ({
   createReadingStateMiddleware: () => ({
     middleware: (() => (next) => (action) => next(action)) as Middleware,
     flush: () => Promise.resolve(),
+    discard: () => Promise.resolve(),
   }),
 }));
 
@@ -33,6 +34,7 @@ describe("Store", () => {
     const preloadedState: Partial<RootState> = {
       view: {
         activeView: "bookshelf",
+        enteredByKeyboard: false,
       },
     };
 

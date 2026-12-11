@@ -1,11 +1,15 @@
-import { Badge, Box, Card, CardActionArea, CardContent, CardMedia, Tooltip } from "@mui/material";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useMemo, useState } from "react";
-import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import { Badge, Box, Card, CardContent } from "@mui/material";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
-import { useContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
+import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Series } from "../../../domain/entities";
-import SeriesContextMenu from "./SeriesContextMenu";
+import { useRowTooltip } from "../../../hooks/useRowTooltip";
+import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
+import { useBookshelfActions } from "./BookshelfActionsContext";
+import CardClickArea from "./CardClickArea";
+import CoverImage from "./CoverImage";
+import { focusRingShadow } from "./focusRing";
 
 export interface SeriesCardProps {
   /** The series to display */
@@ -18,13 +22,17 @@ export interface SeriesCardProps {
   onClick: (seriesId: number) => void;
   /** Styling for the container */
   style?: React.CSSProperties;
-  /** Whether the card is currently focused via keyboard navigation */
+  /** Whether the card shows the keyboard focus (the ring and its tooltip). */
   isFocused?: boolean;
+  /** Called on a pointer press anywhere on the card. */
+  onPointerDown?: (e: React.PointerEvent) => void;
+  /** The grid cell's role, column index and id, set on the card's root. */
+  cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
 /**
  * A component to display a series of books as a single card with a stack effect.
- * Handles its own context menu internally.
+ * A right-click asks the grid's menu host for the context menu.
  */
 export default function SeriesCard({
   series,
@@ -32,14 +40,17 @@ export default function SeriesCard({
   enableAutoScroll = true,
   onClick,
   style,
-  isFocused,
+  isFocused = false,
+  onPointerDown,
+  cellAttributes,
 }: SeriesCardProps) {
-  const { anchor: menuAnchor, open: handleContextMenu, close: closeMenu } = useContextMenuAnchor();
-  const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({});
+  const { t } = useTranslation();
+  const { openSeriesMenu } = useBookshelfActions();
+  const tooltip = useRowTooltip(isFocused);
 
   // Sort books by seriesOrder to ensure the first volume is on top if possible
   const sortedBooks = useMemo(() => {
-    return [...books].sort((a, b) => (a.seriesOrder ?? 0) - (b.seriesOrder ?? 0));
+    return [...books].sort(sortBySeriesOrder);
   }, [books]);
 
   // Use the first few books for the stack effect
@@ -49,10 +60,6 @@ export default function SeriesCard({
     onClick(series.id);
   };
 
-  const handleImageError = (bookId: number) => {
-    setImageErrors((prev) => ({ ...prev, [bookId]: true }));
-  };
-
   return (
     <Box
       key={series.id}
@@ -60,19 +67,23 @@ export default function SeriesCard({
         padding: "8px",
         ...style,
       }}
-      onContextMenu={handleContextMenu}
+      onContextMenu={(e) => openSeriesMenu(series, e)}
+      onPointerDown={onPointerDown}
+      {...(cellAttributes && {
+        ...cellAttributes,
+        "aria-label": t("bookshelf.grid.series-label", { name: series.name, count: books.length }),
+      })}
     >
-      <Tooltip title={series.name} followCursor placement="right-start">
+      <Tooltip title={series.name} placement="right-start" {...tooltip}>
         <Card
-          sx={{
+          sx={(theme) => ({
             width: "100%",
             height: "100%",
-            outline: isFocused ? "3px solid" : "none",
-            outlineColor: "action.focus",
-            boxShadow: isFocused ? 8 : 1,
-          }}
+            transition: "none",
+            boxShadow: isFocused ? focusRingShadow(theme, null, null) : 1,
+          })}
         >
-          <CardActionArea
+          <CardClickArea
             onClick={handleCardClick}
             sx={{ height: "100%", display: "flex", flexDirection: "column" }}
           >
@@ -100,11 +111,6 @@ export default function SeriesCard({
 
                 {/* Stack effect (max 3 books) */}
                 {stackBooks.map((book, index) => {
-                  const imageSrc =
-                    !imageErrors[book.id] && book.thumbnailPath
-                      ? convertFileSrc(book.thumbnailPath)
-                      : dummy_thumbnail;
-
                   // index 0: Top cover, index 2: Bottom-most
                   const offset = index * 5;
 
@@ -130,11 +136,9 @@ export default function SeriesCard({
                         },
                       }}
                     >
-                      <CardMedia
-                        component="img"
-                        image={imageSrc}
+                      <CoverImage
+                        thumbnailPath={book.thumbnailPath}
                         alt={book.displayName}
-                        onError={() => handleImageError(book.id)}
                         sx={{
                           width: "100%",
                           height: "100%",
@@ -154,10 +158,9 @@ export default function SeriesCard({
                 sx={{ paddingTop: 1, paddingBottom: 1 }}
               />
             </CardContent>
-          </CardActionArea>
+          </CardClickArea>
         </Card>
       </Tooltip>
-      <SeriesContextMenu series={series} anchor={menuAnchor} onClose={closeMenu} />
     </Box>
   );
 }

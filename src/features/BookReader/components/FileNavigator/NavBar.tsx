@@ -13,54 +13,71 @@ import {
   Select,
   type SelectChangeEvent,
   Stack,
-  Tooltip,
 } from "@mui/material";
 import { dirname, homeDir } from "@tauri-apps/api/path";
 import { warn } from "@tauri-apps/plugin-log";
 import type React from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppDispatch, useAppSelector } from "../../../../store/store";
+import Tooltip from "../../../../components/ui/Tooltip";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import type { SortOrder } from "../../../../types/AppSettings";
+import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
-import {
-  goBackNavigatorHistory,
-  goForwardNavigatorHistory,
-  loadDirectory,
-  setSearchText,
-} from "../../fileNavigatorSlice";
+import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
+import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
+import { isBareEscape, isComposing } from "../../input/guards";
+import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
+
+/** Props for {@link NavBar}. */
+export interface NavBarProps {
+  /** The search field's input, which the panel focuses while a search hides every entry. */
+  searchInputRef?: React.Ref<HTMLInputElement>;
+  /** The path box's input, which the panel focuses and reverts. */
+  pathInputRef?: React.Ref<HTMLInputElement>;
+}
 
 /**
  * Navigation bar component for File navigator component.
  */
-export default function NavBar() {
+export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
   const { t } = useTranslation();
   const history = useAppSelector((state) => state.fileNavigator.history);
   const historyIndex = useAppSelector((state) => state.fileNavigator.historyIndex);
   const searchText = useAppSelector((state) => state.fileNavigator.searchText);
-  const entries = useAppSelector((state) => state.fileNavigator.entries);
   const fileNavigatorSettings = useAppSelector((state) => state.settings.fileNavigator);
   const dispatch = useAppDispatch();
+  const store = useAppStore();
+  const { goHome, goBack, goForward, refresh } = useFileNavigatorCommands();
+  const homeHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorHome" });
+  const backHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorBack" });
+  const forwardHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorForward" });
+  const upHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorParentFolder" });
+  const refreshHint = useShortcutHint({ scope: "sidePane", command: "fileNavigatorRefresh" });
 
   const currentPath = history[historyIndex] ?? "";
+  const canGoBack = historyIndex > 0;
+  const canGoForward = history.length - historyIndex > 1;
 
-  const setDirParh = useCallback(
-    async (dirPath: string | undefined = undefined) => {
-      if (!dirPath) {
-        dirPath = fileNavigatorSettings.homeDirectory || (await homeDir());
-      }
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath }));
-    },
-    [dispatch, fileNavigatorSettings.homeDirectory],
-  );
-
+  // Load the home folder once on startup when no folder has been opened yet. Re-check
+  // `historyIndex` after awaiting `homeDir()` so a concurrent restore or drop wins.
   useEffect(() => {
-    if (entries.length === 0) {
-      const dirPath = historyIndex === -1 ? undefined : history[historyIndex];
-      setDirParh(dirPath);
+    if (historyIndex !== -1) {
+      return;
     }
-  }, [entries.length, historyIndex, history, setDirParh]);
+    let cancelled = false;
+    const loadInitialDir = async () => {
+      const dirPath = fileNavigatorSettings.homeDirectory || (await homeDir());
+      if (cancelled || store.getState().fileNavigator.historyIndex !== -1) {
+        return;
+      }
+      dispatch(loadDirectory({ dirPath }));
+    };
+    loadInitialDir();
+    return () => {
+      cancelled = true;
+    };
+  }, [historyIndex, fileNavigatorSettings.homeDirectory, dispatch, store]);
 
   const formAction = useCallback(
     (formData: FormData) => {
@@ -78,15 +95,28 @@ export default function NavBar() {
     e.currentTarget.form?.requestSubmit();
   }, []);
 
-  const handleHomeClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      setDirParh();
+  // With no edit to revert, Esc is left to the side pane's keys, which return to the reader.
+  const handlePathKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (isBareEscape(e) && e.currentTarget.value !== currentPath && !isComposing(e.nativeEvent)) {
+        e.preventDefault();
+        e.currentTarget.value = currentPath;
+      }
     },
-    [setDirParh],
+    [currentPath],
+  );
+
+  const handleHomeClicked = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      releaseMouseFocus(e);
+      goHome();
+    },
+    [goHome],
   );
 
   const handleParentClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
+      releaseMouseFocus(e);
       try {
         const parentDir = await dirname(history[historyIndex]);
         dispatch(loadDirectory({ dirPath: parentDir }));
@@ -97,11 +127,12 @@ export default function NavBar() {
     [dispatch, history, historyIndex],
   );
 
-  const handleRefleshClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(loadDirectory({ dirPath: history[historyIndex], forceUpdate: true }));
+  const handleRefreshClicked = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      releaseMouseFocus(e);
+      refresh();
     },
-    [dispatch, history, historyIndex],
+    [refresh],
   );
 
   const handleSearchTextChanged = useCallback(
@@ -111,18 +142,31 @@ export default function NavBar() {
     [dispatch],
   );
 
-  const handleBackClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(goBackNavigatorHistory());
+  // With nothing to clear, Esc is left to the side pane's keys, which return to the reader.
+  const handleSearchKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>) => {
+      if (isBareEscape(e) && searchText !== "" && !isComposing(e.nativeEvent)) {
+        e.preventDefault();
+        dispatch(setSearchText(""));
+      }
     },
-    [dispatch],
+    [dispatch, searchText],
+  );
+
+  const handleBackClicked = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      releaseMouseFocus(e);
+      goBack();
+    },
+    [goBack],
   );
 
   const handleForwardClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(goForwardNavigatorHistory());
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      releaseMouseFocus(e);
+      goForward();
     },
-    [dispatch],
+    [goForward],
   );
 
   const handleSortOrderChanged = useCallback(
@@ -137,6 +181,25 @@ export default function NavBar() {
     [dispatch],
   );
 
+  // A mouse pick or a click outside the menu leaves focus on the select, which would keep the
+  // reader's keys in the side pane; the menu restores that focus as it closes, so it is released
+  // once the menu is gone.
+  const sortSelectRef = useRef<HTMLDivElement>(null);
+  const sortClosedByMouse = useRef(false);
+  const handleSortClosed = useCallback((e: React.SyntheticEvent) => {
+    sortClosedByMouse.current = "detail" in e && typeof e.detail === "number" && e.detail > 0;
+  }, []);
+  const handleSortMenuExited = useCallback(() => {
+    const focused = document.activeElement;
+    if (
+      sortClosedByMouse.current &&
+      focused instanceof HTMLElement &&
+      sortSelectRef.current?.contains(focused)
+    ) {
+      focused.blur();
+    }
+  }, []);
+
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
   }, []);
@@ -148,8 +211,10 @@ export default function NavBar() {
           // Force DOM recreation to update the initial value on external state changes.
           key={currentPath}
           name="path"
+          inputRef={pathInputRef}
           defaultValue={currentPath}
           onContextMenu={handleContextMenu}
+          onKeyDown={handlePathKeyDown}
           onBlur={handleBlur}
           size="small"
           fullWidth
@@ -173,44 +238,61 @@ export default function NavBar() {
           },
         }}
       >
-        <Tooltip title={t("book-reader.file-navigator.home")}>
-          <IconButton onClick={handleHomeClicked} aria-label="home">
+        <Tooltip title={homeHint.tooltip(t("book-reader.file-navigator.home"))}>
+          <IconButton
+            onClick={handleHomeClicked}
+            aria-label="home"
+            aria-keyshortcuts={homeHint.aria}
+          >
             <Home />
           </IconButton>
         </Tooltip>
-        <Tooltip title={t("common.back")}>
+        <Tooltip title={backHint.tooltip(t("common.back"))} describeChild>
           <span>
-            <IconButton onClick={handleBackClicked} disabled={historyIndex <= 0} aria-label="back">
+            <IconButton
+              onClick={handleBackClicked}
+              disabled={!canGoBack}
+              aria-label="back"
+              aria-keyshortcuts={canGoBack ? backHint.aria : undefined}
+            >
               <ArrowBack />
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title={t("common.forward")}>
+        <Tooltip title={forwardHint.tooltip(t("common.forward"))} describeChild>
           <span>
             <IconButton
               onClick={handleForwardClicked}
-              disabled={history.length - historyIndex <= 1}
+              disabled={!canGoForward}
               aria-label="forward"
+              aria-keyshortcuts={canGoForward ? forwardHint.aria : undefined}
             >
               <ArrowForward />
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title={t("common.up")}>
-          <IconButton onClick={handleParentClicked} aria-label="up">
+        <Tooltip title={upHint.tooltip(t("common.up"))}>
+          <IconButton onClick={handleParentClicked} aria-label="up" aria-keyshortcuts={upHint.aria}>
             <ArrowUpward />
           </IconButton>
         </Tooltip>
-        <Tooltip title={t("common.refresh")}>
-          <IconButton onClick={handleRefleshClicked} aria-label="refresh">
+        <Tooltip title={refreshHint.tooltip(t("common.refresh"))}>
+          <IconButton
+            onClick={handleRefreshClicked}
+            aria-label="refresh"
+            aria-keyshortcuts={refreshHint.aria}
+          >
             <Refresh />
           </IconButton>
         </Tooltip>
         <Select
+          ref={sortSelectRef}
           size="small"
           value={fileNavigatorSettings.sortOrder}
           sx={{ minWidth: "100px" }}
           onChange={handleSortOrderChanged}
+          onClose={handleSortClosed}
+          MenuProps={{ slotProps: { transition: { onExited: handleSortMenuExited } } }}
         >
           <MenuItem value={"name_asc"}>
             {t("book-reader.file-navigator.sort-order.name-asc")}
@@ -228,8 +310,10 @@ export default function NavBar() {
       </Box>
       <OutlinedInput
         type="search"
+        inputRef={searchInputRef}
         value={searchText}
         onChange={handleSearchTextChanged}
+        onKeyDown={handleSearchKeyDown}
         onContextMenu={handleContextMenu}
         size="small"
         fullWidth

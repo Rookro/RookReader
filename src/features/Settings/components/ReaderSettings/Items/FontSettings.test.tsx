@@ -88,4 +88,16 @@ describe("FontSettings", () => {
       expect(debug).toHaveBeenCalledWith("Font size of novel reader changed: 16");
     });
   });
+
+  it("shows the default size once a cleared font size field is saved", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.novel.fontSize = 20;
+    renderWithProviders(<FontSettings />, { preloadedState });
+
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.tab();
+
+    await waitFor(() => expect(input).toHaveValue("16"));
+  });
 });

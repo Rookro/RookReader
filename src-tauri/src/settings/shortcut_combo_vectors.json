@@ -1,0 +1,18 @@
+{
+  "valid": [["a", "A"], ["Ctrl+a", "Ctrl+A"], ["Shift+Alt+x", "Alt+Shift+X"], ["+", "+"], ["Shift++", "Shift++"],
+            ["ü", "ü"], ["ß", "ß"], ["Space", "Space"], ["F6", "F6"], ["Ctrl+Shift+Tab", "Ctrl+Shift+Tab"],
+            ["MouseMiddle", "MouseMiddle"], ["Ctrl+MouseBack", "Ctrl+MouseBack"], ["Escape", "Escape"],
+            ["MouseLeft", "MouseLeft"], ["MouseRight", "MouseRight"], ["MouseLeft@left", "MouseLeft@left"],
+            ["Shift+Ctrl+MouseRight@right", "Ctrl+Shift+MouseRight@right"], ["A@left", "A@left"], ["@", "@"],
+            ["Shift+@", "Shift+@"]],
+  "invalid": ["", "Ctrl+", "Alt+", "Shift+Alt+", "Control+A", "ctrl+a", "++", "Ctrl+Ctrl+A",
+              "MouseMiddle+MouseBack+MouseForward", "Unidentified", "\u0007",
+              "MouseLeft@", "MouseLeft@center", "MouseLeft@Left", "MouseLeft@left@right", "MouseLeftX",
+              "MouseLeftX@left", "MouseMiddle@left",
+              "Control", "Alt", "Shift", "Meta", "AltGraph", "CapsLock", "NumLock", "ScrollLock", "OS", "Fn",
+              "FnLock", "Super", "Hyper", "Symbol", "SymbolLock", "Process", "Dead", "Compose", "Convert",
+              "NonConvert", "ModeChange", "AllCandidates", "CodeInput", "NextCandidate", "PreviousCandidate",
+              "SingleCandidate", "GroupFirst", "GroupLast", "GroupNext", "GroupPrevious", "Alphanumeric",
+              "KanaMode", "KanjiMode", "Hiragana", "Katakana", "HiraganaKatakana", "Zenkaku", "Hankaku",
+              "ZenkakuHankaku", "Eisu", "Romaji", "HangulMode", "HanjaMode", "JunjaMode", "FinalMode"]
+}

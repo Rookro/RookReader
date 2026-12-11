@@ -10,7 +10,7 @@ use zip::{read::ZipArchiveMetadata, ZipArchive};
 use crate::{
     container::{
         archive_path,
-        traits::{check_page_size, Container, PageReader, MAX_PAGE_BYTES},
+        traits::{check_page_size, Container, PageData, PageReader, MAX_PAGE_BYTES},
     },
     error::{Error, Result},
     image::types::{read_dimensions, Image, ImageDimensions, HEADER_PROBE_BYTES},
@@ -125,9 +125,9 @@ fn read_entry_checked<R: Read + Seek>(
 
 /// Lists the index and raw name of every entry that can be read without a password.
 ///
-/// Reads only the central directory. An encrypted entry, or one whose header cannot be
-/// read, is left out with a warning, so one such file does not keep the rest of the
-/// archive from opening.
+/// Reads only the central directory, so an entry whose local header is damaged is listed
+/// and fails when its page is read. An encrypted entry is left out with a warning, so one
+/// such file does not keep the rest of the archive from opening.
 ///
 /// # Arguments
 ///
@@ -136,12 +136,10 @@ fn read_entry_checked<R: Read + Seek>(
 /// # Returns
 ///
 /// The `(index, raw name)` pairs of the readable entries, in archive order.
-pub(crate) fn readable_raw_names<R: Read + Seek>(
-    archive: &mut ZipArchive<R>,
-) -> Vec<(usize, Vec<u8>)> {
+pub(crate) fn readable_raw_names<R: Read + Seek>(archive: &ZipArchive<R>) -> Vec<(usize, Vec<u8>)> {
     let mut names = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
-        match archive.by_index_raw(index) {
+        match archive.by_index_data(index) {
             Ok(file) if file.encrypted() => {
                 log::warn!(
                     "Skipping encrypted ZIP entry {}",
@@ -279,9 +277,13 @@ impl ZipReader {
 }
 
 impl PageReader for ZipReader {
-    fn read_page(&mut self, entry: &str) -> Result<Vec<u8>> {
+    fn read_page(&mut self, entry: &str) -> Result<PageData> {
         let index = self.index_of(entry)?;
-        read_entry_checked(&mut self.archive, index, entry)
+        Ok(PageData::Encoded(read_entry_checked(
+            &mut self.archive,
+            index,
+            entry,
+        )?))
     }
 
     fn page_dimensions(&mut self, entry: &str) -> Result<ImageDimensions> {
@@ -289,8 +291,8 @@ impl PageReader for ZipReader {
         let file = self.archive.by_index(index)?;
         // A hard ceiling bounds this read the way `prealloc_capacity` and
         // `read_within_declared` bound a full one, so a lying central directory cannot
-        // drive it any further than 64 KiB. The fallback below goes through `read_page`,
-        // which still applies both.
+        // drive it any further than 64 KiB. The fallback below goes through
+        // `read_entry_checked`, which still applies both.
         let want = file.size().min(HEADER_PROBE_BYTES);
         let mut head = Vec::with_capacity(want as usize);
         file.take(want).read_to_end(&mut head)?;
@@ -298,7 +300,11 @@ impl PageReader for ZipReader {
         match read_dimensions(&head) {
             Ok(dimensions) => Ok(dimensions),
             // A header longer than the probe is rare but legal; pay for the full read.
-            Err(_) => Ok(read_dimensions(&self.read_page(entry)?)?),
+            Err(_) => Ok(read_dimensions(&read_entry_checked(
+                &mut self.archive,
+                index,
+                entry,
+            )?)?),
         }
     }
 }
@@ -324,9 +330,9 @@ impl ZipContainer {
     /// Returns an `Err` if the ZIP file cannot be opened or read.
     pub fn new(path: &str, inner_dir: &str) -> Result<Self> {
         let file = File::open(path)?;
-        let mut archive = ZipArchive::new(file)?;
+        let archive = ZipArchive::new(file)?;
 
-        let raw_names = readable_raw_names(&mut archive);
+        let raw_names = readable_raw_names(&archive);
         let (entries, name_to_index) = collect_entries(raw_names.into_iter(), inner_dir);
         // The archive opened for listing is dropped with this function: its central
         // directory is all that is kept, and every reader opens its own handle over it.
@@ -343,11 +349,103 @@ impl ZipContainer {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::File, io::Write, path};
+    use std::{
+        fs::File,
+        io::{Cursor, Read, Seek, SeekFrom, Write},
+        path,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        },
+    };
     use tempfile::tempdir;
     use zip::write::{FileOptions, ZipWriter};
 
     use super::*;
+
+    /// Counts every read and seek made through it.
+    struct Counting<R> {
+        inner: R,
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl<R: Read> Read for Counting<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.inner.read(buf)
+        }
+    }
+
+    impl<R: Seek> Seek for Counting<R> {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.inner.seek(pos)
+        }
+    }
+
+    // Checking the local header takes a read per entry, the cost the listing no longer pays,
+    // so a damaged one shows as a failed page instead of a missing one.
+    #[test]
+    fn test_new_lists_an_entry_whose_local_header_is_damaged() {
+        let dir = tempdir().unwrap();
+        let path = create_dummy_zip(
+            dir.path(),
+            "damaged.zip",
+            &[("p1.png", DUMMY_PNG_DATA), ("p2.png", DUMMY_PNG_DATA)],
+        );
+        let header = ZipArchive::new(File::open(&path).unwrap())
+            .unwrap()
+            .by_index_data(1)
+            .unwrap()
+            .header_start();
+        let mut bytes = std::fs::read(&path).unwrap();
+        // Breaks the local header's signature.
+        bytes[header as usize] ^= 0xFF;
+        std::fs::write(&path, &bytes).unwrap();
+
+        let container = ZipContainer::new(path.to_str().unwrap(), "").unwrap();
+
+        assert_eq!(
+            container.get_entries(),
+            &vec!["p1.png".to_string(), "p2.png".to_string()]
+        );
+        let mut reader = container.open_reader().unwrap();
+        assert!(reader.read_page("p1.png").is_ok());
+        assert!(reader.read_page("p2.png").is_err());
+    }
+
+    // Each local-header read is a round trip on a network share, so listing a large
+    // archive that way took seconds.
+    #[test]
+    fn readable_raw_names_reads_nothing_past_the_central_directory() {
+        let mut bytes = Cursor::new(Vec::new());
+        let mut zip = ZipWriter::new(&mut bytes);
+        for name in ["a.png", "b.png", "c.png"] {
+            zip.start_file(name, FileOptions::<()>::default()).unwrap();
+            zip.write_all(DUMMY_PNG_DATA).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let archive = ZipArchive::new(Counting {
+            inner: Cursor::new(bytes.into_inner()),
+            calls: calls.clone(),
+        })
+        .unwrap();
+        calls.store(0, Ordering::SeqCst);
+
+        let names = readable_raw_names(&archive);
+
+        assert_eq!(
+            names,
+            vec![
+                (0, b"a.png".to_vec()),
+                (1, b"b.png".to_vec()),
+                (2, b"c.png".to_vec()),
+            ]
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
 
     // Helper function to create a dummy ZIP file with specified image entries.
     fn create_dummy_zip(
@@ -473,7 +571,10 @@ mod tests {
         let mut reader = container.open_reader().expect("failed to open a reader");
 
         // The bytes come back exactly as stored: a reader decodes nothing.
-        assert_eq!(reader.read_page("image1.png").unwrap(), DUMMY_PNG_DATA);
+        assert_eq!(
+            reader.read_page("image1.png").unwrap(),
+            PageData::Encoded(DUMMY_PNG_DATA.to_vec())
+        );
         assert_eq!(
             reader.page_dimensions("image2.png").unwrap(),
             read_dimensions(DUMMY_PNG_DATA).unwrap()
@@ -532,9 +633,18 @@ mod tests {
             .open_reader()
             .expect("failed to open the second reader");
 
-        assert_eq!(first.read_page("image2.png").unwrap(), DUMMY_PNG_DATA);
-        assert_eq!(second.read_page("image1.png").unwrap(), DUMMY_PNG_DATA);
-        assert_eq!(first.read_page("image1.png").unwrap(), DUMMY_PNG_DATA);
+        assert_eq!(
+            first.read_page("image2.png").unwrap(),
+            PageData::Encoded(DUMMY_PNG_DATA.to_vec())
+        );
+        assert_eq!(
+            second.read_page("image1.png").unwrap(),
+            PageData::Encoded(DUMMY_PNG_DATA.to_vec())
+        );
+        assert_eq!(
+            first.read_page("image1.png").unwrap(),
+            PageData::Encoded(DUMMY_PNG_DATA.to_vec())
+        );
     }
 
     #[test]
@@ -623,7 +733,7 @@ mod tests {
             .unwrap()
             .read_page("image1.png")
             .expect("reading an existing entry should succeed");
-        assert_eq!(page, DUMMY_PNG_DATA);
+        assert_eq!(page, PageData::Encoded(DUMMY_PNG_DATA.to_vec()));
     }
 
     #[test]

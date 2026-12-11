@@ -32,9 +32,8 @@ const measure = (element: HTMLElement, ratio: number): DisplaySize => {
 /**
  * Measures the element the pages are drawn into, in device pixels.
  *
- * Separate from {@link useResizeObserver}, which reports CSS width only and is shared
- * with the bookshelf: a page is fitted on both axes, and it is device pixels that decide
- * whether the browser has to scale it.
+ * Separate from {@link useElementSize}, which reports CSS pixels and is shared with the
+ * bookshelf: it is device pixels that decide whether the browser has to scale a page.
  *
  * The whole area, in two-page view too, where each page gets half the width. Reporting
  * the half instead would halve the resolution of covers and landscape spreads, which
@@ -73,20 +72,28 @@ export function useDisplaySize(
       return;
     }
 
-    // The first measurement decides what the first page is rendered at, and the viewer
-    // waits for it before asking for anything, so it is not debounced. Every later one
-    // is a resize and settles like one — a scale-factor change included, since the OS
-    // resizes the window with it and the two must land as one report, not two reloads.
-    if (measured.current) {
-      update(measure(element, ratio));
-    } else {
-      measured.current = true;
-      report(measure(element, ratio));
-    }
+    const record = () => {
+      const next = measure(element, ratio);
+      // A hidden element measures zero — the reader behind the bookshelf is display: none —
+      // and that is no size to render a page at.
+      if (next.width === 0 || next.height === 0) {
+        return;
+      }
+      // The first non-zero measurement decides what the first page is rendered at, and the
+      // viewer waits for it before asking for anything, so it is not debounced. Every later
+      // one is a resize and settles like one — a scale-factor change included, since the OS
+      // resizes the window with it and the two must land as one report, not two reloads.
+      if (measured.current) {
+        update(next);
+      } else {
+        measured.current = true;
+        report(next);
+      }
+    };
 
-    const observer = new ResizeObserver(() => {
-      update(measure(element, ratio));
-    });
+    record();
+
+    const observer = new ResizeObserver(record);
     observer.observe(element);
 
     // Moving the window to a display with a different scale factor changes the device

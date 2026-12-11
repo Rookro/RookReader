@@ -1,6 +1,6 @@
 import { ListItem, ListItemIcon, ListItemText, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import NumberSpinner from "../../../../components/ui/NumberSpinner";
 
 export interface NumberSpinnerSettingItemProps {
@@ -8,13 +8,14 @@ export interface NumberSpinnerSettingItemProps {
   primaryText: string;
   secondaryText?: string;
   secondaryTextSx?: SxProps<Theme>;
-  defaultValue: number;
+  /** The stored value; the field shows it whenever it changes. */
+  value: number;
   min?: number;
   max?: number;
   step?: number;
   error?: boolean;
   helperText?: string;
-  onValueCommitted: (value: number | null) => void;
+  onValueCommitted: (value: number | null) => void | Promise<void>;
   inputSx?: SxProps<Theme>;
   unit?: string;
   sx?: SxProps<Theme>;
@@ -25,7 +26,7 @@ export default function NumberSpinnerSettingItem({
   primaryText,
   secondaryText,
   secondaryTextSx,
-  defaultValue,
+  value,
   min,
   max,
   step,
@@ -36,6 +37,15 @@ export default function NumberSpinnerSettingItem({
   unit,
   sx,
 }: NumberSpinnerSettingItemProps) {
+  const [draft, setDraft] = useState<number | null>(value);
+  const [shownValue, setShownValue] = useState(value);
+  // While this field's own saves are on their way, the store reports the older ones.
+  const [savesInFlight, setSavesInFlight] = useState(0);
+  if (savesInFlight === 0 && value !== shownValue) {
+    setShownValue(value);
+    setDraft(value);
+  }
+
   return (
     <ListItem sx={sx}>
       {icon && <ListItemIcon>{icon}</ListItemIcon>}
@@ -46,7 +56,8 @@ export default function NumberSpinnerSettingItem({
         slotProps={{ secondary: { sx: secondaryTextSx } }}
       />
       <NumberSpinner
-        defaultValue={defaultValue}
+        value={draft}
+        onValueChange={setDraft}
         min={min}
         max={max}
         step={step}
@@ -57,7 +68,14 @@ export default function NumberSpinnerSettingItem({
         size="small"
         error={error}
         helperText={helperText}
-        onValueCommitted={onValueCommitted}
+        onValueCommitted={(committed) => {
+          // A cleared field saves the default; until the store has it, show the stored value.
+          if (committed === null) setDraft(value);
+          setSavesInFlight((count) => count + 1);
+          Promise.resolve(onValueCommitted(committed)).finally(() =>
+            setSavesInFlight((count) => count - 1),
+          );
+        }}
         sx={inputSx}
       />
       {unit && (

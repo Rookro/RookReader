@@ -1,115 +1,127 @@
 import { Box, CircularProgress } from "@mui/material";
-import { createSelector } from "@reduxjs/toolkit";
-import { useEffect, useMemo, useState } from "react";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
-import type { ErrorCode } from "../../../types/Error";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { useAdjacentBookNavigation } from "../hooks/useAdjacentBookNavigation";
 import { useDisplaySize } from "../hooks/useDisplaySize";
-import { useFullSizePages } from "../hooks/useFullSizePages";
 import { useLoupe } from "../hooks/useLoupe";
+import { useMagnifiedPages } from "../hooks/useMagnifiedPages";
 import { usePageNavigation } from "../hooks/usePageNavigation";
-import { useReaderKeydown } from "../hooks/useReaderKeydown";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { useViewerController } from "../hooks/useViewerController";
+import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ViewerSettings } from "../utils/ImageUtils";
+import {
+  OBJECT_POSITION,
+  type PageSlot,
+  pageSlots,
+  SLOT_ALT,
+  type SlotRole,
+} from "../utils/pageSlots";
 import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
-import Loupe from "./Loupe";
+import Loupe, { type LensPage } from "./Loupe";
 import PageErrorMessage from "./PageErrorMessage";
 
-/** What one place on the screen shows: the page, or why the page is not there. */
-interface PageSlot {
-  /** The blob URL of the page, once it has one. */
-  url?: string;
-  /** Why the page has no image, when it failed. */
-  error?: ErrorCode;
-}
-
 /**
- * Draws one page of the reader: the image, or the reason it could not be loaded.
+ * Draws one slot of the reader: the image, or the reason it could not be loaded.
  *
- * @param page The page to draw.
- * @param alt The alt text naming the page's place on screen.
- * @param width How much of the reader the page fills.
- * @param objectPosition Which edge of its place the image is aligned to.
- * @returns The page, or null while it is still loading.
+ * @param slot The slot describing the page's place and alignment.
+ * @param imageRefs Map populated with each slot's mounted `<img>` element for the loupe.
+ * @param onImageLoad Called when the displayed `<img>` finishes loading, so the loupe can redraw.
+ * @returns The page element, or null while it is still loading.
  */
-const renderPage = (page: PageSlot, alt: string, width: string, objectPosition: string) => {
-  if (page.url) {
+const renderPage = (
+  slot: PageSlot,
+  imageRefs: Map<SlotRole, HTMLImageElement>,
+  onImageLoad: () => void,
+) => {
+  const width = `${slot.width * 100}%`;
+  if (slot.url) {
     return (
       <Box
+        key={slot.role}
         component="img"
-        src={page.url}
-        alt={alt}
-        sx={{ width, height: "100%", objectPosition, objectFit: "contain" }}
+        ref={(element: HTMLImageElement | null) => {
+          if (element) imageRefs.set(slot.role, element);
+          else imageRefs.delete(slot.role);
+        }}
+        src={slot.url}
+        alt={SLOT_ALT[slot.role]}
+        onLoad={onImageLoad}
+        sx={{
+          width,
+          height: "100%",
+          objectPosition: OBJECT_POSITION[slot.align],
+          objectFit: "contain",
+        }}
       />
     );
   }
-  if (page.error !== undefined) {
-    return <PageErrorMessage code={page.error} width={width} />;
+  if (slot.error !== undefined) {
+    return <PageErrorMessage key={slot.role} code={slot.error} width={width} />;
   }
   return null;
 };
-
-const selectComicReaderState = createSelector(
-  [(state: RootState) => state.reader, (state: RootState) => state.settings.reader],
-  (reader, readerSettings) => ({
-    history: reader.history,
-    historyIndex: reader.historyIndex,
-    entries: reader.entries,
-    index: reader.index,
-    isSpreadShifted: reader.isSpreadShifted,
-    hasPreviews: reader.hasPreviews,
-    book: reader.book,
-    readerSettings,
-  }),
-);
 
 /**
  * Component for displaying images of comics.
  */
 export default function ComicReader() {
   const dispatch = useAppDispatch();
-  const {
-    history,
-    historyIndex,
-    entries,
-    index,
-    isSpreadShifted,
-    hasPreviews,
-    book,
-    readerSettings,
-  } = useAppSelector(selectComicReaderState);
-
-  const containerPath = history[historyIndex];
+  const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  const entries = useAppSelector((state) => state.reader.entries);
+  const index = useAppSelector((state) => state.reader.index);
+  const isSpreadShifted = useAppSelector((state) => state.reader.isSpreadShifted);
+  const hasPreviews = useAppSelector((state) => state.reader.hasPreviews);
+  const book = useAppSelector((state) => state.reader.book);
+  const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
+  const showCoverAsSinglePage = useAppSelector(
+    (state) => state.settings.reader.comic.showCoverAsSinglePage,
+  );
+  const preloadPageCount = useAppSelector(
+    (state) => state.settings.reader.comic.cache.preloadPageCount,
+  );
+  const enableThumbnailPreview = useAppSelector(
+    (state) => state.settings.reader.rendering.enableThumbnailPreview,
+  );
+  const loupeZoom = useAppSelector((state) => state.settings.reader.comic.loupe.zoom);
+  const loupeRadius = useAppSelector((state) => state.settings.reader.comic.loupe.radius);
 
   const readingDirection = useReadingDirection();
 
   const settings: ViewerSettings = useMemo(
     () => ({
-      isTwoPagedView: readerSettings.comic.enableSpread,
-      isFirstPageSingleView: readerSettings.comic.showCoverAsSinglePage,
+      isTwoPagedView: enableSpread,
+      isFirstPageSingleView: showCoverAsSinglePage,
       direction: readingDirection,
-      enablePreview: readerSettings.rendering.enableThumbnailPreview,
-      preloadPageCount: readerSettings.comic.cache.preloadPageCount,
+      enablePreview: enableThumbnailPreview,
+      preloadPageCount,
     }),
     [
-      readerSettings.comic.enableSpread,
-      readerSettings.comic.showCoverAsSinglePage,
+      enableSpread,
+      showCoverAsSinglePage,
       readingDirection,
-      readerSettings.rendering.enableThumbnailPreview,
-      readerSettings.comic.cache.preloadPageCount,
+      enableThumbnailPreview,
+      preloadPageCount,
     ],
   );
 
   const { onForwardBoundary, onBackwardBoundary, pending, confirmPending, cancelPending } =
     useAdjacentBookNavigation();
 
-  const { isLoupeEnabled, loupePos, containerRef, handleMouseMove, handleMouseDown } = useLoupe(
-    readerSettings.comic.loupe.toggleKey,
-  );
+  const { isLoupeEnabled, containerRef, handleMouseMove, toggleLoupe, lens } =
+    useLoupe(containerPath);
   const displaySize = useDisplaySize(containerRef);
+  const imageRefs = useRef(new Map<SlotRole, HTMLImageElement>());
 
-  const { displayedLayout, moveForward, moveBack, isImageLoading } = useViewerController({
+  const {
+    displayedLayout,
+    reportedSize,
+    moveForward,
+    moveBack,
+    moveToFirst,
+    moveToLast,
+    isImageLoading,
+  } = useViewerController({
     containerPath,
     entries,
     index,
@@ -123,16 +135,18 @@ export default function ComicReader() {
     onBackwardBoundary,
   });
 
-  const loupeSettings = readerSettings.comic.loupe;
-
-  const displayedEntries = useMemo(() => {
-    const shown = entries[index] ? [entries[index]] : [];
-    if (displayedLayout?.isSpread && entries[index + 1]) {
-      shown.push(entries[index + 1]);
-    }
-    return shown;
-  }, [entries, index, displayedLayout?.isSpread]);
-  const fullSizeUrls = useFullSizePages(containerPath, displayedEntries, isLoupeEnabled);
+  const firstDisplayedEntry = displayedLayout?.firstImage ? displayedLayout.firstEntry : undefined;
+  const secondDisplayedEntry = displayedLayout?.secondImage
+    ? displayedLayout.secondEntry
+    : undefined;
+  const magnified = useMagnifiedPages(
+    containerPath,
+    firstDisplayedEntry,
+    secondDisplayedEntry,
+    loupeZoom,
+    reportedSize,
+    isLoupeEnabled,
+  );
 
   const [showSpinner, setShowSpinner] = useState(false);
 
@@ -148,34 +162,41 @@ export default function ComicReader() {
     };
   }, [isImageLoading]);
 
-  const { handleClicked, handleContextMenu, handleWheeled, handleKeydown } = usePageNavigation(
-    moveForward,
-    moveBack,
-    settings.direction,
+  useRegisterReaderActions(
+    {
+      nextPage: moveForward,
+      previousPage: moveBack,
+      firstPage: moveToFirst,
+      lastPage: moveToLast,
+      toggleLoupe,
+    },
+    containerRef,
   );
+  const { handleClicked, handleContextMenu, handleWheeled } = usePageNavigation();
 
-  useReaderKeydown(handleKeydown);
-
-  const spinnerOverlay = showSpinner ? (
-    <Box
-      sx={(theme) => ({
-        position: "absolute",
-        top: 0,
-        left: 0,
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1,
-        pointerEvents: "none",
-        backgroundColor:
-          theme.palette.mode === "dark" ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.5)",
-      })}
-    >
-      <CircularProgress />
-    </Box>
-  ) : null;
+  // `showSpinner` is cleared only by the effect after loading stops: still true from the
+  // last book on the render that opens the next.
+  const spinnerOverlay =
+    showSpinner && isImageLoading ? (
+      <Box
+        sx={(theme) => ({
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 1,
+          pointerEvents: "none",
+          backgroundColor:
+            theme.palette.mode === "dark" ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.5)",
+        })}
+      >
+        <CircularProgress />
+      </Box>
+    ) : null;
 
   // The same navigation in both branches: with nothing on screen — a book still opening,
   // or a page that failed — turning the page is how the reader reaches one that works.
@@ -194,64 +215,39 @@ export default function ComicReader() {
     />
   );
 
+  const slots = useMemo(
+    () => (displayedLayout ? pageSlots(displayedLayout, settings.direction) : []),
+    [displayedLayout, settings.direction],
+  );
+  const lensPages = useMemo<LensPage[]>(
+    () =>
+      slots
+        .filter((slot) => slot.url !== undefined)
+        .map((slot) => ({
+          slot,
+          displayed: () => imageRefs.current.get(slot.role),
+          magnified: slot.entry ? magnified.get(slot.entry) : undefined,
+        })),
+    [slots, magnified],
+  );
+
   const pages = () => {
     if (!displayedLayout) {
       return spinnerOverlay;
     }
 
-    const layout = displayedLayout;
-
-    /**
-     * The pages as one pane, taking each page's URL from `urlFor`.
-     *
-     * Written once and called twice: the lens shows the same pages in the same places
-     * as the reader, only at their full size, so anything the two did differently would
-     * be visible as the lens passing over a page.
-     */
-    const pane = (urlFor: (entry: string | undefined, url?: string) => string | undefined) => {
-      const firstPage: PageSlot = {
-        url: urlFor(entries[index], layout.firstImage?.url),
-        error: layout.firstError,
-      };
-      const secondPage: PageSlot = {
-        url: urlFor(entries[index + 1], layout.secondImage?.url),
-        error: layout.secondError,
-      };
-      // The pair is in reading order, the screen is not: in RTL the first page is the right one.
-      const [leftPage, rightPage] =
-        settings.direction === "ltr" ? [firstPage, secondPage] : [secondPage, firstPage];
-
-      return (
-        <Box sx={{ display: "flex", width: "100%", height: "100%" }}>
-          {spinnerOverlay}
-          {layout.isSpread ? (
-            <>
-              {renderPage(leftPage, "Left Page", "50%", "right center")}
-              {renderPage(rightPage, "Right Page", "50%", "left center")}
-            </>
-          ) : (
-            renderPage(firstPage, "Single Page", "100%", "center center")
-          )}
-        </Box>
-      );
-    };
-
     return (
       <Loupe
         isLoupeEnabled={isLoupeEnabled}
-        loupePos={loupePos}
-        containerRef={containerRef}
-        zoom={loupeSettings.zoom}
-        radius={loupeSettings.radius}
-        magnified={
-          // A page whose full-size copy has not arrived falls back to the displayed one:
-          // softer under the lens, never blank.
-          fullSizeUrls.size > 0
-            ? pane((entry, url) => (entry && fullSizeUrls.get(entry)) ?? url)
-            : undefined
-        }
+        lens={lens}
+        pages={lensPages}
+        zoom={loupeZoom}
+        radius={loupeRadius}
       >
-        {pane((_, url) => url)}
+        <Box sx={{ display: "flex", width: "100%", height: "100%" }}>
+          {spinnerOverlay}
+          {slots.map((slot) => renderPage(slot, imageRefs.current, lens.drawNow))}
+        </Box>
       </Loupe>
     );
   };
@@ -267,7 +263,6 @@ export default function ComicReader() {
         tabIndex={0}
         {...navigationHandlers}
         onMouseMove={handleMouseMove}
-        onMouseDown={handleMouseDown}
         ref={containerRef}
         data-testid="comic-reader-area"
         sx={{

@@ -13,7 +13,7 @@ describe("RookReader E2E Tests - Reading Feature", () => {
     await bookshelf.waitForDisplayed();
     await expect(bookshelf).toBeDisplayed();
 
-    const returnToReaderButton = $('button[aria-label="book-reader"]');
+    const returnToReaderButton = $('[data-testid="return-to-reader"]');
     await returnToReaderButton.waitForDisplayed();
     await expect(returnToReaderButton).toBeDisplayed();
     await returnToReaderButton.waitForClickable();

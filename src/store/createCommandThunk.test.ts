@@ -1,5 +1,6 @@
 import { error } from "@tauri-apps/plugin-log";
 import { describe, expect, it, vi } from "vitest";
+import { idleThunkExtra } from "../test/utils";
 import { CommandError, ErrorCode } from "../types/Error";
 import { createCommandThunk } from "./createCommandThunk";
 
@@ -19,7 +20,7 @@ describe("createCommandThunk", () => {
       async (n: number) => n * 2,
       () => "Failed.",
     );
-    const action = await double(3)(vi.fn(), vi.fn(), undefined);
+    const action = await double(3)(vi.fn(), vi.fn(), idleThunkExtra);
     expect(double.fulfilled.match(action)).toBe(true);
     expect(action.payload).toBe(6);
   });
@@ -32,7 +33,7 @@ describe("createCommandThunk", () => {
       },
       (id) => `Failed to load(id: ${id}).`,
     );
-    const action = await load(7)(vi.fn(), vi.fn(), undefined);
+    const action = await load(7)(vi.fn(), vi.fn(), idleThunkExtra);
     expect(load.rejected.match(action)).toBe(true);
     // Strict: a payload without details has no `details: undefined` key.
     expect(action.payload).toStrictEqual({
@@ -52,7 +53,7 @@ describe("createCommandThunk", () => {
       () => "Failed.",
       isSuperseded,
     );
-    const action = await load(7)(vi.fn(), vi.fn(), undefined);
+    const action = await load(7)(vi.fn(), vi.fn(), idleThunkExtra);
     expect(load.rejected.match(action)).toBe(true);
     expect(action.payload).toStrictEqual({
       code: ErrorCode.io,

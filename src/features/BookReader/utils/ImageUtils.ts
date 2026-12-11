@@ -1,5 +1,4 @@
-import { debug } from "@tauri-apps/plugin-log";
-import { getImage, getImageFull, getImagePreview } from "../../../bindings/binaryApi";
+import { getImage, getImageMagnified, getImagePreview } from "../../../bindings/binaryApi";
 import type { ErrorCode } from "../../../types/Error";
 import { Image } from "../../../types/Image";
 
@@ -17,6 +16,12 @@ export class ImageCacheItem {
     /** URL of the image. */
     public fullUrl?: string,
   ) {}
+
+  /**
+   * The decoded element for the URL the item displays now; it keeps the decoded bitmap
+   * alive until the page is shown.
+   */
+  decoded?: HTMLImageElement;
 
   /**
    * Returns the full URL if available, otherwise the preview URL.
@@ -38,6 +43,7 @@ export const revokeCacheItemUrls = (item: ImageCacheItem) => {
   if (item.fullUrl) {
     URL.revokeObjectURL(item.fullUrl);
   }
+  item.decoded = undefined;
 };
 
 /**
@@ -46,8 +52,12 @@ export const revokeCacheItemUrls = (item: ImageCacheItem) => {
 export interface ViewLayout {
   /** First image in the layout. */
   firstImage?: ImageCacheItem;
+  /** Entry name of the first page in the layout. */
+  firstEntry?: string;
   /** Second image in the layout. */
   secondImage?: ImageCacheItem;
+  /** Entry name of the second page in the layout, for a spread. */
+  secondEntry?: string;
   /**
    * Why the first page has no image, when it failed. Carried in the layout so the reader
    * sees the reason in that page's own place, which is what says *which* page failed.
@@ -91,6 +101,7 @@ export interface ViewerSettings {
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns The fetched image, or undefined when there was nothing to ask for.
  * @throws {CommandError} When the backend could not produce the image. Swallowing it here
  *   is what left the viewer on the previous page with nothing to say about this one.
@@ -98,33 +109,36 @@ export interface ViewerSettings {
 export const fetchImageBlob = async (
   containerPath: string,
   entryName: string,
+  generation: number,
 ): Promise<Image | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImage(containerPath, entryName);
+  const response = await getImage(containerPath, entryName, generation);
   return new Image(response);
 };
 
 /**
- * Fetches a page at its full size, for the loupe.
+ * Fetches a page fitted to the reader's viewport times `zoom`, for the loupe.
  *
  * The pair of {@link fetchImageBlob}: that one asks for the page fitted to the reader's
- * viewport, this one for the page whole.
+ * viewport, this one for the same box scaled by `zoom`.
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param zoom The loupe's magnification factor.
  * @returns The fetched image, or undefined when there was nothing to ask for.
  * @throws {CommandError} When the backend could not produce the image.
  */
-export const fetchImageFullBlob = async (
+export const fetchImageMagnifiedBlob = async (
   containerPath: string,
   entryName: string,
+  zoom: number,
 ): Promise<Image | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImageFull(containerPath, entryName);
+  const response = await getImageMagnified(containerPath, entryName, zoom);
   return new Image(response);
 };
 
@@ -137,6 +151,7 @@ export const fetchImageFullBlob = async (
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns The fetched image, null if the backend produced no preview, or undefined when
  *   there was nothing to ask for.
  * @throws {CommandError} When the request itself failed.
@@ -144,13 +159,13 @@ export const fetchImageFullBlob = async (
 export const fetchImagePreviewBlob = async (
   containerPath: string,
   entryName: string,
+  generation: number,
 ): Promise<Image | null | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImagePreview(containerPath, entryName);
+  const response = await getImagePreview(containerPath, entryName, generation);
   if (response.byteLength === 0) {
-    debug(`Skip preview image for ${entryName}`);
     return null;
   }
   return new Image(response);
@@ -189,10 +204,15 @@ export const createImageCacheItem = (image: Image, isPreview: boolean): ImageCac
  * Builds a single-page (non-spread) layout for an already-loaded first image.
  *
  * @param firstImage The cached first image to display alone.
+ * @param firstEntry The entry name of the first page.
  * @returns A single-page ViewLayout that advances by one index.
  */
-export const buildSinglePageLayout = (firstImage: ImageCacheItem): ViewLayout => ({
+export const buildSinglePageLayout = (
+  firstImage: ImageCacheItem,
+  firstEntry: string,
+): ViewLayout => ({
   firstImage,
+  firstEntry,
   isSpread: false,
   nextIndexIncrement: 1,
 });
@@ -228,19 +248,27 @@ export const buildUnitLayout = (
 ): ViewLayout | null => {
   // An image beats a reason: a page that came out of its preview is on screen, whatever
   // became of the request for the full one.
-  const firstImage = cache.get(entries[currentIndex]);
-  const firstError = firstImage ? undefined : failures.get(entries[currentIndex]);
+  const firstEntry = entries[currentIndex];
+  const firstImage = cache.get(firstEntry);
+  const firstError = firstImage ? undefined : failures.get(firstEntry);
 
   if (!firstImage && firstError === undefined) {
     return null;
   }
 
   if (!unit.isSpread) {
-    return { firstImage, firstError, isSpread: false, nextIndexIncrement: unit.nextIndexIncrement };
+    return {
+      firstImage,
+      firstEntry,
+      firstError,
+      isSpread: false,
+      nextIndexIncrement: unit.nextIndexIncrement,
+    };
   }
 
-  const secondImage = cache.get(entries[currentIndex + 1]);
-  const secondError = secondImage ? undefined : failures.get(entries[currentIndex + 1]);
+  const secondEntry = entries[currentIndex + 1];
+  const secondImage = cache.get(secondEntry);
+  const secondError = secondImage ? undefined : failures.get(secondEntry);
 
   if (!secondImage && secondError === undefined) {
     return null;
@@ -248,7 +276,9 @@ export const buildUnitLayout = (
 
   return {
     firstImage,
+    firstEntry,
     secondImage,
+    secondEntry,
     firstError,
     secondError,
     isSpread: true,
@@ -310,13 +340,13 @@ export const detectCoverPresence = (landscape: boolean[]): boolean | null => {
  * and at every even page, which is what makes two facing pages share a screen.
  *
  * @param landscape Whether each page is wider than it is tall, in entry order.
- * @param settings The viewer settings.
+ * @param settings The settings that decide the pairing.
  * @param hasCover Whether the archive's first image is the book's front cover.
  * @returns The chain covering every index from 0 to the last page.
  */
 export const buildUnitChain = (
   landscape: boolean[],
-  settings: ViewerSettings,
+  settings: Pick<ViewerSettings, "isTwoPagedView">,
   hasCover: boolean,
 ): UnitChain => {
   const units = new Map<number, UnitDecision>();

@@ -1,23 +1,22 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
 import ArrowForward from "@mui/icons-material/ArrowForward";
-import Bookmark from "@mui/icons-material/Bookmark";
-import BookmarkBorder from "@mui/icons-material/BookmarkBorder";
 import LocalLibrary from "@mui/icons-material/LocalLibrary";
 import LooksOne from "@mui/icons-material/LooksOne";
 import LooksTwo from "@mui/icons-material/LooksTwo";
 import Settings from "@mui/icons-material/Settings";
 import ViewColumn from "@mui/icons-material/ViewColumn";
-import { Box, IconButton, OutlinedInput, Toolbar, Tooltip } from "@mui/material";
+import { Box, IconButton, OutlinedInput, Toolbar } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
 import type React from "react";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import ReadingDirectionIcon from "../../../components/ui/ReadingDirectionIcon";
+import Tooltip from "../../../components/ui/Tooltip";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
-import { addBookmark, removeBookmark } from "../bookmarkSlice";
+import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import {
   goBackBookHistory,
@@ -26,48 +25,34 @@ import {
   toggleReadingDirection,
   toggleSpreadShift,
 } from "../slice";
+import BookmarkToggleButton from "./BookmarkToggleButton";
 
 /**
  * Toolbar of the reader: back/forward, path input, and view controls.
  */
 export default function ReaderToolbar() {
   const { t } = useTranslation();
-  const readerSettings = useAppSelector((state) => state.settings.reader);
-  const history = useAppSelector((state) => state.reader.history);
-  const historyIndex = useAppSelector((state) => state.reader.historyIndex);
-  const book = useAppSelector((state) => state.reader.book);
-  const index = useAppSelector((state) => state.reader.index);
-  const cfi = useAppSelector((state) => state.reader.cfi);
+  const toggleShelf = useShortcutHint({ scope: "global", command: "toggleReaderBookshelf" });
+  const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
+  const historyBack = useShortcutHint({ scope: "reader", command: "historyBack" });
+  const historyForward = useShortcutHint({ scope: "reader", command: "historyForward" });
+  const toggleSpread = useShortcutHint({ scope: "reader", command: "toggleSpread" });
+  const shiftSpread = useShortcutHint({ scope: "reader", command: "shiftSpread" });
+  const toggleDirection = useShortcutHint({ scope: "reader", command: "toggleDirection" });
+  const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
+  const currentPath = useAppSelector(
+    (state) => state.reader.history[state.reader.historyIndex] ?? "",
+  );
+  const canGoBack = useAppSelector((state) => state.reader.historyIndex > 0);
+  const canGoForward = useAppSelector(
+    (state) => state.reader.history.length - state.reader.historyIndex > 1,
+  );
   const isNovel = useAppSelector((state) => state.reader.isNovel);
-  const entries = useAppSelector((state) => state.reader.entries);
   const isSpreadShifted = useAppSelector((state) => state.reader.isSpreadShifted);
-  const bookmarks = useAppSelector((state) => state.bookmark.bookmarks);
-  const bookmarksBookId = useAppSelector((state) => state.bookmark.bookId);
-  const bookmarkStatus = useAppSelector((state) => state.bookmark.status);
   const dispatch = useAppDispatch();
-
-  const currentPath = history[historyIndex] ?? "";
 
   // A novel reports its own direction and cannot be switched; comics follow the setting.
   const isRtl = useReadingDirection() === "rtl";
-
-  // Acting on a list that belongs to another book, or has not loaded, would remove the
-  // wrong book's bookmark or add a duplicate.
-  const isBookmarkListReady =
-    book !== null && bookmarksBookId === book.id && bookmarkStatus === "succeeded";
-
-  // A novel position is identified by its CFI, a comic position by its page index.
-  const currentBookmark = useMemo(
-    () =>
-      isBookmarkListReady
-        ? bookmarks.find((bookmark) =>
-            isNovel
-              ? cfi !== null && bookmark.cfi === cfi
-              : bookmark.cfi === null && bookmark.pageIndex === index,
-          )
-        : undefined,
-    [isBookmarkListReady, bookmarks, isNovel, cfi, index],
-  );
 
   const formAction = useCallback(
     (formData: FormData) => {
@@ -89,11 +74,11 @@ export default function ReaderToolbar() {
       dispatch(
         updateSettings({
           key: "reader",
-          value: { comic: { enableSpread: !readerSettings.comic.enableSpread } },
+          value: { comic: { enableSpread: !enableSpread } },
         }),
       );
     },
-    [dispatch, readerSettings.comic.enableSpread],
+    [dispatch, enableSpread],
   );
 
   const handleShiftSpreadClicked = useCallback(() => {
@@ -108,8 +93,9 @@ export default function ReaderToolbar() {
   );
 
   const handleLibraryClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      dispatch(setActiveView("bookshelf"));
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      // A button pressed with Enter or Space clicks with detail 0.
+      dispatch(setActiveView("bookshelf", e.detail === 0));
     },
     [dispatch],
   );
@@ -128,35 +114,10 @@ export default function ReaderToolbar() {
     [dispatch],
   );
 
-  const handleToggleBookmarkClicked = useCallback(
-    (_e: React.MouseEvent<HTMLButtonElement>) => {
-      if (!book) {
-        return;
-      }
-      if (currentBookmark) {
-        dispatch(removeBookmark(currentBookmark.id));
-        return;
-      }
-      // Name the bookmark after the novel's section label when there is one, so the
-      // list reads as a table of contents; otherwise fall back to the page number.
-      const pageName = t("book-reader.bookmark.default-page-name", { page: index + 1 });
-      const name = isNovel ? (entries[index] ?? pageName) : pageName;
-      dispatch(
-        addBookmark({
-          bookId: book.id,
-          name,
-          pageIndex: index,
-          cfi: isNovel ? (cfi ?? null) : null,
-        }),
-      );
-    },
-    [dispatch, book, currentBookmark, isNovel, entries, index, cfi, t],
-  );
-
   const handleSettingsClicked = useCallback(
-    async (_e: React.MouseEvent<HTMLButtonElement>) => {
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("handleSettingsClicked");
-      await openSettingsWindow(t("common.settings"));
+      await openSettingsWindow(t("common.settings"), e.detail === 0);
     },
     [t],
   );
@@ -165,26 +126,40 @@ export default function ReaderToolbar() {
     e.stopPropagation();
   }, []);
 
+  const shiftSpreadLabel = isSpreadShifted
+    ? t("book-reader.reset-spread")
+    : t("book-reader.shift-spread");
+
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
-      <Tooltip title={t("book-reader.move-to-bookshelf")}>
-        <IconButton onClick={handleLibraryClicked} aria-label="library">
+      <Tooltip title={toggleShelf.tooltip(t("book-reader.move-to-bookshelf"))}>
+        <IconButton
+          onClick={handleLibraryClicked}
+          aria-label="library"
+          aria-keyshortcuts={toggleShelf.aria}
+        >
           <LocalLibrary />
         </IconButton>
       </Tooltip>
-      <Tooltip title={t("common.back")}>
+      <Tooltip title={historyBack.tooltip(t("common.back"))} describeChild>
         <span>
-          <IconButton onClick={handleBackClicked} disabled={historyIndex <= 0} aria-label="back">
+          <IconButton
+            onClick={handleBackClicked}
+            disabled={!canGoBack}
+            aria-label="back"
+            aria-keyshortcuts={canGoBack ? historyBack.aria : undefined}
+          >
             <ArrowBack />
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={t("common.forward")}>
+      <Tooltip title={historyForward.tooltip(t("common.forward"))} describeChild>
         <span>
           <IconButton
             onClick={handleForwardClicked}
-            disabled={history.length - historyIndex <= 1}
+            disabled={!canGoForward}
             aria-label="forward"
+            aria-keyshortcuts={canGoForward ? historyForward.aria : undefined}
           >
             <ArrowForward />
           </IconButton>
@@ -209,33 +184,34 @@ export default function ReaderToolbar() {
           }}
         />
       </Box>
+      <BookmarkToggleButton />
+      {/* The spread and direction keys do nothing in a novel, so its buttons show none. */}
       <Tooltip
-        title={currentBookmark ? t("book-reader.remove-bookmark") : t("book-reader.add-bookmark")}
+        title={
+          isNovel
+            ? t("book-reader.toggle-spread")
+            : toggleSpread.tooltip(t("book-reader.toggle-spread"))
+        }
       >
-        <span>
-          <IconButton
-            onClick={handleToggleBookmarkClicked}
-            disabled={!isBookmarkListReady}
-            aria-label="toggle-bookmark"
-          >
-            {currentBookmark ? <Bookmark /> : <BookmarkBorder />}
-          </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title={t("book-reader.toggle-spread")}>
-        <IconButton onClick={handleSwitchTwoPagedClicked} aria-label="toggle-two-paged">
-          {readerSettings.comic.enableSpread ? <LooksTwo /> : <LooksOne />}
+        <IconButton
+          onClick={handleSwitchTwoPagedClicked}
+          aria-label="toggle-two-paged"
+          aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
+        >
+          {enableSpread ? <LooksTwo /> : <LooksOne />}
         </IconButton>
       </Tooltip>
       <Tooltip
-        title={isSpreadShifted ? t("book-reader.reset-spread") : t("book-reader.shift-spread")}
+        title={isNovel ? shiftSpreadLabel : shiftSpread.tooltip(shiftSpreadLabel)}
+        describeChild
       >
         <span>
           <IconButton
             onClick={handleShiftSpreadClicked}
-            disabled={!readerSettings.comic.enableSpread}
+            disabled={!enableSpread}
             color={isSpreadShifted ? "primary" : "default"}
             aria-label="shift-spread"
+            aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}
           >
             <ViewColumn />
           </IconButton>
@@ -245,23 +221,29 @@ export default function ReaderToolbar() {
         title={
           isNovel
             ? t("book-reader.direction-auto")
-            : isRtl
-              ? t("book-reader.switch-to-ltr")
-              : t("book-reader.switch-to-rtl")
+            : toggleDirection.tooltip(
+                isRtl ? t("book-reader.switch-to-ltr") : t("book-reader.switch-to-rtl"),
+              )
         }
+        describeChild
       >
         <span>
           <IconButton
             onClick={handleSwitchDirectionClicked}
             disabled={isNovel}
             aria-label="toggle-direction"
+            aria-keyshortcuts={isNovel ? undefined : toggleDirection.aria}
           >
             <ReadingDirectionIcon direction={isRtl ? "rtl" : "ltr"} />
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={t("common.settings")}>
-        <IconButton onClick={handleSettingsClicked} aria-label="settings">
+      <Tooltip title={openSettings.tooltip(t("common.settings"))}>
+        <IconButton
+          onClick={handleSettingsClicked}
+          aria-label="settings"
+          aria-keyshortcuts={openSettings.aria}
+        >
           <Settings />
         </IconButton>
       </Tooltip>

@@ -19,7 +19,10 @@ vi.mock("../tagSlice", async () => {
   const actual = await vi.importActual("../tagSlice");
   return {
     ...actual,
-    setSelectedTag: vi.fn((id) => ({ type: "setSelectedTag", payload: id })),
+    setSelectedTag: Object.assign(
+      vi.fn((id) => ({ type: "setSelectedTag", payload: id })),
+      { type: "setSelectedTag" },
+    ),
     removeTag: vi.fn((id) => ({ type: "removeTag", payload: id })),
   };
 });
@@ -28,7 +31,14 @@ vi.mock("../../MainView/slice", async () => {
   const actual = await vi.importActual("../../MainView/slice");
   return {
     ...actual,
-    setActiveView: vi.fn((view) => ({ type: "setActiveView", payload: view })),
+    setActiveView: Object.assign(
+      vi.fn((view, byKeyboard = false) => ({
+        type: "setActiveView",
+        payload: view,
+        meta: { byKeyboard },
+      })),
+      { type: "setActiveView" },
+    ),
   };
 });
 
@@ -96,9 +106,41 @@ describe("MenuList", () => {
   // Verify that setActiveView action is called correctly when return to reader is clicked
   it("should call setActiveView when return to reader is clicked", async () => {
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
-    const backButton = screen.getByRole("button", { name: "book-reader" });
+    const backButton = screen.getByRole("button", { name: "Return to reader" });
     await user.click(backButton);
-    expect(setActiveView).toHaveBeenCalledWith("reader");
+    expect(setActiveView).toHaveBeenCalledWith("reader", false);
+  });
+
+  it("names the return button without the key and announces L as its shortcut", () => {
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+    const backButton = screen.getByRole("button", { name: "Return to reader" });
+    expect(backButton).toHaveAttribute("aria-keyshortcuts", "L");
+    expect(backButton).toHaveAttribute("data-testid", "return-to-reader");
+  });
+
+  it("return-to-reader in MenuList follows toggleReaderBookshelf", async () => {
+    const bound = structuredClone(preloadedState);
+    bound.settings.shortcuts.global = { toggleReaderBookshelf: ["K"] };
+    const first = renderWithProviders(<MenuList {...defaultProps} />, { preloadedState: bound });
+    const button = screen.getByRole("button", { name: "Return to reader" });
+    expect(button).toHaveAttribute("aria-keyshortcuts", "K");
+    await user.hover(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Return to reader (K)");
+    first.unmount();
+
+    const unbound = structuredClone(preloadedState);
+    unbound.settings.shortcuts.global = { toggleReaderBookshelf: [] };
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState: unbound });
+    const unboundButton = screen.getByRole("button", { name: "Return to reader" });
+    expect(unboundButton).not.toHaveAttribute("aria-keyshortcuts");
+    await user.hover(unboundButton);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Return to reader$/);
+  });
+
+  it("names the + buttons after what they create", () => {
+    renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+    expect(screen.getByRole("button", { name: "New collection" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New tag" })).toBeInTheDocument();
   });
 
   // Verify that context menu is shown for collection and delete operation is handled correctly

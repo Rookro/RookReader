@@ -1,19 +1,24 @@
 import Bookmarks from "@mui/icons-material/Bookmarks";
 import Folder from "@mui/icons-material/Folder";
 import History from "@mui/icons-material/History";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import PhotoLibrary from "@mui/icons-material/PhotoLibrary";
 import { Box, CircularProgress, Stack, type SxProps, type Theme } from "@mui/material";
-import { createSelector } from "@reduxjs/toolkit";
 import { Allotment } from "allotment";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useDragDropEvent } from "../../../hooks/useDragDropEvent";
+import DropOverlay from "../../../components/ui/DropOverlay";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { useViewShown } from "../../../hooks/useViewShown";
+import { useWindowDrop } from "../../../hooks/useWindowDrop";
+import { useAppDispatch, useAppSelector } from "../../../store/store";
 import SidePanels from "../../SidePane/components/SidePanels";
 import SideTabs from "../../SidePane/components/SideTabs";
+import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
 import type { SideTab } from "../../SidePane/types";
 import { useBookmarkSync } from "../hooks/useBookmarkSync";
+import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
+import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { openBook, restoreLastBook } from "../slice";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import BookmarkViewer from "./BookmarkViewer/BookmarkViewer";
@@ -23,26 +28,8 @@ import FileNavigator from "./FileNavigator/FileNavigator";
 import HistoryViewer from "./HistoryViewer/HistoryViewer";
 import ImageEntriesViewer from "./ImageEntriesViewer/ImageEntriesViewer";
 import NovelReader from "./NovelReader";
+import ReaderEmptyState from "./ReaderEmptyState";
 import ReaderToolbar from "./ReaderToolbar";
-
-const selectBookReaderState = createSelector(
-  [
-    (state: RootState) => state.view.activeView,
-    (state: RootState) => state.settings.layout.sidePane,
-    (state: RootState) => state.reader,
-    (state: RootState) => state.settings.history,
-  ],
-  (activeView, sidePane, reader, historySettings) => ({
-    activeView,
-    isHidden: sidePane.isHidden,
-    tabIndex: sidePane.tabIndex,
-    history: reader.history,
-    historyIndex: reader.historyIndex,
-    isNovel: reader.isNovel,
-    isLoading: reader.isLoading,
-    historySettings,
-  }),
-);
 
 /**
  * Props for the BookReader component
@@ -58,16 +45,17 @@ export interface BookReaderProps {
 export default function BookReader({ sx }: BookReaderProps) {
   const { t } = useTranslation();
   useBookmarkSync();
-  const {
-    activeView,
-    isHidden,
-    tabIndex,
-    history,
-    historyIndex,
-    isNovel,
-    isLoading,
-    historySettings,
-  } = useAppSelector(selectBookReaderState);
+  useFileNavigatorWatcher();
+  const isReaderShown = useViewShown();
+  const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
+  const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
+  const hasOpenBook = useAppSelector((state) => state.reader.historyIndex !== -1);
+  const isNovel = useAppSelector((state) => state.reader.isNovel);
+  const isLoading = useAppSelector((state) => state.reader.isLoading);
+  const recordReadingHistory = useAppSelector(
+    (state) => state.settings.history.recordReadingHistory,
+  );
   const dispatch = useAppDispatch();
 
   const { paneSizes, setPaneSizes } = usePaneSizes("book-reader-left-pane-sizes");
@@ -85,15 +73,13 @@ export default function BookReader({ sx }: BookReaderProps) {
 
   const handleDropped = useCallback(
     (paths: string[]) => {
-      if (activeView === "reader") {
-        if (paths && paths.length > 0) {
-          dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
-        }
+      if (paths && paths.length > 0) {
+        dispatch(openBook({ path: paths[0], origin: { kind: "dragDrop" } }));
       }
     },
-    [activeView, dispatch],
+    [dispatch],
   );
-  useDragDropEvent({ onDrop: handleDropped });
+  const isDragging = useWindowDrop(handleDropped, isReaderShown);
 
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.
@@ -111,7 +97,7 @@ export default function BookReader({ sx }: BookReaderProps) {
       },
     ];
 
-    if (historySettings.recordReadingHistory) {
+    if (recordReadingHistory) {
       tabs.push({
         label: t("book-reader.history-viewer.title"),
         icon: <History />,
@@ -126,66 +112,82 @@ export default function BookReader({ sx }: BookReaderProps) {
       panel: <BookmarkViewer />,
     });
     return tabs;
-  }, [historySettings.recordReadingHistory, t]);
+  }, [recordReadingHistory, t]);
 
+  // Blank while the last book is looked up, so the guidance does not flash before it opens.
+  const [isRestoring, setIsRestoring] = useState(true);
   useEffect(() => {
-    dispatch(restoreLastBook());
+    dispatch(restoreLastBook()).finally(() => setIsRestoring(false));
   }, [dispatch]);
 
-  const containerPath = history[historyIndex];
-
   return (
-    <Stack
-      direction="column"
-      sx={{ width: "100%", height: "100%", ...sx }}
-      data-testid="book-reader"
-    >
-      <ReaderToolbar />
-      <Stack direction="row" sx={{ width: "100%", height: "100%" }}>
-        <SideTabs tabs={tabs} index={tabIndex} isHidden={isHidden} />
-        <Box sx={{ flex: 1 }}>
-          <Allotment
-            defaultSizes={paneSizes}
-            proportionalLayout={false}
-            onChange={handlePaneSizeChanged}
-          >
-            <Allotment.Pane preferredSize={320} minSize={210} visible={!isHidden}>
-              <SidePanels tabs={tabs} index={tabIndex} />
-            </Allotment.Pane>
-            <Allotment.Pane>
-              <Box
-                sx={{
-                  width: "100%",
-                  height: "100%",
-                  backgroundColor: (theme) => theme.palette.background.default,
-                }}
+    <SidePaneFocusProvider tabCount={tabs.length}>
+      <ReaderInputProvider>
+        <Stack
+          direction="column"
+          sx={{ width: "100%", height: "100%", ...sx }}
+          data-testid="book-reader"
+        >
+          <ReaderToolbar />
+          <Stack direction="row" sx={{ width: "100%", height: "100%" }}>
+            <SideTabs tabs={tabs} index={tabIndex} isHidden={isHidden} />
+            <Box sx={{ flex: 1 }}>
+              <Allotment
+                defaultSizes={paneSizes}
+                proportionalLayout={false}
+                onChange={handlePaneSizeChanged}
               >
-                {isLoading ? (
-                  // Continues a wheel gesture while the book loads, so the rest of a spin
-                  // does not turn pages in the new book.
+                <Allotment.Pane preferredSize={320} minSize={210} visible={!isHidden}>
+                  <SidePanels tabs={tabs} index={tabIndex} isHidden={isHidden} />
+                </Allotment.Pane>
+                <Allotment.Pane>
                   <Box
-                    onWheel={holdWheelGesture}
                     sx={{
+                      position: "relative",
                       width: "100%",
                       height: "100%",
-                      display: "flex",
-                      justifyContent: "center",
-                      alignItems: "center",
+                      backgroundColor: (theme) => theme.palette.background.default,
                     }}
                   >
-                    <CircularProgress />
+                    {/* The comic viewer stays mounted underneath, so the next book needs no
+                        new measurement. A novel is not kept: it would start reading the
+                        incoming file. */}
+                    {isNovel ? (
+                      !isLoading && <NovelReader filePath={containerPath} />
+                    ) : (
+                      <ComicReader />
+                    )}
+                    {isLoading && (
+                      // Continues a wheel gesture while the book loads, so the rest of a spin
+                      // does not turn pages in the new book.
+                      <Box
+                        onWheel={holdWheelGesture}
+                        sx={{
+                          position: "absolute",
+                          inset: 0,
+                          zIndex: 2,
+                          display: "flex",
+                          justifyContent: "center",
+                          alignItems: "center",
+                        }}
+                      >
+                        <CircularProgress />
+                      </Box>
+                    )}
+                    {!hasOpenBook && !isRestoring && <ReaderEmptyState />}
+                    <DropOverlay
+                      open={isDragging}
+                      message={t("book-reader.drop-to-open")}
+                      icon={MenuBookOutlined}
+                    />
                   </Box>
-                ) : isNovel ? (
-                  <NovelReader filePath={containerPath} />
-                ) : (
-                  <ComicReader />
-                )}
-              </Box>
-            </Allotment.Pane>
-          </Allotment>
-        </Box>
-      </Stack>
-      <ControlSlider />
-    </Stack>
+                </Allotment.Pane>
+              </Allotment>
+            </Box>
+          </Stack>
+          <ControlSlider />
+        </Stack>
+      </ReaderInputProvider>
+    </SidePaneFocusProvider>
   );
 }

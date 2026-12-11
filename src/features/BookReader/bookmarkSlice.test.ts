@@ -1,16 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { Bookmark } from "../../domain/entities";
-import { createMockBookmark } from "../../test/factories";
-import { type AppStore, createTestStore } from "../../test/utils";
+import { createMockBookmark, createMockBookWithState } from "../../test/factories";
+import {
+  type AppStore,
+  createBasePreloadedState,
+  createTestStore,
+  type RootState,
+} from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
 import bookmarkReducer, {
   addBookmark,
   clearBookmarks,
   fetchBookmarks,
   removeBookmark,
+  selectCurrentBookmark,
+  selectIsBookmarkListReady,
+  toggleCurrentBookmark,
   updateBookmarkName,
 } from "./bookmarkSlice";
+import { setImageIndex } from "./slice";
 
 describe("BookmarkReducer", () => {
   let store: AppStore;
@@ -265,5 +274,105 @@ describe("BookmarkReducer", () => {
         { context: "bookmark", code: ErrorCode.other },
       ]);
     });
+  });
+});
+
+/** Book 42 open at `index`, with `bookmarks` loaded for it. */
+const openAt = (
+  index: number,
+  bookmarks: Bookmark[],
+  reader: Partial<RootState["reader"]> = {},
+): RootState => {
+  const state = createBasePreloadedState();
+  state.reader.book = createMockBookWithState({ id: 42 });
+  state.reader.index = index;
+  Object.assign(state.reader, reader);
+  state.bookmark = { bookId: 42, bookmarks, status: "succeeded" };
+  return state;
+};
+
+describe("bookmark selectors", () => {
+  it("finds a comic bookmark by page index", () => {
+    const state = openAt(3, [createMockBookmark({ id: 1, pageIndex: 3, cfi: null })]);
+    expect(selectCurrentBookmark(state)?.id).toBe(1);
+  });
+
+  it("does not take a novel bookmark on the same page for a comic one", () => {
+    const state = openAt(3, [createMockBookmark({ id: 1, pageIndex: 3, cfi: "epubcfi(/6/2)" })]);
+    expect(selectCurrentBookmark(state)).toBeUndefined();
+  });
+
+  it("finds a novel bookmark by CFI", () => {
+    const bookmarks = [createMockBookmark({ id: 2, pageIndex: 0, cfi: "x" })];
+    expect(selectCurrentBookmark(openAt(0, bookmarks, { isNovel: true, cfi: "x" }))?.id).toBe(2);
+    expect(
+      selectCurrentBookmark(openAt(0, bookmarks, { isNovel: true, cfi: "y" })),
+    ).toBeUndefined();
+  });
+
+  it("is not ready with another book's list", () => {
+    const state = openAt(3, [createMockBookmark({ id: 1, bookId: 7, pageIndex: 3, cfi: null })]);
+    state.bookmark.bookId = 7;
+    expect(selectIsBookmarkListReady(state)).toBe(false);
+    expect(selectCurrentBookmark(state)).toBeUndefined();
+  });
+
+  it.each(["loading", "failed"] as const)("is not ready while the list is %s", (status) => {
+    const state = openAt(3, []);
+    state.bookmark.status = status;
+    expect(selectIsBookmarkListReady(state)).toBe(false);
+  });
+});
+
+describe("toggleCurrentBookmark", () => {
+  const formatPageName = (page: number) => `Page ${page}`;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("adds a comic bookmark named after the page", () => {
+    const store = createTestStore(openAt(3, []));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 4", 3, null);
+  });
+
+  it("adds a novel bookmark named after the section", () => {
+    const store = createTestStore(
+      openAt(1, [], { isNovel: true, cfi: "c", entries: ["Ch1", "Ch2"] }),
+    );
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledWith(42, "Ch2", 1, "c");
+  });
+
+  it("falls back to the page name for a novel section without a label", () => {
+    const store = createTestStore(openAt(1, [], { isNovel: true, cfi: "c", entries: [] }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 2", 1, "c");
+  });
+
+  it("removes the bookmark at the current position", () => {
+    const store = createTestStore(
+      openAt(3, [createMockBookmark({ id: 9, pageIndex: 3, cfi: null })]),
+    );
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.deleteBookmark).toHaveBeenCalledWith(9);
+    expect(api.createBookmark).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while the list is not ready", () => {
+    const state = openAt(3, []);
+    state.bookmark.status = "loading";
+    const store = createTestStore(state);
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).not.toHaveBeenCalled();
+    expect(api.deleteBookmark).not.toHaveBeenCalled();
+  });
+
+  it("acts on the position at the time it runs", () => {
+    const store = createTestStore(openAt(3, []));
+    store.dispatch(setImageIndex(6));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 7", 6, null);
   });
 });

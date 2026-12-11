@@ -1,3 +1,5 @@
+use image::DynamicImage;
+
 use crate::{
     error::{Error, Result},
     image::types::{read_dimensions, ImageDimensions},
@@ -96,18 +98,29 @@ pub trait Container: Send + Sync + 'static {
     fn open_reader(&self) -> Result<Box<dyn PageReader>>;
 }
 
+/// A page, or a stand-in for one, as a reader hands it over.
+#[derive(Debug, PartialEq)]
+pub enum PageData {
+    /// The page's bytes, exactly as the format stores them.
+    Encoded(Vec<u8>),
+    /// Pixels a format rendered itself (PDF), so they need no decode.
+    Decoded(DynamicImage),
+}
+
 /// Reads the pages of one container. Owned by exactly one thread for its whole life.
 ///
 /// A reader may hold non-`Send` state and may keep a cursor between calls, because
 /// nothing else can reach it. Requests within one priority class arrive in ascending
 /// entry order, so a sequential format only ever has to move its cursor forward.
 ///
-/// Every method yields *encoded* bytes, exactly as the format stores or renders them.
+/// Every method yields *encoded* bytes, exactly as the format stores or renders them,
+/// except that a format which renders its pages (PDF) may hand a page or a stand-in for
+/// one back as the rendered pixels, [`PageData::Decoded`].
 /// Decoding and resizing belong to the caller, so a reader never has to know what the
 /// image will be used for.
 #[cfg_attr(test, automock)]
 pub trait PageReader {
-    /// Reads one page's encoded bytes.
+    /// Reads one page.
     ///
     /// # Arguments
     ///
@@ -115,12 +128,12 @@ pub trait PageReader {
     ///
     /// # Returns
     ///
-    /// The page's bytes, undecoded and unresized.
+    /// The page, unresized: its stored bytes, or the pixels a rendering format produced.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the entry is not part of this container or cannot be read.
-    fn read_page(&mut self, entry: &str) -> Result<Vec<u8>>;
+    fn read_page(&mut self, entry: &str) -> Result<PageData>;
 
     /// Reads one page's pixel dimensions.
     ///
@@ -139,16 +152,25 @@ pub trait PageReader {
     ///
     /// Returns an `Err` if the entry cannot be read or is not a supported image.
     fn page_dimensions(&mut self, entry: &str) -> Result<ImageDimensions> {
-        Ok(read_dimensions(&self.read_page(entry)?)?)
+        match self.read_page(entry)? {
+            PageData::Encoded(bytes) => Ok(read_dimensions(&bytes)?),
+            PageData::Decoded(image) => Ok(ImageDimensions {
+                width: image.width(),
+                height: image.height(),
+            }),
+        }
     }
 
-    /// Reads the encoded bytes of a small stand-in for the page, if the format can produce
-    /// one *more cheaply* than [`PageReader::read_page`].
+    /// Reads a small stand-in for the page, if the format can produce one *more cheaply*
+    /// than [`PageReader::read_page`].
     ///
     /// `None` — the default — means no such shortcut exists, which is the honest answer
     /// for every image container: their pages are already stored encoded, so a preview
     /// costs a full read plus a decode, a resize and a re-encode. Only a format that
     /// renders its pages (PDF) can render a smaller one instead.
+    ///
+    /// The answer means what it means from `read_page`, and
+    /// [`Pipeline`](crate::page::pipeline::Pipeline) fits it to `PREVIEW`.
     ///
     /// # Arguments
     ///
@@ -156,20 +178,20 @@ pub trait PageReader {
     ///
     /// # Returns
     ///
-    /// `Ok(Some(bytes))` when the format has a cheaper path, `Ok(None)` when it does not.
+    /// `Ok(Some(page))` when the format has a cheaper path, `Ok(None)` when it does not.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the entry exists but its preview cannot be produced.
-    fn read_preview(&mut self, _entry: &str) -> Result<Option<Vec<u8>>> {
+    fn read_preview(&mut self, _entry: &str) -> Result<Option<PageData>> {
         Ok(None)
     }
 
-    /// Reads the encoded bytes of a bookshelf cover for the page, if the format can
-    /// produce one *more cheaply* than [`PageReader::read_page`].
+    /// Reads a bookshelf cover for the page, if the format can produce one *more cheaply*
+    /// than [`PageReader::read_page`].
     ///
-    /// The counterpart of [`PageReader::read_preview`] at the size the bookshelf shows:
-    /// `None` — the default — sends the caller to a full read that it shrinks itself.
+    /// The counterpart of [`PageReader::read_preview`] at the size the bookshelf shows,
+    /// fitted to `COVER`: `None` — the default — sends the caller to a full read.
     ///
     /// # Arguments
     ///
@@ -177,12 +199,12 @@ pub trait PageReader {
     ///
     /// # Returns
     ///
-    /// `Ok(Some(bytes))` when the format has a cheaper path, `Ok(None)` when it does not.
+    /// `Ok(Some(page))` when the format has a cheaper path, `Ok(None)` when it does not.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the entry exists but its cover cannot be produced.
-    fn read_cover(&mut self, _entry: &str) -> Result<Option<Vec<u8>>> {
+    fn read_cover(&mut self, _entry: &str) -> Result<Option<PageData>> {
         Ok(None)
     }
 }
@@ -201,10 +223,12 @@ impl dyn Container {
     ///
     /// Returns `true` if the filename ends with a supported extension, `false` otherwise.
     pub fn is_supported_format(filename: &str) -> bool {
-        let lowercase_name = filename.to_lowercase();
+        let Some((_, ext)) = filename.rsplit_once('.') else {
+            return false;
+        };
         SUPPORTED_EXTENSIONS
             .iter()
-            .any(|ext| lowercase_name.ends_with(&format!(".{ext}")))
+            .any(|supported| ext.eq_ignore_ascii_case(supported))
     }
 
     /// Whether the container holds no readable pages. An EPUB novel never does: its text
@@ -235,6 +259,8 @@ mod tests {
     #[case("comic.CBZ", true)]
     #[case("comic.cbr", true)]
     #[case("comic.CBR", true)]
+    #[case("novel.epub", true)]
+    #[case("novel.EPUB", true)]
     #[case("test.pdf.rar", true)]
     #[case(".pdf", true)]
     #[case(".rar", true)]
@@ -244,6 +270,8 @@ mod tests {
     #[case("file.png", false)]
     #[case("file.pdf_test", false)]
     #[case("file.rar.test", false)]
+    #[case("file.zip.", false)]
+    #[case("dir.zip/foo", false)]
     #[case("document", false)]
     #[case("", false)]
     fn test_container_is_supported_format(#[case] filename: &str, #[case] expected: bool) {
@@ -294,5 +322,25 @@ mod tests {
         filled.expect_is_novel().return_const(false);
         let filled: &dyn Container = &filled;
         assert!(!filled.is_empty_book());
+    }
+
+    /// A reader that renders its pages, so `page_dimensions` falls back to the default.
+    struct DecodedReader;
+
+    impl PageReader for DecodedReader {
+        fn read_page(&mut self, _entry: &str) -> Result<PageData> {
+            Ok(PageData::Decoded(DynamicImage::new_rgb8(4, 2)))
+        }
+    }
+
+    #[test]
+    fn the_default_page_dimensions_measure_a_decoded_page() {
+        assert_eq!(
+            DecodedReader.page_dimensions("p").unwrap(),
+            ImageDimensions {
+                width: 4,
+                height: 2
+            }
+        );
     }
 }

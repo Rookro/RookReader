@@ -10,6 +10,7 @@ import type { Direction } from "../../types/AppSettings";
 import { CommandError, createCommandError, ErrorCode } from "../../types/Error";
 import { loadDirectory } from "./fileNavigatorSlice";
 import type { OpenOrigin } from "./types/OpenOrigin";
+import { initialPageIndex } from "./utils/initialPageIndex";
 import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigationHistory";
 
 /**
@@ -21,7 +22,7 @@ import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigation
  */
 export const loadBook = createAppAsyncThunk(
   "reader/loadBook",
-  async (path: string, { dispatch, rejectWithValue, getState }) => {
+  async (path: string, { dispatch, rejectWithValue, getState, extra }) => {
     // The reducers ignore an answer for a book that is no longer the current one.
     const isSuperseded = () => {
       const { history, historyIndex } = getState().reader;
@@ -38,6 +39,8 @@ export const loadBook = createAppAsyncThunk(
     }
     info(`Loading the book: ${path}`);
     try {
+      // The book reopens at whatever position was just recorded for it.
+      await extra.readingState.flush();
       const [opened, dirPath] = await Promise.all([api.openBook(path), dirname(path)]);
 
       const isEpubNovel = opened.isNovel;
@@ -64,19 +67,6 @@ export const loadBook = createAppAsyncThunk(
       // The backend gives a comic opened for the first time the default direction.
       // Novels are excluded: their direction is the EPUB's own and cannot be overridden.
       const readingDirection = isEpubNovel ? null : (book?.readingDirection ?? null);
-
-      if (!isEpubNovel) {
-        const state = getState();
-        const preloadPageCount = state.settings.reader.comic.cache.preloadPageCount;
-        const startIndex = book?.lastReadPageIndex ?? 0;
-        // The viewer mounts moments from now and asks for its own unit at foreground
-        // priority; leave those pages to it rather than have this window reach them
-        // first and make the reader wait on a background job.
-        const callerPages = state.settings.reader.comic.enableSpread ? 2 : 1;
-        api.requestPreloadAround(path, startIndex, preloadPageCount, callerPages).catch((e) => {
-          error(`Failed to request preload: ${String(e)}`);
-        });
-      }
 
       return {
         entries: opened.entries,
@@ -370,19 +360,14 @@ export const readerSlice = createSlice({
         state.hasPreviews = action.payload.hasPreviews;
         state.isLoading = false;
         state.book = action.payload.book;
-        if (state.pendingInitialPosition === "last") {
-          const total = action.payload.entries?.length ?? 0;
-          state.index = Math.max(0, total - 1);
-          state.cfi = null;
-        } else if (state.pendingInitialPosition === "first") {
-          state.index = 0;
+        state.index = initialPageIndex(
+          state.entries.length,
+          state.pendingInitialPosition,
+          action.payload.book?.lastReadPageIndex,
+        );
+        if (state.pendingInitialPosition !== null) {
           state.cfi = null;
         } else {
-          // Clamp the restored index so a stale lastReadPageIndex past the
-          // current page count never strands the viewer on a blank page.
-          const total = state.entries.length;
-          const restored = action.payload.book?.lastReadPageIndex ?? 0;
-          state.index = total > 0 ? Math.min(Math.max(0, restored), total - 1) : 0;
           // Novels resume at the persisted CFI; NovelReader passes it to
           // view.init({ lastLocation }) on mount. Comics never carry a CFI.
           state.cfi = action.payload.isNovel ? (action.payload.book?.cfi ?? null) : null;
@@ -507,7 +492,7 @@ export const restoreLastBook = createAppAsyncThunk(
       return;
     }
     try {
-      const [latest] = await api.getRecentlyReadBooks();
+      const latest = await api.getLatestReadBook();
       if (latest) {
         await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
       }

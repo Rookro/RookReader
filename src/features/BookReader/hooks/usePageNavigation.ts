@@ -1,6 +1,8 @@
 import type React from "react";
-import { useCallback } from "react";
-import type { ViewerSettings } from "../utils/ImageUtils";
+import { useCallback, useEffect, useRef } from "react";
+import { useReaderInput } from "../input/ReaderInputContext";
+import { type RightClickTracker, trackRightClicks } from "../input/rightClick";
+import type { PointerPosition } from "../input/types";
 import { toWheelSample, wheelGesture } from "../utils/wheelGesture";
 
 /** How a page move may behave. */
@@ -14,75 +16,69 @@ export interface PageMoveOptions {
 /** Moves pages; returns false when it stopped short of `steps` (boundary, hand-off, nothing loaded). */
 export type PageMove = (options?: PageMoveOptions) => boolean;
 
+const nativeEventOf = (e: React.MouseEvent | MouseEvent): MouseEvent =>
+  "nativeEvent" in e ? e.nativeEvent : e;
+
 /**
- * Hooks for page navigation (forward/backward) based on user interactions.
+ * The reading area's receiver: hands its clicks, context menu and wheel to the reader input
+ * dispatcher.
  *
- * @param onMoveForward Moves forward; see {@link PageMove}.
- * @param onMoveBack Moves back; see {@link PageMove}.
- * @param direction Direction of the viewer.
- * @returns Handlers for click, context menu, wheel, and keydown events.
+ * @returns Handlers for click, context menu and wheel events. The click and context menu handlers
+ *   take the click's position in the top document's client coordinates as `at`, which defaults to
+ *   the event's own. The context menu handler hands on a right click only when `isRightClick`,
+ *   which defaults to what the hook's tracker on `window` saw, and always prevents the menu.
+ * @throws Error outside `ReaderInputProvider`.
  */
-export const usePageNavigation = (
-  onMoveForward: PageMove,
-  onMoveBack: PageMove,
-  direction: ViewerSettings["direction"],
-) => {
+export const usePageNavigation = () => {
+  const { dispatchInput } = useReaderInput();
+  const windowRightClicks = useRef<RightClickTracker | null>(null);
+
+  useEffect(() => {
+    const tracker = trackRightClicks(window);
+    windowRightClicks.current = tracker;
+    return tracker.detach;
+  }, []);
+
   const handleClicked = useCallback(
-    (_e: React.MouseEvent | MouseEvent) => {
-      onMoveForward();
+    (e: React.MouseEvent | MouseEvent, at?: PointerPosition) => {
+      dispatchInput({
+        kind: "click",
+        button: "left",
+        event: nativeEventOf(e),
+        at: at ?? { clientX: e.clientX, clientY: e.clientY },
+      });
     },
-    [onMoveForward],
+    [dispatchInput],
   );
 
   const handleContextMenu = useCallback(
-    (e: React.MouseEvent | MouseEvent) => {
+    (
+      e: React.MouseEvent | MouseEvent,
+      at?: PointerPosition,
+      isRightClick = windowRightClicks.current?.isRightClick(nativeEventOf(e)) ?? false,
+    ) => {
+      // Before preventDefault(), which the dispatcher reads as already handled.
+      if (isRightClick) {
+        dispatchInput({
+          kind: "click",
+          button: "right",
+          event: nativeEventOf(e),
+          at: at ?? { clientX: e.clientX, clientY: e.clientY },
+        });
+      }
       e.preventDefault();
-      onMoveBack();
     },
-    [onMoveBack],
+    [dispatchInput],
   );
 
   const handleWheeled = useCallback(
-    (e: React.WheelEvent<HTMLDivElement> | WheelEvent) => {
-      wheelGesture.handle(toWheelSample(e), (sign, steps, crossBook) =>
-        (sign > 0 ? onMoveForward : onMoveBack)({ steps, crossBook }),
+    (e: React.WheelEvent | WheelEvent) => {
+      wheelGesture.handle(toWheelSample(e), (direction, steps, crossBook) =>
+        dispatchInput({ kind: "wheel", direction, steps, crossBook }),
       );
     },
-    [onMoveBack, onMoveForward],
+    [dispatchInput],
   );
 
-  const handleKeydown = useCallback(
-    (e: React.KeyboardEvent | KeyboardEvent) => {
-      // Ignore the event if the user is currently interacting with an input field.
-      // This preserves default browser behaviors like moving the cursor with arrow keys.
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
-      if (isInput) {
-        return;
-      }
-
-      switch (e.key) {
-        case "ArrowLeft":
-          if (direction === "rtl") {
-            onMoveForward();
-          } else {
-            onMoveBack();
-          }
-          break;
-        case "ArrowRight":
-          if (direction === "rtl") {
-            onMoveBack();
-          } else {
-            onMoveForward();
-          }
-          break;
-        default:
-          return;
-      }
-    },
-    [direction, onMoveForward, onMoveBack],
-  );
-
-  return { handleClicked, handleContextMenu, handleWheeled, handleKeydown };
+  return { handleClicked, handleContextMenu, handleWheeled };
 };

@@ -1,10 +1,14 @@
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 
-use crate::domain::book::entity::{Book, BookWithState, Direction, ItemType, ReadingState};
+use crate::domain::book::entity::{
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+};
 use crate::domain::book::repository::BookRepository;
 use crate::error::Result;
+use crate::infrastructure::database::collection_repository::add_books_to_collection_tx;
 use crate::infrastructure::database::models::{BookRow, BookWithStateRow};
+use crate::infrastructure::database::series_repository::assign_series_to_books_tx;
 
 /// SQLite implementation of the `BookRepository`.
 pub struct SqliteBookRepository {
@@ -49,7 +53,7 @@ where
         ON CONFLICT(file_path) DO UPDATE SET
             display_name = excluded.display_name,
             total_pages = excluded.total_pages,
-            thumbnail_path = excluded.thumbnail_path
+            thumbnail_path = COALESCE(excluded.thumbnail_path, books.thumbnail_path)
         RETURNING id
         "#,
         file_path,
@@ -126,6 +130,45 @@ impl BookRepository for SqliteBookRepository {
             chrono::Utc::now().naive_utc(),
         )
         .await
+    }
+
+    async fn register_batch(
+        &self,
+        books: &[NewBook],
+        collection_id: Option<i64>,
+        series_id: Option<i64>,
+    ) -> Result<Vec<i64>> {
+        if books.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let now = chrono::Utc::now().naive_utc();
+        let mut book_ids = Vec::with_capacity(books.len());
+
+        for book in books {
+            let id = upsert_book(
+                &mut *tx,
+                &book.file_path,
+                book.item_type,
+                &book.display_name,
+                book.total_pages,
+                book.thumbnail_path.clone(),
+                now,
+            )
+            .await?;
+            book_ids.push(id);
+        }
+
+        if let Some(cid) = collection_id {
+            add_books_to_collection_tx(&mut tx, cid, &book_ids).await?;
+        }
+        if let Some(sid) = series_id {
+            assign_series_to_books_tx(&mut tx, &book_ids, Some(sid)).await?;
+        }
+
+        tx.commit().await?;
+        Ok(book_ids)
     }
 
     async fn record_opened(
@@ -264,7 +307,8 @@ impl BookRepository for SqliteBookRepository {
             r#"
             SELECT
                 id, file_path, item_type, display_name, total_pages, series_id, series_order,
-                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
                 tag_ids_str as "tag_ids_str?: String"
@@ -281,13 +325,38 @@ impl BookRepository for SqliteBookRepository {
         Ok(books)
     }
 
+    async fn get_latest_read_book(&self) -> Result<Option<BookWithState>> {
+        let book = sqlx::query_as!(
+            BookWithStateRow,
+            r#"
+            SELECT
+                id, file_path, item_type, display_name, total_pages, series_id, series_order,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
+                last_read_page_index, last_opened_at,
+                cfi as "cfi?: String",
+                tag_ids_str as "tag_ids_str?: String"
+            FROM book_with_state_view
+            WHERE last_opened_at IS NOT NULL
+            ORDER BY last_opened_at DESC
+            LIMIT 1
+            "#
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(BookWithState::try_from)
+        .transpose()?;
+        Ok(book)
+    }
+
     async fn get_all_books_with_state(&self) -> Result<Vec<BookWithState>> {
         let books = sqlx::query_as!(
             BookWithStateRow,
             r#"
             SELECT
                 id, file_path, item_type, display_name, total_pages, series_id, series_order,
-                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
+                thumbnail_path, created_at, is_spread_shifted,
+                NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
                 tag_ids_str as "tag_ids_str?: String"
@@ -303,18 +372,54 @@ impl BookRepository for SqliteBookRepository {
         Ok(books)
     }
 
-    async fn delete(&self, id: i64) -> Result<()> {
-        // reading_state, book_tags, collection_items and bookmarks all declare
-        // ON DELETE CASCADE, and sqlx enables foreign keys on every connection.
-        sqlx::query!(
-            r#"
-            DELETE FROM books WHERE id = ?
-            "#,
-            id
+    async fn update_thumbnail_path(
+        &self,
+        file_path: &str,
+        thumbnail_path: &str,
+    ) -> Result<Option<i64>> {
+        // `id!`: sqlx would type the returned rowid alias as `Option` (see `bookmark_repository`).
+        let id = sqlx::query_scalar!(
+            r#"UPDATE books SET thumbnail_path = ? WHERE file_path = ? RETURNING id AS "id!""#,
+            thumbnail_path,
+            file_path
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
 
-        Ok(())
+        Ok(id)
+    }
+
+    async fn delete_many(&self, ids: &[i64]) -> Result<DeletedBooks> {
+        if ids.is_empty() {
+            return Ok(DeletedBooks {
+                deleted_count: 0,
+                thumbnail_paths: vec![],
+            });
+        }
+
+        // reading_state, book_tags, collection_items and bookmarks all declare
+        // ON DELETE CASCADE, and sqlx enables foreign keys on every connection.
+        let ids_json = serde_json::to_string(ids)?;
+        let rows = sqlx::query!(
+            r#"
+            DELETE FROM books
+            WHERE id IN (SELECT value FROM json_each(?))
+            RETURNING thumbnail_path
+            "#,
+            ids_json
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let deleted_count = rows.len();
+        let thumbnail_paths = rows
+            .into_iter()
+            .filter_map(|row| row.thumbnail_path)
+            .collect();
+
+        Ok(DeletedBooks {
+            deleted_count,
+            thumbnail_paths,
+        })
     }
 }

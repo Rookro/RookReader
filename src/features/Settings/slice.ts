@@ -3,7 +3,7 @@ import { error } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { SettingsPatch } from "../../bindings/bindings";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
-import type { AppSettings } from "../../types/AppSettings";
+import type { AppSettings, ShortcutsPatch } from "../../types/AppSettings";
 import { CommandError, ErrorCode } from "../../types/Error";
 import { setPerfLogging } from "../../utils/perf";
 import { defaultSettings } from "./settingsStore";
@@ -17,10 +17,17 @@ type DeepPartial<T, Depth extends number = 5> = [Depth] extends [never]
     ? { [P in keyof T]?: DeepPartial<T[P], DepthLimit[Depth]> }
     : T;
 
-/** A `{ key, value }` pair where `value` is a deep-partial of exactly that category. */
-export type UpdateSettingsPayload = {
-  [K in keyof AppSettings]: { key: K; value: DeepPartial<AppSettings[K]> };
-}[keyof AppSettings];
+type DeepPartialCategory = Exclude<keyof AppSettings, "shortcuts">;
+
+/**
+ * A `{ key, value }` pair where `value` is a deep-partial of exactly that category, or a
+ * {@link ShortcutsPatch} for `shortcuts`.
+ */
+export type UpdateSettingsPayload =
+  | {
+      [K in DeepPartialCategory]: { key: K; value: DeepPartial<AppSettings[K]> };
+    }[DeepPartialCategory]
+  | { key: "shortcuts"; value: ShortcutsPatch };
 
 /**
  * Persists a single changed settings leaf and replaces the slice with the result.

@@ -29,7 +29,7 @@
       "@wdio/tauri-service",
     ],
   },
-  "include": ["src", "e2e/specs"],
+  "include": ["src", "e2e/specs", "scripts/screenshots"],
   "exclude": ["node_modules"],
   "references": [{ "path": "./tsconfig.node.json" }],
 }

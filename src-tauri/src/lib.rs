@@ -5,6 +5,8 @@ use tauri_plugin_window_state::StateFlags;
 use tauri_specta::{collect_commands, collect_events, Builder};
 
 mod blocking;
+#[cfg(target_os = "windows")]
+mod browser_keys;
 mod commands;
 mod container;
 pub mod domain;
@@ -48,36 +50,35 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::container_commands::get_image_dimensions,
             commands::container_commands::set_display_size,
             commands::font_commands::get_fonts,
-            commands::book_commands::register_book::<tauri::Wry>,
+            commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,
-            commands::book_commands::delete_book::<tauri::Wry>,
+            commands::book_commands::delete_books::<tauri::Wry>,
             commands::book_commands::clear_reading_history::<tauri::Wry>,
             commands::book_commands::clear_all_reading_history::<tauri::Wry>,
             commands::book_commands::update_spread_shift,
             commands::book_commands::update_reading_direction,
             commands::book_commands::update_page_layout,
             commands::book_commands::get_recently_read_books,
+            commands::book_commands::get_latest_read_book,
             commands::book_commands::update_reading_progress::<tauri::Wry>,
             commands::book_commands::get_all_books_with_state,
             commands::collection_commands::create_collection::<tauri::Wry>,
             commands::collection_commands::get_all_collections,
-            commands::collection_commands::add_book_to_collection::<tauri::Wry>,
-            commands::collection_commands::remove_book_from_collection::<tauri::Wry>,
-            commands::collection_commands::get_collections_for_book,
-            commands::collection_commands::set_collections_for_book::<tauri::Wry>,
+            commands::collection_commands::remove_books_from_collection::<tauri::Wry>,
+            commands::collection_commands::get_collections_for_books,
+            commands::collection_commands::set_collections_for_books::<tauri::Wry>,
             commands::collection_commands::delete_collection::<tauri::Wry>,
             commands::collection_commands::get_books_by_collection,
             commands::series_commands::create_series::<tauri::Wry>,
             commands::series_commands::get_all_series,
             commands::series_commands::delete_series::<tauri::Wry>,
             commands::series_commands::get_books_by_series,
-            commands::series_commands::set_series_for_book::<tauri::Wry>,
+            commands::series_commands::set_series_for_books::<tauri::Wry>,
             commands::series_commands::set_series_order::<tauri::Wry>,
             commands::tag_commands::create_tag::<tauri::Wry>,
             commands::tag_commands::get_all_tags,
             commands::tag_commands::delete_tag::<tauri::Wry>,
-            commands::tag_commands::get_tags_for_book,
-            commands::tag_commands::set_tags_for_book::<tauri::Wry>,
+            commands::tag_commands::set_tags_for_books::<tauri::Wry>,
             commands::bookmark_commands::create_bookmark,
             commands::bookmark_commands::get_bookmarks_by_book_id,
             commands::bookmark_commands::rename_bookmark,
@@ -95,6 +96,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::events::ReadingProgressChanged,
             commands::events::SettingsChanged,
             commands::events::LocaleChanged,
+            commands::events::BookOpened,
+            commands::events::BookThumbnailUpdated,
         ])
 }
 
@@ -135,7 +138,7 @@ macro_rules! binary_commands {
 
 binary_commands![
     container_commands::get_image,
-    container_commands::get_image_full,
+    container_commands::get_image_magnified,
     container_commands::get_image_preview,
     container_commands::read_novel_file,
     directory_commands::get_entries_in_dir,
@@ -225,6 +228,7 @@ mod bindings_export {
             // The frontend reads the defaults and bounds from these instead of keeping copies.
             .constant("DEFAULT_SETTINGS", crate::settings::AppSettings::default())
             .constant("SETTINGS_BOUNDS", crate::settings::bounds_by_path())
+            .constant("DEFAULT_SHORTCUTS", crate::settings::default_shortcuts())
             .export(
                 // The generated file contains internal helpers (`TAURI_CHANNEL`) that are
                 // unused here; `@ts-nocheck` silences strict unused-symbol errors while
@@ -245,17 +249,22 @@ mod bindings_export {
             "setSettings",
             "get_settings",
             "set_settings",
-            "registerBook",
-            "register_book",
+            "registerBooks",
+            "register_books",
             "export type AppSettings",
             "export type BookWithState",
             "export const events",
             "export const DEFAULT_SETTINGS",
             "export const SETTINGS_BOUNDS",
+            "export const DEFAULT_SHORTCUTS",
             "createCollection",
             "collections-changed",
             "books-changed",
             "locale-changed",
+            "getLatestReadBook",
+            "get_latest_read_book",
+            "book-opened",
+            "book-thumbnail-updated",
             // Structured settings-validation error shape surfaced to the frontend.
             "SettingsValidationViolation",
             "ViolationKind",
@@ -311,6 +320,7 @@ mod error_codes_export {
             "pdfUnavailable: 10102",
             "bookChanged: 60001",
             "bookClosed: 60002",
+            "requestCancelled: 60003",
             "zipBomb: 10402",
             "pageTooLarge: 10004",
             "epubArchive: 10502",
@@ -340,7 +350,7 @@ mod tests {
             crate::BINARY_COMMANDS,
             [
                 "get_image",
-                "get_image_full",
+                "get_image_magnified",
                 "get_image_preview",
                 "read_novel_file",
                 "get_entries_in_dir",

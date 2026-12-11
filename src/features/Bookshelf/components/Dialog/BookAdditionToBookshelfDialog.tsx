@@ -1,5 +1,6 @@
 import DeleteOutlined from "@mui/icons-material/DeleteOutlined";
 import InsertDriveFileOutlined from "@mui/icons-material/InsertDriveFileOutlined";
+import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
 import {
   Box,
   Button,
@@ -17,8 +18,9 @@ import {
 } from "@mui/material";
 import { open as openFilePicker } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dropTargetActiveSx } from "../../../../components/ui/DropOverlay";
 import { useDragDropEvent } from "../../../../hooks/useDragDropEvent";
 
 /** Props for the BookAdditionToBookshelfDialog component */
@@ -40,6 +42,21 @@ export default function BookAdditionToBookshelfDialog({
   const { t } = useTranslation();
   const [filePaths, setFilePaths] = useState<string[]>([]);
   const [isDragActive, setIsDragActive] = useState(false);
+  const selectButtonRef = useRef<HTMLButtonElement>(null);
+  const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const pendingFocusIndexRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const removedIndex = pendingFocusIndexRef.current;
+    if (removedIndex === null) return;
+    pendingFocusIndexRef.current = null;
+    if (filePaths.length === 0) {
+      selectButtonRef.current?.focus();
+      return;
+    }
+    const nextIndex = Math.min(removedIndex, filePaths.length - 1);
+    removeButtonRefs.current.get(filePaths[nextIndex])?.focus();
+  }, [filePaths]);
 
   const handleOpenDialog = useCallback(async () => {
     try {
@@ -85,6 +102,7 @@ export default function BookAdditionToBookshelfDialog({
   useDragDropEvent({ onDrag: handleDragged, onDrop: handleDropped, onLeave: handleLeft });
 
   const handleClose = useCallback(() => {
+    pendingFocusIndexRef.current = null;
     setFilePaths([]);
     setIsDragActive(false);
     onClose();
@@ -95,7 +113,8 @@ export default function BookAdditionToBookshelfDialog({
     handleClose();
   }, [filePaths, onAddBooks, handleClose]);
 
-  const handleRemoveFile = useCallback((pathToRemove: string) => {
+  const handleRemoveFile = useCallback((pathToRemove: string, index: number) => {
+    pendingFocusIndexRef.current = index;
     setFilePaths((prev) => prev.filter((path) => path !== pathToRemove));
   }, []);
 
@@ -104,29 +123,40 @@ export default function BookAdditionToBookshelfDialog({
       <DialogTitle>{t("bookshelf.book-addition.title")}</DialogTitle>
 
       <DialogContent>
-        <Paper
-          variant="outlined"
-          sx={{
-            padding: 5,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            borderStyle: "dashed",
-            borderWidth: 2,
-            borderColor: isDragActive ? "primary.main" : "grey.400",
-            backgroundColor: isDragActive ? "action.hover" : "background.paper",
-          }}
+        <Box
+          sx={[
+            (theme) => ({
+              padding: 4,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 1,
+              textAlign: "center",
+              // The outlined input's border colour.
+              border: `2px dashed ${theme.palette.mode === "light" ? "rgba(0, 0, 0, 0.23)" : "rgba(255, 255, 255, 0.23)"}`,
+              borderRadius: 2,
+              backgroundColor: "transparent",
+            }),
+            isDragActive && dropTargetActiveSx,
+          ]}
         >
-          <Typography variant="h6" color="textSecondary" gutterBottom>
-            {t("bookshelf.book-addition.drag-drop")}
-          </Typography>
-          <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+          <LibraryAddOutlined
+            sx={{ fontSize: 40, color: isDragActive ? "primary.main" : "text.secondary" }}
+          />
+          <Typography variant="body1">{t("bookshelf.book-addition.drag-drop")}</Typography>
+          <Typography variant="body2" color="textSecondary">
             {t("bookshelf.book-addition.or")}
           </Typography>
-          <Button variant="contained" onClick={handleOpenDialog} disableElevation>
+          <Button
+            ref={selectButtonRef}
+            variant="contained"
+            onClick={handleOpenDialog}
+            disableElevation
+            sx={{ marginTop: 1 }}
+          >
             {t("bookshelf.book-addition.select-file")}
           </Button>
-        </Paper>
+        </Box>
 
         {filePaths.length > 0 && (
           <Box sx={{ marginTop: 2 }}>
@@ -142,42 +172,52 @@ export default function BookAdditionToBookshelfDialog({
               }}
             >
               <List dense disablePadding>
-                {filePaths.map((path) => (
-                  <ListItem
-                    key={path}
-                    divider
-                    secondaryAction={
-                      <IconButton
-                        edge="end"
-                        size="small"
-                        onClick={() => handleRemoveFile(path)}
-                        aria-label="delete"
-                      >
-                        <DeleteOutlined fontSize="small" />
-                      </IconButton>
-                    }
-                  >
-                    <ListItemIcon sx={{ minWidth: 36 }}>
-                      <InsertDriveFileOutlined fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={path.split(/[/\\]/).pop()}
-                      secondary={path}
-                      slotProps={{
-                        primary: {
-                          variant: "body2",
-                          noWrap: true,
-                          title: path.split(/[/\\]/).pop(),
-                        },
-                        secondary: {
-                          variant: "caption",
-                          noWrap: true,
-                          title: path,
-                        },
-                      }}
-                    />
-                  </ListItem>
-                ))}
+                {filePaths.map((path, index) => {
+                  const fileName = path.split(/[/\\]/).pop() || path;
+                  return (
+                    <ListItem
+                      key={path}
+                      divider
+                      secondaryAction={
+                        <IconButton
+                          ref={(el) => {
+                            if (el) {
+                              removeButtonRefs.current.set(path, el);
+                            } else {
+                              removeButtonRefs.current.delete(path);
+                            }
+                          }}
+                          edge="end"
+                          size="small"
+                          onClick={() => handleRemoveFile(path, index)}
+                          aria-label={t("bookshelf.book-addition.remove-file", { name: fileName })}
+                        >
+                          <DeleteOutlined fontSize="small" />
+                        </IconButton>
+                      }
+                    >
+                      <ListItemIcon sx={{ minWidth: 36 }}>
+                        <InsertDriveFileOutlined fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={fileName}
+                        secondary={path}
+                        slotProps={{
+                          primary: {
+                            variant: "body2",
+                            noWrap: true,
+                            title: fileName,
+                          },
+                          secondary: {
+                            variant: "caption",
+                            noWrap: true,
+                            title: path,
+                          },
+                        }}
+                      />
+                    </ListItem>
+                  );
+                })}
               </List>
             </Paper>
           </Box>

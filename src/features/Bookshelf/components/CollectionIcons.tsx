@@ -55,4 +55,4 @@ export const CollectionIcons = [
   { key: "view-list", icon: <ViewList /> },
   { key: "view-module", icon: <ViewModule /> },
   { key: "apps", icon: <Apps /> },
-];
+] as const;

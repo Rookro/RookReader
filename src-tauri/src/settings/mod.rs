@@ -1,11 +1,13 @@
 mod model;
 mod patch;
 mod provider;
+mod shortcuts;
 mod validation;
 
 pub use model::*;
 pub use patch::SettingsPatch;
 pub use provider::{SettingsFileProvider, SettingsStoreProvider};
+pub use shortcuts::*;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -118,6 +120,10 @@ pub struct AppSettings {
     /// Settings related to the application's layout.
     #[garde(dive)]
     pub layout: LayoutSettings,
+    /// The shortcuts that differ from their defaults.
+    // Checked by `apply_shortcuts_patch` and `heal_shortcuts` instead.
+    #[garde(skip)]
+    pub shortcuts: ShortcutSettings,
 }
 
 impl AppSettings {
@@ -227,6 +233,14 @@ impl AppSettings {
     /// Returns `Error::SettingsValidation` with one violation per field that is out of range
     /// or of the wrong kind, or `Error::Settings` if the merged document is invalid otherwise.
     pub fn patched(&self, patch: SettingsPatch) -> Result<Self> {
+        if let SettingsPatch::Shortcuts(value) = patch {
+            let mut merged = self.clone();
+            merged.shortcuts = apply_shortcuts_patch(&self.shortcuts, value)?;
+            merged
+                .validate()
+                .map_err(|r| Error::Settings(format!("Settings validation failed: {r}")))?;
+            return Ok(merged);
+        }
         let mut merged_json = serde_json::to_value(self)?;
         json_deep_merge(&mut merged_json, patch.into_object());
         let violations = collect_violations(&merged_json);
@@ -244,7 +258,8 @@ impl AppSettings {
 
     /// Deserializes the raw value, fills the dynamic home directory, and repairs
     /// out-of-range fields. Never writes.
-    fn normalize(raw: Value, default_home_dir: String) -> Self {
+    fn normalize(mut raw: Value, default_home_dir: String) -> Self {
+        heal_shortcuts(&mut raw);
         let mut config = Self::deserialize_tolerant(raw);
 
         // Dynamically set the default home directory if it's empty (e.g., on first launch).
@@ -451,7 +466,6 @@ mod tests {
         assert!(settings.reader.comic.enable_spread);
         assert_eq!(settings.reader.comic.loupe.zoom, 2.0);
         assert_eq!(settings.reader.comic.loupe.radius, 200.0);
-        assert_eq!(settings.reader.comic.loupe.toggle_key, "MouseMiddle");
         assert_eq!(settings.reader.novel.font_family, "default-font");
         assert_eq!(settings.reader.novel.font_size, 16.0);
         assert_eq!(settings.reader.rendering.pdf_render_resolution_height, 2000);
@@ -467,7 +481,7 @@ mod tests {
             mock_json: json!({
                 "general": { "theme": "dark" },
                 "startup": { "checkUpdateOnStartup": false },
-                "reader": { "comic": { "enableSpread": false, "loupe": { "zoom": 3.0, "toggleKey": "Alt+l" } }, "autoOpenAdjacentBook": "ask" },
+                "reader": { "comic": { "enableSpread": false, "loupe": { "zoom": 3.0, "toggleKey": "Alt+l" } }, "autoOpenAdjacentBook": "ask", "clickToTurnPages": "bySide" },
                 "layout": { "sidePane": { "isHidden": true, "tabIndex": 2 } }
             }),
         };
@@ -478,7 +492,10 @@ mod tests {
         assert!(!settings.startup.check_update_on_startup);
         assert!(!settings.reader.comic.enable_spread);
         assert_eq!(settings.reader.comic.loupe.zoom, 3.0);
-        assert_eq!(settings.reader.comic.loupe.toggle_key, "Alt+l");
+        assert_eq!(
+            settings.shortcuts.reader.get(&ReaderCommand::ToggleLoupe),
+            Some(&vec!["Alt+L".to_string()])
+        );
         assert!(matches!(
             settings.reader.auto_open_adjacent_book,
             AutoOpenAdjacentBookMode::Ask
@@ -576,7 +593,9 @@ mod tests {
     #[test]
     fn test_repair_keeps_valid_siblings() {
         let mut s = AppSettings::default();
-        s.reader.comic.loupe.toggle_key = "Alt+z".to_string();
+        s.shortcuts
+            .reader
+            .insert(ReaderCommand::NextPage, vec!["J".to_string()]);
         s.reader.comic.enable_spread = false;
         s.reader.rendering.max_image_height = 70000; // only this is invalid
 
@@ -584,7 +603,10 @@ mod tests {
 
         assert!(s.validate().is_ok());
         assert_eq!(s.reader.rendering.max_image_height, 0); // repaired
-        assert_eq!(s.reader.comic.loupe.toggle_key, "Alt+z"); // preserved
+        assert_eq!(
+            s.shortcuts.reader.get(&ReaderCommand::NextPage),
+            Some(&vec!["J".to_string()])
+        ); // preserved
         assert!(!s.reader.comic.enable_spread); // preserved
     }
 
@@ -637,6 +659,76 @@ mod tests {
         let provider = RecordingProvider::new(doc);
         AppSettings::load_and_persist_normalized(&provider).unwrap();
         assert_eq!(provider.save_count(), 0);
+    }
+
+    #[test]
+    fn test_persist_normalized_removes_click_to_turn_pages() {
+        let mut doc = default_doc_with_home();
+        doc["reader"]["clickToTurnPages"] = json!("bySide");
+        doc["reader"]["autoOpenAdjacentBook"] = json!("auto");
+        let provider = RecordingProvider::new(doc);
+
+        AppSettings::load_and_persist_normalized(&provider).unwrap();
+
+        let stored = provider.get_all_settings().unwrap();
+        assert_eq!(stored["reader"].get("clickToTurnPages"), None);
+        assert_eq!(stored["reader"]["autoOpenAdjacentBook"], json!("auto"));
+    }
+
+    #[test]
+    fn migrate_loupe_idempotent() {
+        let mut doc = default_doc_with_home();
+        doc["reader"]["comic"]["loupe"]["toggleKey"] = json!("L");
+        let provider = RecordingProvider::new(doc);
+
+        AppSettings::load_and_persist_normalized(&provider).unwrap();
+        let (settings, _) = AppSettings::load_and_persist_normalized(&provider).unwrap();
+
+        assert_eq!(provider.save_count(), 1);
+        let saved = provider.last_saved().unwrap();
+        assert_eq!(saved["shortcuts"]["reader"]["toggleLoupe"], json!(["L"]));
+        assert_eq!(saved["reader"]["comic"]["loupe"].get("toggleKey"), None);
+        assert_eq!(
+            settings
+                .shortcuts
+                .global
+                .get(&GlobalCommand::ToggleReaderBookshelf),
+            Some(&vec![])
+        );
+    }
+
+    #[test]
+    fn bad_shortcut_does_not_reset_other_settings() {
+        let mut doc = default_doc_with_home();
+        doc["general"]["theme"] = json!("dark");
+        doc["shortcuts"]["reader"] = json!({ "bogus": ["J"], "nextPage": ["Ctrl+"] });
+
+        let settings = AppSettings::normalize(doc, "/mock/home".into());
+
+        assert!(matches!(settings.general.theme, AppTheme::Dark));
+        assert_eq!(settings.shortcuts, ShortcutSettings::default());
+    }
+
+    #[test]
+    fn settings_patch_shortcuts_round_trip() {
+        let patch: SettingsPatch =
+            serde_json::from_value(json!({ "shortcuts": { "reader": { "nextPage": ["j"] } } }))
+                .unwrap();
+
+        let patched = AppSettings::default().patched(patch).unwrap();
+
+        assert_eq!(
+            patched.shortcuts.reader.get(&ReaderCommand::NextPage),
+            Some(&vec!["J".to_string()])
+        );
+        let reloaded =
+            AppSettings::normalize(serde_json::to_value(&patched).unwrap(), "/mock/home".into());
+        assert_eq!(reloaded.shortcuts, patched.shortcuts);
+
+        let rejected = AppSettings::default().patched(SettingsPatch::Shortcuts(
+            json!({ "reader": { "nextPage": ["S"] } }),
+        ));
+        assert!(matches!(rejected, Err(Error::Settings(_))));
     }
 
     /// A provider whose reads always fail (e.g. an exclusively-locked settings file),

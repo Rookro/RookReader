@@ -3,10 +3,13 @@ import Close from "@mui/icons-material/Close";
 import Delete from "@mui/icons-material/Delete";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
-import { Box, Button, Divider, IconButton, Paper, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Divider, IconButton, Paper, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import Tooltip from "../../../components/ui/Tooltip";
 
 interface FloatingActionBarProps {
+  /** The bar itself, while it is shown */
+  ref?: React.Ref<HTMLDivElement>;
   /** Number of selected items */
   selectionCount: number;
   /** Callback to clear selection */
@@ -25,6 +28,7 @@ interface FloatingActionBarProps {
  * A floating action bar that appears when items are selected.
  */
 export default function FloatingActionBar({
+  ref,
   selectionCount,
   onClear,
   onSetCollections,
@@ -50,6 +54,7 @@ export default function FloatingActionBar({
       }}
     >
       <Paper
+        ref={ref}
         elevation={4}
         sx={{
           paddingX: 2,
@@ -89,7 +94,12 @@ export default function FloatingActionBar({
           {t("bookshelf.remove-book", { count: selectionCount })}
         </Button>
         <Tooltip title={t("bookshelf.selection.clear")}>
-          <IconButton size="small" color="inherit" onClick={onClear} aria-label="clear-selection">
+          <IconButton
+            size="small"
+            color="inherit"
+            onClick={onClear}
+            aria-label={t("bookshelf.selection.clear")}
+          >
             <Close fontSize="small" />
           </IconButton>
         </Tooltip>

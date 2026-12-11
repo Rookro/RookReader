@@ -1,7 +1,9 @@
 use crate::error::Result;
 use async_trait::async_trait;
 
-use super::entity::{Book, BookWithState, Direction, ItemType, ReadingState};
+use super::entity::{
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+};
 
 /// Defines the data access operations for the `Book` aggregate.
 #[cfg_attr(test, mockall::automock)]
@@ -64,6 +66,29 @@ pub trait BookRepository: Send + Sync {
         total_pages: i64,
         thumbnail_path: Option<String>,
     ) -> Result<i64>;
+
+    /// Registers a batch of books in a single transaction, optionally attaching them to a
+    /// collection and/or assigning them to a series in input order.
+    ///
+    /// # Arguments
+    ///
+    /// * `books` - Prepared books to insert or upsert in order.
+    /// * `collection_id` - Optional collection to add every registered book to.
+    /// * `series_id` - Optional series to assign every registered book to, preserving input order.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the registered book IDs in input order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` and rolls back the entire transaction if any insert or association fails.
+    async fn register_batch(
+        &self,
+        books: &[NewBook],
+        collection_id: Option<i64>,
+        series_id: Option<i64>,
+    ) -> Result<Vec<i64>>;
 
     /// Records the event of a book being opened, updating its last opened time.
     ///
@@ -206,6 +231,17 @@ pub trait BookRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_recently_read_books(&self) -> Result<Vec<BookWithState>>;
 
+    /// Retrieves the most recently opened book, without its `landscape_bits`.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the book, or `None` when no book has been opened.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the database query fails.
+    async fn get_latest_read_book(&self) -> Result<Option<BookWithState>>;
+
     /// Retrieves all books along with their reading state.
     ///
     /// # Returns
@@ -217,18 +253,43 @@ pub trait BookRepository: Send + Sync {
     /// Returns an `Err` if the database query fails.
     async fn get_all_books_with_state(&self) -> Result<Vec<BookWithState>>;
 
-    /// Deletes a book by its unique ID.
+    /// Updates the stored cover thumbnail path for the book at `file_path`.
+    ///
+    /// Keyed by `file_path` rather than `id` because cover filenames are derived from
+    /// `file_path`, so a late background cover task from a deleted row cannot misclassify a
+    /// newly re-registered row at the same path as deleted.
     ///
     /// # Arguments
     ///
-    /// * `id` - The unique identifier of the book to delete.
+    /// * `file_path` - The unique file or directory path of the book.
+    /// * `thumbnail_path` - The path to the generated cover thumbnail.
     ///
     /// # Returns
     ///
-    /// A `Result` indicating the success of the operation.
+    /// The id of the updated book, or `None` if no book with `file_path` exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the database query fails.
+    async fn update_thumbnail_path(
+        &self,
+        file_path: &str,
+        thumbnail_path: &str,
+    ) -> Result<Option<i64>>;
+
+    /// Deletes multiple books by their unique IDs, returning the deleted row count and
+    /// their stored thumbnail paths.
+    ///
+    /// # Arguments
+    ///
+    /// * `ids` - The unique identifiers of the books to delete.
+    ///
+    /// # Returns
+    ///
+    /// A [`DeletedBooks`] summary with the number of deleted rows and their non-null thumbnail paths.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if a database operation fails.
-    async fn delete(&self, id: i64) -> Result<()>;
+    async fn delete_many(&self, ids: &[i64]) -> Result<DeletedBooks>;
 }

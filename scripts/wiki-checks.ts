@@ -154,3 +154,107 @@ export function checkSettingsSection(
   }
   return findings;
 }
+
+/** Key names the wiki spells differently from `DEFAULT_SHORTCUTS`. */
+const KEY_NAMES: Record<string, string> = {
+  "Left Arrow": "ArrowLeft",
+  "Right Arrow": "ArrowRight",
+  "Up Arrow": "ArrowUp",
+  "Down Arrow": "ArrowDown",
+  "Page Up": "PageUp",
+  "Page Down": "PageDown",
+  Esc: "Escape",
+};
+
+/** Rewrites a combo as the wiki spells it (`Esc`, `Page Down`) into the `DEFAULT_SHORTCUTS` form. */
+function normalizeCombo(combo: string): string {
+  return combo
+    .split("+")
+    .map((part) => KEY_NAMES[part] ?? part)
+    .join("+");
+}
+
+/** Mouse input names in the table's Mouse column, mapped to their `DEFAULT_SHORTCUTS` form. */
+const MOUSE_NAMES: Record<string, string> = {
+  "Left click": "MouseLeft",
+  "Right click": "MouseRight",
+  "Middle button": "MouseMiddle",
+  "Mouse Back": "MouseBack",
+  "Mouse Forward": "MouseForward",
+};
+
+/** `DEFAULT_SHORTCUTS` scopes whose defaults the reader table lists. */
+const TABLE_SCOPES = ["reader", "sidePane", "global"];
+
+/** Reports the documented inputs missing from `expected`, and the expected ones not documented. */
+function compareInputs(
+  documented: Map<string, number>,
+  expected: Set<string>,
+  sectionLine: number,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const [input, line] of documented) {
+    if (!expected.has(input)) {
+      findings.push({ line, message: `\`${input}\` in the table is not a default shortcut` });
+    }
+  }
+  for (const input of expected) {
+    if (!documented.has(input)) {
+      findings.push({
+        line: sectionLine,
+        message: `default shortcut ${input} is not in the table`,
+      });
+    }
+  }
+  return findings;
+}
+
+/**
+ * Checks the table under "### Keyboard Shortcuts & Controls" of the User Guide.
+ *
+ * The backticked combos in the table's Keyboard column (the last one) must equal the keyboard
+ * defaults of the `reader`, `sidePane` and `global` scopes, and the backticked inputs in its Mouse
+ * column (the one before) must equal their `Mouse…` defaults.
+ *
+ * @param markdown - The User Guide content.
+ * @param defaults - The shortcut defaults (`DEFAULT_SHORTCUTS` in `src/bindings/bindings.ts`).
+ * @returns The findings (empty when the table matches), one per missing or extra input.
+ */
+export function checkShortcutsTable(markdown: string, defaults: unknown): Finding[] {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((l) => l.startsWith("### Keyboard Shortcuts & Controls"));
+  if (start === -1) {
+    return [{ line: 1, message: 'missing "### Keyboard Shortcuts & Controls" section' }];
+  }
+
+  const keyboard = new Map<string, number>();
+  const mouse = new Map<string, number>();
+  for (let i = start + 1; i < lines.length && !/^#{1,3} /.test(lines[i]); i++) {
+    if (!lines[i].startsWith("|")) continue;
+    const cells = lines[i].split("|");
+    for (const match of (cells[cells.length - 2] ?? "").matchAll(/`([^`]+)`/g)) {
+      const combo = normalizeCombo(match[1]);
+      if (!keyboard.has(combo)) keyboard.set(combo, i + 1);
+    }
+    for (const match of (cells[cells.length - 3] ?? "").matchAll(/`([^`]+)`/g)) {
+      const input = MOUSE_NAMES[match[1]] ?? match[1];
+      if (!mouse.has(input)) mouse.set(input, i + 1);
+    }
+  }
+
+  const expectedKeyboard = new Set<string>();
+  const expectedMouse = new Set<string>();
+  for (const scope of TABLE_SCOPES) {
+    const commands = getByPath(defaults, scope) as Record<string, string[]> | undefined;
+    for (const combos of Object.values(commands ?? {})) {
+      for (const combo of combos) {
+        (combo.startsWith("Mouse") ? expectedMouse : expectedKeyboard).add(combo);
+      }
+    }
+  }
+
+  return [
+    ...compareInputs(keyboard, expectedKeyboard, start + 1),
+    ...compareInputs(mouse, expectedMouse, start + 1),
+  ];
+}

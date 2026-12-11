@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkSettingsSection, extractNpmScripts, extractRepoPaths } from "./wiki-checks";
+import {
+  checkSettingsSection,
+  checkShortcutsTable,
+  extractNpmScripts,
+  extractRepoPaths,
+} from "./wiki-checks";
 
 describe("extractRepoPaths", () => {
   it("returns prefixed paths from code spans and strips trailing slashes", () => {
@@ -61,6 +66,128 @@ describe("checkSettingsSection", () => {
   it("reports a missing Settings section", () => {
     expect(checkSettingsSection("## Basic", enUs, defaults)).toEqual([
       { line: 1, message: 'missing "## Settings & Customization" section' },
+    ]);
+  });
+});
+
+describe("checkShortcutsTable", () => {
+  const defaults = {
+    reader: {
+      nextPage: ["Space", "PageDown"],
+      pageLeft: ["ArrowLeft"],
+      toggleLoupe: ["MouseMiddle"],
+    },
+    sidePane: { returnToReader: ["Escape"], nextSidePanel: ["Ctrl+Tab"], fileNavigatorHome: [] },
+    global: { nextArea: ["F6"], previousArea: ["Shift+F6"], openSettings: ["Ctrl+,"] },
+    bookshelf: { focusSearch: ["Ctrl+F"] },
+  };
+  /** Builds a page whose table has one row per `[mouse, keyboard]` cell pair. */
+  const table = (rows: [mouse: string, keyboard: string][]) =>
+    [
+      "## Basic",
+      "### Keyboard Shortcuts & Controls",
+      "| Action | Mouse | Keyboard |",
+      "| :--- | :--- | :--- |",
+      ...rows.map(([mouse, keyboard]) => `| **Row** | ${mouse} | ${keyboard} |`),
+      "",
+      "### Next",
+      "| **Other** | `Mouse Back` | `Q` |",
+    ].join("\n");
+  const full: [string, string][] = [
+    ["Scroll Down", "`Left Arrow`, `Space`, `Page Down`"],
+    ["—", "`F6` / `Shift+F6`, or `Esc`"],
+    ["`Middle button`", "`Ctrl+Tab`, `Ctrl+,`"],
+  ];
+
+  it("passes when the table equals the defaults", () => {
+    expect(checkShortcutsTable(table(full), defaults)).toEqual([]);
+  });
+
+  it("reports a missing default", () => {
+    const md = table([
+      ["`Middle button`", "`Left Arrow`, `Space`, `Page Down`"],
+      ["—", "`F6`, `Esc`"],
+      ["—", "`Ctrl+Tab`, `Ctrl+,`"],
+    ]);
+    expect(checkShortcutsTable(md, defaults).map((f) => f.message)).toEqual([
+      "default shortcut Shift+F6 is not in the table",
+    ]);
+  });
+
+  it("reports an extra key with its line", () => {
+    const findings = checkShortcutsTable(table([...full, ["—", "`X`"]]), defaults);
+    expect(findings).toEqual([{ line: 8, message: "`X` in the table is not a default shortcut" }]);
+  });
+
+  it("ignores unbound commands and checks mouse defaults", () => {
+    const mouseOnly = {
+      reader: { historyBack: ["MouseBack"], toggleLoupe: ["MouseMiddle"] },
+      sidePane: { fileNavigatorHome: [] },
+      global: { openSettings: ["Ctrl+,"], nextArea: ["MouseForward"] },
+    };
+    const md = table([
+      ["`Mouse Back` / `Mouse Forward`", "—"],
+      ["`Middle button`", "`Ctrl+,`"],
+    ]);
+    expect(checkShortcutsTable(md, mouseOnly)).toEqual([]);
+  });
+
+  describe("the Mouse column", () => {
+    const clicks = {
+      reader: {
+        nextPage: ["Space", "MouseLeft"],
+        previousPage: ["MouseRight"],
+        toggleLoupe: ["MouseMiddle"],
+      },
+    };
+
+    it("reports a missing mouse default", () => {
+      const md = table([
+        ["`Left click`", "`Space`"],
+        ["`Right click`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks).map((f) => f.message)).toEqual([
+        "default shortcut MouseMiddle is not in the table",
+      ]);
+    });
+
+    it("reports an extra mouse input with its line", () => {
+      const md = table([
+        ["`Left click`", "`Space`"],
+        ["`Right click`", "—"],
+        ["`Middle button`", "—"],
+        ["`Mouse Back`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks)).toEqual([
+        { line: 8, message: "`MouseBack` in the table is not a default shortcut" },
+      ]);
+    });
+
+    it("reports a keyboard combo in the Mouse column", () => {
+      const md = table([
+        ["`Left click`, `Space`", "`Space`"],
+        ["`Right click`", "—"],
+        ["`Middle button`", "—"],
+      ]);
+      expect(checkShortcutsTable(md, clicks).map((f) => f.message)).toEqual([
+        "`Space` in the table is not a default shortcut",
+      ]);
+    });
+  });
+
+  it("maps Left Arrow, Esc and Page Down", () => {
+    const md = table([
+      [
+        "`Middle button`",
+        "`Left Arrow` `Esc` `Page Down` `Space` `F6` `Shift+F6` `Ctrl+Tab` `Ctrl+,`",
+      ],
+    ]);
+    expect(checkShortcutsTable(md, defaults)).toEqual([]);
+  });
+
+  it("reports a missing section", () => {
+    expect(checkShortcutsTable("## Basic", defaults)).toEqual([
+      { line: 1, message: 'missing "### Keyboard Shortcuts & Controls" section' },
     ]);
   });
 });

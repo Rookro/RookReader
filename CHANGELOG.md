@@ -9,6 +9,112 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-11
+
+### Added
+
+* **Clear all history** in the History panel and in **Settings → Reader** removes every entry at once, after a confirmation. (#409)
+  * This also resets the saved reading positions and the progress on bookshelf covers; books, bookmarks, collections, tags and series are kept.
+* The window title shows the name of the open book, so the taskbar and the window switcher tell which book is being read. (#410)
+* More of the reader can be used from the keyboard, and the mouse back / forward buttons go back and forward through the books you opened, like the toolbar's buttons. (#411, #465)
+  * `Space`, `Page Down` and `Down Arrow` turn to the next page, and `Shift+Space`, `Page Up` and `Up Arrow` to the previous page. `Home` / `End` jump to the first / last page of the book.
+  * `S` toggles the two-page spread, `Shift+S` shifts the spread pairing, `D` switches the page direction (comics), `B` adds or removes a bookmark and `P` shows or hides the side pane.
+  * After clicking or right-clicking a row or a tab in the side pane, the keys go on turning pages instead of acting on that row.
+  * On a button reached with the keyboard, such as one in the toolbar, `Space` presses the button; after a click on a button it still turns the page.
+  * Keys no longer turn the page while a menu is open, or when pressed with `Ctrl`, `Alt` or `Meta`.
+* The side pane can be used from the keyboard. (#413, #463)
+  * `F6` moves from the reader to the side pane, showing it if it is hidden, and `F6` or `Esc` moves back. `Ctrl+Tab` / `Ctrl+Shift+Tab` switch to the next / previous panel.
+  * In the File Navigator, Pages, Bookmarks and History lists, the arrow keys, `Home` / `End` and `Page Up` / `Page Down` move through the entries, and `Enter` opens the selected one and returns to the reader. In the File Navigator, `Right Arrow` enters a folder or an archive and `Left Arrow` goes up to the parent folder.
+  * In the search and path boxes, `Esc` first clears the text or undoes the edit, then returns to the reader.
+  * After clicking a button in the side pane, such as the File Navigator's **Up one level** or the sort order, the keys go on turning pages.
+* The side pane's menus and tooltips can be used from the keyboard. (#415, #454)
+  * In History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list; **Open** and **Jump** return to the reader.
+  * In the bookmark **Rename** dialog, `Enter` confirms the name. Used from the keyboard, the dialog brings you back to the bookmark.
+  * In the File Navigator, Pages and History, the highlighted entry shows the same tooltip as when you point at it.
+* While no book is open, the reading area tells you how to open one and lists the supported formats, instead of staying blank. (#417)
+* Files and folders dropped on the bookshelf are added to the collection shown. (#418)
+  * While you drag, the window shows what a drop will do: open the book in the reader, or add the books to the collection it names.
+  * While a series is open, dropped books are also added to that series.
+  * After books are added, from the bookshelf or the **Add books** dialog, a notification tells how many were added and why any could not be.
+* A left-click can turn pages towards the side of the page you click. Choose **Click to turn pages → By side of the page** in **Settings → Reader**; the default is unchanged. (#419, #469)
+  * In EPUB books, clicks on the margins around the text turn pages too.
+* The bookshelf can be used from the keyboard to pick another book. (#458)
+  * `L` switches between the reader and the bookshelf. Back on the bookshelf, the book you left is focused, or the book you are reading if it changed.
+  * The arrow keys, `Home` / `End` and `Page Up` / `Page Down` move through the books, `Enter` opens the focused book or series, and `Space` selects it. `Esc` clears the selection, then leaves a series; `Backspace`, `Alt+Left` and `Alt+Up` leave a series.
+  * `F6` moves between the left pane, the top bar and the books, and `Ctrl+F` goes to the search box.
+  * The focused book is marked with a ring that stays visible on selected books and on the book being read.
+* **Go to reading book** on the bookshelf (or `R`) takes you to the book you are reading, opening its series or switching to All Books when needed. (#459)
+* The bookshelf can be organized from the keyboard. (#461)
+  * `Shift` with the arrow keys, `Home` / `End` or `Page Up` / `Page Down` extends the selection, and moving back shrinks it. `Ctrl+A` selects every book shown.
+  * `Delete` asks to remove the selected books or the focused book, and on a series asks to ungroup it. The `Menu` key and `Shift+F10` open the menu of the focused book or series.
+  * `F6` also reaches the selection's action bar. In the left pane, the arrow keys move through the collections and tags, `Enter` or `Space` chooses one, and the `Menu` key offers **Delete**.
+  * After a menu or a dialog closes, the focus is back on the book it came from.
+  * Cancelling a dialog keeps the selection, also with the mouse; only a completed action clears it.
+  * In the side pane, holding `Enter` opens the row once.
+* The bookshelf's dialogs can be used from the keyboard. (#462)
+  * Series, collection icons and tag colors are chosen with the arrow keys, and each choice is read out by screen readers.
+  * `Enter` creates a collection, tag or series from its name field; `Esc` in the new series field cancels only the new series.
+  * Books in a series can be reordered from the keyboard, and `Esc` during a move cancels only the move.
+* The settings window can be used from the keyboard. (#463, #464)
+  * `Ctrl+,` opens it from the reader or the bookshelf, or brings it to the front; it opens with the focus on the selected tab, highlighted when opened from the keyboard.
+  * `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and the arrow keys in the tab list show the tab they move to.
+  * `Esc` or `Ctrl+W` closes the window. `Esc` first closes an open drop-down, and saves a box you changed before closing on the next press.
+  * Screen readers announce which tab each settings page belongs to.
+* Keyboard shortcuts can be changed in the new **Shortcuts** tab of the settings window. (#467, #468, #469)
+  * Each command of the reader, the side pane, the bookshelf and the settings window can have several keys, and the reader's and the shared commands can also use the middle, back and forward mouse buttons. Add them by pressing them; remove them, and reset them per command or all at once.
+  * A key already used elsewhere is shown with its command and can be moved.
+  * The loupe's toggle key moved from **Settings → Reader** to this tab, and your choice is carried over.
+  * `F6` / `Shift+F6` now move between areas in the reader, the side pane and the bookshelf alike.
+  * New commands for the File Navigator, with no key by default: parent folder, home, back, forward, refresh and go to the path box.
+  * The tooltips of the buttons in the top app bar, the File Navigator and the bookshelf show the shortcut of their command, and follow your changes.
+  * Left and right clicks in the reading area can be changed too, with modifier keys and an optional left or right half; **Click to turn pages** sets them.
+  * The `Menu` key and `Shift+F10` no longer turn back a page.
+
+### Changed
+
+* A book opened for the first time with the two-page spread off shows its page right away, instead of after a wait of up to a second. (#423)
+  * Switching to another new book no longer skips its wait when the last one's measurement had not finished.
+* Opening a file from the File Navigator and the font lists in Settings respond faster. (#424)
+  * A PDF or EPUB opens on the first click, without a short wait.
+  * The font lists appear at once after the first time, and listing the fonts no longer holds up the rest of the app.
+* PDF pages appear sooner, and turning a page no longer waits for another page to finish. Pages are sharper, without JPEG artifacts. (#425)
+* While covers of PDF books are made for the bookshelf, the PDF being read waits for less time. Very wide PDF pages get their previews and covers sooner. (#426)
+* Dragging the page slider or holding down an arrow key shows the page you stop on without first reading every page passed on the way. (#427)
+* Turning a page in a PDF while the next pages are still being loaded in the background shows it sooner. (#428)
+* Going back to the reader from the bookshelf shows the page you were reading at once, instead of loading it again. Turning the loupe on or off while the pages are reloading after a resize no longer shows a broken page. (#430)
+* Opening another book, or reading on into the next one, shows its first page sooner. Changing the reading direction no longer interrupts the pages being loaded. (#431)
+* Turning to the next page of a comic shows it sooner: the next pages are loaded ahead while you read. (#432)
+* A ZIP comic with many pages opens sooner, especially from a network drive. (#433)
+* Opening or closing the side pane shows the pages at once instead of loading them again, and pages appear sooner after resizing the window. (#434)
+* The loupe follows the mouse smoothly and shows sharp pages at every zoom level, without moiré at low zoom. On Linux it no longer leaves a blurry area after the page loads. (#435)
+* The File Navigator opens folders with many files much sooner, especially on network drives, and switching back to it from another side-pane tab shows the folder right away instead of loading it again. (#437)
+* Books opened for the first time show their first page sooner while their bookshelf cover is generated in the background, and adding books to the bookshelf saves covers faster. (#438)
+* Adding, deleting, or changing tags, collections, or series for many books at once finishes faster without repeatedly reloading the bookshelf. Opening the **Set Tags** and **Set collections** dialogs on multiple books also responds sooner. (#441)
+* Saving reading progress, reordering large series, and updating collections or tags in the library now finish faster. (#442)
+* Opening a book no longer reloads the whole bookshelf and reading history, and the last book is restored at startup without loading the whole history first. (#443)
+* A book on a network drive shows its first page sooner: the pages around it are read ahead once that page is on screen, instead of alongside it. (#444)
+* Scrolling the File Navigator, history and page lists in the side pane is smoother, and a menu opened with the context-menu key no longer opens on a row the reader has already left. (#447)
+* Moving through the bookshelf with the arrow keys and selecting books respond faster. Choosing the collection that is already shown now also clears the selection. (#448)
+* Turning pages takes less work: the reader no longer redraws its toolbar, side tabs or File Navigator for every page, so holding down a key or spinning the wheel turns pages more smoothly. (#450)
+* Switching to the bookshelf shows it in place at once, without a late jump to the book you are reading, and reading no longer keeps the hidden bookshelf busy. (#452)
+* With the Pages tab open, turning a page redraws only the pages it selects and deselects, and the tab shows the current page as soon as it opens, without a late jump. (#453)
+* The Files and History tabs show the open book as soon as they open, without a late jump, and moving between folders with the arrow keys shows the folder at the row the keys land on. (#455)
+
+### Fixed
+
+* Fixed the bookshelf briefly flashing books in a single column the first time it is opened from the reader. (#440)
+* Fixed the loading spinner covering a cover or other single page already shown in spread view, and such a page waiting for the page after it to load before it appeared. (#445)
+* Fixed a bookshelf card staying on the placeholder cover after a failed load, even once it showed another book or the book got a new cover. (#446)
+* Fixed cleared reading history coming back, a book reopening at an earlier page, the bookshelf briefly showing an earlier page, and closing the window losing the last page, when any of these happened right after turning a page. (#451)
+* Fixed the item reached with the keyboard not being highlighted on Linux once the mouse had been clicked in the window, in both the main window and the settings window. (#464)
+* Fixed the loupe, when switched on with a keyboard key, appearing where the mouse was the last time the loupe was on, or at the top-left corner, instead of under the mouse. (#466)
+* Fixed browser shortcuts such as `F5` (reload), `Ctrl+P` (print) and `Shift+Esc` (the browser's task manager) working inside the app on Windows. (#470)
+* Fixed a tooltip staying on screen after switching between the reader and the bookshelf, until the mouse moved. (#472)
+* Fixed two bookshelf display problems. (#473)
+  * A series card showed an unnumbered volume on top of its stack instead of the first volume.
+  * In Japanese, the dialog for deleting a single book asked about "1 冊" instead of just asking for confirmation.
+* Fixed a number field in the settings staying empty after it was cleared, instead of showing the default value it saved. (#474)
+
 ## [2.7.1] - 2026-11-16
 
 ### Changed
@@ -677,7 +783,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Add an automatic two-page spread display feature (#4)
 * Add a page navigation feature using the mouse wheel up/down (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.7.1...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rookro/RookReader/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rookro/RookReader/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/Rookro/RookReader/compare/v2.6.0...v2.6.1

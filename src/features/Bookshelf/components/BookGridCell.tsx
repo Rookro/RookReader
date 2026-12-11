@@ -1,8 +1,10 @@
-import { memo } from "react";
+import { memo, type PointerEvent } from "react";
 import type { CellComponentProps } from "react-window";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { mouseButtonName } from "../../BookReader/input/combo";
 import type { GridItem } from "../utils/BookshelfUtils";
 import BookCard from "./BookCard";
+import { useIsGridCellFocused } from "./GridFocusContext";
 import SeriesCard from "./SeriesCard";
 
 export type { GridItem } from "../utils/BookshelfUtils";
@@ -23,12 +25,12 @@ export interface BookGridCellProps {
   onBookClick?: (book: BookWithState, event: React.MouseEvent | React.KeyboardEvent) => void;
   /** Callback for when a series is clicked. */
   onSeriesClick: (seriesId: number) => void;
-  /** The currently focused item index. */
-  focusedIndex?: number;
-  /** The index of the reading book. */
-  readingBookIndex?: number;
+  /** Called on a pointer press on the cell at `index`, so the grid moves its focus there. */
+  onCellPointerDown: (index: number) => void;
   /** Horizontal offset (px) applied to each cell to center the grid. */
   horizontalOffset: number;
+  /** The prefix of the cells' ids; a cell's id is `${idPrefix}-${index}`. */
+  idPrefix: string;
 }
 
 /**
@@ -42,29 +44,36 @@ function BookGridCellInner({
   enableAutoScroll,
   onBookClick,
   onSeriesClick,
+  onCellPointerDown,
   columnIndex,
   rowIndex,
   size,
   style,
-  focusedIndex,
-  readingBookIndex,
   horizontalOffset,
+  idPrefix,
+  ariaAttributes,
 }: CellComponentProps<BookGridCellProps>) {
   const index = rowIndex * columnCount + columnIndex;
   const item = items[index];
+  // Before the early return: hooks run on every render.
+  const isFocused = useIsGridCellFocused(index);
 
   if (!item) {
     return null;
   }
-
-  const isFocused = index === focusedIndex;
-  const isReading = index === readingBookIndex;
 
   // Margin (not the container's padding) shifts the absolutely-positioned cell
   // to keep the grid centered while the scroll container stays full width.
   // Use a px string: BookCard/SeriesCard spread this into MUI's `sx`, where a
   // bare number would be multiplied by the theme spacing scale (×8px).
   const cellStyle = horizontalOffset ? { ...style, marginLeft: `${horizontalOffset}px` } : style;
+  const cellAttributes = { ...ariaAttributes, id: `${idPrefix}-${index}` };
+  // A bindable mouse button must not move the grid's focus.
+  const onPointerDown = (e: PointerEvent) => {
+    if (mouseButtonName(e.button) === null) {
+      onCellPointerDown(index);
+    }
+  };
 
   if (item.type === "series") {
     return (
@@ -75,6 +84,8 @@ function BookGridCellInner({
         onClick={onSeriesClick}
         style={cellStyle}
         isFocused={isFocused}
+        onPointerDown={onPointerDown}
+        cellAttributes={cellAttributes}
       />
     );
   }
@@ -88,9 +99,27 @@ function BookGridCellInner({
       onBookClick={onBookClick}
       style={cellStyle}
       isFocused={isFocused}
-      isReading={isReading}
+      onPointerDown={onPointerDown}
+      cellAttributes={cellAttributes}
     />
   );
+}
+
+/**
+ * Whether two items show the same entities. The grid rebuilds every wrapper when the books
+ * change, but untouched books keep their references.
+ */
+function sameGridItem(a: GridItem | undefined, b: GridItem | undefined): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.data !== b.data) {
+    return false;
+  }
+  if (a.type === "book" || b.type === "book") {
+    return a.type === b.type;
+  }
+  return a.books.length === b.books.length && a.books.every((book, i) => book === b.books[i]);
 }
 
 /** Comparison function for memoization of BookGridCell. */
@@ -105,11 +134,11 @@ export function areEqual(
     prevProps.size !== nextProps.size ||
     prevProps.tags !== nextProps.tags ||
     prevProps.enableAutoScroll !== nextProps.enableAutoScroll ||
-    prevProps.focusedIndex !== nextProps.focusedIndex ||
-    prevProps.readingBookIndex !== nextProps.readingBookIndex ||
     prevProps.horizontalOffset !== nextProps.horizontalOffset ||
     prevProps.onBookClick !== nextProps.onBookClick ||
-    prevProps.onSeriesClick !== nextProps.onSeriesClick
+    prevProps.onSeriesClick !== nextProps.onSeriesClick ||
+    prevProps.onCellPointerDown !== nextProps.onCellPointerDown ||
+    prevProps.idPrefix !== nextProps.idPrefix
   ) {
     return false;
   }
@@ -118,14 +147,13 @@ export function areEqual(
   const prevItem = prevProps.items[index];
   const nextItem = nextProps.items[index];
 
-  if (prevItem !== nextItem) {
+  if (!sameGridItem(prevItem, nextItem)) {
     return false;
   }
 
   if (prevProps.style !== nextProps.style) {
     if (
-      prevProps.style.top !== nextProps.style.top ||
-      prevProps.style.left !== nextProps.style.left ||
+      prevProps.style.transform !== nextProps.style.transform ||
       prevProps.style.width !== nextProps.style.width ||
       prevProps.style.height !== nextProps.style.height
     ) {

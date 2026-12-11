@@ -6,6 +6,9 @@ use sqlx::SqlitePool;
 /// The last migration before collections were renamed from bookshelves.
 const BEFORE_RENAME: i64 = 20260922075400;
 
+/// The last migration before the performance indexes migration.
+const BEFORE_PERFORMANCE_INDEXES: i64 = 20261028142114;
+
 async fn memory_pool() -> SqlitePool {
     SqlitePoolOptions::new()
         .connect("sqlite::memory:")
@@ -62,7 +65,14 @@ async fn existing_collections_keep_their_books_after_the_rename() {
         .collect();
     books.sort();
     assert_eq!(books, [1, 2]);
-    let mut memberships = repository.get_collections_for_book(2).await.unwrap();
+    let mut memberships = repository
+        .get_collections_for_books(&[2])
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap()
+        .collection_ids;
     memberships.sort();
     assert_eq!(memberships, [5, 9]);
     // AUTOINCREMENT's sequence followed the rename, so a new id never reuses an old one.
@@ -119,4 +129,47 @@ async fn reverting_the_rename_restores_the_bookshelf_tables() {
             .await
             .unwrap();
     assert_eq!(items, [(5, 1)]);
+}
+
+async fn explicit_indexes(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT name FROM sqlite_master \
+         WHERE type = 'index' AND name NOT LIKE 'sqlite_autoindex_%' \
+         ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn performance_indexes_migration_applies_and_reverts_cleanly() {
+    let pool = memory_pool().await;
+    sqlx::migrate!().run(&pool).await.unwrap();
+
+    assert_eq!(
+        explicit_indexes(&pool).await,
+        [
+            "idx_book_tags_tag_id",
+            "idx_bookmarks_book_order",
+            "idx_books_series_id_order",
+            "idx_collection_items_book_id",
+            "idx_collection_items_collection_added",
+            "idx_reading_state_last_opened_at",
+        ]
+    );
+
+    sqlx::migrate!()
+        .undo(&pool, BEFORE_PERFORMANCE_INDEXES)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        explicit_indexes(&pool).await,
+        [
+            "idx_bookmarks_book_id",
+            "idx_books_series_id",
+            "idx_reading_state_last_opened_at",
+        ]
+    );
 }

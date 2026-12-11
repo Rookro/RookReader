@@ -14,7 +14,26 @@ export type ThunkRejectValue = {
   superseded?: true;
 };
 
-type AppThunkConfig = { state: RootState; dispatch: AppDispatch; rejectValue: ThunkRejectValue };
+/** What the store hands every thunk besides `dispatch` and `getState`. */
+export type ThunkExtra = {
+  /** The pending reading-position write, for thunks whose command must be ordered after it. */
+  readingState: {
+    /** Sends the pending write; resolves once every write sent so far has landed. */
+    flush(): Promise<void>;
+    /**
+     * Drops the pending write (any, or only one for `bookIds`); resolves once every write
+     * sent so far has landed.
+     */
+    discard(bookIds?: readonly number[]): Promise<void>;
+  };
+};
+
+type AppThunkConfig = {
+  state: RootState;
+  dispatch: AppDispatch;
+  rejectValue: ThunkRejectValue;
+  extra: ThunkExtra;
+};
 
 /** Creates a typed async thunk with app-specific types. */
 export const createAppAsyncThunk = createAsyncThunk.withTypes<AppThunkConfig>();

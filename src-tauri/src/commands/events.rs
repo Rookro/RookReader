@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Runtime};
 use tauri_specta::Event;
 
-use crate::{domain::book::entity::ReadingState, settings::AppSettings};
+use crate::{
+    domain::book::entity::{BookWithState, ReadingState},
+    settings::AppSettings,
+};
 
 /// A collection was created or deleted.
 #[derive(Serialize, specta::Type, Event)]
@@ -27,11 +30,13 @@ pub(crate) struct TagsChanged;
 pub(crate) struct SeriesChanged;
 
 /// A book was registered or deleted, or its collections, tags, series or reading state
-/// changed, so the book list of any collection may differ.
+/// changed, so the book list of any collection may differ. A book registered by opening
+/// it, and a cover written in the background, are announced by [`BookOpened`] and
+/// [`BookThumbnailUpdated`] instead.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct BooksChanged;
 
-/// The recently-read list changed: a book was opened or deleted, or history was cleared.
+/// The recently-read list changed: a book was deleted, or history was cleared.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct ReadingHistoryChanged;
 
@@ -39,6 +44,27 @@ pub(crate) struct ReadingHistoryChanged;
 /// place instead of refetching a list.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct ReadingProgressChanged(pub(crate) ReadingState);
+
+/// A book was opened. Carries its record so the frontend updates the bookshelf and the
+/// history in place instead of refetching them.
+#[derive(Serialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BookOpened {
+    /// The opened book, without `landscape_bits`: only the reader needs them.
+    pub(crate) book: BookWithState,
+    /// Whether the open was recorded in the reading history.
+    pub(crate) recorded_history: bool,
+}
+
+/// A book's cover thumbnail was written in the background.
+#[derive(Serialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BookThumbnailUpdated {
+    /// The book whose cover was written.
+    pub(crate) book_id: i64,
+    /// The path of the new cover thumbnail.
+    pub(crate) thumbnail_path: String,
+}
 
 /// The settings changed. Carries the full merged settings so other windows re-hydrate
 /// from it without a fetch.
@@ -106,6 +132,8 @@ pub(crate) mod test_support {
             SeriesChanged::NAME,
             BooksChanged::NAME,
             ReadingHistoryChanged::NAME,
+            BookOpened::NAME,
+            BookThumbnailUpdated::NAME,
         ] {
             let recorded = Arc::clone(&recorded);
             app.listen_any(name, move |_| {
@@ -114,11 +142,26 @@ pub(crate) mod test_support {
         }
         recorded
     }
+
+    /// Records the JSON payload of every `name` event `app` emits from now on, in order.
+    pub(crate) fn record_payloads<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        name: &'static str,
+    ) -> Arc<Mutex<Vec<serde_json::Value>>> {
+        let recorded = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&recorded);
+        app.listen_any(name, move |event| {
+            let payload = serde_json::from_str(event.payload()).unwrap();
+            sink.lock().unwrap().push(payload);
+        });
+        recorded
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::book::entity::ItemType;
 
     /// An event Tauri cannot serialize, so sending it always fails.
     #[derive(specta::Type, Event)]
@@ -153,6 +196,8 @@ mod tests {
         assert_eq!(ReadingProgressChanged::NAME, "reading-progress-changed");
         assert_eq!(SettingsChanged::NAME, "settings-changed");
         assert_eq!(LocaleChanged::NAME, "locale-changed");
+        assert_eq!(BookOpened::NAME, "book-opened");
+        assert_eq!(BookThumbnailUpdated::NAME, "book-thumbnail-updated");
     }
 
     #[test]
@@ -191,5 +236,39 @@ mod tests {
             .unwrap(),
             serde_json::json!({ "language": "ja-JP" }),
         );
+
+        assert_eq!(
+            serde_json::to_value(BookThumbnailUpdated {
+                book_id: 7,
+                thumbnail_path: "/t.jpg".to_string()
+            })
+            .unwrap(),
+            serde_json::json!({ "bookId": 7, "thumbnailPath": "/t.jpg" }),
+        );
+
+        let opened = serde_json::to_value(BookOpened {
+            book: BookWithState {
+                id: 7,
+                file_path: "/b.zip".to_string(),
+                item_type: ItemType::File,
+                display_name: "b".to_string(),
+                total_pages: 1,
+                series_id: None,
+                series_order: None,
+                thumbnail_path: None,
+                created_at: None,
+                is_spread_shifted: false,
+                landscape_bits: None,
+                reading_direction: None,
+                last_read_page_index: None,
+                last_opened_at: None,
+                cfi: None,
+                tag_ids: vec![],
+            },
+            recorded_history: true,
+        })
+        .unwrap();
+        assert_eq!(opened["book"]["id"], 7);
+        assert_eq!(opened["recordedHistory"], true);
     }
 }

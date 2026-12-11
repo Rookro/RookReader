@@ -9,6 +9,57 @@ import FormControl from "@mui/material/FormControl";
 import FormLabel from "@mui/material/FormLabel";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import * as React from "react";
+import { registerPendingEdit } from "../../features/Settings/pendingEdits";
+
+interface NumberSpinnerInputProps {
+  inputProps: React.ComponentPropsWithRef<"input">;
+  inputValue: string;
+  min?: number;
+  dirtyRef: React.RefObject<boolean>;
+}
+
+function NumberSpinnerInput({ inputProps, inputValue, min, dirtyRef }: NumberSpinnerInputProps) {
+  const sawInputChangeRef = React.useRef(false);
+  const prevInputValueRef = React.useRef(inputValue);
+
+  React.useEffect(() => {
+    if (prevInputValueRef.current !== inputValue && sawInputChangeRef.current) {
+      dirtyRef.current = true;
+    }
+    prevInputValueRef.current = inputValue;
+    sawInputChangeRef.current = false;
+  }, [inputValue, dirtyRef]);
+
+  const { onBlur, onChange, ...restProps } = inputProps;
+  return (
+    <OutlinedInput
+      inputRef={inputProps.ref}
+      value={inputValue}
+      onKeyUp={inputProps.onKeyUp}
+      onKeyDown={inputProps.onKeyDown}
+      onFocus={inputProps.onFocus}
+      slotProps={{
+        input: {
+          ...restProps,
+          onBlur: (e) => {
+            dirtyRef.current = false;
+            sawInputChangeRef.current = false;
+            onBlur?.(e);
+          },
+          onChange: (e) => {
+            sawInputChangeRef.current = true;
+            onChange?.(e);
+          },
+          size: Math.max((min?.toString() || "").length, inputValue.length || 1) + 1,
+          sx: {
+            textAlign: "center",
+          },
+        },
+      }}
+      sx={{ pr: 0, borderRadius: 0, flex: 1 }}
+    />
+  );
+}
 
 export default function NumberSpinner({
   id: idProp,
@@ -18,6 +69,8 @@ export default function NumberSpinner({
   size = "medium",
   sx,
   style,
+  onValueChange,
+  onValueCommitted,
   ...other
 }: BaseNumberField.Root.Props & {
   label?: React.ReactNode;
@@ -30,10 +83,53 @@ export default function NumberSpinner({
   if (idProp) {
     id = idProp;
   }
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const dirtyRef = React.useRef(false);
+
+  const handleValueChange = React.useCallback(
+    (value: number | null, eventDetails: BaseNumberField.Root.ChangeEventDetails) => {
+      if (
+        eventDetails.reason === "input-change" ||
+        eventDetails.reason === "input-clear" ||
+        eventDetails.reason === "input-paste"
+      ) {
+        dirtyRef.current = true;
+      }
+      onValueChange?.(value, eventDetails);
+    },
+    [onValueChange],
+  );
+
+  const handleValueCommitted = React.useCallback(
+    (value: number | null, eventDetails: BaseNumberField.Root.CommitEventDetails) => {
+      dirtyRef.current = false;
+      onValueCommitted?.(value, eventDetails);
+    },
+    [onValueCommitted],
+  );
+
+  React.useEffect(() => {
+    const input = inputRef.current;
+    if (!input) {
+      return;
+    }
+    return registerPendingEdit(input, () => {
+      if (!dirtyRef.current) {
+        return false;
+      }
+      dirtyRef.current = false;
+      input.blur();
+      input.focus();
+      return true;
+    });
+  }, []);
+
   return (
     <BaseNumberField.Root
       style={style}
       {...other}
+      onValueChange={handleValueChange}
+      onValueCommitted={handleValueCommitted}
       render={(props, state) => (
         <FormControl
           size={size}
@@ -109,27 +205,13 @@ export default function NumberSpinner({
 
         <BaseNumberField.Input
           id={id}
+          ref={inputRef}
           render={(props, state) => (
-            <OutlinedInput
-              inputRef={props.ref}
-              value={state.inputValue}
-              onBlur={props.onBlur}
-              onChange={props.onChange}
-              onKeyUp={props.onKeyUp}
-              onKeyDown={props.onKeyDown}
-              onFocus={props.onFocus}
-              slotProps={{
-                input: {
-                  ...props,
-                  size:
-                    Math.max((other.min?.toString() || "").length, state.inputValue.length || 1) +
-                    1,
-                  sx: {
-                    textAlign: "center",
-                  },
-                },
-              }}
-              sx={{ pr: 0, borderRadius: 0, flex: 1 }}
+            <NumberSpinnerInput
+              inputProps={props}
+              inputValue={state.inputValue}
+              min={other.min}
+              dirtyRef={dirtyRef}
             />
           )}
         />

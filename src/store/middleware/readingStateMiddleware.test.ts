@@ -3,6 +3,8 @@ import { error } from "@tauri-apps/plugin-log";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import { setImageIndex, setNovelLocation } from "../../features/BookReader/slice";
+import { setActiveView } from "../../features/MainView/slice";
+import { deferred } from "../../test/utils";
 import { createReadingStateMiddleware } from "./readingStateMiddleware";
 
 type FakeStore = { getState: ReturnType<typeof vi.fn>; dispatch: ReturnType<typeof vi.fn> };
@@ -96,6 +98,7 @@ describe("readingStateMiddleware", () => {
     store.getState.mockImplementation(() => stateFor({ id: 2 }, true, 3));
     runWith(instance, store, next, setImageIndex(3));
 
+    await Promise.resolve();
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
     expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null);
 
@@ -199,7 +202,7 @@ describe("readingStateMiddleware", () => {
 
   // Verify that an error log is output if saving the reading state fails
   it("should handle updateReadingProgress error", async () => {
-    vi.mocked(api.updateReadingProgress).mockRejectedValue(new Error("Database error"));
+    vi.mocked(api.updateReadingProgress).mockRejectedValueOnce(new Error("Database error"));
 
     run(store, next, setImageIndex(10));
     await vi.advanceTimersByTimeAsync(500);
@@ -207,6 +210,147 @@ describe("readingStateMiddleware", () => {
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining("Failed to update the reading progress"),
     );
+  });
+
+  it("leaving the reader writes the pending position at once", async () => {
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    runWith(instance, store, next, setActiveView("bookshelf"));
+    await Promise.resolve();
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null);
+  });
+
+  // Passes on the old code too: it pins that only leaving the reader flushes.
+  it("returning to the reader does not write early", async () => {
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    runWith(instance, store, next, setActiveView("reader"));
+    await vi.advanceTimersByTimeAsync(499);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("flush resolves only after a write already in flight", async () => {
+    const write = deferred<null>();
+    vi.mocked(api.updateReadingProgress).mockReturnValueOnce(write.promise);
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await vi.advanceTimersByTimeAsync(500);
+    let done = false;
+    void instance.flush().then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    write.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+  });
+
+  it("flush waits for a write in flight before sending the next", async () => {
+    const first = deferred<null>();
+    const second = deferred<null>();
+    vi.mocked(api.updateReadingProgress)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const instance = createReadingStateMiddleware();
+    store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 10));
+    runWith(instance, store, next, setImageIndex(10));
+    store.getState.mockImplementation(() => stateFor({ id: 2 }, true, 3));
+    // The book switch sends book 1's write; the flush queues book 2's behind it.
+    runWith(instance, store, next, setImageIndex(3));
+    const flushed = instance.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+    let done = false;
+    void flushed.then(() => {
+      done = true;
+    });
+    first.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null);
+    expect(done).toBe(false);
+    second.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+  });
+
+  it("discard([id]) drops that book's pending write", async () => {
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await instance.discard([1]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+  });
+
+  it("discard([id]) keeps another book's pending write", async () => {
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await instance.discard([2]);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null);
+  });
+
+  it("discard() drops any pending write", async () => {
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await instance.discard();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+  });
+
+  it("discard resolves only after a write already in flight", async () => {
+    const write = deferred<null>();
+    vi.mocked(api.updateReadingProgress).mockReturnValueOnce(write.promise);
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await vi.advanceTimersByTimeAsync(500);
+    let done = false;
+    void instance.discard().then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    write.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+  });
+
+  // The next two pass on the old code, which has no chain; they guard the chain's failure
+  // mode, where a rejected tail would block every later write.
+  it("a failed write still lets the next write through", async () => {
+    vi.mocked(api.updateReadingProgress).mockRejectedValueOnce(new Error("db"));
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await instance.flush();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to update the reading progress"),
+    );
+
+    store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
+    runWith(instance, store, next, setImageIndex(11));
+    await expect(instance.flush()).resolves.toBeUndefined();
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null);
+  });
+
+  it("a write that throws synchronously still lets the next write through", async () => {
+    vi.mocked(api.updateReadingProgress).mockImplementationOnce(() => {
+      throw new Error("sync");
+    });
+    const instance = createReadingStateMiddleware();
+    runWith(instance, store, next, setImageIndex(10));
+    await instance.flush();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to update the reading progress"),
+    );
+
+    store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
+    runWith(instance, store, next, setImageIndex(11));
+    await expect(instance.flush()).resolves.toBeUndefined();
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null);
   });
 
   // Verify that the middleware ignores non-object actions (e.g., strings) and passes them to the next handler
