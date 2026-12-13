@@ -9,6 +9,10 @@ import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_w
 import { readNovelFile } from "../../../bindings/binaryApi";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import {
+  notifyFocusVisibleKeyDown,
+  notifyFocusVisiblePointerDown,
+} from "../../../utils/focusVisibleShim";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
@@ -352,6 +356,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
           contextRef.current.handleWheeled(ev);
         });
         doc.addEventListener("keydown", (ev: KeyboardEvent) => {
+          notifyFocusVisibleKeyDown(ev);
           contextRef.current.dispatchInput({ kind: "key", event: ev });
         });
         const releaseGuard = createMouseReleaseGuard();
@@ -373,8 +378,11 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
             windowMouseReleaseGuard.markHandledMiddle();
           }
         });
-        // The book's pointer events do not reach the window, where the side pane listens.
-        doc.addEventListener("pointerdown", () => contextRef.current.releaseKeyboard());
+        // The book's pointer events do not reach the window, where the side pane and shim listen.
+        doc.addEventListener("pointerdown", () => {
+          notifyFocusVisiblePointerDown();
+          contextRef.current.releaseKeyboard();
+        });
         doc.addEventListener("mouseup", releaseGuard.onMouseUp);
         doc.addEventListener("auxclick", releaseGuard.onAuxClick);
       });

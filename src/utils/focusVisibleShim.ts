@@ -41,6 +41,28 @@ const isTextEntry = (el: Element): boolean => {
 };
 
 let installed: (() => void) | null = null;
+let activeKeyDown: ((e: KeyboardEvent) => void) | null = null;
+let activePointerDown: (() => void) | null = null;
+
+/**
+ * Forwards a `keydown` event from a child browsing context (such as an EPUB section iframe) into
+ * the focus-visible shim, applying the same synthetic, IME, and modifier-key filter as top-window
+ * keys. No-op when the shim is not installed.
+ *
+ * @param e - The `keydown` event received inside the child document.
+ */
+export const notifyFocusVisibleKeyDown = (e: KeyboardEvent): void => {
+  activeKeyDown?.(e);
+};
+
+/**
+ * Forwards a `pointerdown` event from a child browsing context (such as an EPUB section iframe)
+ * into the focus-visible shim so pointer presses inside the iframe switch modality to `"pointer"`.
+ * No-op when the shim is not installed.
+ */
+export const notifyFocusVisiblePointerDown = (): void => {
+  activePointerDown?.();
+};
 
 /**
  * Tracks input modality (`"none"`, `"pointer"`, `"keyboard"`) to keep `matches(":focus-visible")`
@@ -67,6 +89,8 @@ export const installFocusVisibleShim = (): (() => void) => {
   };
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pointerdown", onPointerDown, true);
+  activeKeyDown = onKeyDown;
+  activePointerDown = onPointerDown;
   Element.prototype.matches = function (this: Element, selectors: string): boolean {
     if (selectors !== ":focus-visible") {
       return original.call(this, selectors);
@@ -92,6 +116,8 @@ export const installFocusVisibleShim = (): (() => void) => {
     Element.prototype.matches = original;
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("pointerdown", onPointerDown, true);
+    activeKeyDown = null;
+    activePointerDown = null;
     modality = "none";
     installed = null;
   };
