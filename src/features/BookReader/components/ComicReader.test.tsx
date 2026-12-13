@@ -446,10 +446,12 @@ describe("ComicReader", () => {
 
     expect(screen.getByAltText("Left Page")).toHaveStyle({
       width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
       flexShrink: "0",
     });
     expect(screen.getByAltText("Right Page")).toHaveStyle({
       width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
       flexShrink: "0",
     });
   });
@@ -475,15 +477,17 @@ describe("ComicReader", () => {
 
     expect(screen.getByAltText("Right Page")).toHaveStyle({
       width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
       flexShrink: "0",
     });
     expect(screen.getByTestId("page-error-message")).toHaveStyle({
       width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
       flexShrink: "0",
     });
   });
 
-  it("sizes a single page to 100% width with flex-shrink: 0", () => {
+  it("sizes a single page from the live whole-slot CSS variables with flex-shrink: 0", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.enableSpread = false;
     vi.mocked(viewerController.useViewerController).mockReturnValue({
@@ -502,22 +506,23 @@ describe("ComicReader", () => {
     renderWithProviders(<ProvidedComicReader />, { preloadedState });
 
     expect(screen.getByAltText("Single Page")).toHaveStyle({
-      width: "100%",
+      width: "var(--reader-whole-slot-width, 100%)",
+      height: "var(--reader-slot-height, 100%)",
       flexShrink: "0",
     });
   });
 
-  it("publishes the live half-slot CSS variable on the reader container wrapping spread slots", () => {
-    vi.stubGlobal("devicePixelRatio", 1.25);
+  it("publishes the live slot CSS variables on the reader container wrapping spread slots", () => {
+    vi.stubGlobal("devicePixelRatio", 1.75);
     const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      width: 801.28,
-      height: 640,
-      top: 0,
-      left: 0,
-      bottom: 640,
-      right: 801.28,
-      x: 0,
-      y: 0,
+      width: 574.419677734375,
+      height: 353.4285888671875,
+      top: 40,
+      left: 369,
+      bottom: 393.4285888671875,
+      right: 943.419677734375,
+      x: 369,
+      y: 40,
       toJSON: () => {},
     } as DOMRect);
     try {
@@ -543,17 +548,20 @@ describe("ComicReader", () => {
       const leftImg = screen.getByAltText("Left Page");
       const rightImg = screen.getByAltText("Right Page");
 
-      // useDisplaySize(containerRef) writes the live width onto `comic-reader-area` and the
-      // spread slots inherit it as descendants of that element.
-      expect(area.style.getPropertyValue("--reader-half-slot-width")).toBe("400.8px");
+      // useDisplaySize(containerRef) writes whole-device-pixel CSS sizes (502x618 @ 1.75) onto
+      // `comic-reader-area`, and the spread slots inherit them as descendants of that element.
+      expect(area.style.getPropertyValue("--reader-half-slot-width")).toBe(`${502 / 1.75}px`);
+      expect(area.style.getPropertyValue("--reader-slot-height")).toBe(`${618 / 1.75}px`);
       expect(area).toContainElement(leftImg);
       expect(area).toContainElement(rightImg);
       expect(leftImg).toHaveStyle({
         width: "var(--reader-half-slot-width, 50%)",
+        height: "var(--reader-slot-height, 100%)",
         flexShrink: "0",
       });
       expect(rightImg).toHaveStyle({
         width: "var(--reader-half-slot-width, 50%)",
+        height: "var(--reader-slot-height, 100%)",
         flexShrink: "0",
       });
     } finally {

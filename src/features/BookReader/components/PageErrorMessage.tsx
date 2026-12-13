@@ -1,6 +1,7 @@
 import { Alert, Box } from "@mui/material";
 import { useErrorMessage } from "../../../components/ui/useErrorMessage";
 import type { ErrorCode } from "../../../types/Error";
+import { SLOT_HEIGHT_VAR } from "../utils/pageSlots";
 
 /** Props for the PageErrorMessage component. */
 export interface PageErrorMessageProps {
@@ -29,7 +30,7 @@ export default function PageErrorMessage({ code, width }: PageErrorMessageProps)
       data-testid="page-error-message"
       sx={{
         width,
-        height: "100%",
+        height: `var(${SLOT_HEIGHT_VAR}, 100%)`,
         flexShrink: 0,
         display: "flex",
         alignItems: "center",

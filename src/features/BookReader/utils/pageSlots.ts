@@ -9,11 +9,36 @@ export const WHOLE_WIDTH = 1;
 export const HALF_WIDTH = 0.5;
 
 /**
+ * CSS custom property on the reader container holding the live CSS pixel width of a
+ * page shown alone. Written imperatively by `useDisplaySize` so single-page slots stay
+ * aligned to whole device pixels without triggering React re-renders.
+ */
+export const WHOLE_SLOT_WIDTH_VAR = "--reader-whole-slot-width";
+
+/**
  * CSS custom property on the reader container holding the live CSS pixel width of one
  * half of a spread. Written imperatively by `useDisplaySize` so spread slots resize on
  * the same frame without React re-renders.
  */
 export const HALF_SLOT_WIDTH_VAR = "--reader-half-slot-width";
+
+/**
+ * CSS custom property on the reader container holding the live CSS pixel height of a
+ * slot in whole device pixels. Written imperatively by `useDisplaySize` so fractional
+ * container heights at HiDPI scales (for example `618.5` device pixels at 175%) never
+ * force `object-fit: contain` to scale height-bound pages by a fraction of a pixel.
+ */
+export const SLOT_HEIGHT_VAR = "--reader-slot-height";
+
+/**
+ * Tolerance in device pixels for `Math.floor` in {@link deviceArea}.
+ *
+ * `getBoundingClientRect()` returns float32-quantized CSS pixels, so an exact integer
+ * device-pixel edge can round-trip up to ~`3.7e-4` device pixels below the integer at
+ * 175% DPR up to 8K. `1e-3` rescues float32 round-trip error while still flooring every
+ * real fractional device pixel (smallest LayoutUnit / quarter-pixel step is >= 0.0156).
+ */
+const DEVICE_PIXEL_EPSILON = 1e-3;
 
 /** The box a page is drawn into, in device pixels. */
 export interface SlotBox {
@@ -24,21 +49,20 @@ export interface SlotBox {
 }
 
 /**
- * Converts a CSS box to device pixels, rounded to the nearest pixel.
+ * Converts a CSS box to whole device pixels that fit inside the container.
  *
- * Exact, not rounded to a coarser step. A page even a few percent larger than its box is
- * scaled by the browser at a ratio just under 1, and on a screentone that is a beat: the
- * sample phase drifts across the page, so the tone's contrast rises and falls every
- * 1 / (1 / ratio - 1) pixels — 42 px at 1536 / 1500 — as visible bands. At the exact
- * size the same drift takes the whole page to complete once.
+ * Exact to the pixel, not rounded to a coarser step, and floored rather than rounded up:
+ * a page even half a device pixel larger than its slot is scaled down by the browser
+ * (`object-fit: contain`), which produces screentone beat bands and asymmetric 1 px
+ * horizontal snapping between spread halves at fractional DPR (such as 175%).
  *
  * @param css The element's CSS box dimensions.
  * @param ratio The device pixel ratio (must be > 0; callers normalize 0 or unset to 1).
  * @returns The box in whole device pixels.
  */
 export const deviceArea = (css: { width: number; height: number }, ratio: number): DisplaySize => ({
-  width: Math.round(css.width * ratio),
-  height: Math.round(css.height * ratio),
+  width: Math.max(0, Math.floor(css.width * ratio + DEVICE_PIXEL_EPSILON)),
+  height: Math.max(0, Math.floor(css.height * ratio + DEVICE_PIXEL_EPSILON)),
 });
 
 /**
@@ -55,12 +79,12 @@ export const slotBox = (area: DisplaySize, width: number): SlotBox => ({
 });
 
 /**
- * Computes a slot's live horizontal placement (`left` and `width`) in CSS pixels.
+ * Computes a slot's live placement (`left`, `width`, and `height`) in CSS pixels.
  *
- * Shared by `useDisplaySize` (which publishes the spread half width as
- * {@link HALF_SLOT_WIDTH_VAR}) and `lensDraws` (which places pages inside the loupe),
- * guaranteeing both match the whole-device-pixel {@link slotBox} width at rest and track
- * resizes together.
+ * Shared by `useDisplaySize` (which publishes the live slot dimensions as
+ * {@link WHOLE_SLOT_WIDTH_VAR}, {@link HALF_SLOT_WIDTH_VAR}, and {@link SLOT_HEIGHT_VAR})
+ * and `lensDraws` (which places pages inside the loupe), guaranteeing both match the
+ * whole-device-pixel {@link slotBox} on both axes at rest and track resizes together.
  *
  * Reusing `slotBox(area, slot.left).width` as the right slot's `left` relies on the two
  * spread slots sitting side-by-side from `0` with no gap (`right.left === left.width`,
@@ -69,20 +93,22 @@ export const slotBox = (area: DisplaySize, width: number): SlotBox => ({
  * @param slot The slot's fractional `left` and `width`.
  * @param reader The reader area's CSS dimensions.
  * @param ratio The device pixel ratio (must be > 0; callers normalize 0 or unset to 1).
- * @returns The slot's `left` edge and `width` in CSS pixels.
+ * @returns The slot's `left` edge, `width`, and `height` in CSS pixels.
  */
 export const slotRect = (
   slot: Pick<PageSlot, "left" | "width">,
   reader: { width: number; height: number },
   ratio: number,
-): { left: number; width: number } => {
-  if (slot.width === WHOLE_WIDTH) {
-    return { left: 0, width: reader.width };
-  }
+): { left: number; width: number; height: number } => {
   const area = deviceArea(reader, ratio);
+  const height = area.height / ratio;
+  if (slot.width === WHOLE_WIDTH) {
+    return { left: 0, width: area.width / ratio, height };
+  }
   return {
     left: slot.left === 0 ? 0 : slotBox(area, slot.left).width / ratio,
     width: slotBox(area, slot.width).width / ratio,
+    height,
   };
 };
 

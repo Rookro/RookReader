@@ -112,14 +112,14 @@ export const lensDraws = (
       return;
     }
     // Where the screen puts the page: `object-fit: contain` in its live CSS slot.
-    const { left: slotLeft, width: slotWidth } = slotRect(slot, reader, ratio);
-    const fit = Math.min(slotWidth / displayed.width, reader.height / displayed.height);
+    const { left: slotLeft, width: slotWidth, height: slotHeight } = slotRect(slot, reader, ratio);
+    const fit = Math.min(slotWidth / displayed.width, slotHeight / displayed.height);
     const pageWidth = displayed.width * fit;
     const pageHeight = displayed.height * fit;
     const slack = slotWidth - pageWidth;
     const pageLeft =
       slotLeft + (slot.align === "start" ? 0 : slot.align === "end" ? slack : slack / 2);
-    const pageTop = (reader.height - pageHeight) / 2;
+    const pageTop = (slotHeight - pageHeight) / 2;
 
     // A reader point p sits in the lens at radius + (p - cursor) * zoom.
     const x = radius + (pageLeft - cursor.x) * zoom - canvas.left;

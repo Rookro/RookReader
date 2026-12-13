@@ -17,8 +17,10 @@ import {
   type PageSlot,
   pageSlots,
   SLOT_ALT,
+  SLOT_HEIGHT_VAR,
   type SlotRole,
   slotBox,
+  WHOLE_SLOT_WIDTH_VAR,
   WHOLE_WIDTH,
 } from "../utils/pageSlots";
 import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
@@ -28,15 +30,21 @@ import PageErrorMessage from "./PageErrorMessage";
 /**
  * The CSS width of a slot.
  *
- * A page shown alone fills the reader (`100%`). Half a spread reads the live whole-device-pixel
- * width published by `useDisplaySize` via {@link HALF_SLOT_WIDTH_VAR} (falling back to `50%`
- * before the first measurement), avoiding both 1 px upscaling at odd widths and 150 ms resize lag.
+ * Both single-page and spread slots read their live whole-device-pixel width published by
+ * `useDisplaySize` via {@link WHOLE_SLOT_WIDTH_VAR} / {@link HALF_SLOT_WIDTH_VAR} (falling
+ * back to `100%` / `50%` before the first measurement), avoiding both fractional-pixel
+ * scaling at HiDPI scales and 150 ms resize lag.
  *
  * @param slot The slot being laid out.
  * @returns The CSS `width` value.
  */
 const slotCssWidth = (slot: PageSlot): string =>
-  slot.width === WHOLE_WIDTH ? "100%" : `var(${HALF_SLOT_WIDTH_VAR}, 50%)`;
+  slot.width === WHOLE_WIDTH
+    ? `var(${WHOLE_SLOT_WIDTH_VAR}, 100%)`
+    : `var(${HALF_SLOT_WIDTH_VAR}, 50%)`;
+
+/** Live whole-device-pixel CSS height of a slot, falling back to `100%` before measurement. */
+const SLOT_CSS_HEIGHT = `var(${SLOT_HEIGHT_VAR}, 100%)`;
 
 /**
  * Draws one slot of the reader: the image, or the reason it could not be loaded.
@@ -66,7 +74,7 @@ const renderPage = (
         onLoad={onImageLoad}
         sx={{
           width,
-          height: "100%",
+          height: SLOT_CSS_HEIGHT,
           flexShrink: 0,
           objectPosition: OBJECT_POSITION[slot.align],
           objectFit: "contain",

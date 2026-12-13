@@ -479,11 +479,11 @@ describe("Loupe", () => {
     const { rect, toggleLoupe } = mountHarness({ slots: SPREAD_SLOTS, zoom: 1, radius: 100 });
     rect.left = 0;
     rect.top = 0;
-    rect.width = 801.28;
+    rect.width = 801.8;
     rect.height = 800;
 
-    // 801.28 CSS px @ 1.25 DPR -> 501 dev px = 400.8 CSS px per half
-    // (distinct from ratio 1 -> 400, ratio 2 -> 400.5, and 50% -> 400.64).
+    // 801.8 CSS px @ 1.25 DPR -> 501 dev px = 400.8 CSS px per half
+    // (distinct from ratio 1 -> 400, ratio 2 -> 400.5, and 50% -> 400.9).
     toggleLoupe({ clientX: 400.8, clientY: 400 });
 
     expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(2);

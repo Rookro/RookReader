@@ -222,9 +222,9 @@ describe("lensDraws", () => {
   });
 
   it("aligns spread halves to whole device pixels at fractional DPR", () => {
-    // 801.28 CSS px @ 1.25 DPR = 1001.6 -> round = 1002 dev px -> 501 dev px = 400.8 CSS px
-    // (distinct from ratio 1 -> 400 CSS px, ratio 2 -> 400.5 CSS px, and 50% -> 400.64 CSS px).
-    const fractionalReader: Size = { width: 801.28, height: 800 };
+    // 801.8 CSS px @ 1.25 DPR = 1002.25 -> floor = 1002 dev px -> 501 dev px = 400.8 CSS px
+    // (distinct from ratio 1 -> 400 CSS px, ratio 2 -> 400.5 CSS px, and 50% -> 400.9 CSS px).
+    const fractionalReader: Size = { width: 801.8, height: 800 };
     const square = { width: 500, height: 500 }; // width-bound inside 400.8 x 800
     const cursor = { x: 400.8, y: 400 };
     const canvas = lensCanvasRect(fractionalReader, cursor, 100);
@@ -243,5 +243,32 @@ describe("lensDraws", () => {
     expect(draws).toHaveLength(2);
     expect(draws[0].dx + draws[0].dw).toBeCloseTo(100, 6);
     expect(draws[1].dx).toBeCloseTo(100, 6);
+  });
+
+  it("fits height-bound spread pages into the floored whole-device-pixel height at 175% DPR", () => {
+    // 353.4285888671875 * 1.75 = 618.5 dev px -> slot height is 618 / 1.75 CSS px (top-aligned).
+    const fractionalReader: Size = { width: 574.419677734375, height: 353.4285888671875 };
+    const page = { width: 438, height: 618 }; // exact 1:1 for 502 x 618
+    const cursor = { x: 502 / 1.75, y: 309 / 1.75 };
+    const canvas = lensCanvasRect(fractionalReader, cursor, 5000);
+    const draws = lensDraws(
+      [
+        { slot: leftSlot, displayed: page, drawn: page },
+        { slot: rightSlot, displayed: page, drawn: page },
+      ],
+      fractionalReader,
+      1.75,
+      cursor,
+      1,
+      5000,
+      canvas,
+    );
+    expect(draws).toHaveLength(2);
+    expect(draws[0].dh).toBeCloseTo(618 / 1.75, 6);
+    expect(draws[1].dh).toBeCloseTo(618 / 1.75, 6);
+    expect(draws[0].dy).toBeCloseTo(0, 6);
+    expect(draws[1].dy).toBeCloseTo(0, 6);
+    expect(draws[0].dx + draws[0].dw).toBeCloseTo(502 / 1.75, 6);
+    expect(draws[1].dx).toBeCloseTo(502 / 1.75, 6);
   });
 });

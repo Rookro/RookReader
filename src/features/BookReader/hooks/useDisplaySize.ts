@@ -1,6 +1,14 @@
 import { debounce } from "@mui/material";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deviceArea, HALF_SLOT_WIDTH_VAR, HALF_WIDTH, slotRect } from "../utils/pageSlots";
+import {
+  deviceArea,
+  HALF_SLOT_WIDTH_VAR,
+  HALF_WIDTH,
+  SLOT_HEIGHT_VAR,
+  slotRect,
+  WHOLE_SLOT_WIDTH_VAR,
+  WHOLE_WIDTH,
+} from "../utils/pageSlots";
 import { currentDevicePixelRatio, watchDevicePixelRatio } from "../utils/watchDevicePixelRatio";
 
 /** How long a resize settles before it is reported. */
@@ -25,13 +33,14 @@ export const UNMEASURED: DisplaySize = { width: 0, height: 0 };
  *
  * The whole area, in two-page view too: each page's own box is derived from it by the
  * slot it is drawn into (`slotBox`). On every non-zero measurement (resize or DPR change),
- * the hook also writes the live spread half-slot CSS width to {@link HALF_SLOT_WIDTH_VAR}
- * directly on `ref.current`, so spread slots track layout changes on the same frame
- * without triggering React re-renders while backend requests remain debounced.
+ * the hook also writes the live whole-device-pixel slot CSS dimensions to
+ * {@link WHOLE_SLOT_WIDTH_VAR}, {@link HALF_SLOT_WIDTH_VAR}, and {@link SLOT_HEIGHT_VAR}
+ * directly on `ref.current`, so slots track layout changes on the same frame without
+ * triggering React re-renders while backend requests remain debounced.
  *
  * Invariant: `ResizeObserver` observes the outer reader container, not the child slots
- * that consume {@link HALF_SLOT_WIDTH_VAR}, so updating the variable never causes a
- * resize observer loop.
+ * that consume those CSS custom properties, so updating them never causes a resize
+ * observer loop.
  *
  * @param ref The reader area to observe.
  * @param debounceMs How long a resize settles before it is reported.
@@ -73,10 +82,17 @@ export function useDisplaySize(
         return;
       }
 
-      const halfWidth = `${slotRect({ left: 0, width: HALF_WIDTH }, rect, ratio).width}px`;
-      if (element.style.getPropertyValue(HALF_SLOT_WIDTH_VAR) !== halfWidth) {
-        element.style.setProperty(HALF_SLOT_WIDTH_VAR, halfWidth);
-      }
+      const setCssVar = (name: string, value: string) => {
+        if (element.style.getPropertyValue(name) !== value) {
+          element.style.setProperty(name, value);
+        }
+      };
+
+      const whole = slotRect({ left: 0, width: WHOLE_WIDTH }, rect, ratio);
+      const half = slotRect({ left: 0, width: HALF_WIDTH }, rect, ratio);
+      setCssVar(WHOLE_SLOT_WIDTH_VAR, `${whole.width}px`);
+      setCssVar(HALF_SLOT_WIDTH_VAR, `${half.width}px`);
+      setCssVar(SLOT_HEIGHT_VAR, `${whole.height}px`);
 
       // The first non-zero measurement decides what the first page is rendered at, and the
       // viewer waits for it before asking for anything, so it is not debounced. Every later
