@@ -4,11 +4,11 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 /** How long a resize settles before it is reported. */
 const DEBOUNCE_MS = 150;
 
-/** The reader's viewport in device pixels. */
+/** The reader area in device pixels. */
 export interface DisplaySize {
-  /** The width the reader draws a page into. */
+  /** The reader area's width. */
   width: number;
-  /** The height the reader draws a page into. */
+  /** The reader area's height. */
   height: number;
 }
 
