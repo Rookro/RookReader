@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use tokio::sync::RwLock;
 
 use tauri::ipc::Response;
@@ -40,85 +41,69 @@ fn image_response(image: &Image) -> Response {
     Response::new(body)
 }
 
-/// Requests preloading of images around a specific index.
+/// A page to preload and the box it is drawn into.
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PreloadPage {
+    /// The page's entry name.
+    pub entry_name: String,
+    /// The width of the box the page is drawn into, in device pixels.
+    pub width: u32,
+    /// The height of the box the page is drawn into, in device pixels.
+    pub height: u32,
+}
+
+/// Replaces the queued preload with these pages, each fitted to its own box.
 ///
-/// This command can be called as the user navigates through a book to update
-/// which images are prioritized for background loading.
+/// The frontend calls this as the reader moves through a book, leaving out the pages it
+/// is fetching itself. Within each list pages are read in the book's order.
 ///
 /// # Arguments
 ///
 /// * `path` - The path of the container the caller believes is open.
-/// * `index` - The current page index around which to preload.
-/// * `buffer_size` - How many pages to preload in each direction.
-/// * `caller_pages` - How many pages from `index` the caller is fetching itself. Those
-///   are left out of the window: preloading a page the viewer is already requesting at
-///   foreground priority only lets a background job reach it first, and the foreground
-///   request then waits on that job instead of being served.
-/// * `state` - The managed container state.
-///
-/// # Errors
-///
-/// Returns an `Err` if no container is open, or `path` does not match the open one — the
-/// frontend calls this on every page turn, so it is exactly the request most likely to
-/// race a book switch.
-#[tauri::command()]
-#[specta::specta]
-pub async fn request_preload_around(
-    path: &str,
-    index: usize,
-    buffer_size: usize,
-    caller_pages: usize,
-    state: tauri::State<'_, RwLock<ContainerState>>,
-) -> Result<()> {
-    log::debug!("Request preload around index {index}, buffer_size: {buffer_size}");
-    let state_lock = state.read().await;
-
-    let service = state_lock
-        .service_for(path)
-        .ok_or_else(|| stale(path, "preloading"))?;
-
-    service.request_preload_around(index, buffer_size, caller_pages)?;
-    Ok(())
-}
-
-/// Reports the size of the reader's viewport, in device pixels.
-///
-/// Pages are rendered to fit it so the viewer can draw them without scaling: the
-/// browser's own downscale is a 2x2 bilinear tap below a 2x reduction, which is what
-/// puts moiré on a screentoned page.
-///
-/// Recorded whether or not a book is open, because the size belongs to the window: the
-/// next book has to open at the size the reader is already reading at.
-///
-/// # Arguments
-///
-/// * `width` - The viewport width in device pixels. `0` means "not measured yet".
-/// * `height` - The viewport height in device pixels.
+/// * `ahead` - The pages after the reader's unit.
+/// * `behind` - The pages before it.
 /// * `state` - The managed container state.
 ///
 /// # Returns
 ///
-/// `Ok(())` once the size is recorded.
+/// `Ok(())` once the pages are queued.
 ///
 /// # Errors
 ///
-/// Never returns an `Err`; the `Result` keeps the command's shape with its neighbours.
+/// Returns an `Err`, leaving the queued preload alone, if a page's box has a zero side or
+/// a list is longer than the book; or if no container is open, or `path` does not match
+/// the open one — the frontend calls this on every page turn, so it is exactly the request
+/// most likely to race a book switch.
 #[tauri::command()]
 #[specta::specta]
-pub async fn set_display_size(
-    width: u32,
-    height: u32,
+pub async fn request_preload(
+    path: &str,
+    ahead: Vec<PreloadPage>,
+    behind: Vec<PreloadPage>,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<()> {
-    log::debug!("The reader draws a page at {}x{} device px", width, height);
+    log::debug!(
+        "Request preload of {} pages ahead and {} behind",
+        ahead.len(),
+        behind.len()
+    );
+    let into_slots = |pages: Vec<PreloadPage>| -> Result<Vec<(String, Fit)>> {
+        pages
+            .into_iter()
+            .map(|page| Ok((page.entry_name, Fit::slot(page.width, page.height)?)))
+            .collect()
+    };
+    // Every box is checked before the service is reached, so a bad request leaves the
+    // queued preload alone.
+    let (ahead, behind) = (into_slots(ahead)?, into_slots(behind)?);
 
-    let size = (width > 0 && height > 0).then_some(Fit { width, height });
-    let mut state_lock = state.write().await;
-    state_lock.display_size = size;
-    if let Some(service) = state_lock.current_service() {
-        service.set_display_size(size);
-    }
-    Ok(())
+    let state_lock = state.read().await;
+    let service = state_lock
+        .service_for(path)
+        .ok_or_else(|| stale(path, "preloading"))?;
+
+    service.request_preload(&ahead, &behind)
 }
 
 /// Retrieves the pixel dimensions of every entry in the currently open container.
@@ -173,6 +158,8 @@ pub async fn get_image_dimensions(
 ///
 /// * `path` - The path of the container the caller believes is open.
 /// * `entry_name` - The name of the image entry to retrieve (e.g., "image1.png").
+/// * `width` - The width of the box the page is drawn into, in device pixels; not zero.
+/// * `height` - The height of the box the page is drawn into, in device pixels; not zero.
 /// * `generation` - The reader's display generation; a newer one cancels this request if
 ///   it is still queued.
 /// * `state` - The managed container state.
@@ -185,6 +172,7 @@ pub async fn get_image_dimensions(
 /// # Errors
 ///
 /// This function will return an `Err` if:
+/// * The box has a zero side.
 /// * The book it names is not the book that is open.
 /// * A newer display generation superseded the request (`RequestCancelled`).
 /// * The requested image entry cannot be found or decoded.
@@ -192,10 +180,13 @@ pub async fn get_image_dimensions(
 pub async fn get_image(
     path: &str,
     entry_name: &str,
+    width: u32,
+    height: u32,
     generation: u64,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<Response> {
     log::debug!("Get the binary of {} in {}", entry_name, path);
+    let slot = Fit::slot(width, height)?;
 
     // Clone the loader handle out under a brief read lock, then release the lock so the
     // decode below runs without blocking other state access.
@@ -208,7 +199,7 @@ pub async fn get_image(
     // Foreground: this page is what the reader is waiting to see, so it outranks every
     // queued preload and scan job and waits only on the page each worker is already on.
     let image = service
-        .page(entry_name, Priority::Foreground, Some(generation))
+        .page(entry_name, Priority::Foreground, slot, Some(generation))
         .await?;
 
     Ok(image_response(&image))
@@ -216,13 +207,15 @@ pub async fn get_image(
 
 /// Retrieves an image from the currently open container fitted for the loupe at `zoom`.
 ///
-/// The lens draws the page at the display size times `zoom`, so at zoom 1 it reuses the
-/// viewer's cached page and avoids browser downscale moiré.
+/// The lens draws the page at its box times `zoom`, so at zoom 1 it reuses the viewer's
+/// cached page and avoids browser downscale moiré.
 ///
 /// # Arguments
 ///
 /// * `path` - The path of the container the caller believes is open.
 /// * `entry_name` - The name of the image entry to retrieve (e.g., "image1.png").
+/// * `width` - The width of the box the page is drawn into, in device pixels; not zero.
+/// * `height` - The height of the box the page is drawn into, in device pixels; not zero.
 /// * `zoom` - The loupe's magnification factor.
 /// * `state` - The managed container state.
 ///
@@ -234,12 +227,15 @@ pub async fn get_image(
 /// # Errors
 ///
 /// This function will return an `Err` if:
+/// * The box has a zero side.
 /// * The book it names is not the book that is open.
 /// * The requested image entry cannot be found or decoded.
 #[tauri::command]
 pub async fn get_image_magnified(
     path: &str,
     entry_name: &str,
+    width: u32,
+    height: u32,
     zoom: f64,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<Response> {
@@ -249,6 +245,7 @@ pub async fn get_image_magnified(
         path,
         zoom
     );
+    let slot = Fit::slot(width, height)?;
 
     let service = {
         let state_lock = state.read().await;
@@ -256,7 +253,7 @@ pub async fn get_image_magnified(
     }
     .ok_or_else(|| stale(path, entry_name))?;
 
-    let image = service.page_magnified(entry_name, zoom).await?;
+    let image = service.page_magnified(entry_name, slot, zoom).await?;
 
     Ok(image_response(&image))
 }
@@ -271,6 +268,8 @@ pub async fn get_image_magnified(
 ///
 /// * `path` - The path of the container the caller believes is open.
 /// * `entry_name` - The name of the image entry for which to generate a preview.
+/// * `width` - The width of the box the page is drawn into, in device pixels; not zero.
+/// * `height` - The height of the box the page is drawn into, in device pixels; not zero.
 /// * `generation` - The reader's display generation; a newer one cancels this request if
 ///   it is still queued.
 /// * `state` - The managed container state.
@@ -283,6 +282,7 @@ pub async fn get_image_magnified(
 /// # Errors
 ///
 /// This function will return an `Err` if:
+/// * The box has a zero side.
 /// * The book it names is not the book that is open.
 /// * A newer display generation superseded the request (`RequestCancelled`).
 /// * The preview image cannot be retrieved or generated.
@@ -290,10 +290,13 @@ pub async fn get_image_magnified(
 pub async fn get_image_preview(
     path: &str,
     entry_name: &str,
+    width: u32,
+    height: u32,
     generation: u64,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<Response> {
     log::debug!("Get the preview binary of {} in {}", entry_name, path);
+    let slot = Fit::slot(width, height)?;
 
     let service = {
         let state_lock = state.read().await;
@@ -301,10 +304,10 @@ pub async fn get_image_preview(
     }
     .ok_or_else(|| stale(path, entry_name))?;
 
-    let preview = service.preview(entry_name, Some(generation)).await?;
+    let preview = service.preview(entry_name, slot, Some(generation)).await?;
 
     let Some(image) = preview else {
-        // Nothing to send now (the page is cached, or the book has no previews).
+        // Nothing to send now (the page is cached for this box, or the book has no previews).
         return Ok(Response::new(Vec::new()));
     };
 
@@ -430,7 +433,6 @@ mod tests {
             book_id.to_string(),
             Arc::new(container),
             Pipeline {
-                display: None,
                 max_image_height: 2000,
                 resize_method: ResizeFilter::Bilinear,
             },
@@ -463,7 +465,7 @@ mod tests {
 
         // The path must match the service's book_id ("dummy_book_id"): `service_for`
         // rejects a request whose path disagrees with the open book.
-        let result = get_image("dummy_book_id", "test1.png", 1, app.state()).await;
+        let result = get_image("dummy_book_id", "test1.png", 800, 600, 1, app.state()).await;
 
         assert!(result.is_ok());
 
@@ -496,7 +498,7 @@ mod tests {
         let _watch = manage_service(&app, "current_book_id", page_container(&["test1.png"]));
 
         // Ask for a page in a *different* book than the one installed.
-        let result = get_image("stale_book_id", "test1.png", 1, app.state()).await;
+        let result = get_image("stale_book_id", "test1.png", 800, 600, 1, app.state()).await;
 
         let Err(err) = result else {
             panic!("a stale-path get_image should be rejected");
@@ -589,7 +591,7 @@ mod tests {
         let app = tauri::test::mock_app();
         app.manage(RwLock::new(ContainerState::default()));
 
-        let result = get_image("non_existent_path", "image.png", 1, app.state()).await;
+        let result = get_image("non_existent_path", "image.png", 800, 600, 1, app.state()).await;
 
         assert!(result.is_err());
     }
@@ -607,18 +609,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_loupe_reads_the_page_at_the_display_size_times_the_zoom() {
+    async fn get_image_fits_the_page_to_the_box_it_names() {
         let app = tauri::test::mock_app();
         let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
-        set_display_size(400, 300, app.state()).await.unwrap();
 
-        let displayed = get_image("dummy_book_id", "test1.png", 1, app.state())
+        // The mock page is 800x600, and the reader is drawing it into a quarter of that.
+        let response = get_image("dummy_book_id", "test1.png", 400, 300, 1, app.state())
+            .await
+            .expect("read the page");
+        assert_eq!(page_size(response), (400, 300));
+    }
+
+    #[tokio::test]
+    async fn the_loupe_reads_the_page_at_its_box_times_the_zoom() {
+        let app = tauri::test::mock_app();
+        let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
+
+        let displayed = get_image("dummy_book_id", "test1.png", 400, 300, 1, app.state())
             .await
             .expect("read the displayed page");
-        let zoomed = get_image_magnified("dummy_book_id", "test1.png", 1.5, app.state())
+        let zoomed = get_image_magnified("dummy_book_id", "test1.png", 400, 300, 1.5, app.state())
             .await
             .expect("read the magnified page");
-        let whole = get_image_magnified("dummy_book_id", "test1.png", 4.0, app.state())
+        let whole = get_image_magnified("dummy_book_id", "test1.png", 400, 300, 4.0, app.state())
             .await
             .expect("read the full page");
 
@@ -628,75 +641,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_box_with_a_zero_side_is_refused() {
+        let app = tauri::test::mock_app();
+        let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
+
+        assert!(matches!(
+            get_image("dummy_book_id", "test1.png", 0, 300, 1, app.state()).await,
+            Err(Error::Other(_))
+        ));
+        assert!(matches!(
+            get_image_magnified("dummy_book_id", "test1.png", 400, 0, 2.0, app.state()).await,
+            Err(Error::Other(_))
+        ));
+        assert!(matches!(
+            get_image_preview("dummy_book_id", "test1.png", 0, 0, 1, app.state()).await,
+            Err(Error::Other(_))
+        ));
+    }
+
+    #[tokio::test]
     async fn a_stale_path_is_refused_a_magnified_page() {
         let app = tauri::test::mock_app();
         let _watch = manage_service(&app, "current_book_id", page_container(&["test1.png"]));
 
         // The loupe is held open across a book switch as readily as any other request.
-        let result = get_image_magnified("stale_book_id", "test1.png", 2.0, app.state()).await;
+        let result =
+            get_image_magnified("stale_book_id", "test1.png", 800, 600, 2.0, app.state()).await;
         assert!(matches!(result, Err(Error::BookChanged(_))));
     }
 
     #[tokio::test]
-    async fn reporting_the_viewport_fits_the_open_book_to_it() {
+    async fn test_request_preload() {
         let app = tauri::test::mock_app();
         let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
+        let page = |width| PreloadPage {
+            entry_name: "test1.png".to_string(),
+            width,
+            height: 300,
+        };
 
-        // The mock page is 800x600, and the reader is drawing into a quarter of that.
-        set_display_size(400, 300, app.state()).await.unwrap();
-
-        let response = get_image("dummy_book_id", "test1.png", 1, app.state())
-            .await
-            .expect("read the page");
-        assert_eq!(page_size(response), (400, 300));
-    }
-
-    #[tokio::test]
-    async fn a_viewport_of_zero_unbounds_the_page() {
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
-        set_display_size(400, 300, app.state()).await.unwrap();
-
-        // What the frontend reports before it has measured anything. The page must come
-        // back whole rather than fitted into a zero-sized box.
-        set_display_size(0, 0, app.state()).await.unwrap();
-        let response = get_image("dummy_book_id", "test1.png", 1, app.state())
-            .await
-            .expect("read the page");
-        assert_eq!(page_size(response), (800, 600));
-    }
-
-    #[tokio::test]
-    async fn the_viewport_is_recorded_with_no_book_open() {
-        let app = tauri::test::mock_app();
-        app.manage(RwLock::new(ContainerState::default()));
-
-        // The window is measured before a book is opened, and the size has to survive
-        // until one is: it belongs to the window, not to the book.
-        set_display_size(400, 300, app.state()).await.unwrap();
-
-        let state: tauri::State<'_, RwLock<ContainerState>> = app.state();
-        assert_eq!(
-            state.read().await.display_size,
-            Some(Fit {
-                width: 400,
-                height: 300
-            })
-        );
-    }
-
-    #[tokio::test]
-    async fn test_request_preload_around() {
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
-
-        let result = request_preload_around("dummy_book_id", 0, 5, 0, app.state()).await;
+        let result = request_preload("dummy_book_id", vec![page(400)], vec![], app.state()).await;
         assert!(result.is_ok());
 
         // Preloading is subject to the same check as every other request: the frontend
         // issues it on every page turn, so it is the one most likely to race a switch.
-        let stale = request_preload_around("stale_book_id", 0, 5, 0, app.state()).await;
+        let stale = request_preload("stale_book_id", vec![page(400)], vec![], app.state()).await;
         assert!(matches!(stale, Err(Error::BookChanged(_))));
+
+        let zero = request_preload("dummy_book_id", vec![], vec![page(0)], app.state()).await;
+        assert!(matches!(zero, Err(Error::Other(_))));
     }
 
     #[tokio::test]
@@ -719,7 +712,8 @@ mod tests {
         });
         let _watch = manage_service(&app, "dummy_book_id", container);
 
-        let result = get_image_preview("dummy_book_id", "test1.png", 1, app.state()).await;
+        let result =
+            get_image_preview("dummy_book_id", "test1.png", 800, 600, 1, app.state()).await;
         assert!(result.is_ok());
         let response = result.unwrap();
         let body = match response.body().unwrap() {
@@ -752,7 +746,8 @@ mod tests {
         });
         let _watch = manage_service(&app, "dummy_book_id", container);
 
-        let result = get_image_preview("dummy_book_id", "test1.png", 1, app.state()).await;
+        let result =
+            get_image_preview("dummy_book_id", "test1.png", 800, 600, 1, app.state()).await;
         let body = match result.unwrap().body().unwrap() {
             Raw(bytes) => bytes,
             _ => panic!("Unexpected response body type"),
@@ -766,15 +761,17 @@ mod tests {
         let app = tauri::test::mock_app();
         let _watch = manage_service(&app, "dummy_book_id", page_container(&["test1.png"]));
 
-        assert!(get_image("dummy_book_id", "test1.png", 5, app.state())
-            .await
-            .is_ok());
+        assert!(
+            get_image("dummy_book_id", "test1.png", 800, 600, 5, app.state())
+                .await
+                .is_ok()
+        );
         assert!(matches!(
-            get_image("dummy_book_id", "test1.png", 4, app.state()).await,
+            get_image("dummy_book_id", "test1.png", 800, 600, 4, app.state()).await,
             Err(Error::RequestCancelled(_))
         ));
         assert!(matches!(
-            get_image_preview("dummy_book_id", "test1.png", 4, app.state()).await,
+            get_image_preview("dummy_book_id", "test1.png", 800, 600, 4, app.state()).await,
             Err(Error::RequestCancelled(_))
         ));
     }
