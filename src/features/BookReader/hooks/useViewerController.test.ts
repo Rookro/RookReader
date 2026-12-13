@@ -4098,6 +4098,8 @@ describe("useViewerController", () => {
       mockDispatch.mockClear();
       update({ isSpreadShifted: true });
       expectNoPageMove();
+      // The spread is shown before the reader presses again, which re-renders without a move.
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(true));
 
       update({ isSpreadShifted: false });
       expectNoPageMove();
@@ -4213,6 +4215,30 @@ describe("useViewerController", () => {
       expect(moves()).toEqual([4]);
     });
 
+    it("treats switching straight to another book as not toggled", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        containerPath: "a",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 1, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      // Book B's pages and its unshifted state arrive with a new path: the normal snap, not OFF.
+      mockDispatch.mockClear();
+      update({
+        containerPath: "b",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 2, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: false,
+      });
+      expect(moves()).toEqual([2]);
+    });
+
     it("returns to a last page shown alone", async () => {
       mockScan(4);
       const { result, update } = renderToggle({
@@ -4255,12 +4281,7 @@ describe("useViewerController", () => {
       });
 
       expect(moves()).toEqual([1]);
-      expect(mockedFetchImageBlob).not.toHaveBeenCalledWith(
-        "path",
-        "p1.jpg",
-        expect.anything(),
-        expect.anything(),
-      );
+      expect(mockedFetchImageBlob).not.toHaveBeenCalled();
       expect(api.requestPreload).not.toHaveBeenCalled();
     });
   });
