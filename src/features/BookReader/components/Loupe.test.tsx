@@ -1,7 +1,7 @@
 import { Box } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useMemo, useRef } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLoupe } from "../hooks/useLoupe";
 import type { PointerPosition } from "../input/types";
 import { installLensStubs, type LensStubs } from "../test/lensStubs";
@@ -469,5 +469,63 @@ describe("Loupe", () => {
 
     expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
     expect(stubs.ctx.drawImage.mock.calls[0][0]).toBe(img);
+  });
+
+  it("passes live DPR to lensDraws so spread pages meet at the whole-device-pixel spine", () => {
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(500);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(500);
+    window.devicePixelRatio = 1.25;
+
+    const { rect, toggleLoupe } = mountHarness({ slots: SPREAD_SLOTS, zoom: 1, radius: 100 });
+    rect.left = 0;
+    rect.top = 0;
+    rect.width = 801.28;
+    rect.height = 800;
+
+    // 801.28 CSS px @ 1.25 DPR -> 501 dev px = 400.8 CSS px per half
+    // (distinct from ratio 1 -> 400, ratio 2 -> 400.5, and 50% -> 400.64).
+    toggleLoupe({ clientX: 400.8, clientY: 400 });
+
+    expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(2);
+    const [, , , , , leftDx, , leftDw] = stubs.ctx.drawImage.mock.calls[0];
+    const [, , , , , rightDx] = stubs.ctx.drawImage.mock.calls[1];
+    expect(leftDx + leftDw).toBeCloseTo(100, 6);
+    expect(rightDx).toBeCloseTo(100, 6);
+  });
+
+  it("updates the canvas backing store resolution when DPR changes without a resize", () => {
+    let mediaListeners: Array<{ query: string; listener: () => void }> = [];
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: (_event: string, listener: () => void) => {
+        mediaListeners.push({ query, listener });
+      },
+      removeEventListener: (_event: string, listener: () => void) => {
+        mediaListeners = mediaListeners.filter(
+          (entry) => !(entry.query === query && entry.listener === listener),
+        );
+      },
+    }));
+    try {
+      const { view, toggleLoupe } = mountHarness({ radius: 5000 });
+      toggleLoupe({ clientX: 600, clientY: 450 });
+
+      const { canvas } = getCanvasAndLens(view.container);
+      // Initial reader is 1000x800 at DPR 2 -> backing store 2000x1600.
+      expect(canvas.width).toBe(2000);
+      expect(canvas.height).toBe(1600);
+
+      window.devicePixelRatio = 1.25;
+      act(() => {
+        mediaListeners[0]?.listener();
+      });
+
+      expect(canvas.width).toBe(1250);
+      expect(canvas.height).toBe(1000);
+      expect(stubs.ctx.setTransform).toHaveBeenLastCalledWith(1.25, 0, 0, 1.25, 0, 0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

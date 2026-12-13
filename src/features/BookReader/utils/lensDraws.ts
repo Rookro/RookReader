@@ -1,4 +1,4 @@
-import type { PageSlot } from "./pageSlots";
+import { type PageSlot, slotRect } from "./pageSlots";
 
 /** A width and height pair. */
 export interface Size {
@@ -90,6 +90,7 @@ export const lensCanvasRect = (reader: Size, cursor: Point, radius: number): Can
  *
  * @param sources The drawable pages in the layout.
  * @param reader The reader area's CSS size.
+ * @param ratio The device pixel ratio (must be > 0; callers normalize 0 or unset to 1).
  * @param cursor The cursor position relative to the reader, in CSS pixels.
  * @param zoom The loupe's magnification factor.
  * @param radius The lens radius, in CSS pixels.
@@ -99,6 +100,7 @@ export const lensCanvasRect = (reader: Size, cursor: Point, radius: number): Can
 export const lensDraws = (
   sources: readonly LensSource[],
   reader: Size,
+  ratio: number,
   cursor: Point,
   zoom: number,
   radius: number,
@@ -109,9 +111,8 @@ export const lensDraws = (
     if (displayed.width <= 0 || displayed.height <= 0 || drawn.width <= 0 || drawn.height <= 0) {
       return;
     }
-    // Where the screen puts the page: `object-fit: contain` in its slot.
-    const slotLeft = slot.left * reader.width;
-    const slotWidth = slot.width * reader.width;
+    // Where the screen puts the page: `object-fit: contain` in its live CSS slot.
+    const { left: slotLeft, width: slotWidth } = slotRect(slot, reader, ratio);
     const fit = Math.min(slotWidth / displayed.width, reader.height / displayed.height);
     const pageWidth = displayed.width * fit;
     const pageHeight = displayed.height * fit;

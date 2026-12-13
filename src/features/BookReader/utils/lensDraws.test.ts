@@ -45,6 +45,7 @@ describe("lensDraws", () => {
       lensDraws(
         [{ slot: single, displayed: portrait, drawn: portrait }],
         reader,
+        1,
         { x: 500, y: 400 },
         1,
         100,
@@ -60,6 +61,7 @@ describe("lensDraws", () => {
       lensDraws(
         [{ slot: single, displayed: portrait, drawn: magnified }],
         reader,
+        1,
         { x: 500, y: 400 },
         2,
         100,
@@ -76,6 +78,7 @@ describe("lensDraws", () => {
       lensDraws(
         [{ slot: single, displayed: portrait, drawn }],
         reader,
+        1,
         { x: 305, y: 400 },
         10,
         100,
@@ -101,6 +104,7 @@ describe("lensDraws", () => {
         { slot: rightSlot, displayed: portrait, drawn: portrait },
       ],
       reader,
+      1,
       { x: 700, y: 400 },
       1,
       100,
@@ -117,6 +121,7 @@ describe("lensDraws", () => {
       lensDraws(
         [{ slot: single, displayed: portrait, drawn: portrait }],
         reader,
+        1,
         { x: 100, y: 400 },
         2,
         100,
@@ -133,6 +138,7 @@ describe("lensDraws", () => {
         { slot: rightSlot, displayed: portrait, drawn: portrait },
       ],
       reader,
+      1,
       { x: 500, y: 400 },
       2,
       100,
@@ -149,6 +155,7 @@ describe("lensDraws", () => {
     const [draw] = lensDraws(
       [{ slot: single, displayed: wide, drawn: wide }],
       reader,
+      1,
       { x: 500, y: 150 },
       1,
       100,
@@ -174,6 +181,7 @@ describe("lensDraws", () => {
     const [draw] = lensDraws(
       [{ slot: single, displayed: portrait, drawn }],
       reader,
+      1,
       cursor,
       100,
       100,
@@ -194,6 +202,7 @@ describe("lensDraws", () => {
     const [draw] = lensDraws(
       [{ slot: single, displayed: portrait, drawn: portrait }],
       reader,
+      1,
       { x: 500, y: 400 },
       1,
       5000,
@@ -210,5 +219,29 @@ describe("lensDraws", () => {
       dw: 400,
       dh: 800,
     });
+  });
+
+  it("aligns spread halves to whole device pixels at fractional DPR", () => {
+    // 801.28 CSS px @ 1.25 DPR = 1001.6 -> round = 1002 dev px -> 501 dev px = 400.8 CSS px
+    // (distinct from ratio 1 -> 400 CSS px, ratio 2 -> 400.5 CSS px, and 50% -> 400.64 CSS px).
+    const fractionalReader: Size = { width: 801.28, height: 800 };
+    const square = { width: 500, height: 500 }; // width-bound inside 400.8 x 800
+    const cursor = { x: 400.8, y: 400 };
+    const canvas = lensCanvasRect(fractionalReader, cursor, 100);
+    const draws = lensDraws(
+      [
+        { slot: leftSlot, displayed: square, drawn: square },
+        { slot: rightSlot, displayed: square, drawn: square },
+      ],
+      fractionalReader,
+      1.25,
+      cursor,
+      1,
+      100,
+      canvas,
+    );
+    expect(draws).toHaveLength(2);
+    expect(draws[0].dx + draws[0].dw).toBeCloseTo(100, 6);
+    expect(draws[1].dx).toBeCloseTo(100, 6);
   });
 });

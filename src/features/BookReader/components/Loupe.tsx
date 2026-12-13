@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import type { LensControl } from "../hooks/useLoupe";
 import { type LensSource, lensCanvasRect, lensDraws } from "../utils/lensDraws";
 import type { PageSlot } from "../utils/pageSlots";
+import { currentDevicePixelRatio } from "../utils/watchDevicePixelRatio";
 
 /** One page for the lens. */
 export interface LensPage {
@@ -65,7 +66,7 @@ export default function Loupe({ children, isLoupeEnabled, lens, pages, zoom, rad
     canvas.style.height = `${rect.height}px`;
     canvas.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = currentDevicePixelRatio();
     const backingWidth = Math.max(1, Math.round(rect.width * dpr));
     const backingHeight = Math.max(1, Math.round(rect.height * dpr));
     if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
@@ -97,7 +98,7 @@ export default function Loupe({ children, isLoupeEnabled, lens, pages, zoom, rad
       images.push(image);
     }
 
-    const commands = lensDraws(sources, reader, cursor, currentZoom, currentRadius, rect);
+    const commands = lensDraws(sources, reader, dpr, cursor, currentZoom, currentRadius, rect);
     for (const command of commands) {
       ctx.drawImage(
         images[command.source],
