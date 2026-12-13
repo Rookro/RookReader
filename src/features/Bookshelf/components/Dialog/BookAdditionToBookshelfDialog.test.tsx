@@ -198,4 +198,16 @@ describe("BookAdditionToBookshelfDialog", () => {
       screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
     ).toHaveFocus();
   });
+
+  it("only enables the window drag-drop listener while open", () => {
+    const { rerender } = renderWithProviders(
+      <BookAdditionToBookshelfDialog open={false} onAddBooks={onAddBooks} onClose={onClose} />,
+    );
+    expect(vi.mocked(useDragDropEvent).mock.lastCall?.[0].enabled).toBe(false);
+
+    rerender(
+      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+    );
+    expect(vi.mocked(useDragDropEvent).mock.lastCall?.[0].enabled).toBe(true);
+  });
 });
