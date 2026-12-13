@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+* Fixed pages in two-page view looking blurry when the window leaves space above and below them. (#479)
+
 ## [2.8.0] - 2026-12-11
 
 ### Added
