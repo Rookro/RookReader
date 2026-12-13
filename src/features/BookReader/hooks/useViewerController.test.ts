@@ -117,6 +117,8 @@ vi.mock("../utils/pageLoading", async (importActual) => ({
   ...(await importActual<typeof import("../utils/pageLoading")>()),
   pagesAhead: vi.fn(() => []),
 }));
+const { buildUnitChain: realBuildUnitChain } =
+  await vi.importActual<typeof ImageUtils>("../utils/ImageUtils");
 const { pagesAhead: realPagesAhead } =
   await vi.importActual<typeof import("../utils/pageLoading")>("../utils/pageLoading");
 
@@ -3988,6 +3990,299 @@ describe("useViewerController", () => {
       act(() => held.deliver());
       await waitFor(() => expect(fetched("p1.jpg", "other")).toHaveLength(1));
       expect(fetched("p2.jpg")).toHaveLength(0);
+    });
+  });
+
+  describe("the spread shift toggle", () => {
+    const twoPaged = { ...mockSettings, isTwoPagedView: true, isFirstPageSingleView: false };
+    const coverTwoPaged = { ...twoPaged, isFirstPageSingleView: true };
+    const single = { ...twoPaged, isTwoPagedView: false };
+    const pages = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}.jpg`);
+    /** The indexes the hook has moved to, in order. */
+    const moves = () =>
+      mockDispatch.mock.calls
+        .map(([action]) => action as { type: string; payload: unknown })
+        .filter((action) => action.type === setImageIndex.type)
+        .map((action) => action.payload);
+
+    type Props = Pick<
+      ViewerControllerOptions,
+      "entries" | "index" | "isSpreadShifted" | "settings"
+    > &
+      Partial<ViewerControllerOptions>;
+
+    /**
+     * Renders the viewer and returns `update`, which re-renders with changed props. The other
+     * props keep their identity, as they do in the store: a new `entries` is another book.
+     */
+    const renderToggle = (initialProps: Props) => {
+      let props = initialProps;
+      const rendered = renderHook(
+        (p: Props) =>
+          useViewerController({
+            containerPath: "path",
+            displaySize: VIEWPORT,
+            dispatch: mockDispatch,
+            hasPreviews: true,
+            ...p,
+          }),
+        { initialProps },
+      );
+      const update = (change: Partial<Props>) => {
+        props = { ...props, ...change };
+        rendered.rerender(props);
+      };
+      return { ...rendered, update };
+    };
+
+    const measuredLayout = async (result: { current: { displayedLayout: unknown } }) => {
+      await waitFor(() => expect(result.current.displayedLayout).not.toBeNull());
+    };
+
+    beforeEach(() => {
+      mockedBuildUnitChain.mockImplementation(realBuildUnitChain);
+      mockedFetchImageBlob.mockResolvedValue({} as Image);
+      urlPerLoad();
+    });
+
+    it("returns to the spread it was on when the shift is turned off right after", async () => {
+      mockScan(8);
+      const { result, update } = renderToggle({
+        entries: pages(8),
+        index: 4,
+        isSpreadShifted: false,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+      update({ index: 3 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+      update({ index: 4 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+    });
+
+    it("keeps the later page when the shift is turned off after reading on", async () => {
+      mockScan(8);
+      const { result, update } = renderToggle({
+        entries: pages(8),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+    });
+
+    it("returns to the cover shown alone", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 0,
+        isSpreadShifted: false,
+        settings: coverTwoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+      // The spread is shown before the reader presses again, which re-renders without a move.
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(true));
+
+      update({ isSpreadShifted: false });
+      expectNoPageMove();
+    });
+
+    it("ignores a stale memory after the reader moved", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+      update({ index: 0 });
+      update({ index: 2 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([1]);
+    });
+
+    it("ignores a stale memory after the pairing changed", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+      update({ settings: single });
+      update({ settings: twoPaged });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([1]);
+    });
+
+    it("moves nothing when the shift is toggled in single-page view", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 3,
+        isSpreadShifted: false,
+        settings: single,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+    });
+
+    it("moves nothing when the shift is toggled while the pairing is unknown", async () => {
+      let resolveScan: (pages: { width: number; height: number }[]) => void = () => {};
+      vi.mocked(api.getImageDimensions).mockReturnValue(
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+      );
+      const { update } = renderToggle({
+        entries: pages(6),
+        index: 2,
+        isSpreadShifted: false,
+        settings: twoPaged,
+      });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+
+      await act(async () => {
+        resolveScan(Array.from({ length: 6 }, () => ({ width: 100, height: 200 })));
+      });
+      // The normal snap: shifted [0][1,2][3,4][5].
+      await waitFor(() => expect(moves()).toEqual([1]));
+    });
+
+    it("treats a book opened shifted in single-page view as not toggled", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: [],
+        book: null,
+        index: 0,
+        isSpreadShifted: false,
+        settings: single,
+      });
+      // As loadBook.fulfilled does: the book's pages and its shift arrive together.
+      update({
+        entries: pages(6),
+        book: createMockBookWithState({ landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: true,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ settings: twoPaged });
+      expectNoPageMove();
+
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+    });
+
+    it("treats switching straight to another book as not toggled", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        containerPath: "a",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 1, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      // Book B's pages and its unshifted state arrive with a new path: the normal snap, not OFF.
+      mockDispatch.mockClear();
+      update({
+        containerPath: "b",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 2, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: false,
+      });
+      expect(moves()).toEqual([2]);
+    });
+
+    it("returns to a last page shown alone", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+    });
+
+    it("loads nothing for the old index while the toggle moves it", async () => {
+      mockScan(6);
+      // Shifted [0,1][2,3][4,5]; unshifted [0][1,2][3,4][5].
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 0,
+        isSpreadShifted: true,
+        settings: coverTwoPaged,
+      });
+      await measuredLayout(result);
+      await waitFor(() => expect(api.requestPreload).toHaveBeenCalledTimes(1));
+      mockedFetchImageBlob.mockClear();
+      vi.mocked(api.requestPreload).mockClear();
+      mockDispatch.mockClear();
+
+      // No memory, so OFF keeps the last page: index 1. The store's move is not applied.
+      update({ isSpreadShifted: false });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      expect(moves()).toEqual([1]);
+      expect(mockedFetchImageBlob).not.toHaveBeenCalled();
+      expect(api.requestPreload).not.toHaveBeenCalled();
     });
   });
 });

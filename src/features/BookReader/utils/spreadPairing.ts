@@ -100,6 +100,36 @@ export const containingUnitStart = (pairing: UnitChain, index: number): number |
 };
 
 /**
+ * Where turning the spread shift on or off takes the reader.
+ *
+ * Pressed again right after a toggle, it returns to the unit the reader came from. Otherwise
+ * ON keeps the current unit's first page and OFF keeps its last page.
+ *
+ * @param from The pairing before the toggle.
+ * @param to The pairing after the toggle.
+ * @param index The index before the toggle.
+ * @param turnedOn Whether the toggle turned the shift on.
+ * @param returnTo The index the previous toggle left, while nothing else has happened since; else null.
+ * @returns The unit start in `to` to show.
+ */
+export const shiftToggleTarget = (
+  from: UnitChain,
+  to: UnitChain,
+  index: number,
+  turnedOn: boolean,
+  returnTo: number | null,
+): number => {
+  const startOf = (pairing: UnitChain, i: number): number => containingUnitStart(pairing, i) ?? i;
+  if (returnTo !== null) {
+    return startOf(to, returnTo);
+  }
+  const start = startOf(from, index);
+  const unit = from.units.get(start) ?? SINGLE_UNIT;
+  const anchor = turnedOn ? start : start + unit.nextIndexIncrement - 1;
+  return startOf(to, anchor);
+};
+
+/**
  * The index one displayed unit after `i`.
  *
  * @param pairing The pairing being displayed, or null when every unit is a single page.

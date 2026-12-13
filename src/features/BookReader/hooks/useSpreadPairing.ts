@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppDispatch } from "../../../store/store";
 import { setImageIndex } from "../slice";
 import type { UnitChain, ViewerSettings } from "../utils/ImageUtils";
-import { assumedChainFrom, chainFrom, containingUnitStart } from "../utils/spreadPairing";
+import {
+  assumedChainFrom,
+  chainFrom,
+  containingUnitStart,
+  shiftToggleTarget,
+} from "../utils/spreadPairing";
 
 /**
  * How long the viewer holds the loading state waiting to be told how the book pairs.
@@ -30,8 +35,20 @@ export interface SpreadPairing {
    * measured. Never null, so pages load at their slot box while display still waits.
    */
   sizing: UnitChain;
+  /** The unit start the index is about to be moved to; null when it stays. Loading waits while it is set. */
+  snapTarget: number | null;
   /** Records a loaded page's shape while the book is unmeasured. Stable across renders. */
   recordLoadedPage: (entry: string, isLandscape: boolean) => void;
+}
+
+/** What the last snap effect committed, read on the next render to recognise a toggle. */
+interface Committed {
+  containerPath: string;
+  entries: string[];
+  isSpreadShifted: boolean;
+  pairing: UnitChain | null;
+  /** The last toggle, kept only while nothing but that toggle has happened since. */
+  shiftMemory: { before: number; after: number; pairing: UnitChain } | null;
 }
 
 /** What {@link useSpreadPairing} needs to decide the pairing. */
@@ -167,15 +184,53 @@ export const useSpreadPairing = ({
   // the unit that contains it: the page on screen stays on screen and only gains its
   // facing page. Never the other way round — where the reader entered the book must not
   // decide how the book is paired.
-  useEffect(() => {
-    if (!pairing) {
-      return;
-    }
-    const start = containingUnitStart(pairing, index);
-    if (start !== null) {
-      dispatch(setImageIndex(start));
-    }
-  }, [pairing, index, dispatch]);
+  //
+  // The reader's own toggle of the shift is the exception: ON keeps the unit's first page,
+  // OFF its last, and pressing it again right away returns to where the reader was.
+  const committedRef = useRef<Committed | null>(null);
+  const prev = committedRef.current;
+  const toggleTarget =
+    prev?.pairing &&
+    pairing &&
+    isTwoPagedView &&
+    entries.length > 0 &&
+    prev.containerPath === containerPath &&
+    prev.entries === entries &&
+    prev.isSpreadShifted !== isSpreadShifted
+      ? shiftToggleTarget(
+          prev.pairing,
+          pairing,
+          index,
+          isSpreadShifted,
+          prev.shiftMemory?.after === index ? prev.shiftMemory.before : null,
+        )
+      : null;
+  const target = toggleTarget ?? (pairing ? containingUnitStart(pairing, index) : null);
+  const snapTarget = target !== null && target !== index ? target : null;
 
-  return { chain, pairing, sizing: chain ?? assumedChain, recordLoadedPage };
+  useEffect(() => {
+    const last = committedRef.current;
+    // Survives only the toggle's own move: same book, same pairing, the index it moved to.
+    const memory =
+      last?.shiftMemory &&
+      last.containerPath === containerPath &&
+      last.entries === entries &&
+      last.shiftMemory.after === index &&
+      last.shiftMemory.pairing === pairing
+        ? last.shiftMemory
+        : null;
+    committedRef.current = {
+      containerPath,
+      entries,
+      isSpreadShifted,
+      pairing,
+      shiftMemory:
+        toggleTarget !== null && pairing ? { before: index, after: toggleTarget, pairing } : memory,
+    };
+    if (snapTarget !== null) {
+      dispatch(setImageIndex(snapTarget));
+    }
+  }, [containerPath, entries, isSpreadShifted, pairing, index, toggleTarget, snapTarget, dispatch]);
+
+  return { chain, pairing, sizing: chain ?? assumedChain, snapTarget, recordLoadedPage };
 };

@@ -130,7 +130,7 @@ RookReader can display two pages side by side, like an open book. Turn the view 
 Which pages share a screen is worked out from where each page falls in the printed book, so the pairing is the same whether you reach a page by turning, by dragging the slider, from the Pages list, or from a bookmark. Books that contain a double-page illustration work out on their own whether the archive starts with the cover.
 
 - **Show the initial page in single-page view** (**Settings → Reader**, on by default) shows the cover on its own rather than paired.
-- For books that offer no clue about their pairing, press **Shift the spread pairing** in the top app bar to shift the pairing by one page; press it again to reset. The shift is remembered the next time you open that book.
+- For books that offer no clue about their pairing, press **Shift the spread pairing** in the top app bar to shift the pairing by one page; press it again to reset. Pressed again right away, it returns you to the spread you were on. The shift is remembered the next time you open that book.
 
 ### Magnifier (Loupe)
 
