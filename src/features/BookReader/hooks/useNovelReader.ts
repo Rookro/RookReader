@@ -1,5 +1,5 @@
 import { useTheme } from "@mui/material";
-import { error } from "@tauri-apps/plugin-log";
+import { debug, error } from "@tauri-apps/plugin-log";
 import type { TOCItem } from "foliate-js/epub.js";
 import { Paginator } from "foliate-js/paginator.js";
 import { type Book, makeBook, type View, type ViewLocation } from "foliate-js/view.js";
@@ -57,6 +57,27 @@ const buildTocMap = (book: Book): Map<number, string> => {
  */
 const sectionIndexOf = (location: ViewLocation | null | undefined): number | undefined =>
   location?.section?.current ?? location?.index;
+
+/**
+ * Closes and detaches a `foliate-view` element.
+ *
+ * `foliate-js@1.0.1`'s `Paginator.destroy()` calls `this.#view.destroy()` without
+ * optional chaining, which throws a `TypeError` when closed before the first section
+ * finishes loading. Catching teardown errors ensures `view.remove()` and subsequent
+ * cleanup (such as `book.destroy()`) still run, at the cost of logging any other
+ * close-time error at debug level only.
+ */
+const disposeView = (view: View | null): void => {
+  if (!view) {
+    return;
+  }
+  try {
+    view.close();
+  } catch (e) {
+    debug(`Ignoring foliate-js close error during teardown: ${e}`);
+  }
+  view.remove();
+};
 
 /** Options for the useNovelReader hook */
 export interface UseNovelReaderOptions {
@@ -210,8 +231,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       }
 
       // Cleanup previous book instance if it exists.
-      viewRef.current?.close();
-      viewRef.current?.remove();
+      disposeView(viewRef.current);
       viewRef.current = null;
       bookRef.current?.destroy?.();
       bookRef.current = null;
@@ -266,6 +286,10 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       await view.open(book);
 
       if (!isMounted) {
+        disposeView(view);
+        if (viewRef.current === view) {
+          viewRef.current = null;
+        }
         return;
       }
 
@@ -379,8 +403,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
 
     return () => {
       isMounted = false;
-      viewRef.current?.close();
-      viewRef.current?.remove();
+      disposeView(viewRef.current);
       viewRef.current = null;
       bookRef.current?.destroy?.();
       bookRef.current = null;

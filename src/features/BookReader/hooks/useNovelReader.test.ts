@@ -1315,4 +1315,87 @@ describe("useNovelReader", () => {
     expect(viewElement.remove).toHaveBeenCalled();
     expect(mockBook.destroy).toHaveBeenCalled();
   });
+
+  it("closes and removes the view if unmounted while view.open is pending", async () => {
+    const openDeferred = createDeferred();
+    onCreateView = (view) => {
+      view.open.mockReturnValue(openDeferred.promise);
+    };
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+
+    const { result, unmount } = setupHook();
+    await waitFor(() => {
+      const view = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+      expect(view?.open).toHaveBeenCalled();
+    });
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+
+    unmount();
+    viewElement.close.mockClear();
+    viewElement.remove.mockClear();
+
+    openDeferred.resolve();
+
+    await waitFor(() => {
+      expect(viewElement.close).toHaveBeenCalledTimes(1);
+      expect(viewElement.remove).toHaveBeenCalledTimes(1);
+    });
+    expect(viewElement.renderer.setStyles).not.toHaveBeenCalled();
+    expect(viewElement.init).not.toHaveBeenCalled();
+  });
+
+  it("finishes post-open teardown even when foliate-js view.close throws", async () => {
+    const { debug, error } = await import("@tauri-apps/plugin-log");
+    const openDeferred = createDeferred();
+    onCreateView = (view) => {
+      view.open.mockReturnValue(openDeferred.promise);
+    };
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+
+    const { result, unmount } = setupHook();
+    await waitFor(() => {
+      const view = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+      expect(view?.open).toHaveBeenCalled();
+    });
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+
+    unmount();
+    viewElement.remove.mockClear();
+    viewElement.close.mockImplementation(() => {
+      throw new TypeError("Cannot read properties of undefined (reading 'destroy')");
+    });
+
+    openDeferred.resolve();
+
+    await waitFor(() => {
+      expect(viewElement.remove).toHaveBeenCalledTimes(1);
+    });
+    expect(debug).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("removes the view and destroys the book on unmount even when view.close throws mid-init", async () => {
+    const { debug } = await import("@tauri-apps/plugin-log");
+    onCreateView = (view) => {
+      view.init.mockReturnValue(new Promise<void>(() => {}));
+    };
+    const mockBook = { sections: [], toc: [], destroy: vi.fn() } as Book;
+    vi.mocked(makeBook).mockResolvedValue(mockBook);
+
+    const { result, unmount } = setupHook();
+    await waitFor(() => {
+      const view = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+      expect(view?.init).toHaveBeenCalled();
+    });
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+
+    viewElement.close.mockImplementation(() => {
+      throw new TypeError("Cannot read properties of undefined (reading 'destroy')");
+    });
+
+    expect(() => unmount()).not.toThrow();
+    expect(viewElement.remove).toHaveBeenCalledTimes(1);
+    expect(mockBook.destroy).toHaveBeenCalledTimes(1);
+    expect(debug).toHaveBeenCalled();
+  });
 });
