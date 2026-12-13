@@ -80,6 +80,55 @@ export const isButtonTarget = (target: EventTarget | null): boolean =>
   (target.tagName === "BUTTON" || target.getAttribute("role") === "button");
 
 /**
+ * Whether an event target is a combobox (`role="combobox"`, e.g. MUI Select).
+ *
+ * @param target - The event target.
+ * @returns `true` for an element with `role="combobox"`.
+ */
+export const isComboboxTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && target.getAttribute("role") === "combobox";
+
+/**
+ * Whether an event target is a navigable link (`<a href>`).
+ *
+ * @param target - The event target.
+ * @returns `true` for an `<a>` element with an `href` attribute.
+ */
+export const isLinkTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLAnchorElement && target.hasAttribute("href");
+
+/**
+ * Whether a bare `Space` or `Enter` key activates `target` natively and should yield to it
+ * instead of running a bound shortcut.
+ *
+ * Buttons and comboboxes activate on both `Space` and `Enter`; links activate on `Enter` only.
+ *
+ * @param target - The event target.
+ * @param key - The normalized combo key (`"Space"`, `"Enter"`, etc.).
+ * @returns `true` when `key` activates `target`.
+ */
+export const isKeyActivatedTarget = (target: EventTarget | null, key: string): boolean => {
+  if (key === "Space") {
+    return isButtonTarget(target) || isComboboxTarget(target);
+  }
+  if (key === "Enter") {
+    return isButtonTarget(target) || isComboboxTarget(target) || isLinkTarget(target);
+  }
+  return false;
+};
+
+/**
+ * Whether a keyboard-focused control should be blurred on pointer press so its `:focus-visible`
+ * ring stays in sync with `useKeyboardFocus` returning `false`. Text inputs are excluded.
+ *
+ * @param target - The previously keyboard-focused element.
+ * @returns `true` for non-text buttons, comboboxes, and links with `href`.
+ */
+export const isBlurrableControlTarget = (target: EventTarget | null): boolean =>
+  !isTextEntryTarget(target) &&
+  (isButtonTarget(target) || isComboboxTarget(target) || isLinkTarget(target));
+
+/**
  * An open Dialog, Menu or Popover anywhere in `doc`; elements inside a hidden (keepMounted)
  * modal do not count.
  *

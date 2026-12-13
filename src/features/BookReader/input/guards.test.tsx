@@ -5,8 +5,12 @@ import BookReader from "../components/BookReader";
 import { comboOf } from "./combo";
 import {
   cannotTypeText,
+  isBlurrableControlTarget,
   isButtonTarget,
+  isComboboxTarget,
   isComposing,
+  isKeyActivatedTarget,
+  isLinkTarget,
   isModalOpen,
   isTextEntryTarget,
   isTopDocumentRoot,
@@ -93,6 +97,59 @@ describe("isButtonTarget", () => {
   it("rejects non-button elements and null", () => {
     expect(isButtonTarget(document.createElement("div"))).toBe(false);
     expect(isButtonTarget(null)).toBe(false);
+  });
+});
+
+describe("isComboboxTarget / isLinkTarget / isKeyActivatedTarget / isBlurrableControlTarget", () => {
+  it("recognises comboboxes and links with href", () => {
+    const combobox = document.createElement("div");
+    combobox.setAttribute("role", "combobox");
+    const link = document.createElement("a");
+    link.href = "https://example.com";
+    const bareAnchor = document.createElement("a");
+
+    expect(isComboboxTarget(combobox)).toBe(true);
+    expect(isComboboxTarget(document.createElement("div"))).toBe(false);
+    expect(isLinkTarget(link)).toBe(true);
+    expect(isLinkTarget(bareAnchor)).toBe(false);
+  });
+
+  it("matches Space and Enter on buttons and comboboxes, and Enter only on links with href", () => {
+    const button = document.createElement("button");
+    const roleButton = document.createElement("div");
+    roleButton.setAttribute("role", "button");
+    const combobox = document.createElement("div");
+    combobox.setAttribute("role", "combobox");
+    const link = document.createElement("a");
+    link.href = "https://example.com";
+    const bareAnchor = document.createElement("a");
+    const div = document.createElement("div");
+
+    for (const el of [button, roleButton, combobox]) {
+      expect(isKeyActivatedTarget(el, "Space")).toBe(true);
+      expect(isKeyActivatedTarget(el, "Enter")).toBe(true);
+    }
+    expect(isKeyActivatedTarget(link, "Enter")).toBe(true);
+    expect(isKeyActivatedTarget(link, "Space")).toBe(false);
+    expect(isKeyActivatedTarget(bareAnchor, "Enter")).toBe(false);
+    expect(isKeyActivatedTarget(div, "Space")).toBe(false);
+    expect(isKeyActivatedTarget(null, "Enter")).toBe(false);
+  });
+
+  it("identifies blurrable interactive controls while excluding text fields and containers", () => {
+    const combobox = document.createElement("div");
+    combobox.setAttribute("role", "combobox");
+    const link = document.createElement("a");
+    link.href = "https://example.com";
+
+    expect(isBlurrableControlTarget(document.createElement("button"))).toBe(true);
+    expect(isBlurrableControlTarget(combobox)).toBe(true);
+    expect(isBlurrableControlTarget(link)).toBe(true);
+    expect(isBlurrableControlTarget(document.createElement("input"))).toBe(false);
+    expect(isBlurrableControlTarget(document.createElement("textarea"))).toBe(false);
+    expect(isBlurrableControlTarget(document.createElement("div"))).toBe(false);
+    expect(isBlurrableControlTarget(document.createElement("a"))).toBe(false);
+    expect(isBlurrableControlTarget(null)).toBe(false);
   });
 });
 

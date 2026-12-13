@@ -87,4 +87,58 @@ describe("ControlSlider", () => {
 
     expect(rtlStyles()).toBe(before);
   });
+
+  it("keeps focus on the slider during keyboard adjustment", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["1.jpg", "2.jpg", "3.jpg"];
+    preloadedState.reader.index = 1;
+    preloadedState.reader.readingDirection = "ltr";
+
+    const { store } = renderWithProviders(<ControlSlider />, { preloadedState });
+    const slider = screen.getByRole("slider");
+    act(() => {
+      slider.focus();
+    });
+
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+
+    expect(store.getState().reader.index).toBe(2);
+    expect(slider).toHaveFocus();
+  });
+
+  it("blurs the slider after a pointer drag commit", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["1.jpg", "2.jpg", "3.jpg"];
+    preloadedState.reader.index = 0;
+    preloadedState.reader.readingDirection = "ltr";
+
+    renderWithProviders(<ControlSlider />, { preloadedState });
+    const root = screen.getByTestId("control-slider");
+    const slider = screen.getByRole("slider");
+    root.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 20,
+        right: 100,
+        bottom: 20,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    // jsdom does not implement Pointer Events capture methods queried by MUI's useSlider.
+    root.hasPointerCapture = () => false;
+    root.setPointerCapture = () => {};
+    root.releasePointerCapture = () => {};
+    act(() => {
+      slider.focus();
+    });
+    expect(slider).toHaveFocus();
+
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 50 });
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 50 });
+
+    expect(slider).not.toHaveFocus();
+  });
 });

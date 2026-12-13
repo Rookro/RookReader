@@ -14,8 +14,8 @@ import { type Combo, comboOf, mouseButtonName } from "./combo";
 import {
   cannotTypeText,
   isBare,
-  isButtonTarget,
   isComposing,
+  isKeyActivatedTarget,
   isModalOpen,
   isTextEntryTarget,
   isTopDocumentRoot,
@@ -216,7 +216,8 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  *
  * Keys, mouse buttons and clicks are ignored outside the reader view, while a modal is open, when
  * a component already handled them, and (keys only) during IME composition. Bare `Space` and
- * `Enter` on a button reached with the keyboard are left to the button. A key pressed in the side
+ * `Enter` on a button or combobox reached with the keyboard, and bare `Enter` on a keyboard-focused
+ * link, are left to the control. A key pressed in the side
  * pane, or on the body while the keyboard is in the pane, runs only the side pane's bindings;
  * mouse buttons and clicks always run the reader's. A click is looked up by the half of the
  * reading area it lands in. From a text field only a combo that cannot type acts,
@@ -271,13 +272,9 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
 
   if (input.kind === "key") {
     const target = input.event.target;
-    // A button reached with the keyboard takes Space and Enter itself; after a click they act.
-    if (
-      (combo.key === "Space" || combo.key === "Enter") &&
-      isBare(combo) &&
-      isButtonTarget(target) &&
-      ctx.isKeyboardFocused(target)
-    ) {
+    // A control reached with the keyboard takes its activation keys itself; after a pointer press
+    // shortcuts act again.
+    if (isBare(combo) && isKeyActivatedTarget(target, combo.key) && ctx.isKeyboardFocused(target)) {
       return false;
     }
     const inPane =

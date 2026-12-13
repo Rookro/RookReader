@@ -1114,6 +1114,60 @@ describe("dispatchReaderInput: Space on a button", () => {
     expect(r.nextPage).not.toHaveBeenCalled();
   });
 
+  it("leaves Space and Enter to a keyboard-focused combobox", () => {
+    const combobox = appendButton("div", "combobox");
+    const r = reader();
+    const bindings = [
+      { combo: "Space", action: "nextPage" as const },
+      { combo: "Enter", action: "nextPage" as const },
+    ];
+    for (const k of [" ", "Enter"]) {
+      const input = at(combobox, key(k));
+      expect(
+        dispatchReaderInput(input, {
+          ...ctx,
+          readerBindings: bindings,
+          reader: r,
+          isKeyboardFocused: (target) => target === combobox,
+        }),
+      ).toBe(false);
+      expect(input.event.defaultPrevented).toBe(false);
+    }
+    expect(r.nextPage).not.toHaveBeenCalled();
+  });
+
+  it("leaves Enter (but not Space) to a keyboard-focused link with href", () => {
+    const link = document.createElement("a");
+    link.href = "https://example.com";
+    document.body.appendChild(link);
+    const r = reader();
+    const bindings = [
+      { combo: "Space", action: "nextPage" as const },
+      { combo: "Enter", action: "nextPage" as const },
+    ];
+    const enterInput = at(link, key("Enter"));
+    expect(
+      dispatchReaderInput(enterInput, {
+        ...ctx,
+        readerBindings: bindings,
+        reader: r,
+        isKeyboardFocused: (target) => target === link,
+      }),
+    ).toBe(false);
+    expect(r.nextPage).not.toHaveBeenCalled();
+
+    const spaceInput = at(link, key(" "));
+    expect(
+      dispatchReaderInput(spaceInput, {
+        ...ctx,
+        readerBindings: bindings,
+        reader: r,
+        isKeyboardFocused: (target) => target === link,
+      }),
+    ).toBe(true);
+    expect(r.nextPage).toHaveBeenCalledTimes(1);
+  });
+
   it("turns the page on Space on a keyboard-focused non-button element", () => {
     const div = appendButton("div");
     const r = reader();
