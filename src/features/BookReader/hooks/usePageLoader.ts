@@ -370,7 +370,7 @@ export const usePageLoader = ({
           setIsImageLoading(pairing === null);
         }
         if (fallback) {
-          await loadPageIntoCache(
+          const upgrade = await loadPageIntoCache(
             cache,
             containerPath,
             fallback,
@@ -380,7 +380,7 @@ export const usePageLoader = ({
             retire,
           );
           const upgraded = cache.get(fallback.entry);
-          if (upgraded && !controller.signal.aborted) {
+          if (upgrade.status === "loaded" && upgraded && !controller.signal.aborted) {
             setLayoutState({
               layout: buildSinglePageLayout(upgraded, fallback.entry),
               path: containerPath,

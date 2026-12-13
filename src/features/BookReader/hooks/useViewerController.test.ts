@@ -3370,6 +3370,29 @@ describe("useViewerController", () => {
       expect(result.current.isImageLoading).toBe(false);
     });
 
+    it("leaves the page shown alone as it is when its whole-area fetch fails", async () => {
+      let failWhole: () => void = () => {};
+      const whole = new Promise<Image>((_, reject) => {
+        failWhole = () => reject(new CommandError(ErrorCode.io, "gone"));
+      });
+      mockedFetchImageBlob
+        .mockResolvedValueOnce({} as Image)
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(whole);
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const { result } = renderWith({ settings: twoPaged, book: measured() });
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toHaveLength(2));
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(false));
+      const shown = result.current.displayedLayout;
+
+      await act(async () => {
+        failWhole();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(result.current.displayedLayout).toBe(shown);
+    });
+
     it("sends preload without waiting when the area changes", async () => {
       vi.useFakeTimers();
       try {
