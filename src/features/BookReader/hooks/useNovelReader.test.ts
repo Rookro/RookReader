@@ -8,6 +8,7 @@ import { Paginator } from "foliate-js/paginator.js";
 import { type Book, makeBook, type View } from "foliate-js/view.js";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_wght.woff2";
 import { readNovelFile } from "../../../bindings/binaryApi";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
@@ -255,6 +256,61 @@ describe("useNovelReader", () => {
       expect(cssArgument).toContain("color: #000");
       expect(cssArgument).toContain("font-size: 16px");
     });
+  });
+
+  it("resolves the bundled default font to an absolute quoted URL for blob iframes", async () => {
+    const mockBook = { sections: [], toc: [], destroy: vi.fn() } as Book;
+    vi.mocked(makeBook).mockResolvedValue(mockBook);
+
+    const { result } = setupHook();
+
+    await waitFor(() => {
+      const viewElement = result.current.viewerRef.current?.querySelector(
+        "foliate-view",
+      ) as MockView;
+      expect(viewElement?.renderer.setStyles).toHaveBeenCalled();
+    });
+
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+    const cssArgument = vi.mocked(viewElement.renderer.setStyles).mock.calls[0][0];
+    const expectedUrl = new URL(BundledNotoSerifJP, window.location.href).href;
+    expect(expectedUrl).toMatch(/^https?:\/\//);
+    expect(cssArgument).toContain(`src: url(${JSON.stringify(expectedUrl)}) format('woff2');`);
+  });
+
+  it("escapes quotes and backslashes in custom novel font family names", async () => {
+    const customFont = 'Custom "Serif" \\ } body { color: red';
+    vi.mocked(useAppSelector).mockImplementation(
+      <T>(selector: (state: RootState) => T): T =>
+        selector({
+          ...defaultState,
+          settings: {
+            ...defaultState.settings,
+            reader: {
+              ...defaultState.settings.reader,
+              novel: { fontFamily: customFont, fontSize: 16 },
+            },
+          },
+        } as RootState),
+    );
+
+    const mockBook = { sections: [], toc: [], destroy: vi.fn() } as Book;
+    vi.mocked(makeBook).mockResolvedValue(mockBook);
+
+    const { result } = setupHook();
+
+    await waitFor(() => {
+      const viewElement = result.current.viewerRef.current?.querySelector(
+        "foliate-view",
+      ) as MockView;
+      expect(viewElement?.renderer.setStyles).toHaveBeenCalled();
+    });
+
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+    const cssArgument = vi.mocked(viewElement.renderer.setStyles).mock.calls[0][0];
+    const expectedDecl = `font-family: ${JSON.stringify(customFont)} !important;`;
+    expect(cssArgument.split(expectedDecl).length - 1).toBe(2);
+    expect(cssArgument).not.toContain('font-family: "Custom "Serif"');
   });
 
   /** A section document (the event target) shown in an iframe at `frameRect`. */

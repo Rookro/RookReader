@@ -120,18 +120,23 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
 
   const applyThemeToView = useCallback(
     (view: View) => {
+      // foliate-js renders sections inside blob: iframes, where a root-relative asset URL
+      // cannot be resolved; turn it into a same-origin absolute URL first.
+      const bundledFontUrl = new URL(BundledNotoSerifJP, window.location.href).href;
+      const resolvedFontFamily = fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily;
+      const fontFamilyCss = JSON.stringify(resolvedFontFamily);
       const css = `
         @font-face {
           font-family: "BundledNotoSerifJP";
-          src: url(${BundledNotoSerifJP}) format('woff2');
+          src: url(${JSON.stringify(bundledFontUrl)}) format('woff2');
           font-weight: normal;
           font-style: normal;
         }
         * {
-          font-family: "${fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily}" !important;
+          font-family: ${fontFamilyCss} !important;
         }
         body {
-          font-family: "${fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily}" !important;
+          font-family: ${fontFamilyCss} !important;
           font-size: ${fontSize}px !important;
           color: ${theme.palette.text.primary} !important;
           user-select: none;
