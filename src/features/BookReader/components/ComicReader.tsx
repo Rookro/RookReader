@@ -2,7 +2,7 @@ import { Box, CircularProgress } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { useAdjacentBookNavigation } from "../hooks/useAdjacentBookNavigation";
-import { useDisplaySize } from "../hooks/useDisplaySize";
+import { type DisplaySize, useDisplaySize } from "../hooks/useDisplaySize";
 import { useLoupe } from "../hooks/useLoupe";
 import { useMagnifiedPages } from "../hooks/useMagnifiedPages";
 import { usePageNavigation } from "../hooks/usePageNavigation";
@@ -10,12 +10,15 @@ import { useReadingDirection } from "../hooks/useReadingDirection";
 import { useViewerController } from "../hooks/useViewerController";
 import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ViewerSettings } from "../utils/ImageUtils";
+import type { PageRequest } from "../utils/pageLoading";
 import {
   OBJECT_POSITION,
   type PageSlot,
   pageSlots,
   SLOT_ALT,
   type SlotRole,
+  slotBox,
+  WHOLE_WIDTH,
 } from "../utils/pageSlots";
 import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
 import Loupe, { type LensPage } from "./Loupe";
@@ -29,12 +32,25 @@ import PageErrorMessage from "./PageErrorMessage";
  * @param onImageLoad Called when the displayed `<img>` finishes loading, so the loupe can redraw.
  * @returns The page element, or null while it is still loading.
  */
+/**
+ * The CSS width of a slot.
+ *
+ * Half a spread is an exact number of device pixels, the width of the box its page was
+ * fitted to: a 50% half of an odd width is snapped a pixel wider than the page, which
+ * `object-fit: contain` then upscales.
+ */
+const slotCssWidth = (slot: PageSlot, area: DisplaySize): string =>
+  slot.width === WHOLE_WIDTH || area.width === 0 || area.height === 0
+    ? `${slot.width * 100}%`
+    : `${slotBox(area, slot.width).width / (window.devicePixelRatio || 1)}px`;
+
 const renderPage = (
   slot: PageSlot,
+  area: DisplaySize,
   imageRefs: Map<SlotRole, HTMLImageElement>,
   onImageLoad: () => void,
 ) => {
-  const width = `${slot.width * 100}%`;
+  const width = slotCssWidth(slot, area);
   if (slot.url) {
     return (
       <Box
@@ -113,40 +129,38 @@ export default function ComicReader() {
   const displaySize = useDisplaySize(containerRef);
   const imageRefs = useRef(new Map<SlotRole, HTMLImageElement>());
 
-  const {
-    displayedLayout,
-    reportedSize,
-    moveForward,
-    moveBack,
-    moveToFirst,
-    moveToLast,
-    isImageLoading,
-  } = useViewerController({
-    containerPath,
-    entries,
-    index,
-    isSpreadShifted,
-    settings,
-    hasPreviews,
-    displaySize,
-    dispatch,
-    book,
-    onForwardBoundary,
-    onBackwardBoundary,
-  });
+  const { displayedLayout, moveForward, moveBack, moveToFirst, moveToLast, isImageLoading } =
+    useViewerController({
+      containerPath,
+      entries,
+      index,
+      isSpreadShifted,
+      settings,
+      hasPreviews,
+      displaySize,
+      dispatch,
+      book,
+      onForwardBoundary,
+      onBackwardBoundary,
+    });
 
-  const firstDisplayedEntry = displayedLayout?.firstImage ? displayedLayout.firstEntry : undefined;
-  const secondDisplayedEntry = displayedLayout?.secondImage
-    ? displayedLayout.secondEntry
-    : undefined;
-  const magnified = useMagnifiedPages(
-    containerPath,
-    firstDisplayedEntry,
-    secondDisplayedEntry,
-    loupeZoom,
-    reportedSize,
-    isLoupeEnabled,
+  const slots = useMemo(
+    () => (displayedLayout ? pageSlots(displayedLayout, settings.direction) : []),
+    [displayedLayout, settings.direction],
   );
+  // Each loaded page on screen, magnified from the box it is drawn into.
+  const magnifiedRequests = useMemo<PageRequest[]>(
+    () =>
+      displaySize.width === 0 || displaySize.height === 0
+        ? []
+        : slots.flatMap((slot) =>
+            slot.entry && slot.url
+              ? [{ entry: slot.entry, box: slotBox(displaySize, slot.width) }]
+              : [],
+          ),
+    [slots, displaySize],
+  );
+  const magnified = useMagnifiedPages(containerPath, magnifiedRequests, loupeZoom, isLoupeEnabled);
 
   const [showSpinner, setShowSpinner] = useState(false);
 
@@ -215,10 +229,6 @@ export default function ComicReader() {
     />
   );
 
-  const slots = useMemo(
-    () => (displayedLayout ? pageSlots(displayedLayout, settings.direction) : []),
-    [displayedLayout, settings.direction],
-  );
   const lensPages = useMemo<LensPage[]>(
     () =>
       slots
@@ -246,7 +256,7 @@ export default function ComicReader() {
       >
         <Box sx={{ display: "flex", width: "100%", height: "100%" }}>
           {spinnerOverlay}
-          {slots.map((slot) => renderPage(slot, imageRefs.current, lens.drawNow))}
+          {slots.map((slot) => renderPage(slot, displaySize, imageRefs.current, lens.drawNow))}
         </Box>
       </Loupe>
     );

@@ -4,11 +4,11 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 /** How long a resize settles before it is reported. */
 const DEBOUNCE_MS = 150;
 
-/** The reader's viewport in device pixels. */
+/** The reader area in device pixels. */
 export interface DisplaySize {
-  /** The width the reader draws a page into. */
+  /** The reader area's width. */
   width: number;
-  /** The height the reader draws a page into. */
+  /** The reader area's height. */
   height: number;
 }
 
@@ -35,12 +35,8 @@ const measure = (element: HTMLElement, ratio: number): DisplaySize => {
  * Separate from {@link useElementSize}, which reports CSS pixels and is shared with the
  * bookshelf: it is device pixels that decide whether the browser has to scale a page.
  *
- * The whole area, in two-page view too, where each page gets half the width. Reporting
- * the half instead would halve the resolution of covers and landscape spreads, which
- * are shown alone. The cost is that a window narrower than twice a page's aspect ratio
- * (about 1.4:1 for B5) leaves each page width-bound by its half and scaled by the
- * browser — at a ratio that reaches 0.5 on a portrait window. The pages are small enough
- * there that the moiré is not worth the trade.
+ * The whole area, in two-page view too: each page's own box is derived from it by the
+ * slot it is drawn into (`slotBox`).
  *
  * @param ref The reader area to observe.
  * @param debounceMs How long a resize settles before it is reported.

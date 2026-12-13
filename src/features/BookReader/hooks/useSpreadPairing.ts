@@ -25,6 +25,11 @@ export interface SpreadPairing {
   chain: UnitChain | null;
   /** What display, navigation and the snap use; null only while a spread view waits. */
   pairing: UnitChain | null;
+  /**
+   * What sizes the pages loaded: the book's own chain, or the assumed one until it is
+   * measured. Never null, so pages load at their slot box while display still waits.
+   */
+  sizing: UnitChain;
   /** Records a loaded page's shape while the book is unmeasured. Stable across renders. */
   recordLoadedPage: (entry: string, isLandscape: boolean) => void;
 }
@@ -75,12 +80,17 @@ export const useSpreadPairing = ({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: forget the loaded shapes whenever containerPath changes.
   useEffect(() => {
-    setLoadedLandscape(new Map());
+    // The same empty map when there is nothing to forget: a new one would change the
+    // assumed chain's identity and restart the first page's load on every open.
+    setLoadedLandscape((known) => (known.size === 0 ? known : new Map()));
   }, [containerPath]);
 
+  // Landscape pages only: the assumed chain reads an absent page as portrait, so recording
+  // a portrait one would change nothing but the chain's identity — and re-run the loads
+  // sized by it.
   const recordLoadedPage = useCallback((entry: string, isLandscape: boolean) => {
     setLoadedLandscape((known) =>
-      known.has(entry) ? known : new Map(known).set(entry, isLandscape),
+      !isLandscape || known.has(entry) ? known : new Map(known).set(entry, true),
     );
   }, []);
 
@@ -167,5 +177,5 @@ export const useSpreadPairing = ({
     }
   }, [pairing, index, dispatch]);
 
-  return { chain, pairing, recordLoadedPage };
+  return { chain, pairing, sizing: chain ?? assumedChain, recordLoadedPage };
 };

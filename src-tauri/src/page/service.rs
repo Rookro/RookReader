@@ -98,9 +98,8 @@ struct Job {
     entry: String,
     /// The box this page is to be rendered into, taken when the job was made.
     ///
-    /// Carried rather than read from the pipeline at run time so a viewport change
-    /// mid-read cannot hand the callers waiting on this box a page fitted to another.
-    /// Unused by the jobs that do not read a page.
+    /// Each request names its own box, so the job carries it: callers attached to this job
+    /// asked for exactly this box. Unused by the jobs that do not read a page.
     fit: Fit,
     /// The reader's display generation, if this job belongs to one. A newer generation
     /// cancels queued jobs with a smaller number; `None` jobs (loupe, preload, scan) are
@@ -230,8 +229,8 @@ struct Shared {
     queue: Mutex<Queue>,
     wake: Condvar,
     cache: RwLock<Cache>,
-    /// Locked because the viewport it holds changes while the book is open: the reader
-    /// resizes its window, and the next page has to be rendered for the new one.
+    /// Locked because the reader's rendering settings (height cap, resize filter) change
+    /// while the book is open.
     pipeline: RwLock<Pipeline>,
     /// How many reader threads this book has.
     workers: usize,
@@ -475,18 +474,19 @@ impl PageService {
         *self.shared.cache.write().unwrap_or_else(|e| e.into_inner()) = cache;
     }
 
-    /// Reads one page, rendered for the viewport the frontend last reported.
+    /// Reads one page, rendered for the box the frontend draws it into.
     ///
     /// # Arguments
     ///
     /// * `entry` - The entry name, as listed by the container.
     /// * `priority` - The job class the read is queued in.
+    /// * `slot` - The box the page is drawn into, in device pixels.
     /// * `generation` - Optional display generation; a newer one cancels queued requests
     ///   from older generations, and an older one is refused immediately.
     ///
     /// # Returns
     ///
-    /// The page, fitted to the viewport.
+    /// The page, fitted to `slot` under the height cap.
     ///
     /// # Errors
     ///
@@ -497,13 +497,19 @@ impl PageService {
         &self,
         entry: &str,
         priority: Priority,
+        slot: Fit,
         generation: Option<u64>,
     ) -> Result<Arc<Image>> {
-        self.fetch(entry, priority, self.shared.pipeline().fit(), generation)
-            .await
+        self.fetch(
+            entry,
+            priority,
+            self.shared.pipeline().fit(slot),
+            generation,
+        )
+        .await
     }
 
-    /// Reads one page fitted to the display box times `zoom`, for the loupe.
+    /// Reads one page fitted to its box times `zoom`, for the loupe.
     ///
     /// The lens draws the page at 1:1 wherever the screen does, and never past the page's
     /// stored size or the height cap. At zoom 1 this hits the viewer's cached page.
@@ -511,20 +517,21 @@ impl PageService {
     /// # Arguments
     ///
     /// * `entry` - The entry name, as listed by the container.
+    /// * `slot` - The box the page is drawn into, in device pixels.
     /// * `zoom` - The loupe's magnification factor.
     ///
     /// # Returns
     ///
-    /// The page, fitted to `Pipeline::magnified_fit(zoom)`.
+    /// The page, fitted to `Pipeline::magnified_fit(slot, zoom)`.
     ///
     /// # Errors
     ///
     /// As [`PageService::page`].
-    pub async fn page_magnified(&self, entry: &str, zoom: f64) -> Result<Arc<Image>> {
+    pub async fn page_magnified(&self, entry: &str, slot: Fit, zoom: f64) -> Result<Arc<Image>> {
         self.fetch(
             entry,
             Priority::Foreground,
-            self.shared.pipeline().magnified_fit(zoom),
+            self.shared.pipeline().magnified_fit(slot, zoom),
             None,
         )
         .await
@@ -532,8 +539,8 @@ impl PageService {
 
     /// [`PageService::page`] for a test running on a plain thread.
     #[cfg(test)]
-    pub fn page_blocking(&self, entry: &str, priority: Priority) -> Result<Arc<Image>> {
-        match self.enqueue(entry, priority, self.shared.pipeline().fit(), None)? {
+    pub fn page_blocking(&self, entry: &str, priority: Priority, slot: Fit) -> Result<Arc<Image>> {
+        match self.enqueue(entry, priority, self.shared.pipeline().fit(slot), None)? {
             Fetch::Cached(image) => Ok(image),
             Fetch::Queued { rx, .. } => reply_within(rx, TEST_REPLY_TIMEOUT),
         }
@@ -541,11 +548,11 @@ impl PageService {
 
     /// [`PageService::page`] with a display generation, for a test running on a plain thread.
     #[cfg(test)]
-    pub fn page_blocking_in(&self, entry: &str, generation: u64) -> Result<Arc<Image>> {
+    pub fn page_blocking_in(&self, entry: &str, generation: u64, slot: Fit) -> Result<Arc<Image>> {
         match self.enqueue(
             entry,
             Priority::Foreground,
-            self.shared.pipeline().fit(),
+            self.shared.pipeline().fit(slot),
             Some(generation),
         )? {
             Fetch::Cached(image) => Ok(image),
@@ -555,11 +562,11 @@ impl PageService {
 
     /// [`PageService::page_magnified`] for a test running on a plain thread.
     #[cfg(test)]
-    pub fn page_magnified_blocking(&self, entry: &str, zoom: f64) -> Result<Arc<Image>> {
+    pub fn page_magnified_blocking(&self, entry: &str, zoom: f64, slot: Fit) -> Result<Arc<Image>> {
         match self.enqueue(
             entry,
             Priority::Foreground,
-            self.shared.pipeline().magnified_fit(zoom),
+            self.shared.pipeline().magnified_fit(slot, zoom),
             None,
         )? {
             Fetch::Cached(image) => Ok(image),
@@ -569,8 +576,8 @@ impl PageService {
 
     /// [`PageService::preview`] for a test running on a plain thread.
     #[cfg(test)]
-    pub fn preview_blocking(&self, entry: &str) -> Result<Option<Arc<Image>>> {
-        match self.enqueue_preview(entry, None)? {
+    pub fn preview_blocking(&self, entry: &str, slot: Fit) -> Result<Option<Arc<Image>>> {
+        match self.enqueue_preview(entry, slot, None)? {
             Some(rx) => reply_within(rx, TEST_REPLY_TIMEOUT),
             None => Ok(None),
         }
@@ -578,35 +585,16 @@ impl PageService {
 
     /// [`PageService::preview`] with a display generation, for a test running on a plain thread.
     #[cfg(test)]
-    pub fn preview_blocking_in(&self, entry: &str, generation: u64) -> Result<Option<Arc<Image>>> {
-        match self.enqueue_preview(entry, Some(generation))? {
+    pub fn preview_blocking_in(
+        &self,
+        entry: &str,
+        generation: u64,
+        slot: Fit,
+    ) -> Result<Option<Arc<Image>>> {
+        match self.enqueue_preview(entry, slot, Some(generation))? {
             Some(rx) => reply_within(rx, TEST_REPLY_TIMEOUT),
             None => Ok(None),
         }
-    }
-
-    /// Reports the reader's viewport in device pixels, and says whether it changed.
-    ///
-    /// Pages already read stay in the cache under the size they came out at, so a window
-    /// that goes back to a size it has been, or changes in a way that leaves a page's size
-    /// alone, is served from it.
-    ///
-    /// A change drops the preload not yet started, which was queued for the old size; a
-    /// job a worker already took finishes.
-    pub fn set_display_size(&self, size: Option<Fit>) -> bool {
-        let mut pipeline = self
-            .shared
-            .pipeline
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-        if pipeline.display == size {
-            return false;
-        }
-        pipeline.display = size;
-        // Under the pipeline lock, so a preload request that already read the new box
-        // keeps its jobs. Nothing takes the pipeline lock while holding the queue.
-        self.shared.lock().preload.clear();
-        true
     }
 
     /// Applies the reader's height cap and resize filter to every page read from now on.
@@ -713,12 +701,15 @@ impl PageService {
     /// # Arguments
     ///
     /// * `entry` - The entry name, as listed by the container.
+    /// * `slot` - The box the page is drawn into, in device pixels: a page already cached
+    ///   for it needs no preview.
     /// * `generation` - Optional display generation; a newer one cancels queued requests
     ///   from older generations, and an older one is refused immediately.
     ///
     /// # Returns
     ///
-    /// `Ok(None)` when the full page is already cached, or the format has no preview.
+    /// `Ok(None)` when the full page is already cached for `slot`, or the format has no
+    /// preview.
     ///
     /// # Errors
     ///
@@ -728,10 +719,11 @@ impl PageService {
     pub async fn preview(
         &self,
         entry: &str,
+        slot: Fit,
         generation: Option<u64>,
     ) -> Result<Option<Arc<Image>>> {
         let span = Span::start();
-        let (preview, source) = match self.enqueue_preview(entry, generation) {
+        let (preview, source) = match self.enqueue_preview(entry, slot, generation) {
             Ok(None) => (Ok(None), "cached-page"),
             Ok(Some(rx)) => {
                 let preview = rx.await.unwrap_or_else(|_| Err(closed()));
@@ -756,11 +748,16 @@ impl PageService {
     ///
     /// # Returns
     ///
-    /// `None` when the full page is already cached and no preview is needed.
-    fn enqueue_preview(&self, entry: &str, generation: Option<u64>) -> Result<Option<PreviewRx>> {
+    /// `None` when the full page is already cached for `slot` and no preview is needed.
+    fn enqueue_preview(
+        &self,
+        entry: &str,
+        slot: Fit,
+        generation: Option<u64>,
+    ) -> Result<Option<PreviewRx>> {
         if self
             .shared
-            .cached(entry, self.shared.pipeline().fit())
+            .cached(entry, self.shared.pipeline().fit(slot))
             .is_some()
         {
             if generation.is_some() {
@@ -791,51 +788,45 @@ impl PageService {
         Ok(Some(rx))
     }
 
-    /// Enqueues the window around `center`, skipping entries already cached.
+    /// Replaces the queued preload with these pages, skipping entries already cached.
     ///
-    /// `center + caller_pages ..= center + buffer` goes in as [`Priority::PreloadAhead`]
-    /// and `center - buffer..center` as [`Priority::PreloadBehind`], both in ascending
-    /// entry order.
+    /// `ahead` goes in as [`Priority::PreloadAhead`] and `behind` as
+    /// [`Priority::PreloadBehind`]; within each band jobs run in entry order, whatever the
+    /// lists' order, because a solid archive reads forward. Each page is fitted to its own
+    /// box under the height cap. An entry the book does not have is skipped.
     ///
-    /// `caller_pages` is how many pages from `center` the caller is fetching itself, and
-    /// they are left out. The viewer requests its own unit at [`Priority::Foreground`];
-    /// preloading those same pages only lets a background job reach them first, and a job
-    /// already picked up cannot be outranked — so the foreground request would attach to
-    /// it and wait. Nothing is lost by skipping them: they are the pages already on their
-    /// way.
-    ///
-    /// Un-started preload jobs from the previous window are dropped first: the frontend
-    /// calls this on every page turn, and a window the reader has left must not outrank
-    /// the one they are in. A job a worker has already picked up still finishes. Foreground
+    /// Un-started preload jobs from the previous request are dropped first: the frontend
+    /// calls this on every page turn, and pages the reader has left must not outrank the
+    /// ones they are near. A job a worker has already picked up still finishes. Foreground
     /// requests are superseded by display generations, preload by this call, and book
     /// switches by [`PageService::close`].
-    pub fn request_preload_around(
-        &self,
-        center: usize,
-        buffer: usize,
-        caller_pages: usize,
-    ) -> Result<()> {
-        let entries = self.container.get_entries();
-        if entries.is_empty() {
-            return Ok(());
+    ///
+    /// # Arguments
+    ///
+    /// * `ahead` - The pages after the reader's unit, each with the box it is drawn into.
+    /// * `behind` - The pages before it, likewise.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` once the pages are queued, or at once when the book is closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Other`, leaving the queued preload alone, when a list is longer than
+    /// the book.
+    pub fn request_preload(&self, ahead: &[(String, Fit)], behind: &[(String, Fit)]) -> Result<()> {
+        let page_count = self.container.get_entries().len();
+        if ahead.len() > page_count || behind.len() > page_count {
+            return Err(Error::Other(format!(
+                "A preload list is longer than the book ({} / {page_count} pages)",
+                ahead.len().max(behind.len())
+            )));
         }
 
-        let start = center.saturating_sub(buffer);
-        let end = center
-            .saturating_add(buffer)
-            .saturating_add(1)
-            .min(entries.len());
-        let first_ahead = center.saturating_add(caller_pages).min(entries.len());
-        let ahead = first_ahead..end.max(first_ahead);
-        let behind = start..center.min(entries.len());
-
         let span = Span::start();
-        let (ahead_len, behind_len) = (ahead.len(), behind.len());
         let mut cached = 0usize;
-
-        // Read once, so a whole window is preloaded into one box even if the reader is
-        // resizing the window while it is queued.
-        let fit = self.shared.pipeline().fit();
+        // Read once, so a whole request is queued against one set of rendering settings.
+        let pipeline = self.shared.pipeline();
 
         let mut queue = self.shared.lock();
         if queue.closed {
@@ -844,12 +835,15 @@ impl PageService {
         let dropped = queue.preload.len();
         queue.preload.clear();
 
-        for (range, priority) in [
+        for (pages, priority) in [
             (ahead, Priority::PreloadAhead),
             (behind, Priority::PreloadBehind),
         ] {
-            for index in range {
-                let entry = &entries[index];
+            for (entry, slot) in pages {
+                let Ok(index) = self.index_of(entry) else {
+                    continue;
+                };
+                let fit = pipeline.fit(*slot);
                 if self.shared.cached(entry, fit).is_some() {
                     cached += 1;
                     continue;
@@ -867,12 +861,14 @@ impl PageService {
         drop(queue);
         self.shared.wake.notify_all();
 
-        // `dropped` is the pages of a window the reader has already left, which is the
-        // number that says whether preloading is chasing them or lagging behind.
+        // `dropped` is the pages the reader has already left, which is the number that
+        // says whether preloading is chasing them or lagging behind.
         perf!(
             span,
             "preload",
-            "center={center} skipped={caller_pages} ahead={ahead_len} behind={behind_len} cached={cached} dropped={dropped}"
+            "ahead={} behind={} cached={cached} dropped={dropped}",
+            ahead.len(),
+            behind.len()
         );
 
         Ok(())
@@ -955,10 +951,17 @@ impl PageService {
 
     /// Reads one page straight from the cache, without queuing anything.
     ///
-    /// At the current viewport: a page cached for a window the reader has since resized
-    /// is not the page they would be shown.
-    pub fn cached(&self, entry: &str) -> Option<Arc<Image>> {
-        self.shared.cached(entry, self.shared.pipeline().fit())
+    /// # Arguments
+    ///
+    /// * `entry` - The entry name, as listed by the container.
+    /// * `slot` - The box the page is drawn into: a page cached for another box is not
+    ///   the page the reader would be shown.
+    ///
+    /// # Returns
+    ///
+    /// The cached page, or `None`.
+    pub fn cached(&self, entry: &str, slot: Fit) -> Option<Arc<Image>> {
+        self.shared.cached(entry, self.shared.pipeline().fit(slot))
     }
 
     /// Drops every queued job, closes the queue and lets the workers exit.
@@ -1214,9 +1217,7 @@ fn run(shared: &Shared, reader: &mut dyn PageReader, job: &mut Job) {
             }
         }
         Reply::Page(_) | Reply::None => {
-            // The fit comes from the job, not from the pipeline as it stands now: a
-            // viewport change mid-read must not hand the callers waiting on this box a page
-            // fitted to another.
+            // The fit comes from the job: the callers waiting on it asked for this box.
             let pipeline = shared.pipeline();
             let page = reader
                 .read_page(&job.entry)
@@ -1299,9 +1300,16 @@ mod tests {
         (0..count).map(|index| format!("p{index:03}.png")).collect()
     }
 
+    /// The pages of `range`, each to be preloaded with no box bounding it.
+    fn window(names: &[String], range: std::ops::Range<usize>) -> Vec<(String, Fit)> {
+        names[range]
+            .iter()
+            .map(|name| (name.clone(), Fit::UNBOUNDED))
+            .collect()
+    }
+
     fn pipeline() -> Pipeline {
         Pipeline {
-            display: None,
             max_image_height: 0,
             resize_method: ResizeFilter::Bilinear,
         }
@@ -1358,8 +1366,8 @@ mod tests {
         queue.jobs.len() + queue.preload.len()
     }
 
-    fn reading(service: &PageService, entry: &str) -> bool {
-        let fit = service.shared.pipeline().fit();
+    fn reading(service: &PageService, entry: &str, slot: Fit) -> bool {
+        let fit = service.shared.pipeline().fit(slot);
         service
             .shared
             .lock()
@@ -1437,7 +1445,9 @@ mod tests {
         let foreground = {
             let service = service.clone();
             let wanted = wanted.clone();
-            thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
         // Seven scan jobs are left in the queue; the eighth is the foreground request,
         // and waiting for it to arrive is what makes the pop below decide this test.
@@ -1461,12 +1471,21 @@ mod tests {
     }
 
     #[test]
-    fn a_preload_window_is_served_ahead_first_and_in_entry_order() {
+    fn a_preload_list_is_served_ahead_first_and_in_entry_order() {
         let names = entries(10);
         let log = Arc::new(Mutex::new(Vec::new()));
         let service = service(recording_container(names.clone(), 1, log.clone()));
 
-        service.request_preload_around(5, 2, 0).unwrap();
+        // Out of order on purpose: the order is the archive's, not the list's.
+        let pick = |indices: &[usize]| -> Vec<(String, Fit)> {
+            indices
+                .iter()
+                .map(|&i| (names[i].clone(), Fit::UNBOUNDED))
+                .collect()
+        };
+        service
+            .request_preload(&pick(&[7, 5, 6]), &pick(&[4, 3]))
+            .unwrap();
         eventually("the window to be read", || log.lock().unwrap().len() == 5);
 
         let read = log.lock().unwrap().clone();
@@ -1481,37 +1500,6 @@ mod tests {
                 names[3].clone(),
                 names[4].clone(),
             ]
-        );
-    }
-
-    #[test]
-    fn a_huge_preload_buffer_does_not_overflow() {
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let service = service(recording_container(entries(3), 1, log));
-
-        assert!(service.request_preload_around(0, usize::MAX, 0).is_ok());
-        service.close();
-    }
-
-    #[test]
-    fn a_preload_window_leaves_out_the_pages_the_caller_is_fetching() {
-        let names = entries(10);
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let service = service(recording_container(names.clone(), 1, log.clone()));
-
-        // A spread: the viewer asks for 5 and 6 itself, at foreground priority.
-        service.request_preload_around(5, 2, 2).unwrap();
-        eventually("the queue to drain", || {
-            let queue = service.shared.lock();
-            queue.jobs.is_empty() && queue.preload.is_empty() && queue.in_flight.is_empty()
-        });
-
-        let read = log.lock().unwrap().clone();
-        // Ahead resumes past the pair; behind is untouched by the skip.
-        assert_eq!(
-            read,
-            vec![names[7].clone(), names[3].clone(), names[4].clone()],
-            "preload read a page the caller was already fetching"
         );
     }
 
@@ -1594,7 +1582,7 @@ mod tests {
         ));
         assert_eq!((service.shared.workers, service.shared.reserve), (4, 2));
 
-        service.request_preload_around(0, 10, 0).unwrap();
+        service.request_preload(&window(names, 0..11), &[]).unwrap();
         // At least two, so that a build without the reserve fails on what the reserve is
         // for — the request below — rather than here.
         eventually("preload to take a worker", || {
@@ -1617,7 +1605,7 @@ mod tests {
             let service = service.clone();
             let served = served.clone();
             thread::spawn(move || {
-                let page = service.page_blocking(&wanted, Priority::Foreground);
+                let page = service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED);
                 served.fetch_add(1, Ordering::SeqCst);
                 page
             })
@@ -1660,12 +1648,12 @@ mod tests {
     fn a_book_with_one_reader_reserves_nothing_and_still_preloads() {
         let names = entries(5);
         let log = Arc::new(Mutex::new(Vec::new()));
-        let service = service(recording_container(names, 1, log.clone()));
+        let service = service(recording_container(names.clone(), 1, log.clone()));
 
         // A solid RAR or an EPUB: reserving a worker here would reserve the only one.
         assert_eq!((service.shared.workers, service.shared.reserve), (1, 0));
 
-        service.request_preload_around(0, 2, 0).unwrap();
+        service.request_preload(&window(&names, 0..3), &[]).unwrap();
         eventually("the window to be read", || log.lock().unwrap().len() == 3);
     }
 
@@ -1716,7 +1704,7 @@ mod tests {
             .map(|name| {
                 let (service, answered, name) = (service.clone(), answered.clone(), name.clone());
                 thread::spawn(move || {
-                    let page = service.page_blocking(&name, Priority::Foreground);
+                    let page = service.page_blocking(&name, Priority::Foreground, Fit::UNBOUNDED);
                     answered.fetch_add(1, Ordering::SeqCst);
                     page
                 })
@@ -1769,7 +1757,7 @@ mod tests {
 
         assert!(
             service
-                .page_blocking(&doomed, Priority::Foreground)
+                .page_blocking(&doomed, Priority::Foreground, Fit::UNBOUNDED)
                 .is_err(),
             "the caller whose worker died must be told"
         );
@@ -1780,7 +1768,7 @@ mod tests {
         let again = {
             let (service, served, doomed) = (service.clone(), served.clone(), doomed.clone());
             thread::spawn(move || {
-                let page = service.page_blocking(&doomed, Priority::Foreground);
+                let page = service.page_blocking(&doomed, Priority::Foreground, Fit::UNBOUNDED);
                 served.fetch_add(1, Ordering::SeqCst);
                 page
             })
@@ -1800,7 +1788,7 @@ mod tests {
 
         assert_eq!(service.workers(), 0);
         assert!(service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .is_err());
         assert!(service.dimensions().is_err());
     }
@@ -1844,13 +1832,15 @@ mod tests {
             0,
         );
 
-        service.request_preload_around(0, 3, 0).unwrap();
+        service.request_preload(&window(&names, 0..4), &[]).unwrap();
         // Wait until the worker has taken page 0, so the new window drops only pages 1 to 3;
         // without this it may arrive first and drop the whole first window instead.
         eventually("the worker to park on its first page", || {
             parked.load(Ordering::SeqCst)
         });
-        service.request_preload_around(30, 3, 0).unwrap();
+        service
+            .request_preload(&window(&names, 30..34), &window(&names, 27..30))
+            .unwrap();
         gate.wait();
 
         // Wait for the queue to drain rather than for a duration: the assertion below is
@@ -1903,16 +1893,22 @@ mod tests {
         let first = {
             let service = service.clone();
             let wanted = wanted.clone();
-            thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
         // Only once the page is genuinely being read does the second caller have anything
         // to join; before that it would simply queue a job of its own.
-        eventually("the first read to start", || reading(&service, &wanted));
+        eventually("the first read to start", || {
+            reading(&service, &wanted, Fit::UNBOUNDED)
+        });
 
         let second = {
             let service = service.clone();
             let wanted = wanted.clone();
-            thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
 
         for caller in [first, second] {
@@ -1952,13 +1948,19 @@ mod tests {
         let first = {
             let service = service.clone();
             let wanted = wanted.clone();
-            thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("the first read to start", || reading(&service, &wanted));
+        eventually("the first read to start", || {
+            reading(&service, &wanted, Fit::UNBOUNDED)
+        });
         let second = {
             let service = service.clone();
             let wanted = wanted.clone();
-            thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
 
         for caller in [first, second] {
@@ -2014,7 +2016,9 @@ mod tests {
             .map(|entry| {
                 let service = service.clone();
                 let entry = entry.clone();
-                thread::spawn(move || service.page_blocking(&entry, Priority::Foreground))
+                thread::spawn(move || {
+                    service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+                })
             })
             .collect();
         eventually("both workers to park", || {
@@ -2025,7 +2029,9 @@ mod tests {
             .map(|_| {
                 let service = service.clone();
                 let wanted = names[2].clone();
-                thread::spawn(move || service.page_blocking(&wanted, Priority::Foreground))
+                thread::spawn(move || {
+                    service.page_blocking(&wanted, Priority::Foreground, Fit::UNBOUNDED)
+                })
             })
             .collect();
         // Both requests are queued now; neither worker can have popped one, because both
@@ -2094,7 +2100,7 @@ mod tests {
 
         // And a later request is refused rather than queued against dead workers.
         assert!(matches!(
-            service.page_blocking(&names[0], Priority::Foreground),
+            service.page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED),
             Err(Error::BookClosed(_))
         ));
     }
@@ -2120,15 +2126,15 @@ mod tests {
 
         let service = service(container);
         let first = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
         let second = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
 
         assert_eq!(first.data, second.data);
         assert_eq!(reads.load(Ordering::SeqCst), 1, "the second call hit cache");
-        assert!(service.cached(&names[0]).is_some());
+        assert!(service.cached(&names[0], Fit::UNBOUNDED).is_some());
     }
 
     /// A book whose reader serves `bytes` and counts how often the bytes are read.
@@ -2170,19 +2176,19 @@ mod tests {
         let service = counting_service(&names, reads.clone());
 
         // The 4x2 page is bound by the height in both boxes: 2x1 in each.
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 100,
             height: 1,
-        }));
+        };
         let before = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 50,
             height: 1,
-        }));
+        };
         let after = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
 
         assert_eq!((after.width, after.height), (2, 1));
@@ -2195,15 +2201,17 @@ mod tests {
         let names = entries(1);
         let reads = Arc::new(AtomicUsize::new(0));
         let service = counting_service(&names, reads.clone());
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 8,
             height: 8,
-        }));
+        };
 
         let displayed = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
-        let magnified = service.page_magnified_blocking(&names[0], 2.0).unwrap();
+        let magnified = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
 
         assert_eq!((displayed.width, displayed.height), (4, 2));
         assert_eq!((magnified.width, magnified.height), (4, 2));
@@ -2215,15 +2223,17 @@ mod tests {
         let names = entries(1);
         let reads = Arc::new(AtomicUsize::new(0));
         let service = counting_service(&names, reads.clone());
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 2,
             height: 2,
-        }));
+        };
 
         let displayed = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
-        let lens = service.page_magnified_blocking(&names[0], 1.0).unwrap();
+        let lens = service
+            .page_magnified_blocking(&names[0], 1.0, slot)
+            .unwrap();
 
         assert_eq!(
             (lens.width, lens.height),
@@ -2245,16 +2255,20 @@ mod tests {
         ));
 
         // Height-bound in both boxes: 4x2 in the lens at zoom 2, either way.
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 100,
             height: 1,
-        }));
-        let before = service.page_magnified_blocking(&names[0], 2.0).unwrap();
-        service.set_display_size(Some(Fit {
+        };
+        let before = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
+        let slot = Fit {
             width: 50,
             height: 1,
-        }));
-        let after = service.page_magnified_blocking(&names[0], 2.0).unwrap();
+        };
+        let after = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
         assert_eq!((before.width, before.height), (4, 2));
         assert_eq!((after.width, after.height), (4, 2));
         assert_eq!(reads.load(Ordering::SeqCst), 1);
@@ -2265,13 +2279,17 @@ mod tests {
         let names = entries(1);
         let reads = Arc::new(AtomicUsize::new(0));
         let service = counting_service(&names, reads.clone());
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 1,
             height: 1,
-        }));
+        };
 
-        let two = service.page_magnified_blocking(&names[0], 2.0).unwrap();
-        let three = service.page_magnified_blocking(&names[0], 3.0).unwrap();
+        let two = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
+        let three = service
+            .page_magnified_blocking(&names[0], 3.0, slot)
+            .unwrap();
         assert_eq!((two.width, two.height), (2, 1));
         assert_eq!((three.width, three.height), (3, 2));
         assert_eq!(reads.load(Ordering::SeqCst), 2);
@@ -2282,19 +2300,22 @@ mod tests {
         let recording = crate::perf::capture::record();
         let names = entries(3);
         let service = counting_service(&names, Arc::new(AtomicUsize::new(0)));
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 100,
             height: 1,
-        }));
+        };
         for name in &names {
-            service.page_blocking(name, Priority::Foreground).unwrap();
+            service
+                .page_blocking(name, Priority::Foreground, slot)
+                .unwrap();
         }
 
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 50,
             height: 1,
-        }));
-        service.request_preload_around(0, 2, 0).unwrap();
+        };
+        let pages: Vec<(String, Fit)> = names.iter().map(|name| (name.clone(), slot)).collect();
+        service.request_preload(&pages, &[]).unwrap();
 
         // Counted at the skip, not by reads: a queued job would also be answered from the
         // cache by the worker's re-check.
@@ -2323,32 +2344,130 @@ mod tests {
         let service = service(container);
 
         // Passed through whole, without looking for frames.
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 8,
             height: 8,
-        }));
+        };
         service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
 
         // The shape seen there predicts a shrunk copy, which an animation never has: a
         // miss, and a read that finds the frames.
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 2,
             height: 100,
-        }));
+        };
         let narrow = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
         assert_eq!((narrow.width, narrow.height), (4, 2));
         assert_eq!(reads.load(Ordering::SeqCst), 2);
 
         // Known to be fixed now, so the whole page is served from the cache.
         let again = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
         assert_eq!((again.width, again.height), (4, 2));
         assert_eq!(reads.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_page_is_fitted_to_the_slot_it_is_asked_for() {
+        let names = entries(1);
+        let service = counting_service(&names, Arc::new(AtomicUsize::new(0)));
+
+        let whole = service
+            .page_blocking(
+                &names[0],
+                Priority::Foreground,
+                Fit {
+                    width: 4,
+                    height: 2,
+                },
+            )
+            .unwrap();
+        let half = service
+            .page_blocking(
+                &names[0],
+                Priority::Foreground,
+                Fit {
+                    width: 2,
+                    height: 2,
+                },
+            )
+            .unwrap();
+
+        assert_eq!((whole.width, whole.height), (4, 2));
+        assert_eq!((half.width, half.height), (2, 1));
+    }
+
+    #[test]
+    fn a_preload_list_as_long_as_the_book_is_accepted() {
+        let names = entries(3);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = service(recording_container(names.clone(), 1, log.clone()));
+
+        assert!(service.request_preload(&window(&names, 0..3), &[]).is_ok());
+        eventually("the book to be read", || log.lock().unwrap().len() == 3);
+    }
+
+    #[test]
+    fn a_preload_skips_entries_the_book_does_not_have() {
+        let names = entries(3);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = service(recording_container(names.clone(), 1, log.clone()));
+        let ahead = vec![
+            (names[1].clone(), Fit::UNBOUNDED),
+            ("missing.png".to_string(), Fit::UNBOUNDED),
+            (names[2].clone(), Fit::UNBOUNDED),
+        ];
+
+        assert!(service.request_preload(&ahead, &[]).is_ok());
+        eventually("the queue to drain", || {
+            let queue = service.shared.lock();
+            queue.jobs.is_empty() && queue.preload.is_empty() && queue.in_flight.is_empty()
+        });
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![names[1].clone(), names[2].clone()]
+        );
+    }
+
+    #[test]
+    fn no_preview_is_made_for_a_page_cached_for_its_slot() {
+        let names = entries(1);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        // Nothing is gated: no entry is called "none".
+        let service = service(gated_container(
+            names.clone(),
+            "none",
+            Arc::new(Barrier::new(1)),
+            log.clone(),
+        ));
+        let slot = Fit {
+            width: 8,
+            height: 8,
+        };
+        service
+            .page_blocking(&names[0], Priority::Foreground, slot)
+            .unwrap();
+
+        assert!(service.preview_blocking(&names[0], slot).unwrap().is_none());
+        // The 4x2 page is shrunk in a 2x2 box, which the cache does not hold yet.
+        service
+            .preview_blocking(
+                &names[0],
+                Fit {
+                    width: 2,
+                    height: 2,
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["p000.png".to_string(), "preview:p000.png".to_string()]
+        );
     }
 
     #[test]
@@ -2362,19 +2481,19 @@ mod tests {
             Arc::new(Barrier::new(1)),
             log.clone(),
         ));
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 100,
             height: 1,
-        }));
+        };
         service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
 
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 50,
             height: 1,
-        }));
-        assert!(service.preview_blocking(&names[0]).unwrap().is_none());
+        };
+        assert!(service.preview_blocking(&names[0], slot).unwrap().is_none());
         assert_eq!(*log.lock().unwrap(), vec!["p000.png"]);
     }
 
@@ -2395,12 +2514,12 @@ mod tests {
 
         let first = open();
         first
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
         first.close();
         let second = open();
         second
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
 
         assert_eq!(reads.load(Ordering::SeqCst), 1);
@@ -2426,83 +2545,70 @@ mod tests {
         let service = service(container);
 
         assert!(service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .is_err());
         assert!(service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
             .is_err());
         assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     #[test]
-    fn a_page_is_cached_once_per_viewport() {
+    fn a_page_is_cached_once_per_slot() {
         let names = entries(1);
         let reads = Arc::new(AtomicUsize::new(0));
         let service = counting_service(&names, reads.clone());
 
-        assert!(service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 2,
-            height: 2
-        })));
+            height: 2,
+        };
         let small = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
         assert_eq!((small.width, small.height), (2, 1));
 
-        // The reader resized the window. The page cached for the old one is not the page
-        // they would be shown, so it must not be served for the new one.
-        assert!(service.set_display_size(Some(Fit {
+        // A larger box: the page cached for the smaller one is not the page the reader
+        // would be shown, so it must not be served for this one.
+        let slot = Fit {
             width: 4,
-            height: 4
-        })));
+            height: 4,
+        };
         assert!(
-            service.cached(&names[0]).is_none(),
+            service.cached(&names[0], slot).is_none(),
             "the fit is part of the cache key"
         );
         let large = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
         assert_eq!((large.width, large.height), (4, 2));
         assert_eq!(reads.load(Ordering::SeqCst), 2);
 
-        // Both are kept, so going back to a size the window has been is a cache hit.
-        assert!(service.set_display_size(Some(Fit {
+        // Both are kept, so going back to a box asked for before is a cache hit.
+        let slot = Fit {
             width: 2,
-            height: 2
-        })));
-        assert!(service.cached(&names[0]).is_some());
+            height: 2,
+        };
+        assert!(service.cached(&names[0], slot).is_some());
         assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     #[test]
-    fn reporting_the_same_viewport_twice_changes_nothing() {
-        let names = entries(1);
-        let service = counting_service(&names, Arc::new(AtomicUsize::new(0)));
-        let size = Some(Fit {
-            width: 2,
-            height: 2,
-        });
-
-        assert!(service.set_display_size(size));
-        // The frontend reports on every resize, and the viewer drops its rendered pages
-        // whenever this says the size moved.
-        assert!(!service.set_display_size(size));
-    }
-
-    #[test]
-    fn the_loupe_reads_a_page_the_viewport_does_not_bound() {
+    fn the_loupe_reads_a_page_its_slot_does_not_bound() {
         let names = entries(1);
         let reads = Arc::new(AtomicUsize::new(0));
         let service = counting_service(&names, reads.clone());
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 2,
             height: 2,
-        }));
+        };
 
         let displayed = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
-        let magnified = service.page_magnified_blocking(&names[0], 2.0).unwrap();
+        let magnified = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
 
         // Magnifying the fitted page would only upscale what is already on screen.
         assert_eq!((displayed.width, displayed.height), (2, 1));
@@ -2526,16 +2632,20 @@ mod tests {
             Ok(Box::new(reader) as Box<dyn PageReader>)
         });
         let service = service(container);
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 2,
             height: 2,
-        }));
+        };
 
         let displayed = service
-            .page_blocking(&names[0], Priority::Foreground)
+            .page_blocking(&names[0], Priority::Foreground, slot)
             .unwrap();
-        let zoomed = service.page_magnified_blocking(&names[0], 2.0).unwrap();
-        let whole = service.page_magnified_blocking(&names[0], 100.0).unwrap();
+        let zoomed = service
+            .page_magnified_blocking(&names[0], 2.0, slot)
+            .unwrap();
+        let whole = service
+            .page_magnified_blocking(&names[0], 100.0, slot)
+            .unwrap();
 
         assert_eq!((displayed.width, displayed.height), (2, 1));
         assert_eq!((zoomed.width, zoomed.height), (4, 2));
@@ -2566,7 +2676,7 @@ mod tests {
         let service = service(container);
 
         let preview = service
-            .preview_blocking(&names[0])
+            .preview_blocking(&names[0], Fit::UNBOUNDED)
             .unwrap()
             .expect("a preview");
 
@@ -2589,9 +2699,11 @@ mod tests {
         // A book with no entries starts no workers at all, so a job for one would never
         // be popped; the entry lookup is what keeps a caller from blocking forever.
         assert!(service
-            .page_blocking("absent.png", Priority::Foreground)
+            .page_blocking("absent.png", Priority::Foreground, Fit::UNBOUNDED)
             .is_err());
-        assert!(service.preview_blocking("absent.png").is_err());
+        assert!(service
+            .preview_blocking("absent.png", Fit::UNBOUNDED)
+            .is_err());
     }
 
     #[test]
@@ -2666,11 +2778,11 @@ mod tests {
 
         // The record is written by the async read, which is what the commands use.
         service
-            .page(&names[0], Priority::Foreground, None)
+            .page(&names[0], Priority::Foreground, Fit::UNBOUNDED, None)
             .await
             .unwrap();
         service
-            .page(&names[0], Priority::Foreground, None)
+            .page(&names[0], Priority::Foreground, Fit::UNBOUNDED, None)
             .await
             .unwrap();
 
@@ -2697,9 +2809,9 @@ mod tests {
         );
 
         assert_eq!(service.dimensions().unwrap(), Vec::new());
-        service.request_preload_around(0, 5, 0).unwrap();
+        service.request_preload(&[], &[]).unwrap();
         assert!(service
-            .page_blocking("anything", Priority::Foreground)
+            .page_blocking("anything", Priority::Foreground, Fit::UNBOUNDED)
             .is_err());
     }
 
@@ -2756,30 +2868,29 @@ mod tests {
             gate,
             log,
         )));
-        service.set_display_size(Some(Fit {
+        let slot = Fit {
             width: 8,
             height: 8,
-        }));
+        };
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || service.page_blocking(&first, Priority::Foreground, slot))
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
-        service.request_preload_around(0, 3, 1).unwrap();
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], slot)
+        });
+        service.request_preload(&window(&names, 1..4), &[]).unwrap();
         assert_eq!(service.shared.lock().preload.len(), 3);
         (service, parked)
     }
 
     #[test]
-    fn a_viewport_change_drops_the_queued_preload() {
+    fn a_new_preload_request_drops_the_queued_one() {
         let gate = Arc::new(Barrier::new(2));
         let (service, parked) = parked_with_preload(gate.clone());
 
-        assert!(service.set_display_size(Some(Fit {
-            width: 6,
-            height: 8
-        })));
+        service.request_preload(&[], &[]).unwrap();
         assert_eq!(service.shared.lock().preload.len(), 0);
 
         gate.wait();
@@ -2787,14 +2898,19 @@ mod tests {
     }
 
     #[test]
-    fn reporting_the_same_viewport_keeps_the_queued_preload() {
+    fn a_preload_list_longer_than_the_book_is_refused_and_keeps_the_queue() {
         let gate = Arc::new(Barrier::new(2));
         let (service, parked) = parked_with_preload(gate.clone());
+        let names = entries(4);
+        let too_long: Vec<(String, Fit)> = names
+            .iter()
+            .chain(std::iter::once(&names[0]))
+            .map(|name| (name.clone(), Fit::UNBOUNDED))
+            .collect();
 
-        assert!(!service.set_display_size(Some(Fit {
-            width: 8,
-            height: 8
-        })));
+        assert!(service.request_preload(&too_long, &[]).is_err());
+        assert_eq!(service.shared.lock().preload.len(), 3);
+        assert!(service.request_preload(&[], &too_long).is_err());
         assert_eq!(service.shared.lock().preload.len(), 3);
 
         gate.wait();
@@ -2805,8 +2921,8 @@ mod tests {
         service.shared.lock().latest_generation
     }
 
-    fn joined(service: &PageService, entry: &str) -> usize {
-        let fit = service.shared.pipeline().fit();
+    fn joined(service: &PageService, entry: &str, slot: Fit) -> usize {
+        let fit = service.shared.pipeline().fit(slot);
         service
             .shared
             .lock()
@@ -2830,16 +2946,20 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let mut callers = Vec::new();
         for (i, name) in names.iter().enumerate().take(51).skip(10) {
             let service_for_thread = service.clone();
             let entry = name.clone();
             callers.push(thread::spawn(move || {
-                service_for_thread.page_blocking_in(&entry, i as u64)
+                service_for_thread.page_blocking_in(&entry, i as u64, Fit::UNBOUNDED)
             }));
             eventually("generation to advance with one queued job", || {
                 latest(&service) == i as u64 && queued(&service) == 1
@@ -2875,21 +2995,25 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let preview = {
             let service = service.clone();
             let entry = names[1].clone();
-            thread::spawn(move || service.preview_blocking_in(&entry, 2))
+            thread::spawn(move || service.preview_blocking_in(&entry, 2, Fit::UNBOUNDED))
         };
         eventually("preview to queue", || queued(&service) == 1);
 
         let page = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 3))
+            thread::spawn(move || service.page_blocking_in(&entry, 3, Fit::UNBOUNDED))
         };
         eventually("newer page to queue", || {
             latest(&service) == 3 && queued(&service) == 1
@@ -2900,7 +3024,7 @@ mod tests {
             Err(Error::RequestCancelled(_))
         ));
         assert!(matches!(
-            service.preview_blocking_in(&names[3], 2),
+            service.preview_blocking_in(&names[3], 2, Fit::UNBOUNDED),
             Err(Error::RequestCancelled(_))
         ));
         assert_eq!(queued(&service), 1);
@@ -2926,19 +3050,23 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let newer = {
             let service = service.clone();
             let entry = names[5].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 5))
+            thread::spawn(move || service.page_blocking_in(&entry, 5, Fit::UNBOUNDED))
         };
         eventually("p005 to queue", || queued(&service) == 1);
 
         assert!(matches!(
-            service.page_blocking_in(&names[4], 4),
+            service.page_blocking_in(&names[4], 4, Fit::UNBOUNDED),
             Err(Error::RequestCancelled(_))
         ));
         assert_eq!(queued(&service), 1);
@@ -2960,33 +3088,41 @@ mod tests {
             log,
         )));
 
-        assert!(service.page_blocking_in(&names[1], 1).is_ok());
+        assert!(service
+            .page_blocking_in(&names[1], 1, Fit::UNBOUNDED)
+            .is_ok());
 
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let queued_page = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 2))
+            thread::spawn(move || service.page_blocking_in(&entry, 2, Fit::UNBOUNDED))
         };
         eventually("p002 to queue", || queued(&service) == 1);
 
-        assert!(service.page_blocking_in(&names[1], 3).is_ok());
+        assert!(service
+            .page_blocking_in(&names[1], 3, Fit::UNBOUNDED)
+            .is_ok());
         assert!(matches!(
             queued_page.join().unwrap(),
             Err(Error::RequestCancelled(_))
         ));
         assert!(matches!(
-            service.page_blocking_in(&names[1], 2),
+            service.page_blocking_in(&names[1], 2, Fit::UNBOUNDED),
             Err(Error::RequestCancelled(_))
         ));
         assert!(matches!(
-            service.preview_blocking_in(&names[1], 2),
+            service.preview_blocking_in(&names[1], 2, Fit::UNBOUNDED),
             Err(Error::RequestCancelled(_))
         ));
 
@@ -3009,24 +3145,26 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking_in(&first, 1))
+            thread::spawn(move || service.page_blocking_in(&first, 1, Fit::UNBOUNDED))
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let stale = {
             let service = service.clone();
             let entry = names[1].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 1))
+            thread::spawn(move || service.page_blocking_in(&entry, 1, Fit::UNBOUNDED))
         };
         eventually("p001 to queue", || queued(&service) == 1);
 
         let joiner = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking_in(&first, 2))
+            thread::spawn(move || service.page_blocking_in(&first, 2, Fit::UNBOUNDED))
         };
         eventually("joiner to attach to p000", || {
-            joined(&service, &names[0]) == 1
+            joined(&service, &names[0], Fit::UNBOUNDED) == 1
         });
         // Joining at generation 2 itself cancels p001 before generation 3 arrives.
         assert!(matches!(
@@ -3038,7 +3176,7 @@ mod tests {
         let newest = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 3))
+            thread::spawn(move || service.page_blocking_in(&entry, 3, Fit::UNBOUNDED))
         };
         eventually("p002 to queue", || queued(&service) == 1);
 
@@ -3064,31 +3202,35 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let p1 = {
             let service = service.clone();
             let entry = names[1].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 7))
+            thread::spawn(move || service.page_blocking_in(&entry, 7, Fit::UNBOUNDED))
         };
         let p2 = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 7))
+            thread::spawn(move || service.page_blocking_in(&entry, 7, Fit::UNBOUNDED))
         };
         eventually("both pages to queue", || queued(&service) == 2);
 
         let prev1 = {
             let service = service.clone();
             let entry = names[1].clone();
-            thread::spawn(move || service.preview_blocking_in(&entry, 7))
+            thread::spawn(move || service.preview_blocking_in(&entry, 7, Fit::UNBOUNDED))
         };
         let prev2 = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.preview_blocking_in(&entry, 7))
+            thread::spawn(move || service.preview_blocking_in(&entry, 7, Fit::UNBOUNDED))
         };
         eventually("both previews to queue", || queued(&service) == 4);
 
@@ -3125,21 +3267,25 @@ mod tests {
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         let loupe = {
             let service = service.clone();
             let entry = names[1].clone();
-            thread::spawn(move || service.page_magnified_blocking(&entry, 2.0))
+            thread::spawn(move || service.page_magnified_blocking(&entry, 2.0, Fit::UNBOUNDED))
         };
         eventually("loupe request to queue", || queued(&service) == 1);
 
         let newer = {
             let service = service.clone();
             let entry = names[2].clone();
-            thread::spawn(move || service.page_blocking_in(&entry, 9))
+            thread::spawn(move || service.page_blocking_in(&entry, 9, Fit::UNBOUNDED))
         };
         eventually("both requests to stay queued", || queued(&service) == 2);
 
@@ -3166,25 +3312,31 @@ mod tests {
 
         // Prime p001 into the cache so later generations can cancel via cache hit.
         service
-            .page(&names[1], Priority::Foreground, Some(1))
+            .page(&names[1], Priority::Foreground, Fit::UNBOUNDED, Some(1))
             .await
             .unwrap();
 
         let parked = {
             let service = service.clone();
             let first = names[0].clone();
-            thread::spawn(move || service.page_blocking(&first, Priority::Foreground))
+            thread::spawn(move || {
+                service.page_blocking(&first, Priority::Foreground, Fit::UNBOUNDED)
+            })
         };
-        eventually("worker to park on p000", || reading(&service, &names[0]));
+        eventually("worker to park on p000", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
 
         // Page cancelled while queued.
         let (queued_page, cache_hit) = tokio::join!(
-            service.page(&names[2], Priority::Foreground, Some(2)),
+            service.page(&names[2], Priority::Foreground, Fit::UNBOUNDED, Some(2)),
             async {
                 while queued(&service) == 0 && !service.shared.lock().closed {
                     tokio::task::yield_now().await;
                 }
-                service.page(&names[1], Priority::Foreground, Some(3)).await
+                service
+                    .page(&names[1], Priority::Foreground, Fit::UNBOUNDED, Some(3))
+                    .await
             }
         );
         assert!(matches!(queued_page, Err(Error::RequestCancelled(_))));
@@ -3192,22 +3344,26 @@ mod tests {
 
         // Preview cancelled while queued.
         let (queued_preview, cache_hit) =
-            tokio::join!(service.preview(&names[3], Some(4)), async {
+            tokio::join!(service.preview(&names[3], Fit::UNBOUNDED, Some(4)), async {
                 while queued(&service) == 0 && !service.shared.lock().closed {
                     tokio::task::yield_now().await;
                 }
-                service.page(&names[1], Priority::Foreground, Some(5)).await
+                service
+                    .page(&names[1], Priority::Foreground, Fit::UNBOUNDED, Some(5))
+                    .await
             });
         assert!(matches!(queued_preview, Err(Error::RequestCancelled(_))));
         assert!(cache_hit.is_ok());
 
         // Refused at once.
         assert!(matches!(
-            service.page(&names[4], Priority::Foreground, Some(1)).await,
+            service
+                .page(&names[4], Priority::Foreground, Fit::UNBOUNDED, Some(1))
+                .await,
             Err(Error::RequestCancelled(_))
         ));
         assert!(matches!(
-            service.preview(&names[4], Some(1)).await,
+            service.preview(&names[4], Fit::UNBOUNDED, Some(1)).await,
             Err(Error::RequestCancelled(_))
         ));
 

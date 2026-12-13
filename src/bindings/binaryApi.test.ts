@@ -12,47 +12,55 @@ describe("binaryApi", () => {
 
   it("getImage should call invoke", async () => {
     vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(0));
-    await binaryApi.getImage("path", "entry", 7);
+    await binaryApi.getImage("path", "entry", 400, 300, 7);
     expect(invoke).toHaveBeenCalledWith("get_image", {
       path: "path",
       entryName: "entry",
+      width: 400,
+      height: 300,
       generation: 7,
     });
   });
 
   it("getImage should throw CommandError on failure", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("fail"));
-    await expect(binaryApi.getImage("path", "e", 1)).rejects.toThrow(CommandError);
+    await expect(binaryApi.getImage("path", "e", 400, 300, 1)).rejects.toThrow(CommandError);
   });
 
   it("getImageMagnified should call invoke", async () => {
     vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(8));
-    await binaryApi.getImageMagnified("path", "entry", 2.5);
+    await binaryApi.getImageMagnified("path", "entry", 400, 300, 2.5);
     expect(invoke).toHaveBeenCalledWith("get_image_magnified", {
       path: "path",
       entryName: "entry",
+      width: 400,
+      height: 300,
       zoom: 2.5,
     });
   });
 
   it("getImageMagnified should throw CommandError on failure", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("fail"));
-    await expect(binaryApi.getImageMagnified("path", "e", 2)).rejects.toThrow(CommandError);
+    await expect(binaryApi.getImageMagnified("path", "e", 400, 300, 2)).rejects.toThrow(
+      CommandError,
+    );
   });
 
   it("getImagePreview should call invoke", async () => {
     vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(0));
-    await binaryApi.getImagePreview("path", "entry", 7);
+    await binaryApi.getImagePreview("path", "entry", 400, 300, 7);
     expect(invoke).toHaveBeenCalledWith("get_image_preview", {
       path: "path",
       entryName: "entry",
+      width: 400,
+      height: 300,
       generation: 7,
     });
   });
 
   it("getImagePreview should throw CommandError on failure", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("fail"));
-    await expect(binaryApi.getImagePreview("path", "e", 1)).rejects.toThrow(CommandError);
+    await expect(binaryApi.getImagePreview("path", "e", 400, 300, 1)).rejects.toThrow(CommandError);
   });
 
   it("readNovelFile should call invoke", async () => {

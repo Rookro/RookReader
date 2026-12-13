@@ -75,29 +75,30 @@ export const commands = {
 	 */
 	isSettingsUnread: () => __TAURI_INVOKE<boolean>("is_settings_unread"),
 	/**
-	 *  Requests preloading of images around a specific index.
+	 *  Replaces the queued preload with these pages, each fitted to its own box.
 	 * 
-	 *  This command can be called as the user navigates through a book to update
-	 *  which images are prioritized for background loading.
+	 *  The frontend calls this as the reader moves through a book, leaving out the pages it
+	 *  is fetching itself. Within each list pages are read in the book's order.
 	 * 
 	 *  # Arguments
 	 * 
 	 *  * `path` - The path of the container the caller believes is open.
-	 *  * `index` - The current page index around which to preload.
-	 *  * `buffer_size` - How many pages to preload in each direction.
-	 *  * `caller_pages` - How many pages from `index` the caller is fetching itself. Those
-	 *    are left out of the window: preloading a page the viewer is already requesting at
-	 *    foreground priority only lets a background job reach it first, and the foreground
-	 *    request then waits on that job instead of being served.
+	 *  * `ahead` - The pages after the reader's unit.
+	 *  * `behind` - The pages before it.
 	 *  * `state` - The managed container state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  `Ok(())` once the pages are queued.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an `Err` if no container is open, or `path` does not match the open one — the
-	 *  frontend calls this on every page turn, so it is exactly the request most likely to
-	 *  race a book switch.
+	 *  Returns an `Err`, leaving the queued preload alone, if a page's box has a zero side or
+	 *  a list is longer than the book; or if no container is open, or `path` does not match
+	 *  the open one — the frontend calls this on every page turn, so it is exactly the request
+	 *  most likely to race a book switch.
 	 */
-	requestPreloadAround: (path: string, index: number, bufferSize: number, callerPages: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("request_preload_around", { path, index, bufferSize, callerPages })),
+	requestPreload: (path: string, ahead: PreloadPage[], behind: PreloadPage[]) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("request_preload", { path, ahead, behind })),
 	/**
 	 *  Retrieves the pixel dimensions of every entry in the currently open container.
 	 * 
@@ -123,31 +124,6 @@ export const commands = {
 	 *  * An entry cannot be read or is not a supported image.
 	 */
 	getImageDimensions: (path: string) => typedError<ImageDimensions[], CommandError_Serialize>(__TAURI_INVOKE("get_image_dimensions", { path })),
-	/**
-	 *  Reports the size of the reader's viewport, in device pixels.
-	 * 
-	 *  Pages are rendered to fit it so the viewer can draw them without scaling: the
-	 *  browser's own downscale is a 2x2 bilinear tap below a 2x reduction, which is what
-	 *  puts moiré on a screentoned page.
-	 * 
-	 *  Recorded whether or not a book is open, because the size belongs to the window: the
-	 *  next book has to open at the size the reader is already reading at.
-	 * 
-	 *  # Arguments
-	 * 
-	 *  * `width` - The viewport width in device pixels. `0` means "not measured yet".
-	 *  * `height` - The viewport height in device pixels.
-	 *  * `state` - The managed container state.
-	 * 
-	 *  # Returns
-	 * 
-	 *  `Ok(())` once the size is recorded.
-	 * 
-	 *  # Errors
-	 * 
-	 *  Never returns an `Err`; the `Result` keeps the command's shape with its neighbours.
-	 */
-	setDisplaySize: (width: number, height: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_display_size", { width, height })),
 	/**
 	 *  Retrieves a list of all font families installed on the system.
 	 * 
@@ -1501,6 +1477,16 @@ export type OpenedBook_Serialize = {
 	book: BookWithState_Serialize | null,
 	/**  Why the book could not be recorded, when it could not. */
 	recordError: CommandError_Serialize | null,
+};
+
+/**  A page to preload and the box it is drawn into. */
+export type PreloadPage = {
+	/**  The page's entry name. */
+	entryName: string,
+	/**  The width of the box the page is drawn into, in device pixels. */
+	width: number,
+	/**  The height of the box the page is drawn into, in device pixels. */
+	height: number,
 };
 
 /**  A command of the reader view, outside the side pane. */

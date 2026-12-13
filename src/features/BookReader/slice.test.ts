@@ -448,7 +448,7 @@ describe("ReaderReducer", () => {
         await store.dispatch(loadBook("path/to/book.zip"));
 
         expect(store.getState().reader.entries).toHaveLength(6);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
       });
 
       it.each([

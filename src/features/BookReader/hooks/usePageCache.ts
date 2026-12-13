@@ -1,8 +1,5 @@
-import { warn } from "@tauri-apps/plugin-log";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../../../bindings/api";
+import { useCallback, useEffect, useRef } from "react";
 import { type ImageCacheItem, revokeCacheItemUrls, type ViewLayout } from "../utils/ImageUtils";
-import type { DisplaySize } from "./useDisplaySize";
 
 /**
  * Revokes every object URL held by the cache entries.
@@ -39,28 +36,29 @@ export interface PageCacheOptions {
   index: number;
   /** The number of pages preloaded in each direction. */
   preloadPageCount: number;
-  /** How large the reader draws a page, in device pixels. */
-  displaySize: DisplaySize;
 }
 
-/** The open book's loaded pages, and the viewport they were rendered for. */
+/** The open book's loaded pages. */
 export interface PageCache {
   /** The loaded pages by entry name. The same `Map` on every render, edited in place. */
   cache: Map<string, ImageCacheItem>;
-  /** The viewport the backend has answered for; null until it has. */
-  reportedSize: DisplaySize | null;
   /**
    * Tells the cache which pages are on screen; a page it has let go of is revoked once it
    * is no longer one of them. The pages it puts on screen drop their decoded images.
    * Stable across renders.
    */
   showLayout: (layout: ViewLayout | null) => void;
+  /**
+   * Lets go of an entry the cache no longer holds: held while it is on screen, revoked
+   * at once otherwise. Stable across renders.
+   */
+  retire: (item: ImageCacheItem) => void;
 }
 
 /**
  * Holds the open book's loaded pages and the object URLs behind them: revoked when the
- * book changes and on unmount, and — once off screen — when the viewport changes or a
- * page leaves the window around the current index.
+ * book changes and on unmount, and — once off screen — when a page is replaced or leaves
+ * the window around the current index.
  *
  * @param options See {@link PageCacheOptions}.
  * @returns See {@link PageCache}.
@@ -70,16 +68,15 @@ export const usePageCache = ({
   entries,
   index,
   preloadPageCount,
-  displaySize,
 }: PageCacheOptions): PageCache => {
   const cacheRef = useRef<Map<string, ImageCacheItem>>(new Map());
   const onScreenRef = useRef<Set<ImageCacheItem>>(new Set());
   const heldRef = useRef<Set<ImageCacheItem>>(new Set());
-  // The viewport the backend has answered for, and the gate on loading anything.
-  //
-  // Not `displaySize` itself: the report is a round trip, and a page asked for before it
-  // lands is rendered for whatever viewport the backend still had.
-  const [reportedSize, setReportedSize] = useState<DisplaySize | null>(null);
+
+  const retire = useCallback(
+    (item: ImageCacheItem) => retirePage(item, onScreenRef.current, heldRef.current),
+    [],
+  );
 
   const showLayout = useCallback((layout: ViewLayout | null) => {
     const onScreen = onScreenRef.current;
@@ -123,43 +120,6 @@ export const usePageCache = ({
     };
   }, []);
 
-  // Report the viewport, and release the page loader once the backend has it.
-  useEffect(() => {
-    if (displaySize.width === 0 || displaySize.height === 0) {
-      return;
-    }
-    let cancelled = false;
-    api
-      .setDisplaySize(displaySize.width, displaySize.height)
-      .then(() => {
-        if (cancelled) {
-          return;
-        }
-        // The cached blob URLs are pages rendered for the previous viewport. Nothing
-        // reloads them: the backend keys a page by the box it was fitted into, so they
-        // would simply never be asked for again.
-        for (const item of cacheRef.current.values()) {
-          retirePage(item, onScreenRef.current, heldRef.current);
-        }
-        cacheRef.current.clear();
-      })
-      .catch((e) => {
-        // The backend still has whatever viewport it was last told, and a page rendered
-        // for that beats no page at all, so the load is released either way — with the
-        // cache kept, because it matches what the backend would serve.
-        warn(`Failed to report the display size: ${String(e)}`);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setReportedSize(displaySize);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [displaySize]);
-
   // Evict cached pages outside a window around the current index so long sessions
   // don't retain every visited page's blob URLs (unbounded renderer memory). The
   // window always contains the current spread (index, index + 1) and the backend
@@ -177,5 +137,5 @@ export const usePageCache = ({
     }
   }, [index, entries, preloadPageCount]);
 
-  return { cache: cacheRef.current, reportedSize, showLayout };
+  return { cache: cacheRef.current, showLayout, retire };
 };

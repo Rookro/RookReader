@@ -1,6 +1,7 @@
 import { getImage, getImageMagnified, getImagePreview } from "../../../bindings/binaryApi";
 import type { ErrorCode } from "../../../types/Error";
 import { Image } from "../../../types/Image";
+import { type SlotBox, sameBox } from "./pageSlots";
 
 /**
  * Cache for an image.
@@ -23,6 +24,9 @@ export class ImageCacheItem {
    */
   decoded?: HTMLImageElement;
 
+  /** The box `fullUrl` was fitted for, in device pixels. */
+  box?: SlotBox;
+
   /**
    * Returns the full URL if available, otherwise the preview URL.
    */
@@ -30,6 +34,16 @@ export class ImageCacheItem {
     return this.fullUrl || this.previewUrl;
   }
 }
+
+/**
+ * Whether a cache item holds the full page fitted to a box.
+ *
+ * @param item The cache item, or undefined when the page has none.
+ * @param box The box the page is drawn into.
+ * @returns True when the item has a full image fitted to `box`.
+ */
+export const isLoadedFor = (item: ImageCacheItem | undefined, box: SlotBox): boolean =>
+  item?.fullUrl !== undefined && sameBox(item.box, box);
 
 /**
  * Revokes the object URLs (preview and full) held by a single cache item.
@@ -97,10 +111,11 @@ export interface ViewerSettings {
 }
 
 /**
- * Fetches an image blob from the backend.
+ * Fetches an image blob from the backend, fitted to the box it is drawn into.
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param box The box the page is drawn into, in device pixels.
  * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns The fetched image, or undefined when there was nothing to ask for.
  * @throws {CommandError} When the backend could not produce the image. Swallowing it here
@@ -109,23 +124,25 @@ export interface ViewerSettings {
 export const fetchImageBlob = async (
   containerPath: string,
   entryName: string,
+  box: SlotBox,
   generation: number,
 ): Promise<Image | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImage(containerPath, entryName, generation);
+  const response = await getImage(containerPath, entryName, box.width, box.height, generation);
   return new Image(response);
 };
 
 /**
- * Fetches a page fitted to the reader's viewport times `zoom`, for the loupe.
+ * Fetches a page fitted to its box times `zoom`, for the loupe.
  *
- * The pair of {@link fetchImageBlob}: that one asks for the page fitted to the reader's
- * viewport, this one for the same box scaled by `zoom`.
+ * The pair of {@link fetchImageBlob}: that one asks for the page fitted to its box, this
+ * one for the same box scaled by `zoom`.
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param box The box the page is drawn into, in device pixels.
  * @param zoom The loupe's magnification factor.
  * @returns The fetched image, or undefined when there was nothing to ask for.
  * @throws {CommandError} When the backend could not produce the image.
@@ -133,12 +150,13 @@ export const fetchImageBlob = async (
 export const fetchImageMagnifiedBlob = async (
   containerPath: string,
   entryName: string,
+  box: SlotBox,
   zoom: number,
 ): Promise<Image | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImageMagnified(containerPath, entryName, zoom);
+  const response = await getImageMagnified(containerPath, entryName, box.width, box.height, zoom);
   return new Image(response);
 };
 
@@ -151,6 +169,7 @@ export const fetchImageMagnifiedBlob = async (
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param box The box the page is drawn into: a page already cached for it needs no preview.
  * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns The fetched image, null if the backend produced no preview, or undefined when
  *   there was nothing to ask for.
@@ -159,12 +178,19 @@ export const fetchImageMagnifiedBlob = async (
 export const fetchImagePreviewBlob = async (
   containerPath: string,
   entryName: string,
+  box: SlotBox,
   generation: number,
 ): Promise<Image | null | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImagePreview(containerPath, entryName, generation);
+  const response = await getImagePreview(
+    containerPath,
+    entryName,
+    box.width,
+    box.height,
+    generation,
+  );
   if (response.byteLength === 0) {
     return null;
   }
