@@ -1061,7 +1061,7 @@ mod tests {
             .unwrap();
         service.close();
 
-        // Same viewport, same output size: only the emptied cache makes it read again.
+        // Same box, same output size: only the emptied cache makes it read again.
         assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 }

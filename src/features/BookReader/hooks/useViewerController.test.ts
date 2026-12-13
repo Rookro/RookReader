@@ -3415,38 +3415,87 @@ describe("useViewerController", () => {
       expect(vi.mocked(ImageUtils.fetchImagePreviewBlob).mock.calls.length).toBe(previews);
     });
 
-    it("revokes a page held on screen when the book changes", async () => {
+    /**
+     * Shows p1 alone, then turns the spread on: p1 comes back at half the width while p2
+     * stays in flight, so the spread cannot be shown yet. The page shown alone (`blob:0`)
+     * has left the cache but is still on screen, so the cache holds it.
+     */
+    const holdThePageShownAlone = async () => {
+      mockedBuildUnitChain.mockImplementation((landscape, settings) =>
+        settings.isTwoPagedView ? spreadPairs(landscape) : singlePages(landscape),
+      );
       mockedFetchImageBlob
         .mockResolvedValueOnce({} as Image)
+        .mockResolvedValueOnce({} as Image)
         .mockReturnValueOnce(heldFetch().promise);
-      const { result, rerender } = renderWith({});
+      const book = measured();
+      const view = renderWith({ book });
       await waitFor(() =>
-        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
+        expect(view.result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
       );
-      rerender({ size: WIDER });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:0");
 
-      rerender({ size: WIDER, path: "other" });
+      view.rerender({ book, settings: twoPaged });
+      await waitFor(() => expect(mockedCreateImageCacheItem).toHaveBeenCalledTimes(2));
+      expect(fetchedAt("p1.jpg")).toEqual([whole, half]);
+      expect(view.result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0");
+      expect(global.URL.revokeObjectURL).not.toHaveBeenCalled();
+      return { ...view, book };
+    };
+
+    it("revokes a page held on screen when the book changes", async () => {
+      const { rerender, book } = await holdThePageShownAlone();
+
+      rerender({ book, settings: twoPaged, path: "other" });
 
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
     });
 
     it("revokes a page held on screen when the reader unmounts", async () => {
-      mockedFetchImageBlob
-        .mockResolvedValueOnce({} as Image)
-        .mockReturnValueOnce(heldFetch().promise);
-      const { result, rerender, unmount } = renderWith({});
-      await waitFor(() =>
-        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
-      );
-      rerender({ size: WIDER });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:0");
+      const { unmount } = await holdThePageShownAlone();
 
       unmount();
 
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
+    });
+
+    it("replaces each page of a spread as it arrives after a resize", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const first = heldFetch();
+      const second = heldFetch();
+      mockedFetchImageBlob
+        .mockResolvedValueOnce({} as Image)
+        .mockResolvedValueOnce({} as Image)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const book = measured();
+      const { result, rerender } = renderWith({ book, settings: twoPaged });
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(true));
+      expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0");
+      expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:1");
+
+      rerender({ book, settings: twoPaged, size: WIDER });
+      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(4));
+
+      act(() => {
+        first.deliver();
+      });
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:2"),
+      );
+      // The other half still shows its stand-in until its own replacement lands.
+      expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:1");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:1");
+
+      act(() => {
+        second.deliver();
+      });
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:3"),
+      );
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
     });
   });
 
