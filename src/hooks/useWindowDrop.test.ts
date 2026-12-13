@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDragDropEvent } from "./useDragDropEvent";
 import { useWindowDrop } from "./useWindowDrop";
 
@@ -16,6 +16,10 @@ const handlers = () => {
 describe("useWindowDrop", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
   });
 
   it("reports a drag over the window until it leaves", () => {
@@ -77,5 +81,38 @@ describe("useWindowDrop", () => {
     rerender({ enabled: true });
 
     expect(result.current).toBe(false);
+  });
+
+  it("ignores drag and drop while a modal is open", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+
+    const onDrop = vi.fn();
+    const { result } = renderHook(() => useWindowDrop(onDrop));
+
+    act(() => handlers().onDrag?.());
+    expect(result.current).toBe(false);
+
+    act(() => handlers().onDrop?.(["/a.zip"]));
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("clears an active drag if a modal opens before drop", () => {
+    const onDrop = vi.fn();
+    const { result } = renderHook(() => useWindowDrop(onDrop));
+
+    act(() => handlers().onDrag?.());
+    expect(result.current).toBe(true);
+
+    const modal = document.createElement("div");
+    modal.className = "MuiModal-root";
+    document.body.appendChild(modal);
+
+    act(() => handlers().onDrag?.());
+    expect(result.current).toBe(false);
+
+    act(() => handlers().onDrop?.(["/a.zip"]));
+    expect(onDrop).not.toHaveBeenCalled();
   });
 });

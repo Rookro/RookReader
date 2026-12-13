@@ -99,7 +99,12 @@ export default function BookAdditionToBookshelfDialog({
     }
   }, [open]);
 
-  useDragDropEvent({ onDrag: handleDragged, onDrop: handleDropped, onLeave: handleLeft });
+  useDragDropEvent({
+    onDrag: handleDragged,
+    onDrop: handleDropped,
+    onLeave: handleLeft,
+    enabled: open,
+  });
 
   const handleClose = useCallback(() => {
     pendingFocusIndexRef.current = null;

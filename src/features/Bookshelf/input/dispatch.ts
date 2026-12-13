@@ -4,8 +4,8 @@ import type { ActionSource } from "../../BookReader/input/dispatch";
 import {
   cannotTypeText,
   isBare,
-  isButtonTarget,
   isComposing,
+  isKeyActivatedTarget,
   isModalOpen,
 } from "../../BookReader/input/guards";
 import type { BookshelfAction } from "./bindings";
@@ -34,7 +34,8 @@ const FROM_TEXT_FIELDS: ReadonlySet<BookshelfAction> = new Set<BookshelfAction>(
 /**
  * Runs the bookshelf's window-level binding for a key. Nothing acts while a modal is open, during
  * IME composition, or when a component already handled the key. Bare `Space` and `Enter` on a
- * button reached with the keyboard are left to the button. From a text field only a combo that
+ * button or combobox reached with the keyboard, and bare `Enter` on a keyboard-focused link, are
+ * left to the control. From a text field only a combo that
  * cannot type acts, and only for the navigation, search and settings actions. A handled key gets
  * `preventDefault()`, and a held one acts once.
  *
@@ -51,9 +52,8 @@ export const dispatchBookshelfKey = (event: KeyboardEvent, ctx: BookshelfKeyCont
     return false;
   }
   if (
-    (combo.key === "Space" || combo.key === "Enter") &&
     isBare(combo) &&
-    isButtonTarget(event.target) &&
+    isKeyActivatedTarget(event.target, combo.key) &&
     ctx.isKeyboardFocused(event.target)
   ) {
     return false;

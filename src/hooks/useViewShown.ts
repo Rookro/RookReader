@@ -15,3 +15,22 @@ export const ViewShownContext = createContext(true);
 export function useViewShown(): boolean {
   return useContext(ViewShownContext);
 }
+
+/**
+ * Whether tooltips in this subtree may stay open (e.g. `false` while a collapsible container such
+ * as the side pane is hidden, without marking the whole view hidden for layout hooks like
+ * `useElementSize`). Outside a collapsible container it is `true`.
+ */
+export const TooltipShownContext = createContext(true);
+
+/**
+ * Reads whether tooltips in this subtree may show: both the view and any enclosing collapsible
+ * container (such as the side pane) must be shown.
+ *
+ * @returns `true` while tooltips may show.
+ */
+export function useTooltipShown(): boolean {
+  const viewShown = useViewShown();
+  const tooltipShown = useContext(TooltipShownContext);
+  return viewShown && tooltipShown;
+}

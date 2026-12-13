@@ -816,24 +816,30 @@ describe("ReaderInputProvider: Space on a button", () => {
     expect(document.activeElement).not.toBe(el);
   });
 
-  it("keeps focus on a keyboard-focused button pressed with another pointer button", () => {
-    renderReader();
+  it("blurs a keyboard-focused button pressed with another pointer button and returns Space to the reader", () => {
+    const { actions } = renderReader();
     const { el } = appendButton(true);
     el.focus();
 
     el.dispatchEvent(new PointerEvent("pointerdown", { button: 2, bubbles: true }));
 
-    expect(document.activeElement).toBe(el);
+    expect(document.activeElement).not.toBe(el);
+    const event = dispatchSpace(document.body);
+    expect(event.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps focus on a keyboard-focused button when the pointer is pressed elsewhere", () => {
-    renderReader();
+  it("blurs a keyboard-focused button when the pointer is pressed elsewhere and returns Space to the reader", () => {
+    const { actions } = renderReader();
     const { el } = appendButton(true);
     el.focus();
 
     document.body.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
 
-    expect(document.activeElement).toBe(el);
+    expect(document.activeElement).not.toBe(el);
+    const event = dispatchSpace(document.body);
+    expect(event.defaultPrevented).toBe(true);
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
   });
 
   it("clears MUI's keyboard highlight on a keyboard-focused button that is clicked", async () => {

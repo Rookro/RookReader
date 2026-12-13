@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
-import { isButtonTarget } from "./guards";
+import { isBlurrableControlTarget } from "./guards";
 
 const isFocusVisibleElement = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement && target.matches(":focus-visible");
 
 /**
- * Tracks the element the keyboard focused while `isActive`, and blurs a keyboard-focused button
- * that a primary pointer press lands on, so MUI drops its keyboard highlight.
+ * Tracks the element the keyboard focused while `isActive`, and blurs a keyboard-focused
+ * interactive control (button, combobox, or link) on any pointer press so its visual focus ring
+ * drops at the same moment shortcuts stop yielding to it.
  *
  * The focus is recorded at `focusin`: `:focus-visible` read later can change, since the Linux
  * focus-visible shim flips the modality on keydown.
@@ -30,18 +31,12 @@ export const useKeyboardFocus = (isActive: boolean): ((target: EventTarget | nul
     const onFocusOut = () => {
       focusedRef.current = null;
     };
-    const onPointerDown = (e: PointerEvent) => {
+    const onPointerDown = () => {
       const focused = focusedRef.current;
       focusedRef.current = null;
-      // MUI keeps a button's keyboard highlight until the button loses focus, and a click keeps the
-      // focus of a focused button; blur it so the click focuses it again as a mouse focus.
-      if (
-        e.button === 0 &&
-        focused !== null &&
-        isButtonTarget(focused) &&
-        e.target instanceof Node &&
-        focused.contains(e.target)
-      ) {
+      // Drop keyboard focus from interactive controls on any pointer press so the visible focus
+      // ring disappears in lockstep with `isKeyboardFocused` turning false.
+      if (focused !== null && isBlurrableControlTarget(focused)) {
         focused.blur();
       }
     };

@@ -4,8 +4,8 @@ import { comboOf } from "../../BookReader/input/combo";
 import {
   cannotTypeText,
   isBare,
-  isButtonTarget,
   isComposing,
+  isKeyActivatedTarget,
   isModalOpen,
 } from "../../BookReader/input/guards";
 import { isTypingTarget } from "../../Bookshelf/input/guards";
@@ -26,8 +26,9 @@ const isCheckboxTarget = (target: EventTarget | null): boolean =>
 /**
  * Runs the settings window's binding for a key. Nothing acts while a modal is open, during IME
  * composition, or when a component already handled the key. From a text field only a combo that
- * cannot type acts. Bare `Space` and `Enter` on a button or tab, and bare `Space` on a switch,
- * are left to it. A handled key gets `preventDefault()`, and a held key acts once.
+ * cannot type acts. Bare `Space` and `Enter` on a button, tab or combobox, bare `Enter` on a link,
+ * and bare `Space` on a switch are left to it. A handled key gets `preventDefault()`, and a held
+ * key acts once.
  *
  * @param event - The keydown event.
  * @param ctx - Pending-edit hook and actions.
@@ -47,7 +48,7 @@ export const dispatchSettingsWindowKey = (
   if (
     isBare(combo) &&
     ((combo.key === "Space" && isCheckboxTarget(event.target)) ||
-      ((combo.key === "Space" || combo.key === "Enter") && isButtonTarget(event.target)))
+      isKeyActivatedTarget(event.target, combo.key))
   ) {
     return false;
   }

@@ -3,7 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFocusVisibleShim } from "./focusVisibleShim";
+import {
+  installFocusVisibleShim,
+  notifyFocusVisibleKeyDown,
+  notifyFocusVisiblePointerDown,
+} from "./focusVisibleShim";
 import { markSyntheticKeyEvent } from "./syntheticKeyEvent";
 
 const native = Element.prototype.matches;
@@ -322,5 +326,35 @@ describe("focusVisibleShim", () => {
     nativeFocusVisible = true;
     button.focus();
     expect(button.matches(":focus-visible")).toBe(true);
+  });
+
+  it("tracks modality from iframe keydown and pointerdown notifications", () => {
+    const button = appendButton();
+    window.dispatchEvent(new PointerEvent("pointerdown"));
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(false);
+
+    // Modifier-only, composing, and synthetic iframe keys do not flip back to keyboard modality.
+    notifyFocusVisibleKeyDown(new KeyboardEvent("keydown", { key: "Shift" }));
+    expect(button.matches(":focus-visible")).toBe(false);
+    notifyFocusVisibleKeyDown(new KeyboardEvent("keydown", { key: "a", isComposing: true }));
+    expect(button.matches(":focus-visible")).toBe(false);
+    const synthetic = new KeyboardEvent("keydown", { key: "F6" });
+    markSyntheticKeyEvent(synthetic);
+    notifyFocusVisibleKeyDown(synthetic);
+    expect(button.matches(":focus-visible")).toBe(false);
+
+    notifyFocusVisibleKeyDown(new KeyboardEvent("keydown", { key: "F6" }));
+    expect(button.matches(":focus-visible")).toBe(true);
+
+    notifyFocusVisiblePointerDown();
+    expect(button.matches(":focus-visible")).toBe(false);
+
+    // Calling both helpers when the shim is not installed is a safe no-op.
+    cleanup();
+    expect(() => {
+      notifyFocusVisibleKeyDown(new KeyboardEvent("keydown", { key: "F6" }));
+      notifyFocusVisiblePointerDown();
+    }).not.toThrow();
   });
 });

@@ -1387,6 +1387,97 @@ describe("FileNavigator", () => {
 
       expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to scroll to row 0"));
     });
+
+    it("still navigates without stealing focus when the pane is left while leaveFolder or enterFolder is awaiting path IPC", async () => {
+      const { dirname, join } = await import("@tauri-apps/api/path");
+      let resolveDirname!: (value: string) => void;
+      vi.mocked(dirname).mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveDirname = resolve;
+          }),
+      );
+
+      const { store } = renderInPane(inFolder("/dir/sub", [file("x.zip"), folder("nested")]));
+      await user.keyboard("{F6}{ArrowLeft}");
+      await user.keyboard("{Escape}");
+      expect(listbox()).not.toHaveFocus();
+
+      await act(async () => {
+        resolveDirname("/dir");
+      });
+      await waitFor(() =>
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir" }),
+      );
+      finishLoad(store, "/dir", [folder("sub"), file("a.zip")]);
+      expect(listbox()).not.toHaveFocus();
+
+      // Same for enterFolder when leaving the pane while join() is pending.
+      vi.mocked(FileNavigatorSlice.loadDirectory).mockClear();
+      let resolveJoin!: (value: string) => void;
+      vi.mocked(join).mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveJoin = resolve;
+          }),
+      );
+      await user.keyboard("{F6}{ArrowRight}");
+      await user.keyboard("{Escape}");
+      expect(listbox()).not.toHaveFocus();
+
+      await act(async () => {
+        resolveJoin("/dir/sub");
+      });
+      await waitFor(() =>
+        expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir/sub" }),
+      );
+      finishLoad(store, "/dir/sub", [file("x.zip")]);
+      expect(listbox()).not.toHaveFocus();
+    });
+
+    it("ignores stale enterFolder result if the folder changed mid-await", async () => {
+      const { join } = await import("@tauri-apps/api/path");
+      let resolveJoin!: (value: string) => void;
+      vi.mocked(join).mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveJoin = resolve;
+          }),
+      );
+
+      const { store } = renderInPane(inFolder("/dir", [folder("sub")]));
+      await user.keyboard("{F6}{ArrowRight}");
+      act(() => {
+        store.dispatch(FileNavigatorSlice.directoryPathOpened("/other"));
+      });
+      await act(async () => {
+        resolveJoin("/dir/sub");
+      });
+
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith({ dirPath: "/dir/sub" });
+    });
+
+    it("ignores stale leaveFolder result if the folder changed mid-await", async () => {
+      const { dirname } = await import("@tauri-apps/api/path");
+      let resolveDirname!: (value: string) => void;
+      vi.mocked(dirname).mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveDirname = resolve;
+          }),
+      );
+
+      const { store } = renderInPane(inFolder("/dir/sub", [file("a.zip")]));
+      await user.keyboard("{F6}{ArrowLeft}");
+      act(() => {
+        store.dispatch(FileNavigatorSlice.directoryPathOpened("/elsewhere"));
+      });
+      await act(async () => {
+        resolveDirname("/dir");
+      });
+
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith({ dirPath: "/dir" });
+    });
   });
   describe("a click on a file with no double-click action", () => {
     afterEach(() => {

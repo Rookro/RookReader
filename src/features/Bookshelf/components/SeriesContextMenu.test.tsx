@@ -79,6 +79,7 @@ describe("SeriesContextMenu", () => {
     renderSeriesContextMenu();
 
     const menu = screen.getByRole("menu");
+    fireEvent.mouseDown(menu, { button: 2 });
     // Create event manually to spy on it
     const event = new MouseEvent("contextmenu", {
       bubbles: true,

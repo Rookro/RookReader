@@ -175,13 +175,20 @@ export default function FileListViewer() {
       if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
         return;
       }
-      const path = await join(history[historyIndex], entry.name);
+      const current = history[historyIndex];
+      const path = await join(current, entry.name);
+      const latest = store.getState().fileNavigator;
+      if (latest.history[latest.historyIndex] !== current) {
+        return;
+      }
       dispatch(setSearchText(""));
       dispatch(loadDirectory({ dirPath: path }));
-      setFolderTarget({ dirPath: path, rowKey: null });
-      requestPanelFocus("first");
+      if (isKeyboardInPaneNow()) {
+        setFolderTarget({ dirPath: path, rowKey: null });
+        requestPanelFocus("first");
+      }
     },
-    [dispatch, history, historyIndex, requestPanelFocus],
+    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
   );
 
   const leaveFolder = useCallback(
@@ -199,12 +206,18 @@ export default function FileListViewer() {
       if (!parent || parent === current) {
         return;
       }
+      const latest = store.getState().fileNavigator;
+      if (latest.history[latest.historyIndex] !== current) {
+        return;
+      }
       beforeLeave?.();
       dispatch(loadDirectory({ dirPath: parent }));
-      setFolderTarget({ dirPath: parent, rowKey: left });
-      requestPanelFocus({ rowKey: left });
+      if (isKeyboardInPaneNow()) {
+        setFolderTarget({ dirPath: parent, rowKey: left });
+        requestPanelFocus({ rowKey: left });
+      }
     },
-    [dispatch, history, historyIndex, requestPanelFocus],
+    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
   );
 
   // The search field while a search hides every entry, so that it can be changed.

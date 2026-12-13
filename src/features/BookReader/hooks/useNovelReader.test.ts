@@ -12,6 +12,7 @@ import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_w
 import { readNovelFile } from "../../../bindings/binaryApi";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import * as focusVisibleShim from "../../../utils/focusVisibleShim";
 import { windowMouseReleaseGuard } from "../input/dispatch";
 import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ReaderActions } from "../input/types";
@@ -802,6 +803,26 @@ describe("useNovelReader", () => {
     mockDoc.dispatchEvent(new Event("pointerdown"));
 
     expect(releaseKeyboard).toHaveBeenCalledTimes(1);
+  });
+
+  it("bridges iframe keydown (before dispatchInput) and pointerdown into focusVisibleShim", async () => {
+    const keySpy = vi.spyOn(focusVisibleShim, "notifyFocusVisibleKeyDown");
+    const pointerSpy = vi.spyOn(focusVisibleShim, "notifyFocusVisiblePointerDown");
+    const viewElement = await loadView();
+    const mockDoc = document.createElement("div");
+    viewElement.dispatchEvent(new CustomEvent("load", { detail: { doc: mockDoc } }));
+
+    const keyEvent = new KeyboardEvent("keydown", { key: "F6", cancelable: true });
+    mockDoc.dispatchEvent(keyEvent);
+    mockDoc.dispatchEvent(new Event("pointerdown"));
+
+    expect(keySpy).toHaveBeenCalledTimes(1);
+    expect(keySpy).toHaveBeenCalledWith(keyEvent);
+    expect(dispatchInput).toHaveBeenCalledTimes(1);
+    expect(keySpy.mock.invocationCallOrder[0]).toBeLessThan(
+      dispatchInput.mock.invocationCallOrder[0],
+    );
+    expect(pointerSpy).toHaveBeenCalledTimes(1);
   });
 
   it.each(["mouseup", "auxclick"])(

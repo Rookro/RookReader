@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The bundled default font (Noto Serif JP) now loads inside EPUB pages, and font family names containing quotes or backslashes are applied safely.
   * The **Toggle two-page spread** and **Shift the spread pairing** toolbar buttons are now disabled while reading an EPUB novel.
   * Closing or switching away from an EPUB while it is still opening now cleans up the viewer cleanly without teardown errors.
+* Fixed several keyboard, focus, path box, page slider, and drag-and-drop issues. (#484)
+  * Context menus opened with the `Menu` key or `Shift+F10` on Linux (WebKitGTK) no longer close immediately, and keyboard focus rings appear reliably after clicking inside an EPUB novel.
+  * Hiding the side pane (`P`) now dismisses open tooltips immediately without losing your list scroll position, and pressing `Esc` during IME composition in the bookmark rename dialog cancels only the composition instead of closing the dialog.
+  * Clicking anywhere clears the keyboard focus highlight on toolbar controls in sync with shortcuts resuming; bare `Space` / `Enter` on dropdowns and bare `Enter` on links now activate the control instead of running bound shortcuts.
+  * Adjusting the page slider with arrow keys now keeps focus on the slider and steps cleanly through two-page spreads, while releasing a mouse drag still returns arrow keys to page turning.
+  * Unsubmitted edits in the File Navigator and top app bar path boxes now revert when leaving via keyboard shortcuts (`F6`, `Shift+F6`, `Shift+Esc`, `Ctrl+Tab`), whitespace-only path submissions are ignored, and `Esc` now reverts or leaves the top app bar path box.
+  * Dragging and dropping files while a dialog or menu is open no longer triggers the drop overlay or opens books behind it, and leaving the File Navigator mid-folder-move no longer pulls focus back.
 
 ## [2.8.0] - 2026-12-11
 

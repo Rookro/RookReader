@@ -1,6 +1,6 @@
 import { Tooltip as MuiTooltip, type TooltipProps } from "@mui/material";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useViewShown } from "../../hooks/useViewShown";
+import { useTooltipShown } from "../../hooks/useViewShown";
 
 /**
  * MUI's `Tooltip`, closed while the view it is in is hidden. A hidden view gets no `mouseleave` or
@@ -12,7 +12,7 @@ import { useViewShown } from "../../hooks/useViewShown";
  * @param props - MUI's tooltip props.
  */
 export default function Tooltip({ open, onOpen, onClose, slotProps, ...props }: TooltipProps) {
-  const shown = useViewShown();
+  const shown = useTooltipShown();
   const shownRef = useRef(shown);
   useLayoutEffect(() => {
     shownRef.current = shown;

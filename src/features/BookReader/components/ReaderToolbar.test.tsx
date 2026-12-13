@@ -1,6 +1,7 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
@@ -11,8 +12,16 @@ import {
 } from "../../../test/utils";
 import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
+import { useRegisterSidePanel } from "../../SidePane/SidePaneFocusContext";
+import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
+
+const DummySidePanel = () => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useRegisterSidePanel(() => panelRef.current?.focus(), true);
+  return <div ref={panelRef} tabIndex={-1} data-side-pane="" data-testid="dummy-side-panel" />;
+};
 
 describe("ReaderToolbar", () => {
   const user = userEvent.setup();
@@ -397,6 +406,82 @@ describe("ReaderToolbar", () => {
     await user.tab(); // Trigger blur
 
     expect(store.getState().reader.history).toContain("/path/blur");
+  });
+
+  describe("path box Escape, whitespace, and keyboard leave", () => {
+    const stateAtOldPath = () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.history = ["/path/old"];
+      preloadedState.reader.historyIndex = 0;
+      return preloadedState;
+    };
+
+    it("reverts an edited path on Escape, then blurs on the next Escape", async () => {
+      const { store } = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: stateAtOldPath(),
+      });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      await user.keyboard("{Escape}");
+      expect(input).toHaveValue("/path/old");
+      expect(input).toHaveFocus();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+
+      await user.keyboard("{Escape}");
+      expect(input).not.toHaveFocus();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
+
+    it("keeps an edited path when Escape ends an IME composition", async () => {
+      renderWithProviders(<ReaderToolbar />, { preloadedState: stateAtOldPath() });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveFocus();
+
+      fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveFocus();
+    });
+
+    it("ignores whitespace-only path submission and restores the current path", async () => {
+      const { store } = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: stateAtOldPath(),
+      });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.clear(input);
+      await user.type(input, "   {Enter}");
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+      expect(input).toHaveValue("/path/old");
+
+      await user.clear(input);
+      await user.type(input, "   ");
+      await user.tab();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+      expect(input).toHaveValue("/path/old");
+    });
+
+    it("reverts a half-typed path without opening when F6 moves focus to a registered side panel", async () => {
+      const { store } = renderWithProviders(
+        <ReaderInputProvider>
+          <ReaderToolbar />
+          <DummySidePanel />
+        </ReaderInputProvider>,
+        { preloadedState: stateAtOldPath() },
+      );
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      await user.keyboard("{F6}");
+
+      expect(screen.getByTestId("dummy-side-panel")).toHaveFocus();
+      expect(input).toHaveValue("/path/old");
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
   });
 
   it("should prevent context menu propagation on input", () => {
