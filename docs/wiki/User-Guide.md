@@ -50,8 +50,8 @@ The reader is made up of four areas:
   - **Back / Forward** — return to the books you opened before, in the order you opened them (this is separate from the folder history of the File Navigator).
   - **Path box** — shows the path of the current book; type or paste a path to open that book directly (right-click for cut/copy/paste).
   - **Add / Remove bookmark** — bookmark the current position (see *Bookmarks* below).
-  - **Toggle two-page spread** — switch between single-page and two-page view.
-  - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view.
+  - **Toggle two-page spread** — switch between single-page and two-page view. Disabled for EPUB novels.
+  - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view and for EPUB novels.
   - **Direction toggle** — switch the current book between **Right-to-Left** (for Japanese comics) and **Left-to-Right**. The choice is remembered **for that book**. Disabled for EPUB novels, which follow their own writing direction (see *Novels (EPUB)* below).
   - **Settings** — open the settings window.
 - **Side panels** (left): switch between them with the side tabs (from top to bottom). Click a tab to open its panel. Clicking the **active tab** again collapses the panel, and clicking once more reopens it — useful for maximizing the reading area. The panels can also be used from the keyboard (see *Keyboard Shortcuts & Controls*).
@@ -239,6 +239,7 @@ When **reading history** is enabled (Settings → Reader), RookReader remembers 
 RookReader opens EPUB files in a dedicated text reader. You can adjust the **font family** and **font size** for novels in **Settings → Reader**.
 
 - **Page direction** is taken from the book itself: the page progression direction it declares, or — when it declares none — the writing mode of its body text (vertically written books turn right-to-left, horizontally written ones left-to-right). The direction toggle in the top app bar is disabled for novels and only shows the detected direction; the page slider follows it too.
+- **Two-page spread** controls in the top app bar (**Toggle two-page spread** and **Shift the spread pairing**) are disabled for novels, which handle their own pagination.
 - **Bookmarks** and **reading history** return you to the exact position in the text.
 - If the file has been moved, deleted or cannot be read, the reader says so instead of showing an empty page.
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.

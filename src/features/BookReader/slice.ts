@@ -374,8 +374,10 @@ export const readerSlice = createSlice({
         }
         // The reader's own correction to how this book pairs, restored with the book rather
         // than inferred from the restored page, so where they stopped reading does not
-        // decide the pairing.
-        state.isSpreadShifted = action.payload.book?.isSpreadShifted ?? false;
+        // decide the pairing. Novels do not use two-page spread.
+        state.isSpreadShifted = action.payload.isNovel
+          ? false
+          : (action.payload.book?.isSpreadShifted ?? false);
         state.readingDirection = action.payload.readingDirection;
         state.pendingInitialPosition = null;
         if (action.payload.isNovel !== undefined) {

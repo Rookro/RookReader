@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed pages in two-page view looking blurry when the window leaves space above and below them. (#479, #482)
 * Fixed text selected in a side-pane search or path box being cleared when you dragged over it again or right-clicked it, which left nothing to copy. (#480)
 * Fixed turning the spread shift off right after turning it on moving back a spread each time instead of returning to the spread you were on. (#481)
+* Fixed several EPUB novel reader issues. (#483)
+  * Bookmarking the first page of a newly opened EPUB now saves the exact position so it can be toggled off and jumped back to; the bookmark button stays disabled while a novel's position is not yet loaded.
+  * The bundled default font (Noto Serif JP) now loads inside EPUB pages, and font family names containing quotes or backslashes are applied safely.
+  * The **Toggle two-page spread** and **Shift the spread pairing** toolbar buttons are now disabled while reading an EPUB novel.
+  * Closing or switching away from an EPUB while it is still opening now cleans up the viewer cleanly without teardown errors.
 
 ## [2.8.0] - 2026-12-11
 
