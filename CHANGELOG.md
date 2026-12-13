@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-* Fixed pages in two-page view looking blurry when the window leaves space above and below them. (#479)
+* Fixed pages in two-page view looking blurry when the window leaves space above and below them. (#479, #482)
 * Fixed text selected in a side-pane search or path box being cleared when you dragged over it again or right-clicked it, which left nothing to copy. (#480)
 * Fixed turning the spread shift off right after turning it on moving back a spread each time instead of returning to the spread you were on. (#481)
 

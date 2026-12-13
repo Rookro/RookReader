@@ -2,7 +2,7 @@ import { Box, CircularProgress } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { useAdjacentBookNavigation } from "../hooks/useAdjacentBookNavigation";
-import { type DisplaySize, useDisplaySize } from "../hooks/useDisplaySize";
+import { useDisplaySize } from "../hooks/useDisplaySize";
 import { useLoupe } from "../hooks/useLoupe";
 import { useMagnifiedPages } from "../hooks/useMagnifiedPages";
 import { usePageNavigation } from "../hooks/usePageNavigation";
@@ -12,17 +12,39 @@ import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ViewerSettings } from "../utils/ImageUtils";
 import type { PageRequest } from "../utils/pageLoading";
 import {
+  HALF_SLOT_WIDTH_VAR,
   OBJECT_POSITION,
   type PageSlot,
   pageSlots,
   SLOT_ALT,
+  SLOT_HEIGHT_VAR,
   type SlotRole,
   slotBox,
+  WHOLE_SLOT_WIDTH_VAR,
   WHOLE_WIDTH,
 } from "../utils/pageSlots";
 import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
 import Loupe, { type LensPage } from "./Loupe";
 import PageErrorMessage from "./PageErrorMessage";
+
+/**
+ * The CSS width of a slot.
+ *
+ * Both single-page and spread slots read their live whole-device-pixel width published by
+ * `useDisplaySize` via {@link WHOLE_SLOT_WIDTH_VAR} / {@link HALF_SLOT_WIDTH_VAR} (falling
+ * back to `100%` / `50%` before the first measurement), avoiding both fractional-pixel
+ * scaling at HiDPI scales and 150 ms resize lag.
+ *
+ * @param slot The slot being laid out.
+ * @returns The CSS `width` value.
+ */
+const slotCssWidth = (slot: PageSlot): string =>
+  slot.width === WHOLE_WIDTH
+    ? `var(${WHOLE_SLOT_WIDTH_VAR}, 100%)`
+    : `var(${HALF_SLOT_WIDTH_VAR}, 50%)`;
+
+/** Live whole-device-pixel CSS height of a slot, falling back to `100%` before measurement. */
+const SLOT_CSS_HEIGHT = `var(${SLOT_HEIGHT_VAR}, 100%)`;
 
 /**
  * Draws one slot of the reader: the image, or the reason it could not be loaded.
@@ -32,25 +54,12 @@ import PageErrorMessage from "./PageErrorMessage";
  * @param onImageLoad Called when the displayed `<img>` finishes loading, so the loupe can redraw.
  * @returns The page element, or null while it is still loading.
  */
-/**
- * The CSS width of a slot.
- *
- * Half a spread is an exact number of device pixels, the width of the box its page was
- * fitted to: a 50% half of an odd width is snapped a pixel wider than the page, which
- * `object-fit: contain` then upscales.
- */
-const slotCssWidth = (slot: PageSlot, area: DisplaySize): string =>
-  slot.width === WHOLE_WIDTH || area.width === 0 || area.height === 0
-    ? `${slot.width * 100}%`
-    : `${slotBox(area, slot.width).width / (window.devicePixelRatio || 1)}px`;
-
 const renderPage = (
   slot: PageSlot,
-  area: DisplaySize,
   imageRefs: Map<SlotRole, HTMLImageElement>,
   onImageLoad: () => void,
 ) => {
-  const width = slotCssWidth(slot, area);
+  const width = slotCssWidth(slot);
   if (slot.url) {
     return (
       <Box
@@ -65,7 +74,8 @@ const renderPage = (
         onLoad={onImageLoad}
         sx={{
           width,
-          height: "100%",
+          height: SLOT_CSS_HEIGHT,
+          flexShrink: 0,
           objectPosition: OBJECT_POSITION[slot.align],
           objectFit: "contain",
         }}
@@ -256,7 +266,7 @@ export default function ComicReader() {
       >
         <Box sx={{ display: "flex", width: "100%", height: "100%" }}>
           {spinnerOverlay}
-          {slots.map((slot) => renderPage(slot, displaySize, imageRefs.current, lens.drawNow))}
+          {slots.map((slot) => renderPage(slot, imageRefs.current, lens.drawNow))}
         </Box>
       </Loupe>
     );

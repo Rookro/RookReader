@@ -1,5 +1,15 @@
 import { debounce } from "@mui/material";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  deviceArea,
+  HALF_SLOT_WIDTH_VAR,
+  HALF_WIDTH,
+  SLOT_HEIGHT_VAR,
+  slotRect,
+  WHOLE_SLOT_WIDTH_VAR,
+  WHOLE_WIDTH,
+} from "../utils/pageSlots";
+import { currentDevicePixelRatio, watchDevicePixelRatio } from "../utils/watchDevicePixelRatio";
 
 /** How long a resize settles before it is reported. */
 const DEBOUNCE_MS = 150;
@@ -16,27 +26,21 @@ export interface DisplaySize {
 export const UNMEASURED: DisplaySize = { width: 0, height: 0 };
 
 /**
- * The element's size in device pixels, to the nearest pixel.
- *
- * Exact, not rounded to a coarser step. A page even a few percent larger than its box is
- * scaled by the browser at a ratio just under 1, and on a screentone that is a beat: the
- * sample phase drifts across the page, so the tone's contrast rises and falls every
- * 1 / (1 / ratio - 1) pixels — 42 px at 1536 / 1500 — as visible bands. At the exact
- * size the same drift takes the whole page to complete once.
- */
-const measure = (element: HTMLElement, ratio: number): DisplaySize => {
-  const { width, height } = element.getBoundingClientRect();
-  return { width: Math.round(width * ratio), height: Math.round(height * ratio) };
-};
-
-/**
  * Measures the element the pages are drawn into, in device pixels.
  *
  * Separate from {@link useElementSize}, which reports CSS pixels and is shared with the
  * bookshelf: it is device pixels that decide whether the browser has to scale a page.
  *
  * The whole area, in two-page view too: each page's own box is derived from it by the
- * slot it is drawn into (`slotBox`).
+ * slot it is drawn into (`slotBox`). On every non-zero measurement (resize or DPR change),
+ * the hook also writes the live whole-device-pixel slot CSS dimensions to
+ * {@link WHOLE_SLOT_WIDTH_VAR}, {@link HALF_SLOT_WIDTH_VAR}, and {@link SLOT_HEIGHT_VAR}
+ * directly on `ref.current`, so slots track layout changes on the same frame without
+ * triggering React re-renders while backend requests remain debounced.
+ *
+ * Invariant: `ResizeObserver` observes the outer reader container, not the child slots
+ * that consume those CSS custom properties, so updating them never causes a resize
+ * observer loop.
  *
  * @param ref The reader area to observe.
  * @param debounceMs How long a resize settles before it is reported.
@@ -47,7 +51,6 @@ export function useDisplaySize(
   debounceMs = DEBOUNCE_MS,
 ): DisplaySize {
   const [size, setSize] = useState<DisplaySize>(UNMEASURED);
-  const [ratio, setRatio] = useState(() => window.devicePixelRatio || 1);
 
   // Same size, same object: every consumer of this hook reloads the book when it
   // changes, so a measurement that lands on the size already reported must not be a new
@@ -69,12 +72,28 @@ export function useDisplaySize(
     }
 
     const record = () => {
-      const next = measure(element, ratio);
+      const ratio = currentDevicePixelRatio();
+      const rect = element.getBoundingClientRect();
+      const next = deviceArea(rect, ratio);
       // A hidden element measures zero — the reader behind the bookshelf is display: none —
-      // and that is no size to render a page at.
+      // and a sub-half-device-pixel box rounds to zero too: neither is a size to render at
+      // or publish into the live CSS slot width.
       if (next.width === 0 || next.height === 0) {
         return;
       }
+
+      const setCssVar = (name: string, value: string) => {
+        if (element.style.getPropertyValue(name) !== value) {
+          element.style.setProperty(name, value);
+        }
+      };
+
+      const whole = slotRect({ left: 0, width: WHOLE_WIDTH }, rect, ratio);
+      const half = slotRect({ left: 0, width: HALF_WIDTH }, rect, ratio);
+      setCssVar(WHOLE_SLOT_WIDTH_VAR, `${whole.width}px`);
+      setCssVar(HALF_SLOT_WIDTH_VAR, `${half.width}px`);
+      setCssVar(SLOT_HEIGHT_VAR, `${whole.height}px`);
+
       // The first non-zero measurement decides what the first page is rendered at, and the
       // viewer waits for it before asking for anything, so it is not debounced. Every later
       // one is a resize and settles like one — a scale-factor change included, since the OS
@@ -94,18 +113,16 @@ export function useDisplaySize(
 
     // Moving the window to a display with a different scale factor changes the device
     // pixels behind an unchanged CSS box, which no ResizeObserver reports.
-    const media = window.matchMedia(`(resolution: ${ratio}dppx)`);
-    const onRatioChange = () => {
-      setRatio(window.devicePixelRatio || 1);
-    };
-    media.addEventListener("change", onRatioChange);
+    const stopWatchingDpr = watchDevicePixelRatio(record);
 
+    // Leave HALF_SLOT_WIDTH_VAR on `element` across cleanup so StrictMode re-mounts and
+    // effect re-runs while hidden do not revert spread slots to 50%.
     return () => {
       observer.disconnect();
-      media.removeEventListener("change", onRatioChange);
+      stopWatchingDpr();
       update.clear();
     };
-  }, [ref, ratio, report, update]);
+  }, [ref, report, update]);
 
   return size;
 }

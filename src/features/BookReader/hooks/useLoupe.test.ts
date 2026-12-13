@@ -25,6 +25,7 @@ describe("useLoupe", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -233,5 +234,56 @@ describe("useLoupe", () => {
     rerender({ path: "a" });
 
     expect(result.current.isLoupeEnabled).toBe(true);
+  });
+
+  it("refreshes bounds and redraws on DPR changes only while enabled", () => {
+    let mediaListeners: Array<{ query: string; listener: () => void }> = [];
+    vi.stubGlobal("devicePixelRatio", 1);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: (_event: string, listener: () => void) => {
+        mediaListeners.push({ query, listener });
+      },
+      removeEventListener: (_event: string, listener: () => void) => {
+        mediaListeners = mediaListeners.filter(
+          (entry) => !(entry.query === query && entry.listener === listener),
+        );
+      },
+    }));
+
+    const { result } = renderHook(() => useLoupe("path"));
+    // Set containerRef before enabling so the effect passes its `!element` guard.
+    result.current.containerRef.current = makeArea(10, 20, 100, 100);
+    expect(mediaListeners).toHaveLength(0);
+
+    const draw = vi.fn();
+    result.current.lens.drawRef.current = draw;
+    act(() => {
+      result.current.toggleLoupe();
+    });
+    expect(mediaListeners).toHaveLength(1);
+    expect(mediaListeners[0].query).toBe("(resolution: 1dppx)");
+
+    // Same CSS size, moved origin (left/top), new DPR: measure() refreshes rectRef and drawNow() runs.
+    result.current.containerRef.current = makeArea(50, 60, 100, 100);
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    act(() => {
+      mediaListeners[0].listener();
+    });
+
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(mediaListeners).toHaveLength(1);
+    expect(mediaListeners[0].query).toBe("(resolution: 1.25dppx)");
+
+    act(() => {
+      result.current.handleMouseMove({ clientX: 80, clientY: 90 } as React.MouseEvent);
+    });
+    expect(result.current.lens.positionRef.current).toEqual({ x: 30, y: 30 });
+
+    act(() => {
+      result.current.toggleLoupe();
+    });
+    expect(mediaListeners).toHaveLength(0);
   });
 });
