@@ -21,6 +21,7 @@ export default function ControlSlider() {
   const { t } = useTranslation();
   const entries = useAppSelector((state) => state.reader.entries);
   const index = useAppSelector((state) => state.reader.index);
+  const isSpreadDisplayed = useAppSelector((state) => state.reader.isSpreadDisplayed);
   const dispatch = useAppDispatch();
   const appTheme = useTheme();
   // Follows the novel's detected writing mode, or the comic setting.
@@ -33,10 +34,17 @@ export default function ControlSlider() {
   }, [appTheme, isRtl]);
 
   const handleSliderValueChanged = useCallback(
-    (_event: Event, value: number, _activeThumb: number) => {
-      dispatch(setImageIndex(value));
+    (event: Event, value: number, _activeThumb: number) => {
+      // In two-page spread mode, `index + 1` is the facing page of the spread already on screen,
+      // so `useSpreadPairing` snaps it straight back to `index`. Step past the spread on a
+      // keyboard single-page increment instead.
+      const next =
+        event.type === "keydown" && isSpreadDisplayed && value === index + 1 ? index + 2 : value;
+      if (next < entries.length) {
+        dispatch(setImageIndex(next));
+      }
     },
-    [dispatch],
+    [dispatch, entries.length, index, isSpreadDisplayed],
   );
 
   const handleSliderChangeCommitted = useCallback(

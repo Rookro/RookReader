@@ -141,4 +141,69 @@ describe("ControlSlider", () => {
 
     expect(slider).not.toHaveFocus();
   });
+
+  it.each([
+    ["rtl", "ArrowLeft"],
+    ["rtl", "ArrowUp"],
+    ["ltr", "ArrowRight"],
+    ["ltr", "ArrowUp"],
+  ] as const)("steps past a displayed two-page spread on %s %s", (direction, key) => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["0.jpg", "1.jpg", "2.jpg", "3.jpg", "4.jpg", "5.jpg"];
+    preloadedState.reader.index = 1;
+    preloadedState.reader.readingDirection = direction;
+    preloadedState.reader.isSpreadDisplayed = true;
+
+    const { store } = renderWithProviders(<ControlSlider />, { preloadedState });
+    const slider = screen.getByRole("slider");
+    act(() => {
+      slider.focus();
+    });
+
+    fireEvent.keyDown(slider, { key });
+
+    expect(store.getState().reader.index).toBe(3);
+    expect(slider).toHaveFocus();
+  });
+
+  it("does not advance past the last displayed spread on keyboard increment", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["0.jpg", "1.jpg", "2.jpg"];
+    preloadedState.reader.index = 1;
+    preloadedState.reader.readingDirection = "rtl";
+    preloadedState.reader.isSpreadDisplayed = true;
+
+    const { store } = renderWithProviders(<ControlSlider />, { preloadedState });
+    const slider = screen.getByRole("slider");
+    act(() => {
+      slider.focus();
+    });
+
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+
+    expect(store.getState().reader.index).toBe(1);
+    expect(slider).toHaveFocus();
+  });
+
+  it("keeps single-page stepping when no spread is displayed and exact values on non-key changes", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["0.jpg", "1.jpg", "2.jpg", "3.jpg"];
+    preloadedState.reader.index = 0;
+    preloadedState.reader.readingDirection = "rtl";
+    preloadedState.reader.isSpreadDisplayed = false;
+
+    const { store } = renderWithProviders(<ControlSlider />, { preloadedState });
+    const slider = screen.getByRole("slider");
+    act(() => {
+      slider.focus();
+    });
+
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(store.getState().reader.index).toBe(1);
+
+    // Non-keyboard changes (e.g. pointer drag / direct change) pass the exact target page through.
+    fireEvent.change(slider, { target: { value: 2 } });
+    expect(store.getState().reader.index).toBe(2);
+  });
 });
