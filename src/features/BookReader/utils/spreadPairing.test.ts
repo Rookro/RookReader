@@ -6,6 +6,7 @@ import {
   containingUnitStart,
   nextUnitStart,
   previousUnitStart,
+  shiftToggleTarget,
   walkUnits,
 } from "./spreadPairing";
 
@@ -103,5 +104,61 @@ describe("finding a unit start", () => {
   it("falls back when the chain has no starts", () => {
     expect(containingUnitStart(withStarts([]), 3)).toBeNull();
     expect(previousUnitStart(withStarts([]), 3, true)).toBe(2);
+  });
+});
+
+describe("shiftToggleTarget", () => {
+  const portrait = (n: number) => Array.from({ length: n }, () => false);
+  const cover = { ...twoPaged, isFirstPageSingleView: true };
+
+  it("keeps the first page on ON and the last page on OFF", () => {
+    // base [0,1][2,3][4,5][6,7]; shifted [0][1,2][3,4][5,6][7]
+    const base = chainFrom(portrait(8), twoPaged, false);
+    const shifted = chainFrom(portrait(8), twoPaged, true);
+    expect(shiftToggleTarget(base, shifted, 4, true, null)).toBe(3);
+    expect(shiftToggleTarget(shifted, base, 3, false, null)).toBe(4);
+  });
+
+  it("reads the unit containing an index that sits inside one", () => {
+    const base = chainFrom(portrait(8), twoPaged, false);
+    const shifted = chainFrom(portrait(8), twoPaged, true);
+    expect(shiftToggleTarget(base, shifted, 5, true, null)).toBe(3);
+  });
+
+  it("returns to the cover only with the return point", () => {
+    // base [0][1,2][3,4][5]; shifted [0,1][2,3][4,5]
+    const base = chainFrom(portrait(6), cover, false);
+    const shifted = chainFrom(portrait(6), cover, true);
+    expect(shiftToggleTarget(base, shifted, 0, true, null)).toBe(0);
+    expect(shiftToggleTarget(shifted, base, 0, false, 0)).toBe(0);
+    expect(shiftToggleTarget(shifted, base, 0, false, null)).toBe(1);
+    expect(shiftToggleTarget(shifted, base, 2, false, null)).toBe(3);
+  });
+
+  it("returns to a last page shown alone only with the return point", () => {
+    // base [0,1][2,3]; shifted [0][1,2][3]
+    const base = chainFrom(portrait(4), twoPaged, false);
+    const shifted = chainFrom(portrait(4), twoPaged, true);
+    expect(shiftToggleTarget(shifted, base, 3, false, null)).toBe(2);
+    expect(shiftToggleTarget(base, shifted, 2, true, 3)).toBe(3);
+    expect(shiftToggleTarget(base, shifted, 2, true, null)).toBe(1);
+  });
+
+  it("leaves a landscape page where it is", () => {
+    // Detection gives a cover: base [0][1,2][3L][4,5][6]; shifted [0,1][2][3L][4][5,6]
+    const landscape = [false, false, false, true, false, false, false];
+    const base = chainFrom(landscape, twoPaged, false);
+    const shifted = chainFrom(landscape, twoPaged, true);
+    expect(shiftToggleTarget(base, shifted, 3, true, null)).toBe(3);
+    expect(shiftToggleTarget(shifted, base, 3, false, null)).toBe(3);
+  });
+
+  it("round-trips a portrait page left alone next to a landscape page", () => {
+    const landscape = [false, false, false, true, false, false, false];
+    const base = chainFrom(landscape, twoPaged, false);
+    const shifted = chainFrom(landscape, twoPaged, true);
+    expect(shiftToggleTarget(shifted, base, 2, false, null)).toBe(1);
+    expect(shiftToggleTarget(base, shifted, 1, true, 2)).toBe(2);
+    expect(shiftToggleTarget(base, shifted, 1, true, null)).toBe(0);
   });
 });
