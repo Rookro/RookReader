@@ -22,7 +22,6 @@ import {
   unitPages,
 } from "../utils/pageLoading";
 import { slotBox, WHOLE_WIDTH } from "../utils/pageSlots";
-import { containingUnitStart } from "../utils/spreadPairing";
 import type { DisplaySize } from "./useDisplaySize";
 
 /** The last display generation handed out; seeded so a hot reload never goes back below one the backend has seen. */
@@ -68,6 +67,11 @@ export interface PageLoaderOptions {
   pairing: UnitChain | null;
   /** The pairing that sizes the pages loaded: `chain`, or the assumed one until it is known. */
   sizing: UnitChain;
+  /**
+   * The unit start the index is about to be moved to; nothing is loaded or preloaded for
+   * the current index while it is set.
+   */
+  snapTarget: number | null;
   /** Records a loaded page's shape while the book is unmeasured. Must be stable. */
   recordLoadedPage: (entry: string, isLandscape: boolean) => void;
 }
@@ -101,6 +105,7 @@ export const usePageLoader = ({
   chain,
   pairing,
   sizing,
+  snapTarget,
   recordLoadedPage,
 }: PageLoaderOptions): PageLoader => {
   const [isImageLoading, setIsImageLoading] = useState(false);
@@ -141,9 +146,9 @@ export const usePageLoader = ({
       setIsImageLoading(true);
       return;
     }
-    // An index inside a known unit is snapped to the unit's start on its way here; a page
-    // loaded for it now would be loaded again for the start.
-    if (pairing && containingUnitStart(pairing, index) !== null) {
+    // The index is about to move; a page loaded for it now would be loaded again for the
+    // unit it moves to.
+    if (snapTarget !== null) {
       return;
     }
 
@@ -407,6 +412,7 @@ export const usePageLoader = ({
     pairing,
     chain,
     sizing,
+    snapTarget,
     displaySize,
     recordLoadedPage,
     cache,
@@ -435,8 +441,8 @@ export const usePageLoader = ({
     if (entries.length === 0 || displaySize.width === 0 || displaySize.height === 0) {
       return;
     }
-    // As the load effect: the snap is about to move the index to its unit's start.
-    if (pairing && containingUnitStart(pairing, index) !== null) {
+    // As the load effect: the index is about to move.
+    if (snapTarget !== null) {
       return;
     }
     // The pages the load effect fetches itself are left out, so the backend leaves them
@@ -470,8 +476,8 @@ export const usePageLoader = ({
     settings.preloadPageCount,
     entries,
     displaySize,
-    pairing,
     sizing,
+    snapTarget,
     hasShownPage,
   ]);
 

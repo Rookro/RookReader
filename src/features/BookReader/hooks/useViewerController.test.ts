@@ -4232,5 +4232,36 @@ describe("useViewerController", () => {
       update({ isSpreadShifted: true });
       expect(moves()).toEqual([3]);
     });
+
+    it("loads nothing for the old index while the toggle moves it", async () => {
+      mockScan(6);
+      // Shifted [0,1][2,3][4,5]; unshifted [0][1,2][3,4][5].
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 0,
+        isSpreadShifted: true,
+        settings: coverTwoPaged,
+      });
+      await measuredLayout(result);
+      await waitFor(() => expect(api.requestPreload).toHaveBeenCalledTimes(1));
+      mockedFetchImageBlob.mockClear();
+      vi.mocked(api.requestPreload).mockClear();
+      mockDispatch.mockClear();
+
+      // No memory, so OFF keeps the last page: index 1. The store's move is not applied.
+      update({ isSpreadShifted: false });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      expect(moves()).toEqual([1]);
+      expect(mockedFetchImageBlob).not.toHaveBeenCalledWith(
+        "path",
+        "p1.jpg",
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(api.requestPreload).not.toHaveBeenCalled();
+    });
   });
 });

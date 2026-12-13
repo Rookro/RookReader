@@ -95,7 +95,7 @@ export const useViewerController = ({
     preloadPageCount: settings.preloadPageCount,
   });
   const landscape = useLandscapeScan({ containerPath, pageCount: entries.length, book });
-  const { chain, pairing, sizing, recordLoadedPage } = useSpreadPairing({
+  const { chain, pairing, sizing, snapTarget, recordLoadedPage } = useSpreadPairing({
     containerPath,
     entries,
     landscape,
@@ -116,6 +116,7 @@ export const useViewerController = ({
     chain,
     pairing,
     sizing,
+    snapTarget,
     recordLoadedPage,
   });
 
