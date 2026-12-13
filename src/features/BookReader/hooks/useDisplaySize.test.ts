@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HALF_SLOT_WIDTH_VAR, HALF_WIDTH, slotBox } from "../utils/pageSlots";
 import { useDisplaySize } from "./useDisplaySize";
 
 /** The observer callbacks ResizeObserver was constructed with, newest last. */
@@ -10,8 +11,11 @@ let disconnectCount = 0;
 let mediaListeners: Array<{ query: string; listener: () => void }> = [];
 
 /** An element reporting a fixed CSS box, fractional as a laid-out box can be. */
-const element = (width: number, height: number) =>
-  ({ getBoundingClientRect: () => ({ width, height }) }) as unknown as HTMLElement;
+const element = (width: number, height: number): HTMLElement => {
+  const node = document.createElement("div");
+  Object.assign(node, { getBoundingClientRect: () => ({ width, height }) });
+  return node;
+};
 
 /** A ref holding that element, stable across renders as `useRef` is. */
 const refTo = (width: number, height: number): { current: HTMLElement | null } => ({
@@ -241,5 +245,140 @@ describe("useDisplaySize", () => {
     unmount();
     expect(disconnectCount).toBe(1);
     expect(mediaListeners).toHaveLength(0);
+  });
+
+  it("sets the live half-slot CSS variable on initial measurement", () => {
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    const ref = refTo(801.28, 640);
+    renderHook(() => useDisplaySize(ref));
+
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400.8px");
+  });
+
+  it("updates the CSS variable synchronously on resize while debouncing DisplaySize", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    const ref = refTo(800, 640);
+    const { result } = renderHook(() => useDisplaySize(ref, 150));
+
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+
+    resize(ref, 801.28, 640);
+    act(() => {
+      observerCallbacks.at(-1)?.([], {} as ResizeObserver);
+    });
+
+    // Live CSS width updates immediately; backend DisplaySize waits for the debounce.
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400.8px");
+    expect(result.current).toEqual({ width: 1000, height: 800 });
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(result.current).toEqual({ width: 1002, height: 800 });
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe(
+      `${slotBox(result.current, HALF_WIDTH).width / 1.25}px`,
+    );
+  });
+
+  it("updates the CSS variable immediately with the new DPR while debouncing DisplaySize", () => {
+    vi.useFakeTimers();
+    const ref = refTo(801.28, 640);
+    const { result } = renderHook(() => useDisplaySize(ref, 150));
+
+    // At ratio 1: round(801.28) = 801 -> floor(801 / 2) = 400 -> 400px.
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+
+    // At ratio 1.25: round(801.28 * 1.25) = 1002 -> floor(1002 / 2) = 501 -> 400.8px.
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    act(() => {
+      mediaListeners[0]?.listener();
+    });
+
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400.8px");
+    expect(result.current).toEqual({ width: 801, height: 640 });
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(result.current).toEqual({ width: 1002, height: 800 });
+  });
+
+  it("ignores hidden and sub-half-device-pixel boxes before writing the CSS variable or reporting", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("devicePixelRatio", 1.25);
+
+    // Starting at 0.3 CSS px @ 1.25 rounds to 0 dev px: neither reports nor writes CSS var.
+    const hiddenStart = refTo(0.3, 640);
+    const first = renderHook(() => useDisplaySize(hiddenStart, 150));
+    expect(first.result.current).toEqual({ width: 0, height: 0 });
+    expect(hiddenStart.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("");
+
+    // First real measurement still reports immediately (measured.current stayed false).
+    resize(hiddenStart, 800, 640);
+    act(() => {
+      observerCallbacks.at(-1)?.([], {} as ResizeObserver);
+    });
+    expect(first.result.current).toEqual({ width: 1000, height: 800 });
+    expect(hiddenStart.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+
+    // Going to 0x0 or 0.3 CSS px leaves the previous CSS variable intact.
+    for (const [width, height] of [
+      [0, 0],
+      [0.3, 640],
+    ]) {
+      resize(hiddenStart, width, height);
+      act(() => {
+        observerCallbacks.at(-1)?.([], {} as ResizeObserver);
+      });
+      expect(hiddenStart.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+    }
+
+    // Returning from hidden to a new width updates the CSS variable synchronously.
+    resize(hiddenStart, 801.28, 640);
+    act(() => {
+      observerCallbacks.at(-1)?.([], {} as ResizeObserver);
+    });
+    expect(hiddenStart.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400.8px");
+  });
+
+  it("does not re-render during resize or DPR changes before the debounce settles", () => {
+    vi.useFakeTimers();
+    const ref = refTo(800, 640);
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useDisplaySize(ref, 150);
+    });
+    const afterInitial = renders;
+
+    resize(ref, 900, 640);
+    act(() => {
+      observerCallbacks.at(-1)?.([], {} as ResizeObserver);
+    });
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    act(() => {
+      mediaListeners[0]?.listener();
+    });
+
+    expect(renders).toBe(afterInitial);
+  });
+
+  it("keeps the CSS variable across effect cleanup while hidden and on unmount", () => {
+    vi.useFakeTimers();
+    const ref = refTo(800, 640);
+    const { rerender, unmount } = renderHook(({ ms }) => useDisplaySize(ref, ms), {
+      initialProps: { ms: 150 },
+    });
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+
+    // Hide the reader, then force effect cleanup + re-run via debounceMs change:
+    // record() sees 0x0 on re-run, so the variable only survives if cleanup did not remove it.
+    resize(ref, 0, 0);
+    rerender({ ms: 200 });
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
+
+    unmount();
+    expect(ref.current?.style.getPropertyValue(HALF_SLOT_WIDTH_VAR)).toBe("400px");
   });
 });
