@@ -96,51 +96,26 @@ export const preloadWindow = (
 };
 
 /**
- * The pages the viewer loads for an index: the page itself and, in spread view, the one
- * after it.
- *
- * Built from the index and the two-page setting, never from the unit, so both pages of a
- * spread are already decoded when the pairing lands.
- *
- * @param entries The list of entry names.
- * @param index The current index.
- * @param isTwoPagedView Whether the viewer pairs pages.
- * @returns The entry names to load.
- */
-export const pagesToLoad = (
-  entries: string[],
-  index: number,
-  isTwoPagedView: boolean,
-): string[] => {
-  const pages = [entries[index]];
-  if (isTwoPagedView && index + 1 < entries.length) {
-    pages.push(entries[index + 1]);
-  }
-  return pages;
-};
-
-/**
  * The pages of the display units after the one at an index, in reading order.
  *
  * @param pairing The pairing being displayed.
  * @param index The start of the current unit.
  * @param entries The list of entry names.
  * @param units How many units after the current one to list.
- * @returns The entry names of those units' pages, ending at the end of the book.
+ * @param area The reader area, in device pixels.
+ * @returns Those units' pages, each with its slot box, ending at the end of the book.
  */
 export const pagesAhead = (
   pairing: UnitChain,
   index: number,
   entries: string[],
   units: number,
-): string[] => {
-  const pages: string[] = [];
+  area: DisplaySize,
+): PageRequest[] => {
+  const pages: PageRequest[] = [];
   let start = nextUnitStart(pairing, index, entries.length);
   for (let i = 0; i < units && start !== null; i++) {
-    pages.push(entries[start]);
-    if ((pairing.units.get(start) ?? SINGLE_UNIT).isSpread && start + 1 < entries.length) {
-      pages.push(entries[start + 1]);
-    }
+    pages.push(...unitPages(entries, start, pairing, area));
     start = nextUnitStart(pairing, start, entries.length);
   }
   return pages;
@@ -179,28 +154,35 @@ export type PageLoadResult =
  * decoded before it is stored, and the entry keeps the decoded element in `decoded`; a
  * preview arriving behind its full page is stored undecoded.
  *
+ * A full page of another box is never overwritten: it may be on screen as a stand-in, so
+ * it is handed to `retire` and a new entry takes its place.
+ *
  * @param cache The page cache, edited in place.
  * @param containerPath The path of the container file.
- * @param entry The entry name of the page.
+ * @param request The page and the box it is drawn into.
  * @param isPreview Whether to load the page's preview instead of the page.
  * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @param signal Aborts the load; a load aborted at any point stores nothing.
+ * @param retire Lets go of a cache entry the load replaced.
  * @returns What the load came to; see {@link PageLoadResult}.
  */
 export const loadPageIntoCache = async (
   cache: Map<string, ImageCacheItem>,
   containerPath: string,
-  entry: string,
+  request: PageRequest,
   isPreview: boolean,
   generation: number,
   signal: AbortSignal,
+  retire: (item: ImageCacheItem) => void,
 ): Promise<PageLoadResult> => {
+  const { entry, box } = request;
   if (signal.aborted) return { status: "skipped" };
   let img: Image | null | undefined;
   try {
     img = await (isPreview ? fetchImagePreviewBlob : fetchImageBlob)(
       containerPath,
       entry,
+      box,
       generation,
     );
   } catch (e) {
@@ -228,19 +210,28 @@ export const loadPageIntoCache = async (
   }
   // Read again: the entry may have changed during the decode.
   const existingItem = cache.get(entry);
-  if (existingItem) {
-    if (isPreview) {
+  if (isPreview) {
+    if (existingItem) {
       existingItem.previewUrl = newItem.previewUrl;
       if (!existingItem.fullUrl) {
         existingItem.decoded = image;
       }
     } else {
-      existingItem.fullUrl = newItem.fullUrl;
-      existingItem.decoded = image;
+      newItem.decoded = image;
+      cache.set(entry, newItem);
     }
+  } else if (existingItem && !existingItem.fullUrl) {
+    existingItem.fullUrl = newItem.fullUrl;
+    existingItem.box = box;
+    existingItem.decoded = image;
   } else {
+    // Only the cache's retire lifecycle knows when the old image is off screen.
+    newItem.box = box;
     newItem.decoded = image;
     cache.set(entry, newItem);
+    if (existingItem) {
+      retire(existingItem);
+    }
   }
   // The new item's own dimensions: an entry its preview created keeps the preview's.
   return { status: "loaded", isLandscape: newItem.width > newItem.height };

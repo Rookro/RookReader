@@ -83,7 +83,6 @@ describe("ComicReader", () => {
     // Default mock implementation for useViewerController
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: null,
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -188,7 +187,6 @@ describe("ComicReader", () => {
   });
 
   describe("the loupe", () => {
-    const REPORTED_SIZE = { width: 1000, height: 800 };
     const half = { width: 500, height: 800 };
 
     beforeEach(() => {
@@ -230,7 +228,6 @@ describe("ComicReader", () => {
           secondEntry: "p2.jpg",
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -295,7 +292,6 @@ describe("ComicReader", () => {
           firstEntry: "p1.jpg",
           nextIndexIncrement: 1,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -330,7 +326,6 @@ describe("ComicReader", () => {
           secondError: ErrorCode.entryNotFound,
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -366,7 +361,6 @@ describe("ComicReader", () => {
           secondEntry: "p2.jpg",
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -390,7 +384,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -416,7 +409,6 @@ describe("ComicReader", () => {
         secondImage: { url: "blob:p2", width: 100, height: 100 }, // second is right
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -445,7 +437,6 @@ describe("ComicReader", () => {
         secondImage: { url: "blob:p2", width: 100, height: 100 }, // second is left
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -479,7 +470,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -529,7 +519,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -551,7 +540,6 @@ describe("ComicReader", () => {
   it("shows why the page could not be loaded in the page's place", () => {
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: { isSpread: false, firstError: ErrorCode.image, nextIndexIncrement: 1 },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -580,7 +568,6 @@ describe("ComicReader", () => {
         secondError: ErrorCode.entryNotFound,
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -608,7 +595,6 @@ describe("ComicReader", () => {
         secondError: ErrorCode.entryNotFound,
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -636,7 +622,6 @@ describe("ComicReader", () => {
     });
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: { isSpread: false, firstError: ErrorCode.image, nextIndexIncrement: 1 },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),

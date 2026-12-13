@@ -17,8 +17,6 @@ import { useSpreadPairing } from "./useSpreadPairing";
 export interface ViewerController {
   /** Layout to display. */
   displayedLayout: ViewLayout | null;
-  /** The viewport size the backend has been told to render pages for, or null before the first report. */
-  reportedSize: DisplaySize | null;
   /** Is loading a image. */
   isImageLoading: boolean;
   /** Moves forward by displayed units; returns false when it stopped short. */
@@ -46,11 +44,10 @@ export interface ViewerControllerOptions {
   /** Whether the open book can send a page's preview more cheaply than the page. */
   hasPreviews: boolean;
   /**
-   * How large the reader draws a page, in device pixels.
+   * The reader area, in device pixels.
    *
-   * Pages are rendered to fit it, so nothing is loaded until it has been measured and
-   * the backend has been told: a page fetched before that would arrive at its stored
-   * size and be fetched again at the right one.
+   * Each page is rendered for its slot, a share of this area, so nothing is loaded until
+   * it has been measured: a page fetched before that would be fetched again at its slot.
    */
   displaySize: DisplaySize;
   /** Dispatch function from Redux. */
@@ -91,15 +88,14 @@ export const useViewerController = ({
   onForwardBoundary,
   onBackwardBoundary,
 }: ViewerControllerOptions): ViewerController => {
-  const { cache, reportedSize, showLayout } = usePageCache({
+  const { cache, showLayout, retire } = usePageCache({
     containerPath,
     entries,
     index,
     preloadPageCount: settings.preloadPageCount,
-    displaySize,
   });
   const landscape = useLandscapeScan({ containerPath, pageCount: entries.length, book });
-  const { chain, pairing, recordLoadedPage } = useSpreadPairing({
+  const { chain, pairing, sizing, recordLoadedPage } = useSpreadPairing({
     containerPath,
     entries,
     landscape,
@@ -115,9 +111,11 @@ export const useViewerController = ({
     settings,
     hasPreviews,
     cache,
-    reportedSize,
+    retire,
+    displaySize,
     chain,
     pairing,
+    sizing,
     recordLoadedPage,
   });
 
@@ -147,7 +145,6 @@ export const useViewerController = ({
 
   return {
     displayedLayout,
-    reportedSize,
     isImageLoading,
     moveForward,
     moveBack,

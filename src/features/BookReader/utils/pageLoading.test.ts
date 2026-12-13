@@ -13,7 +13,6 @@ import {
 import {
   loadPageIntoCache,
   pagesAhead,
-  pagesToLoad,
   preloadWindow,
   slotWidthOf,
   unitPages,
@@ -28,6 +27,10 @@ vi.mock("./ImageUtils", async (importActual) => ({
 
 const live = () => new AbortController().signal;
 
+/** The box every page in these tests is drawn into. */
+const BOX = { width: 400, height: 300 };
+const retire = vi.fn();
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchImageBlob).mockResolvedValue({} as Image);
@@ -38,20 +41,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("pagesToLoad", () => {
-  it("names the page and, in spread view, the one after it", () => {
-    expect(pagesToLoad(["a", "b", "c"], 1, true)).toEqual(["b", "c"]);
-    expect(pagesToLoad(["a", "b", "c"], 2, true)).toEqual(["c"]);
-    expect(pagesToLoad(["a", "b", "c"], 0, false)).toEqual(["a"]);
-  });
-});
-
 describe("loadPageIntoCache", () => {
   it("stores a loaded page and reports its shape", async () => {
     vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(200, 100, undefined, "f"));
     const cache = new Map<string, ImageCacheItem>();
 
-    expect(await loadPageIntoCache(cache, "book", "a", false, 1, live())).toEqual({
+    expect(
+      await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 1, live(), retire),
+    ).toEqual({
       status: "loaded",
       isLandscape: true,
     });
@@ -62,8 +59,8 @@ describe("loadPageIntoCache", () => {
     vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(200, 100, undefined, "f"));
     const cache = new Map<string, ImageCacheItem>();
 
-    await loadPageIntoCache(cache, "book", "a", false, 7, live());
-    expect(fetchImageBlob).toHaveBeenCalledWith("book", "a", 7);
+    await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 7, live(), retire);
+    expect(fetchImageBlob).toHaveBeenCalledWith("book", "a", BOX, 7);
   });
 
   it("adds the full page to the entry its preview created", async () => {
@@ -71,7 +68,9 @@ describe("loadPageIntoCache", () => {
     vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(100, 200, undefined, "f"));
 
     // The shape is the full page's, not the preview's the entry still carries.
-    expect(await loadPageIntoCache(cache, "book", "a", false, 1, live())).toEqual({
+    expect(
+      await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 1, live(), retire),
+    ).toEqual({
       status: "loaded",
       isLandscape: false,
     });
@@ -82,7 +81,17 @@ describe("loadPageIntoCache", () => {
   it("reports why a page failed", async () => {
     vi.mocked(fetchImageBlob).mockRejectedValue(new CommandError(ErrorCode.io, "x"));
 
-    expect(await loadPageIntoCache(new Map(), "book", "a", false, 1, live())).toEqual({
+    expect(
+      await loadPageIntoCache(
+        new Map(),
+        "book",
+        { entry: "a", box: BOX },
+        false,
+        1,
+        live(),
+        retire,
+      ),
+    ).toEqual({
       status: "failed",
       code: ErrorCode.io,
     });
@@ -96,7 +105,17 @@ describe("loadPageIntoCache", () => {
       throw new CommandError(ErrorCode.requestCancelled, "x");
     });
 
-    expect(await loadPageIntoCache(new Map(), "book", "a", false, 7, controller.signal)).toEqual({
+    expect(
+      await loadPageIntoCache(
+        new Map(),
+        "book",
+        { entry: "a", box: BOX },
+        false,
+        7,
+        controller.signal,
+        retire,
+      ),
+    ).toEqual({
       status: "skipped",
     });
     expect(error).not.toHaveBeenCalled();
@@ -107,7 +126,17 @@ describe("loadPageIntoCache", () => {
     controller.abort();
     const cache = new Map<string, ImageCacheItem>();
 
-    expect(await loadPageIntoCache(cache, "book", "a", false, 1, controller.signal)).toEqual({
+    expect(
+      await loadPageIntoCache(
+        cache,
+        "book",
+        { entry: "a", box: BOX },
+        false,
+        1,
+        controller.signal,
+        retire,
+      ),
+    ).toEqual({
       status: "skipped",
     });
     expect(fetchImageBlob).not.toHaveBeenCalled();
@@ -132,7 +161,15 @@ describe("loadPageIntoCache", () => {
     const decode = holdDecode();
     const cache = new Map<string, ImageCacheItem>();
 
-    const load = loadPageIntoCache(cache, "book", "a", false, 1, live());
+    const load = loadPageIntoCache(
+      cache,
+      "book",
+      { entry: "a", box: BOX },
+      false,
+      1,
+      live(),
+      retire,
+    );
     await flush();
     expect(decode.spy).toHaveBeenCalledTimes(1);
     expect(cache.has("a")).toBe(false);
@@ -147,7 +184,15 @@ describe("loadPageIntoCache", () => {
     const decode = holdDecode();
     const cache = new Map<string, ImageCacheItem>();
 
-    const load = loadPageIntoCache(cache, "book", "a", false, 1, live());
+    const load = loadPageIntoCache(
+      cache,
+      "book",
+      { entry: "a", box: BOX },
+      false,
+      1,
+      live(),
+      retire,
+    );
     await flush();
     decode.fail();
 
@@ -165,7 +210,15 @@ describe("loadPageIntoCache", () => {
     const controller = new AbortController();
     const cache = new Map<string, ImageCacheItem>();
 
-    const load = loadPageIntoCache(cache, "book", "a", false, 1, controller.signal);
+    const load = loadPageIntoCache(
+      cache,
+      "book",
+      { entry: "a", box: BOX },
+      false,
+      1,
+      controller.signal,
+      retire,
+    );
     await flush();
     controller.abort();
     decode.release();
@@ -181,7 +234,7 @@ describe("loadPageIntoCache", () => {
     const cache = new Map([["a", preview]]);
     vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(100, 200, undefined, "f"));
 
-    await loadPageIntoCache(cache, "book", "a", false, 1, live());
+    await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 1, live(), retire);
     expect(cache.get("a")?.decoded?.getAttribute("src")).toBe("f");
   });
 
@@ -195,15 +248,52 @@ describe("loadPageIntoCache", () => {
     vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(50, 100, "p"));
     const decode = vi.spyOn(HTMLImageElement.prototype, "decode");
 
-    await loadPageIntoCache(cache, "book", "a", true, 1, live());
+    await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, true, 1, live(), retire);
     expect(decode).not.toHaveBeenCalled();
     expect(cache.get("a")?.previewUrl).toBe("p");
     expect(cache.get("a")?.decoded).toBe(decodedFull);
+  });
+
+  it("replaces a page of another box with a new item and retires the old one", async () => {
+    const old = new ImageCacheItem(100, 200, undefined, "blob:a");
+    old.box = { width: 800, height: 300 };
+    const cache = new Map([["a", old]]);
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.mocked(createImageCacheItem).mockReturnValue(
+      new ImageCacheItem(100, 200, undefined, "blob:new"),
+    );
+
+    await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 1, live(), retire);
+
+    const stored = cache.get("a");
+    expect(stored).not.toBe(old);
+    expect(stored?.fullUrl).toBe("blob:new");
+    expect(stored?.box).toEqual(BOX);
+    expect(retire).toHaveBeenCalledTimes(1);
+    expect(retire).toHaveBeenCalledWith(old);
+    // Left to the retire lifecycle: the old image may be on screen as a stand-in.
+    expect(old.fullUrl).toBe("blob:a");
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it("fills a preview-only item in place", async () => {
+    const preview = new ImageCacheItem(50, 100, "p");
+    const cache = new Map([["a", preview]]);
+    vi.mocked(createImageCacheItem).mockReturnValue(new ImageCacheItem(100, 200, undefined, "f"));
+
+    await loadPageIntoCache(cache, "book", { entry: "a", box: BOX }, false, 1, live(), retire);
+
+    expect(cache.get("a")).toBe(preview);
+    expect(preview.fullUrl).toBe("f");
+    expect(preview.box).toEqual(BOX);
+    expect(retire).not.toHaveBeenCalled();
   });
 });
 
 describe("pagesAhead", () => {
   const entries = ["a", "b", "c", "d", "e", "f", "g"];
+  const AREA = { width: 1000, height: 800 };
+  const entriesOf = (requests: { entry: string }[]) => requests.map(({ entry }) => entry);
   const chainOf = (units: [number, boolean, number][]): UnitChain => ({
     starts: units.map(([start]) => start),
     units: new Map(
@@ -216,7 +306,7 @@ describe("pagesAhead", () => {
 
   it("lists the next two single pages", () => {
     const singles = chainOf(entries.map((_, i) => [i, false, 1]));
-    expect(pagesAhead(singles, 0, entries, 2)).toEqual(["b", "c"]);
+    expect(entriesOf(pagesAhead(singles, 0, entries, 2, AREA))).toEqual(["b", "c"]);
   });
 
   it("lists both pages of the next two spreads", () => {
@@ -226,7 +316,7 @@ describe("pagesAhead", () => {
       [4, true, 2],
       [6, false, 1],
     ]);
-    expect(pagesAhead(spreads, 0, entries, 2)).toEqual(["c", "d", "e", "f"]);
+    expect(entriesOf(pagesAhead(spreads, 0, entries, 2, AREA))).toEqual(["c", "d", "e", "f"]);
   });
 
   it("counts a landscape page between spreads as one unit", () => {
@@ -236,17 +326,32 @@ describe("pagesAhead", () => {
       [3, true, 2],
       [5, true, 2],
     ]);
-    expect(pagesAhead(mixed, 0, entries, 2)).toEqual(["c", "d", "e"]);
+    expect(entriesOf(pagesAhead(mixed, 0, entries, 2, AREA))).toEqual(["c", "d", "e"]);
   });
 
   it("stops at the end of the book", () => {
     const singles = chainOf(entries.map((_, i) => [i, false, 1]));
-    expect(pagesAhead(singles, 5, entries, 2)).toEqual(["g"]);
-    expect(pagesAhead(singles, 6, entries, 2)).toEqual([]);
+    expect(entriesOf(pagesAhead(singles, 5, entries, 2, AREA))).toEqual(["g"]);
+    expect(entriesOf(pagesAhead(singles, 6, entries, 2, AREA))).toEqual([]);
   });
 
   it("counts a start missing from the units as a single page", () => {
-    expect(pagesAhead(chainOf([]), 0, entries, 2)).toEqual(["b", "c"]);
+    expect(entriesOf(pagesAhead(chainOf([]), 0, entries, 2, AREA))).toEqual(["b", "c"]);
+  });
+
+  it("sizes each page by its own unit", () => {
+    const mixed = chainOf([
+      [0, true, 2],
+      [2, false, 1],
+      [3, true, 2],
+      [5, true, 2],
+    ]);
+    const half = { width: 500, height: 800 };
+    expect(pagesAhead(mixed, 0, entries, 2, AREA)).toEqual([
+      { entry: "c", box: AREA },
+      { entry: "d", box: half },
+      { entry: "e", box: half },
+    ]);
   });
 
   it("never lists a page past the last one", () => {
@@ -255,7 +360,7 @@ describe("pagesAhead", () => {
       [5, false, 1],
       [6, true, 2],
     ]);
-    expect(pagesAhead(tail, 5, entries, 2)).toEqual(["g"]);
+    expect(entriesOf(pagesAhead(tail, 5, entries, 2, AREA))).toEqual(["g"]);
   });
 });
 
