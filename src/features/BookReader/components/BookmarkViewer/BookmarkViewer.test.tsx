@@ -337,6 +337,35 @@ describe("BookmarkViewer", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
+    it("keeps the rename dialog open when Escape ends an IME composition (isComposing)", async () => {
+      givenBookmarks(threeBookmarks());
+      renderInPane();
+
+      await openRenameFromKeyboard();
+      const input = screen.getByLabelText("Name");
+      fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+
+      // Wait past MUI Dialog's exit transition so a closed dialog would have unmounted.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("keeps the rename dialog open when WebKit sends Escape with keyCode 229", async () => {
+      givenBookmarks(threeBookmarks());
+      renderInPane();
+
+      await openRenameFromKeyboard();
+      const input = screen.getByLabelText("Name");
+      fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
     it("returns to the list after the rename dialog is cancelled with Escape", async () => {
       givenBookmarks(threeBookmarks());
       renderInPane();

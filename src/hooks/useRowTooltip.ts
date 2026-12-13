@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useViewShown } from "./useViewShown";
+import { useTooltipShown } from "./useViewShown";
 
 /** Props for the app `Tooltip` on a list row, from {@link useRowTooltip}. */
 export interface RowTooltipProps {
@@ -26,7 +26,7 @@ export interface RowTooltipProps {
  * @returns Props to spread onto the row's app `Tooltip`.
  */
 export function useRowTooltip(keyboardActive: boolean): RowTooltipProps {
-  const shown = useViewShown();
+  const shown = useTooltipShown();
   const [hovered, setHovered] = useState(false);
   const onOpen = useCallback(() => setHovered(true), []);
   const onClose = useCallback(() => setHovered(false), []);
