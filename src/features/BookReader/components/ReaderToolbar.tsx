@@ -192,14 +192,18 @@ export default function ReaderToolbar() {
             ? t("book-reader.toggle-spread")
             : toggleSpread.tooltip(t("book-reader.toggle-spread"))
         }
+        describeChild
       >
-        <IconButton
-          onClick={handleSwitchTwoPagedClicked}
-          aria-label="toggle-two-paged"
-          aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
-        >
-          {enableSpread ? <LooksTwo /> : <LooksOne />}
-        </IconButton>
+        <span>
+          <IconButton
+            onClick={handleSwitchTwoPagedClicked}
+            disabled={isNovel}
+            aria-label="toggle-two-paged"
+            aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
+          >
+            {enableSpread ? <LooksTwo /> : <LooksOne />}
+          </IconButton>
+        </span>
       </Tooltip>
       <Tooltip
         title={isNovel ? shiftSpreadLabel : shiftSpread.tooltip(shiftSpreadLabel)}
@@ -208,7 +212,7 @@ export default function ReaderToolbar() {
         <span>
           <IconButton
             onClick={handleShiftSpreadClicked}
-            disabled={!enableSpread}
+            disabled={!enableSpread || isNovel}
             color={isSpreadShifted ? "primary" : "default"}
             aria-label="shift-spread"
             aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}

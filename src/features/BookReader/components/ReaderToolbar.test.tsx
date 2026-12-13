@@ -145,27 +145,33 @@ describe("ReaderToolbar", () => {
       expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
 
-    it("a novel's spread and direction buttons show no key", async () => {
+    it("a novel's spread and direction buttons are disabled and show no key", async () => {
       const state = enabledState();
       state.reader.isNovel = true;
       renderWithProviders(<ReaderToolbar />, { preloadedState: state });
 
       for (const name of ["toggle-two-paged", "shift-spread", "toggle-direction"]) {
-        expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-keyshortcuts");
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        expect(button.parentElement).not.toHaveAttribute("aria-label");
       }
-      await user.hover(screen.getByRole("button", { name: "toggle-two-paged" }));
+
+      const toggleSpread = screen.getByRole("button", { name: "toggle-two-paged" });
+      await user.hover(toggleSpread.parentElement as HTMLElement);
       expect((await screen.findByRole("tooltip")).textContent).toBe("Toggle two-page spread");
-      await user.unhover(screen.getByRole("button", { name: "toggle-two-paged" }));
-      await user.hover(screen.getByRole("button", { name: "shift-spread" }));
+      await user.unhover(toggleSpread.parentElement as HTMLElement);
+
+      const shiftSpread = screen.getByRole("button", { name: "shift-spread" });
+      await user.hover(shiftSpread.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
           "Shift the spread pairing by one page",
         ),
       );
-      await user.unhover(screen.getByRole("button", { name: "shift-spread" }));
+      await user.unhover(shiftSpread.parentElement as HTMLElement);
 
       const direction = screen.getByRole("button", { name: "toggle-direction" });
-      expect(direction.parentElement).not.toHaveAttribute("aria-label");
       await user.hover(direction.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
@@ -677,6 +683,24 @@ describe("ReaderToolbar", () => {
 
       expect(api.updateReadingDirection).not.toHaveBeenCalled();
       expect(store.getState().reader.readingDirection).toBe("ltr");
+    });
+
+    it("does not toggle spread or shift spread when the disabled novel buttons are clicked", () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.isNovel = true;
+      preloadedState.reader.book = createMockBookWithState({ id: 7 });
+      preloadedState.reader.isSpreadShifted = false;
+      preloadedState.settings.reader.comic.enableSpread = true;
+
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+      fireEvent.click(screen.getByLabelText("toggle-two-paged"));
+      fireEvent.click(screen.getByLabelText("shift-spread"));
+
+      expect(SettingsReducer.updateSettings).not.toHaveBeenCalled();
+      expect(api.updateSpreadShift).not.toHaveBeenCalled();
+      expect(store.getState().settings.reader.comic.enableSpread).toBe(true);
+      expect(store.getState().reader.isSpreadShifted).toBe(false);
     });
   });
 

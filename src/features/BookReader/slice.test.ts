@@ -491,6 +491,19 @@ describe("ReaderReducer", () => {
         expect(store.getState().reader.isSpreadShifted).toBe(true);
       });
 
+      it("ignores a stored spread shift when opening a novel", async () => {
+        const mockBook = createMockBookWithState({ id: 7, isSpreadShifted: true });
+
+        vi.mocked(api.openBook).mockResolvedValue(
+          opened({ entries: [], isNovel: true, book: mockBook }),
+        );
+
+        store.dispatch(bookPathOpened({ path: "path/to/novel.epub", origin: null }));
+        await store.dispatch(loadBook("path/to/novel.epub"));
+
+        expect(store.getState().reader.isSpreadShifted).toBe(false);
+      });
+
       // Verify the toggle both applies and persists
       it("toggleSpreadShift flips the flag and stores it against the book", async () => {
         const mockBook = createMockBookWithState({ id: 7, isSpreadShifted: false });
