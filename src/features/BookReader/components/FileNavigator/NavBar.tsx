@@ -26,7 +26,7 @@ import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
 import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
 import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
-import { isBareEscape, isComposing } from "../../input/guards";
+import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../../input/guards";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 /** Props for {@link NavBar}. */
@@ -83,7 +83,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     (formData: FormData) => {
       const inputPath = formData.get("path")?.toString();
 
-      if (inputPath && inputPath !== currentPath) {
+      if (inputPath?.trim() && inputPath !== currentPath) {
         dispatch(setSearchText(""));
         dispatch(loadDirectory({ dirPath: inputPath }));
       }
@@ -218,6 +218,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           onBlur={handleBlur}
           size="small"
           fullWidth
+          inputProps={{ [REVERT_ON_LEAVE_ATTR]: "" }}
           sx={{
             "& .MuiOutlinedInput-input": {
               padding: "4px 8px",

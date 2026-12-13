@@ -341,6 +341,42 @@ describe("FileNavigator/NavBar", () => {
       expect(pathInput).toHaveValue("/home/user/books/new");
       expect(pathInput).toHaveFocus();
     });
+
+    it.each([
+      ["Shift+Escape", "{Shift>}{Escape}{/Shift}"],
+      ["F6", "{F6}"],
+    ])(
+      "reverts a half-typed path without navigating when leaving with %s",
+      async (_label, keys) => {
+        renderInPane();
+        const pathInput = screen.getByDisplayValue("/home/user/books");
+        vi.mocked(FileNavigatorSlice.loadDirectory).mockClear();
+
+        await user.type(pathInput, "/half");
+        await user.keyboard(keys);
+
+        expect(document.activeElement).not.toBe(pathInput);
+        expect(pathInput).toHaveValue("/home/user/books");
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      },
+    );
+
+    it("ignores whitespace-only path submission and restores the current path", async () => {
+      renderInPane();
+      const pathInput = screen.getByDisplayValue("/home/user/books");
+      vi.mocked(FileNavigatorSlice.loadDirectory).mockClear();
+
+      await user.clear(pathInput);
+      await user.type(pathInput, "   {Enter}");
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(pathInput).toHaveValue("/home/user/books");
+
+      await user.clear(pathInput);
+      await user.type(pathInput, "   ");
+      await user.tab();
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(pathInput).toHaveValue("/home/user/books");
+    });
   });
 
   describe("buttons in the side pane", () => {

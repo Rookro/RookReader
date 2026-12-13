@@ -19,6 +19,7 @@ import {
   isModalOpen,
   isTextEntryTarget,
   isTopDocumentRoot,
+  revertPathInputOnLeave,
 } from "./guards";
 import type { PointerPosition, ReaderActions, ReaderInput } from "./types";
 
@@ -111,6 +112,15 @@ const SIDE_PANE_FROM_TEXT_FIELDS: ReadonlySet<SidePaneAction> = new Set<SidePane
   "fileNavigatorFocusPath",
 ]);
 
+// Side-pane actions that move focus away from a path box and must revert any unsaved edit first.
+const SIDE_PANE_LEAVE_ACTIONS: ReadonlySet<SidePaneAction> = new Set<SidePaneAction>([
+  "returnToReader",
+  "nextArea",
+  "previousArea",
+  "nextSidePanel",
+  "previousSidePanel",
+]);
+
 const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
   const { direction, reader, common } = ctx;
   const source = { byKeyboard: input.kind === "key" };
@@ -125,6 +135,9 @@ const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContex
     return;
   }
   if (action === "nextArea" || action === "previousArea") {
+    if (input.kind === "key") {
+      revertPathInputOnLeave(input.event.target);
+    }
     // A mouse button never reaches the side pane's keys, so it leaves the pane from here.
     if (input.kind !== "key" && !ctx.sidePane.isHidden && isInSidePane(document.activeElement)) {
       common.returnToReader(source);
@@ -194,6 +207,9 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
   // No side-pane action runs again while its key is held.
   if (event.repeat) {
     return true;
+  }
+  if (SIDE_PANE_LEAVE_ACTIONS.has(action)) {
+    revertPathInputOnLeave(event.target);
   }
   const source = { byKeyboard: true };
   if (isFileNavigatorCommand(action)) {
