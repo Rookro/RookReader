@@ -693,6 +693,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_preload_with_a_zero_box_keeps_the_queued_one() {
+        let app = tauri::test::mock_app();
+        let names = ["a.png", "b.png", "c.png"];
+        // One reader, parked on its first page so the rest of the preload stays queued.
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(names.map(str::to_string).to_vec());
+        container.expect_max_readers().return_const(1usize);
+        let reader_gate = gate.clone();
+        container.expect_open_reader().returning(move || {
+            let gate = reader_gate.clone();
+            let first = Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let mut reader = MockPageReader::new();
+            reader.expect_read_page().returning(move |_| {
+                if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    gate.wait();
+                }
+                Ok(PageData::Encoded(dummy_page()))
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        let _watch = manage_service(&app, "book", container);
+        let page = |entry: &str, width| PreloadPage {
+            entry_name: entry.to_string(),
+            width,
+            height: 300,
+        };
+        let state: tauri::State<'_, RwLock<ContainerState>> = app.state();
+        let service = state
+            .read()
+            .await
+            .current_service()
+            .expect("a book is open");
+
+        request_preload(
+            "book",
+            names.iter().map(|name| page(name, 400)).collect(),
+            vec![],
+            app.state(),
+        )
+        .await
+        .unwrap();
+        // Queued or being read, the three pages are all still owed.
+        assert_eq!(service.pending(), 3);
+
+        let refused = request_preload("book", vec![page("b.png", 0)], vec![], app.state()).await;
+        assert!(matches!(refused, Err(Error::Other(_))));
+        assert_eq!(
+            service.pending(),
+            3,
+            "a refused request dropped the queued preload"
+        );
+
+        gate.wait();
+    }
+
+    #[tokio::test]
     async fn test_get_image_preview() {
         let app = tauri::test::mock_app();
         let mut container = MockContainer::new();
