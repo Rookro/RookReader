@@ -30,6 +30,7 @@ export default function PageErrorMessage({ code, width }: PageErrorMessageProps)
       sx={{
         width,
         height: "100%",
+        flexShrink: 0,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

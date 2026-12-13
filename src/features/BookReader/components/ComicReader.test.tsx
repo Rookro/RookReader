@@ -425,11 +425,101 @@ describe("ComicReader", () => {
     expect(rightImg).toHaveAttribute("src", "blob:p2");
   });
 
-  // A 50% slot of an odd width is half a pixel wide too; snapped to whole pixels, the left
-  // one is a pixel wider than the page fitted to it, which the browser then upscales.
-  it("sizes each half of a spread to its page's box in device pixels", () => {
-    vi.mocked(useDisplaySize).mockReturnValue({ width: 1001, height: 800 });
+  it("sizes spread slots from the live CSS custom property without flex shrinking", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = true;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: true,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondImage: { url: "blob:p2", width: 100, height: 100 },
+        nextIndexIncrement: 2,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Left Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      flexShrink: "0",
+    });
+    expect(screen.getByAltText("Right Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      flexShrink: "0",
+    });
+  });
+
+  it("sizes a spread error slot alongside a loaded page with the same CSS variable and flex-shrink: 0", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = true;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: true,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondError: ErrorCode.image,
+        nextIndexIncrement: 2,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Right Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      flexShrink: "0",
+    });
+    expect(screen.getByTestId("page-error-message")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      flexShrink: "0",
+    });
+  });
+
+  it("sizes a single page to 100% width with flex-shrink: 0", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = false;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: false,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        nextIndexIncrement: 1,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Single Page")).toHaveStyle({
+      width: "100%",
+      flexShrink: "0",
+    });
+  });
+
+  it("publishes the live half-slot CSS variable on the reader container wrapping spread slots", () => {
     vi.stubGlobal("devicePixelRatio", 1.25);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 801.28,
+      height: 640,
+      top: 0,
+      left: 0,
+      bottom: 640,
+      right: 801.28,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
     try {
       const preloadedState = createBasePreloadedState();
       preloadedState.settings.reader.comic.enableSpread = true;
@@ -449,10 +539,25 @@ describe("ComicReader", () => {
 
       renderWithProviders(<ProvidedComicReader />, { preloadedState });
 
-      // floor(1001 / 2) = 500 device pixels, at 1.25 device pixels per CSS pixel.
-      expect(screen.getByAltText("Left Page")).toHaveStyle({ width: "400px" });
-      expect(screen.getByAltText("Right Page")).toHaveStyle({ width: "400px" });
+      const area = screen.getByTestId("comic-reader-area");
+      const leftImg = screen.getByAltText("Left Page");
+      const rightImg = screen.getByAltText("Right Page");
+
+      // useDisplaySize(containerRef) writes the live width onto `comic-reader-area` and the
+      // spread slots inherit it as descendants of that element.
+      expect(area.style.getPropertyValue("--reader-half-slot-width")).toBe("400.8px");
+      expect(area).toContainElement(leftImg);
+      expect(area).toContainElement(rightImg);
+      expect(leftImg).toHaveStyle({
+        width: "var(--reader-half-slot-width, 50%)",
+        flexShrink: "0",
+      });
+      expect(rightImg).toHaveStyle({
+        width: "var(--reader-half-slot-width, 50%)",
+        flexShrink: "0",
+      });
     } finally {
+      rectSpy.mockRestore();
       vi.unstubAllGlobals();
     }
   });
