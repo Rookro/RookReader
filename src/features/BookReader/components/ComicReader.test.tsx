@@ -425,6 +425,38 @@ describe("ComicReader", () => {
     expect(rightImg).toHaveAttribute("src", "blob:p2");
   });
 
+  // A 50% slot of an odd width is half a pixel wide too; snapped to whole pixels, the left
+  // one is a pixel wider than the page fitted to it, which the browser then upscales.
+  it("sizes each half of a spread to its page's box in device pixels", () => {
+    vi.mocked(useDisplaySize).mockReturnValue({ width: 1001, height: 800 });
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    try {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.reader.comic.enableSpread = true;
+      vi.mocked(viewerController.useViewerController).mockReturnValue({
+        displayedLayout: {
+          isSpread: true,
+          firstImage: { url: "blob:p1", width: 100, height: 100 },
+          secondImage: { url: "blob:p2", width: 100, height: 100 },
+          nextIndexIncrement: 2,
+        },
+        moveForward: vi.fn(),
+        moveBack: vi.fn(),
+        moveToFirst: vi.fn(),
+        moveToLast: vi.fn(),
+        isImageLoading: false,
+      });
+
+      renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+      // floor(1001 / 2) = 500 device pixels, at 1.25 device pixels per CSS pixel.
+      expect(screen.getByAltText("Left Page")).toHaveStyle({ width: "400px" });
+      expect(screen.getByAltText("Right Page")).toHaveStyle({ width: "400px" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("should render a spread layout in RTL correctly", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.readingDirection = "rtl";
