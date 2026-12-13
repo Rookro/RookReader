@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ErrorCode } from "../../../types/Error";
 import { ImageCacheItem, type ViewLayout } from "./ImageUtils";
-import { pageSlots } from "./pageSlots";
+import { HALF_WIDTH, pageSlots, sameBox, slotBox, WHOLE_WIDTH } from "./pageSlots";
 
 const image = (url: string) => new ImageCacheItem(100, 200, undefined, url);
 
@@ -77,5 +77,22 @@ describe("pageSlots", () => {
       url: undefined,
       error: ErrorCode.image,
     });
+  });
+});
+
+describe("slotBox", () => {
+  it.each([
+    [{ width: 1000, height: 800 }, WHOLE_WIDTH, { width: 1000, height: 800 }],
+    [{ width: 1000, height: 800 }, HALF_WIDTH, { width: 500, height: 800 }],
+    [{ width: 1001, height: 800 }, HALF_WIDTH, { width: 500, height: 800 }],
+    [{ width: 1, height: 800 }, HALF_WIDTH, { width: 1, height: 800 }],
+  ])("fits %o at %d to %o", (area, width, expected) => {
+    expect(slotBox(area, width)).toEqual(expected);
+  });
+
+  it("sameBox compares both sides and treats undefined as different", () => {
+    expect(sameBox({ width: 1, height: 2 }, { width: 1, height: 2 })).toBe(true);
+    expect(sameBox({ width: 1, height: 3 }, { width: 1, height: 2 })).toBe(false);
+    expect(sameBox(undefined, { width: 1, height: 2 })).toBe(false);
   });
 });

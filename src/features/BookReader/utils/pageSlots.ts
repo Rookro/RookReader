@@ -1,5 +1,43 @@
 import type { ErrorCode } from "../../../types/Error";
+import type { DisplaySize } from "../hooks/useDisplaySize";
 import type { ViewLayout } from "./ImageUtils";
+
+/** The slot width of a page shown alone, as a fraction of the reader's width. */
+export const WHOLE_WIDTH = 1;
+
+/** The slot width of each page of a spread, as a fraction of the reader's width. */
+export const HALF_WIDTH = 0.5;
+
+/** The box a page is drawn into, in device pixels. */
+export interface SlotBox {
+  /** The box's width. */
+  width: number;
+  /** The box's height. */
+  height: number;
+}
+
+/**
+ * The box of a slot `width` of the reader area wide.
+ *
+ * @param area The reader area, in device pixels.
+ * @param width The slot's width as a fraction of the area's ({@link WHOLE_WIDTH} or {@link HALF_WIDTH}).
+ * @returns The slot's box, never narrower than one pixel.
+ */
+export const slotBox = (area: DisplaySize, width: number): SlotBox => ({
+  // floor: an image a pixel wider than its slot would be scaled down to fit.
+  width: Math.max(1, Math.floor(area.width * width)),
+  height: area.height,
+});
+
+/**
+ * Whether two boxes are the same size.
+ *
+ * @param a A box, or undefined when there is none.
+ * @param b The box to compare with.
+ * @returns True when `a` exists and matches `b` on both sides.
+ */
+export const sameBox = (a: SlotBox | undefined, b: SlotBox): boolean =>
+  a !== undefined && a.width === b.width && a.height === b.height;
 
 /** The screen position a page slot occupies. Also its React key and alt-text lookup. */
 export type SlotRole = "single" | "left" | "right";
@@ -61,7 +99,7 @@ export const pageSlots = (layout: ViewLayout, direction: "ltr" | "rtl"): PageSlo
         role: "single",
         ...first,
         left: 0,
-        width: 1,
+        width: WHOLE_WIDTH,
         align: "center",
       },
     ];
@@ -74,7 +112,7 @@ export const pageSlots = (layout: ViewLayout, direction: "ltr" | "rtl"): PageSlo
   // The pair is in reading order, the screen is not: in RTL the first page is the right one.
   const [left, right] = direction === "ltr" ? [first, second] : [second, first];
   return [
-    { role: "left", ...left, left: 0, width: 0.5, align: "end" },
-    { role: "right", ...right, left: 0.5, width: 0.5, align: "start" },
+    { role: "left", ...left, left: 0, width: HALF_WIDTH, align: "end" },
+    { role: "right", ...right, left: HALF_WIDTH, width: HALF_WIDTH, align: "start" },
   ];
 };

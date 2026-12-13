@@ -3,13 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import type { Image } from "../../../types/Image";
 import {
+  buildUnitChain,
   createImageCacheItem,
   fetchImageBlob,
   fetchImagePreviewBlob,
   ImageCacheItem,
   type UnitChain,
 } from "./ImageUtils";
-import { loadPageIntoCache, pagesAhead, pagesToLoad } from "./pageLoading";
+import {
+  loadPageIntoCache,
+  pagesAhead,
+  pagesToLoad,
+  preloadWindow,
+  slotWidthOf,
+  unitPages,
+} from "./pageLoading";
 
 vi.mock("./ImageUtils", async (importActual) => ({
   ...(await importActual<typeof import("./ImageUtils")>()),
@@ -248,5 +256,66 @@ describe("pagesAhead", () => {
       [6, true, 2],
     ]);
     expect(pagesAhead(tail, 5, entries, 2)).toEqual(["g"]);
+  });
+});
+
+describe("slot boxes by unit", () => {
+  // 0 alone (cover), {1,2} spread, 3 alone (landscape), {4,5} spread
+  const chain: UnitChain = buildUnitChain(
+    [false, false, false, true, false, false],
+    { isTwoPagedView: true },
+    true,
+  );
+  const entries = ["p0", "p1", "p2", "p3", "p4", "p5"];
+  const area = { width: 1000, height: 800 };
+  const whole = { width: 1000, height: 800 };
+  const half = { width: 500, height: 800 };
+
+  it("has the four kinds of unit the cases below rely on", () => {
+    expect(chain.starts).toEqual([0, 1, 3, 4]);
+  });
+
+  it("slotWidthOf resolves a spread's second page from its containing unit", () => {
+    expect([0, 1, 2, 3, 4, 5].map((i) => slotWidthOf(chain, i))).toEqual([
+      1, 0.5, 0.5, 1, 0.5, 0.5,
+    ]);
+  });
+
+  it("unitPages lists the containing unit from its start", () => {
+    expect(unitPages(entries, 0, chain, area)).toEqual([{ entry: "p0", box: whole }]);
+    expect(unitPages(entries, 2, chain, area)).toEqual([
+      { entry: "p1", box: half },
+      { entry: "p2", box: half },
+    ]);
+  });
+
+  it("preloadWindow skips the current unit and sizes each page by its own unit", () => {
+    expect(preloadWindow(entries, 1, 3, chain, area)).toEqual({
+      ahead: [
+        { entry: "p3", box: whole },
+        { entry: "p4", box: half },
+      ],
+      behind: [{ entry: "p0", box: whole }],
+    });
+  });
+
+  it("preloadWindow counts from the start of the unit containing the index", () => {
+    // index 2 is the second page of the spread {1,2}: the window is the one for index 1.
+    expect(preloadWindow(entries, 2, 3, chain, area)).toEqual(
+      preloadWindow(entries, 1, 3, chain, area),
+    );
+  });
+
+  it("preloadWindow skips one page on a single-page unit and clips to the book", () => {
+    expect(preloadWindow(entries, 0, 10_000, chain, area)).toEqual({
+      ahead: [
+        { entry: "p1", box: half },
+        { entry: "p2", box: half },
+        { entry: "p3", box: whole },
+        { entry: "p4", box: half },
+        { entry: "p5", box: half },
+      ],
+      behind: [],
+    });
   });
 });

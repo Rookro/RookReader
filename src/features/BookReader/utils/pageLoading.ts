@@ -1,6 +1,7 @@
 import { error } from "@tauri-apps/plugin-log";
 import { createCommandError, type ErrorCode } from "../../../types/Error";
 import type { Image } from "../../../types/Image";
+import type { DisplaySize } from "../hooks/useDisplaySize";
 import {
   createImageCacheItem,
   fetchImageBlob,
@@ -10,7 +11,89 @@ import {
   SINGLE_UNIT,
   type UnitChain,
 } from "./ImageUtils";
-import { nextUnitStart } from "./spreadPairing";
+import { HALF_WIDTH, type SlotBox, slotBox, WHOLE_WIDTH } from "./pageSlots";
+import { containingUnitStart, nextUnitStart } from "./spreadPairing";
+
+/** A page to load, and the box it is drawn into. */
+export interface PageRequest {
+  /** The page's entry name. */
+  entry: string;
+  /** The box the page is drawn into, in device pixels. */
+  box: SlotBox;
+}
+
+/**
+ * The slot width of the page at an index: half in a spread, whole when it is shown alone.
+ *
+ * @param pairing The pairing that lays the book out.
+ * @param index The page's index, a unit start or not.
+ * @returns {@link HALF_WIDTH} when the unit containing `index` is a spread, else {@link WHOLE_WIDTH}.
+ */
+export const slotWidthOf = (pairing: UnitChain, index: number): number => {
+  const start = containingUnitStart(pairing, index) ?? index;
+  return (pairing.units.get(start) ?? SINGLE_UNIT).isSpread ? HALF_WIDTH : WHOLE_WIDTH;
+};
+
+/**
+ * The pages of the unit containing an index, from its start, each with its slot box.
+ *
+ * @param entries The list of entry names.
+ * @param index The current index, a unit start or not.
+ * @param pairing The pairing that lays the book out.
+ * @param area The reader area, in device pixels.
+ * @returns One request for a single-page unit, two for a spread.
+ */
+export const unitPages = (
+  entries: string[],
+  index: number,
+  pairing: UnitChain,
+  area: DisplaySize,
+): PageRequest[] => {
+  const start = containingUnitStart(pairing, index) ?? index;
+  const unit = pairing.units.get(start) ?? SINGLE_UNIT;
+  const box = slotBox(area, unit.isSpread ? HALF_WIDTH : WHOLE_WIDTH);
+  const pages = [{ entry: entries[start], box }];
+  if (unit.isSpread && start + 1 < entries.length) {
+    pages.push({ entry: entries[start + 1], box });
+  }
+  return pages;
+};
+
+/**
+ * The pages to preload around an index, each with its own slot box.
+ *
+ * @param entries The list of entry names.
+ * @param index The current index, a unit start or not.
+ * @param buffer How many pages to preload on each side.
+ * @param pairing The pairing that lays the book out.
+ * @param area The reader area, in device pixels.
+ * @returns The pages after the current unit and before it, in reading order, clipped to the book.
+ */
+export const preloadWindow = (
+  entries: string[],
+  index: number,
+  buffer: number,
+  pairing: UnitChain,
+  area: DisplaySize,
+): { ahead: PageRequest[]; behind: PageRequest[] } => {
+  const request = (i: number): PageRequest => ({
+    entry: entries[i],
+    box: slotBox(area, slotWidthOf(pairing, i)),
+  });
+  // From the unit's start: on a spread's second page, the first is the current unit's, not behind it.
+  const start = containingUnitStart(pairing, index) ?? index;
+  const own = unitPages(entries, start, pairing, area).length;
+  const last = Math.min(start + buffer, entries.length - 1);
+  const ahead: PageRequest[] = [];
+  for (let i = start + own; i <= last; i++) {
+    ahead.push(request(i));
+  }
+  const behind: PageRequest[] = [];
+  for (let i = Math.max(0, start - buffer); i < start; i++) {
+    behind.push(request(i));
+  }
+  return { ahead, behind };
+};
 
 /**
  * The pages the viewer loads for an index: the page itself and, in spread view, the one
