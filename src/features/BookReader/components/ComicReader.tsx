@@ -10,12 +10,14 @@ import { useReadingDirection } from "../hooks/useReadingDirection";
 import { useViewerController } from "../hooks/useViewerController";
 import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ViewerSettings } from "../utils/ImageUtils";
+import type { PageRequest } from "../utils/pageLoading";
 import {
   OBJECT_POSITION,
   type PageSlot,
   pageSlots,
   SLOT_ALT,
   type SlotRole,
+  slotBox,
 } from "../utils/pageSlots";
 import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
 import Loupe, { type LensPage } from "./Loupe";
@@ -113,40 +115,38 @@ export default function ComicReader() {
   const displaySize = useDisplaySize(containerRef);
   const imageRefs = useRef(new Map<SlotRole, HTMLImageElement>());
 
-  const {
-    displayedLayout,
-    reportedSize,
-    moveForward,
-    moveBack,
-    moveToFirst,
-    moveToLast,
-    isImageLoading,
-  } = useViewerController({
-    containerPath,
-    entries,
-    index,
-    isSpreadShifted,
-    settings,
-    hasPreviews,
-    displaySize,
-    dispatch,
-    book,
-    onForwardBoundary,
-    onBackwardBoundary,
-  });
+  const { displayedLayout, moveForward, moveBack, moveToFirst, moveToLast, isImageLoading } =
+    useViewerController({
+      containerPath,
+      entries,
+      index,
+      isSpreadShifted,
+      settings,
+      hasPreviews,
+      displaySize,
+      dispatch,
+      book,
+      onForwardBoundary,
+      onBackwardBoundary,
+    });
 
-  const firstDisplayedEntry = displayedLayout?.firstImage ? displayedLayout.firstEntry : undefined;
-  const secondDisplayedEntry = displayedLayout?.secondImage
-    ? displayedLayout.secondEntry
-    : undefined;
-  const magnified = useMagnifiedPages(
-    containerPath,
-    firstDisplayedEntry,
-    secondDisplayedEntry,
-    loupeZoom,
-    reportedSize,
-    isLoupeEnabled,
+  const slots = useMemo(
+    () => (displayedLayout ? pageSlots(displayedLayout, settings.direction) : []),
+    [displayedLayout, settings.direction],
   );
+  // Each loaded page on screen, magnified from the box it is drawn into.
+  const magnifiedRequests = useMemo<PageRequest[]>(
+    () =>
+      displaySize.width === 0 || displaySize.height === 0
+        ? []
+        : slots.flatMap((slot) =>
+            slot.entry && slot.url
+              ? [{ entry: slot.entry, box: slotBox(displaySize, slot.width) }]
+              : [],
+          ),
+    [slots, displaySize],
+  );
+  const magnified = useMagnifiedPages(containerPath, magnifiedRequests, loupeZoom, isLoupeEnabled);
 
   const [showSpinner, setShowSpinner] = useState(false);
 
@@ -215,10 +215,6 @@ export default function ComicReader() {
     />
   );
 
-  const slots = useMemo(
-    () => (displayedLayout ? pageSlots(displayedLayout, settings.direction) : []),
-    [displayedLayout, settings.direction],
-  );
   const lensPages = useMemo<LensPage[]>(
     () =>
       slots

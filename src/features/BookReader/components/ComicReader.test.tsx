@@ -5,6 +5,7 @@ import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import * as adjacentBookNavigation from "../hooks/useAdjacentBookNavigation";
+import { useDisplaySize } from "../hooks/useDisplaySize";
 import * as loupe from "../hooks/useLoupe";
 import * as magnifiedPages from "../hooks/useMagnifiedPages";
 import * as pageNavigation from "../hooks/usePageNavigation";
@@ -23,6 +24,13 @@ vi.mock("../hooks/usePageNavigation");
 vi.mock("../hooks/useAdjacentBookNavigation");
 vi.mock("../hooks/useMagnifiedPages");
 vi.mock("../hooks/useLoupe");
+// The real hook, spied on so the loupe's tests can give the reader a measured size.
+vi.mock("../hooks/useDisplaySize", async (importActual) => {
+  const actual = await importActual<typeof import("../hooks/useDisplaySize")>();
+  return { ...actual, useDisplaySize: vi.fn(actual.useDisplaySize) };
+});
+const { useDisplaySize: realUseDisplaySize } =
+  await vi.importActual<typeof import("../hooks/useDisplaySize")>("../hooks/useDisplaySize");
 vi.mock("./Loupe", () => ({
   default: (props: LoupeProps) => loupeMock(props),
 }));
@@ -39,6 +47,7 @@ describe("ComicReader", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useDisplaySize).mockImplementation(realUseDisplaySize);
 
     // Default mock implementation for usePageNavigation
     vi.mocked(pageNavigation.usePageNavigation).mockReturnValue({
@@ -180,6 +189,11 @@ describe("ComicReader", () => {
 
   describe("the loupe", () => {
     const REPORTED_SIZE = { width: 1000, height: 800 };
+    const half = { width: 500, height: 800 };
+
+    beforeEach(() => {
+      vi.mocked(useDisplaySize).mockReturnValue({ width: 1000, height: 800 });
+    });
 
     /** A fake decoded magnified image element carrying `src`. */
     const decodedImage = (src: string) => {
@@ -235,12 +249,14 @@ describe("ComicReader", () => {
     it("asks for the pages on screen at the configured zoom", () => {
       openOverASpread(new Map());
 
+      // Screen order, right-to-left by default: p2 is on the left.
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        "p2.jpg",
+        [
+          { entry: "p2.jpg", box: half },
+          { entry: "p1.jpg", box: half },
+        ],
         2,
-        REPORTED_SIZE,
         true,
       );
     });
@@ -296,10 +312,8 @@ describe("ComicReader", () => {
 
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        undefined,
+        [{ entry: "p1.jpg", box: { width: 1000, height: 800 } }],
         2,
-        REPORTED_SIZE,
         true,
       );
     });
@@ -333,10 +347,8 @@ describe("ComicReader", () => {
 
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        undefined,
+        [{ entry: "p1.jpg", box: half }],
         2,
-        REPORTED_SIZE,
         true,
       );
     });

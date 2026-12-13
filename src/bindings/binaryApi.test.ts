@@ -27,17 +27,21 @@ describe("binaryApi", () => {
 
   it("getImageMagnified should call invoke", async () => {
     vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(8));
-    await binaryApi.getImageMagnified("path", "entry", 2.5);
+    await binaryApi.getImageMagnified("path", "entry", 400, 300, 2.5);
     expect(invoke).toHaveBeenCalledWith("get_image_magnified", {
       path: "path",
       entryName: "entry",
+      width: 400,
+      height: 300,
       zoom: 2.5,
     });
   });
 
   it("getImageMagnified should throw CommandError on failure", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("fail"));
-    await expect(binaryApi.getImageMagnified("path", "e", 2)).rejects.toThrow(CommandError);
+    await expect(binaryApi.getImageMagnified("path", "e", 400, 300, 2)).rejects.toThrow(
+      CommandError,
+    );
   });
 
   it("getImagePreview should call invoke", async () => {

@@ -380,21 +380,30 @@ describe("ImageUtils", () => {
 
   describe("fetchImageMagnifiedBlob", () => {
     it("returns undefined without calling the backend when path or entry is empty", async () => {
-      expect(await fetchImageMagnifiedBlob("", "file", 2)).toBeUndefined();
-      expect(await fetchImageMagnifiedBlob("path", "", 2)).toBeUndefined();
+      expect(
+        await fetchImageMagnifiedBlob("", "file", { width: 400, height: 300 }, 2),
+      ).toBeUndefined();
+      expect(
+        await fetchImageMagnifiedBlob("path", "", { width: 400, height: 300 }, 2),
+      ).toBeUndefined();
       expect(binaryApi.getImageMagnified).not.toHaveBeenCalled();
     });
 
-    it("forwards the zoom to getImageMagnified and parses the image", async () => {
+    it("forwards the box and the zoom to getImageMagnified and parses the image", async () => {
       const buffer = new ArrayBuffer(9);
       const view = new DataView(buffer);
       view.setUint32(0, 600);
       view.setUint32(4, 450);
       vi.mocked(binaryApi.getImageMagnified).mockResolvedValue(buffer);
 
-      const result = await fetchImageMagnifiedBlob("path", "file", 1.5);
+      const result = await fetchImageMagnifiedBlob(
+        "path",
+        "file",
+        { width: 400, height: 300 },
+        1.5,
+      );
 
-      expect(binaryApi.getImageMagnified).toHaveBeenCalledWith("path", "file", 1.5);
+      expect(binaryApi.getImageMagnified).toHaveBeenCalledWith("path", "file", 400, 300, 1.5);
       expect(result).toBeInstanceOf(Image);
       expect(result?.width).toBe(600);
       expect(result?.height).toBe(450);
@@ -404,7 +413,9 @@ describe("ImageUtils", () => {
       vi.mocked(binaryApi.getImageMagnified).mockRejectedValue(
         new CommandError(ErrorCode.image, "magnify failed"),
       );
-      await expect(fetchImageMagnifiedBlob("path", "file", 2)).rejects.toBeInstanceOf(CommandError);
+      await expect(
+        fetchImageMagnifiedBlob("path", "file", { width: 400, height: 300 }, 2),
+      ).rejects.toBeInstanceOf(CommandError);
     });
   });
 

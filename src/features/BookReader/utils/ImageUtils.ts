@@ -1,6 +1,7 @@
 import { getImage, getImageMagnified, getImagePreview } from "../../../bindings/binaryApi";
 import type { ErrorCode } from "../../../types/Error";
 import { Image } from "../../../types/Image";
+import type { SlotBox } from "./pageSlots";
 
 /**
  * Cache for an image.
@@ -119,13 +120,14 @@ export const fetchImageBlob = async (
 };
 
 /**
- * Fetches a page fitted to the reader's viewport times `zoom`, for the loupe.
+ * Fetches a page fitted to its box times `zoom`, for the loupe.
  *
- * The pair of {@link fetchImageBlob}: that one asks for the page fitted to the reader's
- * viewport, this one for the same box scaled by `zoom`.
+ * The pair of {@link fetchImageBlob}: that one asks for the page fitted to its box, this
+ * one for the same box scaled by `zoom`.
  *
  * @param containerPath The path of the container file.
  * @param entryName The name of the entry to fetch.
+ * @param box The box the page is drawn into, in device pixels.
  * @param zoom The loupe's magnification factor.
  * @returns The fetched image, or undefined when there was nothing to ask for.
  * @throws {CommandError} When the backend could not produce the image.
@@ -133,12 +135,13 @@ export const fetchImageBlob = async (
 export const fetchImageMagnifiedBlob = async (
   containerPath: string,
   entryName: string,
+  box: SlotBox,
   zoom: number,
 ): Promise<Image | undefined> => {
   if (!containerPath || !entryName || containerPath.length === 0 || entryName.length === 0) {
     return undefined;
   }
-  const response = await getImageMagnified(containerPath, entryName, zoom);
+  const response = await getImageMagnified(containerPath, entryName, box.width, box.height, zoom);
   return new Image(response);
 };
 
