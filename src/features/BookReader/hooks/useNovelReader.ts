@@ -351,14 +351,14 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       });
 
       if (isMounted) {
-        await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
-
         view.addEventListener("relocate", (e) => {
           if (!isMounted) return;
           const newIndex = sectionIndexOf(e.detail) ?? 0;
           const newCfi = e.detail.cfi ?? "";
           contextRef.current.dispatch(setNovelLocation({ index: newIndex, cfi: newCfi }));
         });
+
+        await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
       }
     };
 

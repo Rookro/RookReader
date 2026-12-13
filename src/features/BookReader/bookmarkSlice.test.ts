@@ -14,6 +14,7 @@ import bookmarkReducer, {
   clearBookmarks,
   fetchBookmarks,
   removeBookmark,
+  selectCanToggleBookmark,
   selectCurrentBookmark,
   selectIsBookmarkListReady,
   toggleCurrentBookmark,
@@ -310,6 +311,20 @@ describe("bookmark selectors", () => {
     ).toBeUndefined();
   });
 
+  it("does not match a novel bookmark when the current CFI is empty", () => {
+    const bookmarks = [createMockBookmark({ id: 3, pageIndex: 0, cfi: "" })];
+    expect(selectCurrentBookmark(openAt(0, bookmarks, { isNovel: true, cfi: "" }))).toBeUndefined();
+  });
+
+  it("selectCanToggleBookmark requires a non-empty CFI for novels", () => {
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: false, cfi: null }))).toBe(true);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: null }))).toBe(false);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: "" }))).toBe(false);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: "epubcfi(/6/2)" }))).toBe(
+      true,
+    );
+  });
+
   it("is not ready with another book's list", () => {
     const state = openAt(3, [createMockBookmark({ id: 1, bookId: 7, pageIndex: 3, cfi: null })]);
     state.bookmark.bookId = 7;
@@ -374,5 +389,12 @@ describe("toggleCurrentBookmark", () => {
     store.dispatch(setImageIndex(6));
     store.dispatch(toggleCurrentBookmark(formatPageName));
     expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 7", 6, null);
+  });
+
+  it.each([null, ""] as const)("does nothing for a novel when CFI is %j", (cfi) => {
+    const store = createTestStore(openAt(0, [], { isNovel: true, cfi }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).not.toHaveBeenCalled();
+    expect(api.deleteBookmark).not.toHaveBeenCalled();
   });
 });

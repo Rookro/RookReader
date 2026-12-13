@@ -64,8 +64,22 @@ interface ExtendedView extends View {
   lastLocation: { cfi: string; section: { current: number; total: number } } | null;
 }
 
+let onCreateView: ((view: MockView) => void) | null = null;
+
+const createDeferred = <T = void>() => {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
+
 // Mock foliate-view custom element
 class MockView extends HTMLElement implements Partial<ExtendedView> {
+  constructor() {
+    super();
+    onCreateView?.(this);
+  }
   open = vi.fn<(book: Book) => Promise<void>>().mockResolvedValue(undefined);
   close = vi.fn<() => void>();
   remove = vi.fn<() => void>();
@@ -133,6 +147,7 @@ describe("useNovelReader", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    onCreateView = null;
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
     vi.mocked(useAppSelector).mockImplementation(<T>(selector: (state: RootState) => T): T => {
       return selector(defaultState as RootState);
@@ -141,6 +156,7 @@ describe("useNovelReader", () => {
   });
 
   afterEach(() => {
+    onCreateView = null;
     vi.restoreAllMocks();
   });
 
@@ -426,6 +442,73 @@ describe("useNovelReader", () => {
         detail: { index: 1, cfi: "cfi1" },
       }),
     );
+    expect(mockDispatch).not.toHaveBeenCalledWith(setNovelLocation(expect.anything()));
+  });
+
+  it("captures the initial relocate emitted during view.init without re-navigating", async () => {
+    const initialLocation = {
+      cfi: "epubcfi(/6/2!/4/2)",
+      section: { current: 0, total: 2 },
+    };
+    onCreateView = (view) => {
+      view.init.mockImplementation(async () => {
+        view.lastLocation = initialLocation;
+        view.dispatchEvent(new CustomEvent("relocate", { detail: initialLocation }));
+      });
+    };
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+
+    const { rerender, result } = renderHook(
+      ({ index, cfi, filePath }) => {
+        vi.mocked(useAppSelector).mockImplementation(
+          <T>(selector: (state: RootState) => T): T =>
+            selector({
+              ...defaultState,
+              reader: { ...defaultState.reader, index, cfi, isNovel: true },
+            } as RootState),
+        );
+        return useNovelReader({ filePath });
+      },
+      { initialProps: { index: 0, cfi: null as string | null, filePath: "" } },
+    );
+
+    result.current.viewerRef.current = document.createElement("div");
+    rerender({ index: 0, cfi: null, filePath: "test.epub" });
+
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith(
+        setNovelLocation({ index: 0, cfi: initialLocation.cfi }),
+      );
+    });
+
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+    rerender({ index: 0, cfi: initialLocation.cfi, filePath: "test.epub" });
+    expect(viewElement.goTo).not.toHaveBeenCalled();
+  });
+
+  it("ignores an initial relocate emitted during view.init after unmount", async () => {
+    const initDeferred = createDeferred();
+    onCreateView = (view) => {
+      view.init.mockReturnValue(initDeferred.promise);
+    };
+    vi.mocked(makeBook).mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+
+    const { result, unmount } = setupHook();
+    await waitFor(() => {
+      const view = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+      expect(view?.init).toHaveBeenCalled();
+    });
+    const viewElement = result.current.viewerRef.current?.querySelector("foliate-view") as MockView;
+
+    unmount();
+    viewElement.dispatchEvent(
+      new CustomEvent("relocate", {
+        detail: { section: { current: 0, total: 2 }, cfi: "epubcfi(/6/2!/4/2)" },
+      }),
+    );
+    initDeferred.resolve();
+    await initDeferred.promise;
+
     expect(mockDispatch).not.toHaveBeenCalledWith(setNovelLocation(expect.anything()));
   });
 

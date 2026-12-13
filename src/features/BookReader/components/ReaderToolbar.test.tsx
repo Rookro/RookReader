@@ -594,6 +594,26 @@ describe("ReaderToolbar", () => {
       });
       expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
     });
+
+    it("is disabled for a novel until a CFI is reported, then enables", () => {
+      const preloadedState = stateWithOpenBook({
+        index: 0,
+        cfi: null,
+        isNovel: true,
+        entries: ["Chapter 1"],
+      });
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+      const button = screen.getByLabelText("toggle-bookmark");
+      expect(button).toBeDisabled();
+      expect(button).not.toHaveAttribute("aria-keyshortcuts");
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 0, cfi: "epubcfi(/6/2)" }));
+      });
+      expect(button).toBeEnabled();
+      expect(button).toHaveAttribute("aria-keyshortcuts", "B");
+    });
   });
 
   describe("icons", () => {

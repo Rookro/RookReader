@@ -149,7 +149,21 @@ export const selectIsBookmarkListReady = (state: RootState): boolean =>
   state.bookmark.status === "succeeded";
 
 /**
+ * Whether a bookmark can be added or removed at the reader's current position.
+ *
+ * Novels identify positions by CFI, so bookmarking waits until the novel viewer has
+ * reported a non-empty CFI.
+ *
+ * @param state - The root state.
+ * @returns Whether bookmark toggling is ready for the current position.
+ */
+export const selectCanToggleBookmark = (state: RootState): boolean =>
+  selectIsBookmarkListReady(state) && (!state.reader.isNovel || Boolean(state.reader.cfi));
+
+/**
  * The bookmark at the reader's current position.
+ *
+ * For a novel, returns undefined while no non-empty CFI has been resolved.
  *
  * @param state - The root state.
  * @returns The bookmark, or undefined when the position is not bookmarked or the list is not
@@ -163,14 +177,15 @@ export const selectCurrentBookmark = (state: RootState): Bookmark | undefined =>
   // A novel position is identified by its CFI, a comic position by its page index.
   return state.bookmark.bookmarks.find((bookmark) =>
     isNovel
-      ? cfi !== null && bookmark.cfi === cfi
+      ? Boolean(cfi) && bookmark.cfi === cfi
       : bookmark.cfi === null && bookmark.pageIndex === index,
   );
 };
 
 /**
  * Adds a bookmark at the reader's current position, or removes the one already there. Does
- * nothing until the open book's list is ready.
+ * nothing until the open book's list is ready, or — for a novel — until a non-empty CFI is
+ * resolved.
  *
  * The position is read when the thunk runs, so a toggle right after a page turn acts on the
  * new page.
@@ -183,7 +198,7 @@ export const toggleCurrentBookmark =
   (dispatch: AppDispatch, getState: () => RootState): void => {
     const state = getState();
     const { book, index, cfi, isNovel, entries } = state.reader;
-    if (!selectIsBookmarkListReady(state) || !book) {
+    if (!selectCanToggleBookmark(state) || !book) {
       return;
     }
     const current = selectCurrentBookmark(state);
