@@ -51,6 +51,7 @@ vi.mock("../../History/slice", async (importOriginal) => {
 
 describe("useLibrarySync", () => {
   const mockDispatch = vi.fn();
+  const mockSyncReadingHistoryEpoch = vi.fn();
   let mockSelectedCollectionId: number | null = 1;
   let mockRecordReadingHistory = true;
   let mockHistoryIds: number[] = [42];
@@ -80,7 +81,7 @@ describe("useLibrarySync", () => {
   const createMockStore = () =>
     ({
       getState: () => getMockState(),
-      syncReadingHistoryEpoch: vi.fn(),
+      syncReadingHistoryEpoch: mockSyncReadingHistoryEpoch,
     }) as unknown as ReturnType<typeof useAppStore>;
 
   /** Renders the hook and delivers a reading-progress event for `bookId`. */
@@ -281,7 +282,7 @@ describe("useLibrarySync", () => {
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
-  it("listens to exactly the eight library events", () => {
+  it("listens to exactly the nine library events", () => {
     renderHook(() => useLibrarySync());
 
     const listened = new Set(vi.mocked(useTauriEvent).mock.calls.map(([event]) => event));
@@ -292,11 +293,27 @@ describe("useLibrarySync", () => {
         events.seriesChanged,
         events.booksChanged,
         events.readingHistoryChanged,
+        events.readingHistoryCleared,
         events.readingProgressChanged,
         events.bookOpened,
         events.bookThumbnailUpdated,
       ]),
     );
+  });
+
+  it("syncs the reading history epoch on readingHistoryCleared even while recording is off", () => {
+    const { fire } = renderAndCaptureHandlers();
+
+    fire("readingHistoryCleared", { payload: { epoch: 2 } });
+    expect(mockSyncReadingHistoryEpoch).toHaveBeenCalledWith(2);
+
+    mockSyncReadingHistoryEpoch.mockClear();
+    mockDispatch.mockClear();
+    mockRecordReadingHistory = false;
+
+    fire("readingHistoryCleared", { payload: { epoch: 5 } });
+    expect(mockSyncReadingHistoryEpoch).toHaveBeenCalledWith(5);
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 
   describe("an opened book", () => {

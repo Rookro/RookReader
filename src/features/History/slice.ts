@@ -39,7 +39,8 @@ export const clearAllHistory = createCommandThunk<void>(
   "history/clearAllHistory",
   async (_, { extra }) => {
     await extra.readingState.discard();
-    await api.clearAllReadingHistory();
+    const epoch = await api.clearAllReadingHistory();
+    extra.readingState.syncHistoryEpoch(epoch);
   },
   () => "Failed to clear all history.",
 );

@@ -24,7 +24,9 @@ type DebouncedEvent =
  *
  * This hook performs the initial data load and listens for the backend's change events. Each
  * '*-changed' event names one list and is debounced per list type so bursts coalesce into one
- * refetch; the finer 'reading-progress-changed' (a page turn) patches the affected book in place
+ * refetch; 'reading-history-cleared' advances the store's history epoch immediately (even while
+ * recording is off) so stale debounced progress writes from before the clear are dropped; the
+ * finer 'reading-progress-changed' (a page turn) patches the affected book in place
  * synchronously, and refetches the history only when that book is not listed yet.
  * 'book-opened' and 'book-thumbnail-updated' patch the lists in place too; a list fetch already in
  * flight may have read the database before the change, so one debounced refetch follows it.
@@ -122,6 +124,10 @@ export const useLibrarySync = () => {
   });
   useTauriEvent(events.readingHistoryChanged, () => {
     schedule("readingHistoryChanged", refetchHistory);
+  });
+  // Always sync the epoch even while recording is off so re-enabling recording sends the new epoch.
+  useTauriEvent(events.readingHistoryCleared, (event) => {
+    store.syncReadingHistoryEpoch(event.payload.epoch);
   });
 
   // A books fetch in flight may answer with the list from before the change, and a failed

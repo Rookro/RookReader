@@ -463,6 +463,21 @@ describe("ReaderReducer", () => {
         expect(order).toEqual(["flushed", "open"]);
       });
 
+      it("syncs the reading history epoch from openBook", async () => {
+        const readingState = {
+          flush: vi.fn(() => Promise.resolve()),
+          discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
+        };
+        const testStore = createTestStore(undefined, { readingState });
+        vi.mocked(api.openBook).mockResolvedValueOnce(opened({ historyEpoch: 4 }));
+
+        testStore.dispatch(bookPathOpened({ path: "/books/a.zip", origin: null }));
+        await testStore.dispatch(loadBook("/books/a.zip"));
+
+        expect(readingState.syncHistoryEpoch).toHaveBeenCalledWith(4);
+      });
+
       // Verify that container is opened and state is updated on success
       it("should open container and update state on success", async () => {
         const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 1 });
