@@ -10,6 +10,7 @@ import {
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
   bookPathOpened,
   goBackBookHistory,
@@ -1242,6 +1243,50 @@ describe("ReaderReducer", () => {
         expect(state.entries).toEqual(["p1", "p2", "p3"]);
         expect(state.loadFailed).toBe(false);
         expect(store.getState().errorNotification.pending).toEqual([]);
+      });
+
+      it("does not rewind the file navigator when a superseded loadBook finishes", async () => {
+        const firstOpen = deferred<Opened>();
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(opened({ entries: ["b1"] }));
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(new ArrayBuffer(0));
+
+        const first = store.dispatch(openBook({ path: "/folder-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/folder-b/b.zip", origin: null }));
+
+        const navBefore = store.getState().fileNavigator;
+        expect(navBefore.history[navBefore.historyIndex]).toBe("/folder-b");
+
+        firstOpen.resolve(opened({ entries: ["a1"] }));
+        await first;
+
+        const navAfter = store.getState().fileNavigator;
+        expect(navAfter.history[navAfter.historyIndex]).toBe("/folder-b");
+      });
+
+      it("does not rewind the file navigator when an earlier open of the same path finishes after navigating elsewhere", async () => {
+        const firstOpen = deferred<Opened>();
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(pages(3));
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(new ArrayBuffer(0));
+
+        const first = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+        await store.dispatch(loadDirectory({ dirPath: "/other" }));
+
+        expect(
+          store.getState().fileNavigator.history[store.getState().fileNavigator.historyIndex],
+        ).toBe("/other");
+
+        firstOpen.resolve(opened({ entries: ["stale"] }));
+        await first;
+
+        const navAfter = store.getState().fileNavigator;
+        expect(navAfter.history[navAfter.historyIndex]).toBe("/other");
       });
 
       it("a new book starts from a clean view", async () => {

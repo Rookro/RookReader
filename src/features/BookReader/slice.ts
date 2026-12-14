@@ -54,7 +54,9 @@ export const loadBook = createAppAsyncThunk(
         debug(`Loaded an EPUB novel.`);
       }
 
-      dispatch(loadDirectory({ dirPath }));
+      if (!isSuperseded()) {
+        dispatch(loadDirectory({ dirPath }));
+      }
 
       // The book is open either way. Failing to remember it in the library is worth telling
       // the user about, but it is not "the book could not be opened", so it is reported apart.
