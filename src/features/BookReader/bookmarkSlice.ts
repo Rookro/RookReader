@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { Bookmark } from "../../domain/entities";
+import { booksDeleted } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import type { AppDispatch, RootState } from "../../store/store";
 
@@ -127,6 +128,13 @@ const bookmarkSlice = createSlice({
         const target = state.bookmarks.find((bookmark) => bookmark.id === action.payload.id);
         if (target) {
           target.name = action.payload.name;
+        }
+      })
+      .addCase(booksDeleted, (state, action) => {
+        if (state.bookId !== null && action.payload.includes(state.bookId)) {
+          state.bookId = null;
+          state.bookmarks = [];
+          state.status = "idle";
         }
       });
   },

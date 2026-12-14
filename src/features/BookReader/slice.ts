@@ -3,6 +3,7 @@ import { dirname } from "@tauri-apps/api/path";
 import { debug, error, info } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
+import { booksDeleted } from "../../store/actions";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
 import { errorReported } from "../../store/errorNotificationSlice";
 import { handleThunkError } from "../../store/thunkErrorHandler";
@@ -257,9 +258,12 @@ export const readerSlice = createSlice({
       const kept = state.historyIndex + 1;
       if (!pushHistory(state, path)) {
         state.originHistory[state.historyIndex] = origin;
-        // Retrying a failed open preserves its requested initialPosition; a no-op open
-        // drops any stale override so it cannot leak into a later, unrelated open.
-        state.pendingInitialPosition = state.loadFailed ? (initialPosition ?? null) : null;
+        // Retrying a failed or detached open preserves its requested initialPosition; a no-op
+        // open drops any stale override so it cannot leak into a later, unrelated open.
+        state.pendingInitialPosition =
+          state.loadFailed || (state.book === null && !state.isLoading)
+            ? (initialPosition ?? null)
+            : null;
         return;
       }
       state.originHistory = [...state.originHistory.slice(0, kept), origin];
@@ -428,6 +432,13 @@ export const readerSlice = createSlice({
         state.pendingInitialPosition = null;
         state.isDirectory = false;
         state.isNovel = false;
+      })
+      .addCase(booksDeleted, (state, action) => {
+        // Keep reading the file on screen, but detach its deleted library record so progress
+        // writes, bookmarks, and "go to reading book" stop targeting a removed row.
+        if (state.book !== null && action.payload.includes(state.book.id)) {
+          state.book = null;
+        }
       });
   },
 });
@@ -466,8 +477,9 @@ export const openBook = createAppAsyncThunk(
     }: { path: string; origin: OpenOrigin | null; initialPosition?: "first" | "last" },
     { dispatch, getState },
   ) => {
-    const { history, historyIndex, loadFailed } = getState().reader;
-    const isAlreadyOpen = history[historyIndex] === path && !loadFailed;
+    const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
+    const isAlreadyOpen =
+      history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
     dispatch(bookPathOpened({ path, origin, initialPosition }));
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));

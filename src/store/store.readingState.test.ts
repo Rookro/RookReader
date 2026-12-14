@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../bindings/api";
-import { bookPathOpened, loadBook, setImageIndex } from "../features/BookReader/slice";
+import {
+  bookPathOpened,
+  loadBook,
+  setImageIndex,
+  setNovelLocation,
+} from "../features/BookReader/slice";
+import { deleteBooksFromCollection } from "../features/Bookshelf/slice";
 import { clearHistory } from "../features/History/slice";
 import { createMockBookWithState } from "../test/factories";
 import { createBasePreloadedState, deferred } from "../test/utils";
@@ -69,6 +75,20 @@ describe("the store orders reading-position writes", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.clearReadingHistory).toHaveBeenCalledWith(1);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+  });
+
+  it("stops persisting reading progress after the open book is deleted from the library", async () => {
+    vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
+    const store = createStore(readingAt(0));
+
+    await store.dispatch(deleteBooksFromCollection({ bookIds: [1], collectionId: null }));
+    store.dispatch(setImageIndex(3));
+    store.dispatch(setNovelLocation({ index: 4, cfi: "epubcfi(/6/4)" }));
+    await vi.advanceTimersByTimeAsync(500);
+    await store.flushReadingState();
+
+    expect(api.deleteBooks).toHaveBeenCalledWith([1]);
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
   });
 });
