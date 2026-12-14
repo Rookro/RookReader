@@ -284,8 +284,8 @@ describe("ReaderReducer", () => {
       expect(state.pendingInitialPosition).toBeNull();
     });
 
-    // Verify that an open sets the pending initial position only when it names one
-    it("should set pendingInitialPosition only when bookPathOpened names one", () => {
+    // Verify that opening a book without initialPosition clears any stale pending override
+    it("sets pendingInitialPosition to the requested value or null on bookPathOpened", () => {
       const initialState = {
         originHistory: [] as OpenOrigin[],
         history: [] as string[],
@@ -299,8 +299,46 @@ describe("ReaderReducer", () => {
       );
       expect(state.pendingInitialPosition).toBe("last");
 
-      const kept = readerReducer(state, bookPathOpened({ path: "b", origin: null }));
-      expect(kept.pendingInitialPosition).toBe("last");
+      const cleared = readerReducer(state, bookPathOpened({ path: "b", origin: null }));
+      expect(cleared.pendingInitialPosition).toBeNull();
+    });
+
+    // Verify that moving through history clears pendingInitialPosition and loadFailed,
+    // while staying at a boundary leaves both untouched
+    it("historyMovedBack and historyMovedForward clear pendingInitialPosition and loadFailed only when moving", () => {
+      const middleState = {
+        originHistory: [null, null, null] as (OpenOrigin | null)[],
+        history: ["p1", "p2", "p3"],
+        historyIndex: 1,
+        pendingInitialPosition: "last",
+        loadFailed: true,
+      } as RootState["reader"];
+
+      const movedBack = readerReducer(middleState, historyMovedBack());
+      expect(movedBack.historyIndex).toBe(0);
+      expect(movedBack.pendingInitialPosition).toBeNull();
+      expect(movedBack.loadFailed).toBe(false);
+
+      const atStart = readerReducer(
+        { ...movedBack, pendingInitialPosition: "last", loadFailed: true },
+        historyMovedBack(),
+      );
+      expect(atStart.historyIndex).toBe(0);
+      expect(atStart.pendingInitialPosition).toBe("last");
+      expect(atStart.loadFailed).toBe(true);
+
+      const movedForward = readerReducer(middleState, historyMovedForward());
+      expect(movedForward.historyIndex).toBe(2);
+      expect(movedForward.pendingInitialPosition).toBeNull();
+      expect(movedForward.loadFailed).toBe(false);
+
+      const atEnd = readerReducer(
+        { ...movedForward, pendingInitialPosition: "first", loadFailed: true },
+        historyMovedForward(),
+      );
+      expect(atEnd.historyIndex).toBe(2);
+      expect(atEnd.pendingInitialPosition).toBe("first");
+      expect(atEnd.loadFailed).toBe(true);
     });
   });
 
@@ -977,6 +1015,7 @@ describe("ReaderReducer", () => {
         });
 
       beforeEach(() => {
+        vi.mocked(api.openBook).mockReset();
         vi.mocked(api.openBook).mockResolvedValue(pages(5));
       });
 
@@ -1044,15 +1083,165 @@ describe("ReaderReducer", () => {
         expect(api.openBook).toHaveBeenCalledTimes(1);
       });
 
-      it("an adjacent open overtaken by another open keeps its initial position", async () => {
-        vi.mocked(api.openBook).mockReturnValueOnce(new Promise(() => {}));
+      it("an unrelated open overtaking an in-flight adjacent open restores its own page", async () => {
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(new Promise(() => {}))
+          .mockResolvedValueOnce(
+            opened({
+              entries: ["p1", "p2", "p3", "p4", "p5"],
+              book: createMockBookWithState({ id: 2, lastReadPageIndex: 2 }),
+            }),
+          );
         void store.dispatch(
-          openBook({ path: "/b.zip", origin: { kind: "history" }, initialPosition: "last" }),
+          openBook({
+            path: "/books/b.zip",
+            origin: { kind: "history" },
+            initialPosition: "last",
+          }),
         );
 
-        await store.dispatch(openBook({ path: "/c.zip", origin: { kind: "fileNavigator" } }));
+        await store.dispatch(openBook({ path: "/books/c.zip", origin: { kind: "fileNavigator" } }));
 
-        expect(store.getState().reader.index).toBe(4);
+        const state = store.getState().reader;
+        expect(state.index).toBe(2);
+        expect(state.pendingInitialPosition).toBeNull();
+      });
+
+      it("goBackBookHistory while an adjacent open is pending restores the previous book's saved page", async () => {
+        const savedBook = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: createMockBookWithState({ id: 1, lastReadPageIndex: 2 }),
+        });
+        vi.mocked(api.openBook)
+          .mockResolvedValueOnce(savedBook)
+          .mockReturnValueOnce(new Promise(() => {}))
+          .mockResolvedValueOnce(savedBook);
+
+        await store.dispatch(openBook({ path: "/books/a.zip", origin: { kind: "fileNavigator" } }));
+        void store.dispatch(
+          openBook({
+            path: "/books/b.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        await store.dispatch(goBackBookHistory());
+
+        const state = store.getState().reader;
+        expect(state.history[state.historyIndex]).toBe("/books/a.zip");
+        expect(state.index).toBe(2);
+        expect(state.pendingInitialPosition).toBeNull();
+      });
+
+      it("openBook retries a book whose previous open failed without duplicating history", async () => {
+        vi.mocked(api.openBook)
+          .mockRejectedValueOnce(new CommandError(ErrorCode.io, "I/O error"))
+          .mockResolvedValueOnce(pages(5));
+
+        await store.dispatch(
+          openBook({ path: "/books/broken.zip", origin: { kind: "fileNavigator" } }),
+        );
+        expect(store.getState().reader.loadFailed).toBe(true);
+        expect(store.getState().reader.history).toEqual(["/books/broken.zip"]);
+
+        await store.dispatch(openBook({ path: "/books/broken.zip", origin: { kind: "history" } }));
+
+        expect(api.openBook).toHaveBeenCalledTimes(2);
+        const state = store.getState().reader;
+        expect(state.history).toEqual(["/books/broken.zip"]);
+        expect(state.origin).toEqual({ kind: "history" });
+        expect(state.entries).toHaveLength(5);
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("retrying a failed open honors a requested initialPosition", async () => {
+        vi.mocked(api.openBook)
+          .mockRejectedValueOnce(new CommandError(ErrorCode.io, "I/O error"))
+          .mockResolvedValueOnce(pages(5));
+
+        await store.dispatch(
+          openBook({ path: "/books/broken.zip", origin: { kind: "fileNavigator" } }),
+        );
+        await store.dispatch(
+          openBook({
+            path: "/books/broken.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        const state = store.getState().reader;
+        expect(state.index).toBe(4);
+        expect(state.pendingInitialPosition).toBeNull();
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("openBook does not start a duplicate load while the same book is still loading", async () => {
+        vi.mocked(api.openBook).mockReturnValueOnce(new Promise(() => {}));
+
+        void store.dispatch(openBook({ path: "/books/slow.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/books/slow.zip", origin: null }));
+
+        expect(api.openBook).toHaveBeenCalledTimes(1);
+      });
+
+      it("ignores a late fulfillment from an earlier open of the same path", async () => {
+        const firstOpen = deferred<Opened>();
+        const secondBook = createMockBookWithState({ id: 2, lastReadPageIndex: 0 });
+        const freshResult = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: secondBook,
+        });
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(freshResult);
+
+        const firstDispatch = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+        store.dispatch(setImageIndex(3));
+
+        firstOpen.resolve(
+          opened({
+            entries: ["stale"],
+            book: createMockBookWithState({ id: 99, lastReadPageIndex: 0 }),
+          }),
+        );
+        await firstDispatch;
+
+        const state = store.getState().reader;
+        expect(state.index).toBe(3);
+        expect(state.entries).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+        expect(state.book).toEqual(secondBook);
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("ignores a late rejection from an earlier open of the same path", async () => {
+        const firstOpen = deferred<Opened>();
+        const secondBook = createMockBookWithState({ id: 2, lastReadPageIndex: 0 });
+        const freshResult = opened({
+          entries: ["p1", "p2", "p3"],
+          book: secondBook,
+        });
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(freshResult);
+
+        const firstDispatch = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+
+        firstOpen.reject(new CommandError(ErrorCode.pathNotFound, "gone"));
+        await firstDispatch;
+
+        const state = store.getState().reader;
+        expect(state.book).toEqual(secondBook);
+        expect(state.entries).toEqual(["p1", "p2", "p3"]);
+        expect(state.loadFailed).toBe(false);
+        expect(store.getState().errorNotification.pending).toEqual([]);
       });
 
       it("a new book starts from a clean view", async () => {

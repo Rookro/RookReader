@@ -22,11 +22,14 @@ import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigation
  */
 export const loadBook = createAppAsyncThunk(
   "reader/loadBook",
-  async (path: string, { dispatch, rejectWithValue, getState, extra }) => {
-    // The reducers ignore an answer for a book that is no longer the current one.
+  async (path: string, { dispatch, rejectWithValue, getState, extra, requestId }) => {
+    // The reducers ignore an answer for a book that is no longer the current one, or for
+    // an earlier open of the same path superseded by a round-trip back to it.
     const isSuperseded = () => {
-      const { history, historyIndex } = getState().reader;
-      return history[historyIndex] !== path;
+      const { history, historyIndex, loadRequestId } = getState().reader;
+      return (
+        history[historyIndex] !== path || (loadRequestId !== null && loadRequestId !== requestId)
+      );
     };
     if (!path || path.length === 0) {
       const errorMessage = "Failed to load the book. Error: The path is empty.";
@@ -182,6 +185,16 @@ const initialState = {
    */
   novelDirection: null as Direction | null,
   isLoading: false,
+  /**
+   * RTK `requestId` of the latest `loadBook` dispatch. Never cleared on settle so a slow
+   * earlier request for the same path cannot clobber a newer open after a round-trip.
+   */
+  loadRequestId: null as string | null,
+  /**
+   * True when the current history entry's latest load failed, so re-opening the same path
+   * retries instead of being treated as an already-open no-op.
+   */
+  loadFailed: false,
   /** Where the current book was opened from (used to resolve the adjacent book). */
   origin: null as OpenOrigin | null,
   /** Where each book in `history` was opened from, index-aligned with it. */
@@ -210,6 +223,14 @@ const resetBookView = (state: ReaderState) => {
   state.hasPreviews = false;
 };
 
+/**
+ * Returns whether a settled `loadBook` action no longer corresponds to the current load
+ * (either history moved to another path, or a newer `loadBook` started for the same path).
+ */
+const isStaleLoad = (state: ReaderState, meta: { arg: string; requestId: string }): boolean =>
+  state.history[state.historyIndex] !== meta.arg ||
+  (state.loadRequestId != null && state.loadRequestId !== meta.requestId);
+
 export const readerSlice = createSlice({
   name: "reader",
   initialState,
@@ -234,15 +255,14 @@ export const readerSlice = createSlice({
       const kept = state.historyIndex + 1;
       if (!pushHistory(state, path)) {
         state.originHistory[state.historyIndex] = origin;
-        // No-op open (same path): drop any pending initial position so it can't
-        // leak into a later, unrelated open.
-        state.pendingInitialPosition = null;
+        // Retrying a failed open preserves its requested initialPosition; a no-op open
+        // drops any stale override so it cannot leak into a later, unrelated open.
+        state.pendingInitialPosition = state.loadFailed ? (initialPosition ?? null) : null;
         return;
       }
       state.originHistory = [...state.originHistory.slice(0, kept), origin];
-      if (initialPosition) {
-        state.pendingInitialPosition = initialPosition;
-      }
+      state.pendingInitialPosition = initialPosition ?? null;
+      state.loadFailed = false;
     },
     /**
      * Sets the current image index within a container file.
@@ -295,6 +315,8 @@ export const readerSlice = createSlice({
     historyMovedBack: (state) => {
       if (goBackHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
+        state.pendingInitialPosition = null;
+        state.loadFailed = false;
       }
     },
     /**
@@ -306,6 +328,8 @@ export const readerSlice = createSlice({
     historyMovedForward: (state) => {
       if (goForwardHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
+        state.pendingInitialPosition = null;
+        state.loadFailed = false;
       }
     },
     /**
@@ -339,18 +363,20 @@ export const readerSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(loadBook.pending, (state) => {
+      .addCase(loadBook.pending, (state, action) => {
         // Until the next book's record arrives, progress and bookmarks have no book to
         // go to; keeping the previous one would hand them to it.
         resetBookView(state);
         state.isLoading = true;
+        state.loadRequestId = action.meta.requestId;
+        state.loadFailed = false;
       })
       .addCase(loadBook.fulfilled, (state, action) => {
-        // Ignore stale responses: the user may have opened another book before this
-        // load finished (mirrors loadDirectory.fulfilled's guard). Without
-        // this, a slow earlier open overwrites the newer book's state and progress
+        // Ignore stale responses: the user may have opened another book (or round-tripped
+        // back to the same path) before this load finished (mirrors loadDirectory.fulfilled).
+        // Without this, a slow earlier open overwrites the newer book's state and progress
         // is then persisted against the wrong book.
-        if (state.history[state.historyIndex] !== action.meta.arg) {
+        if (isStaleLoad(state, action.meta)) {
           return;
         }
         if (action.payload.entries) {
@@ -359,6 +385,7 @@ export const readerSlice = createSlice({
         state.isDirectory = action.payload.isDirectory;
         state.hasPreviews = action.payload.hasPreviews;
         state.isLoading = false;
+        state.loadFailed = false;
         state.book = action.payload.book;
         state.index = initialPageIndex(
           state.entries.length,
@@ -387,7 +414,7 @@ export const readerSlice = createSlice({
       .addCase(loadBook.rejected, (state, action) => {
         // Same staleness guard as fulfilled: a stale rejection must not clobber the
         // newer book's freshly loaded state.
-        if (state.history[state.historyIndex] !== action.meta.arg) {
+        if (isStaleLoad(state, action.meta)) {
           return;
         }
         // Drop every trace of the previously opened book. The reader is now at the path
@@ -395,6 +422,7 @@ export const readerSlice = createSlice({
         // title, type and reading state.
         resetBookView(state);
         state.isLoading = false;
+        state.loadFailed = true;
         state.pendingInitialPosition = null;
         state.isDirectory = false;
         state.isNovel = false;
@@ -436,8 +464,8 @@ export const openBook = createAppAsyncThunk(
     }: { path: string; origin: OpenOrigin | null; initialPosition?: "first" | "last" },
     { dispatch, getState },
   ) => {
-    const { history, historyIndex } = getState().reader;
-    const isAlreadyOpen = history[historyIndex] === path;
+    const { history, historyIndex, loadFailed } = getState().reader;
+    const isAlreadyOpen = history[historyIndex] === path && !loadFailed;
     dispatch(bookPathOpened({ path, origin, initialPosition }));
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
