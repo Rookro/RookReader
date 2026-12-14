@@ -40,6 +40,15 @@ pub(crate) struct BooksChanged;
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct ReadingHistoryChanged;
 
+/// All reading history was cleared. Carries the new history epoch so every window
+/// advances its epoch and discards pending progress writes from before the clear.
+#[derive(Serialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReadingHistoryCleared {
+    /// The monotonic epoch after the clear.
+    pub(crate) epoch: u64,
+}
+
 /// A page turn. Carries the updated `ReadingState` so the frontend patches the book in
 /// place instead of refetching a list.
 #[derive(Serialize, specta::Type, Event)]
@@ -132,6 +141,7 @@ pub(crate) mod test_support {
             SeriesChanged::NAME,
             BooksChanged::NAME,
             ReadingHistoryChanged::NAME,
+            ReadingHistoryCleared::NAME,
             BookOpened::NAME,
             BookThumbnailUpdated::NAME,
         ] {
@@ -193,6 +203,7 @@ mod tests {
         assert_eq!(SeriesChanged::NAME, "series-changed");
         assert_eq!(BooksChanged::NAME, "books-changed");
         assert_eq!(ReadingHistoryChanged::NAME, "reading-history-changed");
+        assert_eq!(ReadingHistoryCleared::NAME, "reading-history-cleared");
         assert_eq!(ReadingProgressChanged::NAME, "reading-progress-changed");
         assert_eq!(SettingsChanged::NAME, "settings-changed");
         assert_eq!(LocaleChanged::NAME, "locale-changed");
@@ -211,6 +222,11 @@ mod tests {
         ] {
             assert_eq!(unit.unwrap(), serde_json::Value::Null);
         }
+
+        assert_eq!(
+            serde_json::to_value(ReadingHistoryCleared { epoch: 3 }).unwrap(),
+            serde_json::json!({ "epoch": 3 }),
+        );
 
         let state = ReadingState {
             book_id: 7,
