@@ -81,6 +81,8 @@ export function createBasePreloadedState(): RootState {
       hasPreviews: false,
       novelDirection: null,
       isLoading: false,
+      loadRequestId: null,
+      loadFailed: false,
       isDirectory: false,
       book: null,
       cfi: null,

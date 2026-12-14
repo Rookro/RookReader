@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Adjusting the page slider with arrow keys now keeps focus on the slider and steps cleanly through two-page spreads, while releasing a mouse drag still returns arrow keys to page turning.
   * Unsubmitted edits in the File Navigator and top app bar path boxes now revert when leaving via keyboard shortcuts (`F6`, `Shift+F6`, `Shift+Esc`, `Ctrl+Tab`), whitespace-only path submissions are ignored, and `Esc` now reverts or leaves the top app bar path box.
   * Dragging and dropping files while a dialog or menu is open no longer triggers the drop overlay or opens books behind it, and leaving the File Navigator mid-folder-move no longer pulls focus back.
+* Fixed several state issues when opening books or moving through book history. (#485)
+  * A book that failed to open can now be retried directly from the File Navigator, History, Bookshelf, or drag-and-drop without duplicating its history entry, and a slow earlier open of the same book no longer overwrites a newer one.
+  * Opening another book while a slow book is still loading no longer rewinds the File Navigator back to the older book's folder when the earlier load finishes.
+  * Opening another book or going back/forward in book history while an adjacent-book open is still loading now restores that book's saved page instead of jumping to the first or last page.
 
 ## [2.8.0] - 2026-12-11
 
