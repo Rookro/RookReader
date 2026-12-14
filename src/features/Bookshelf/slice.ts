@@ -3,6 +3,7 @@ import { api } from "../../bindings/api";
 import type { BookWithState, Collection } from "../../domain/entities";
 import {
   bookOpened,
+  booksDeleted,
   booksSeriesUpdated,
   booksTagsUpdated,
   bookThumbnailUpdated,
@@ -72,13 +73,16 @@ export const deleteBooksFromCollection = createCommandThunk(
   "collection/deleteBooksFromCollection",
   async (
     { bookIds, collectionId }: { bookIds: number[]; collectionId: number | null },
-    { extra },
+    { dispatch, extra },
   ) => {
     if (collectionId !== null) {
       await api.removeBooksFromCollection(collectionId, bookIds);
     } else {
       await extra.readingState.discard(bookIds);
       await api.deleteBooks(bookIds);
+      if (bookIds.length > 0) {
+        dispatch(booksDeleted(bookIds));
+      }
     }
   },
   ({ bookIds }) => `Failed to delete books with bookIds: ${bookIds.join(", ")}.`,

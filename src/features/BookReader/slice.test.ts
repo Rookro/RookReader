@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
+import { booksDeleted } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import {
   type AppStore,
@@ -340,6 +341,58 @@ describe("ReaderReducer", () => {
       expect(atEnd.historyIndex).toBe(2);
       expect(atEnd.pendingInitialPosition).toBe("first");
       expect(atEnd.loadFailed).toBe(true);
+    });
+
+    // Verify that deleting the open book from the library detaches only `book` and preserves the view
+    it("clears book on booksDeleted only when the open book's id is deleted, keeping view state", () => {
+      const openBookRecord = createMockBookWithState({ id: 42 });
+      const initialState = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        entries: ["p1", "p2", "p3"],
+        index: 2,
+        book: openBookRecord,
+        isSpreadShifted: true,
+        readingDirection: "ltr",
+      } as RootState["reader"];
+
+      const unaffected = readerReducer(initialState, booksDeleted([99]));
+      expect(unaffected.book).toEqual(openBookRecord);
+
+      const detached = readerReducer(initialState, booksDeleted([10, 42]));
+      expect(detached.book).toBeNull();
+      expect(detached.history).toEqual(["/books/a.zip"]);
+      expect(detached.historyIndex).toBe(0);
+      expect(detached.entries).toEqual(["p1", "p2", "p3"]);
+      expect(detached.index).toBe(2);
+      expect(detached.isSpreadShifted).toBe(true);
+      expect(detached.readingDirection).toBe("ltr");
+    });
+
+    // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op
+    it("preserves initialPosition on same-path bookPathOpened when detached (book === null && !isLoading)", () => {
+      const detachedState = {
+        originHistory: [null] as (OpenOrigin | null)[],
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: null,
+        isLoading: false,
+        loadFailed: false,
+        pendingInitialPosition: null,
+      } as RootState["reader"];
+
+      const reopened = readerReducer(
+        detachedState,
+        bookPathOpened({ path: "/books/a.zip", origin: null, initialPosition: "last" }),
+      );
+      expect(reopened.pendingInitialPosition).toBe("last");
+
+      const loadingState = { ...detachedState, isLoading: true };
+      const ignored = readerReducer(
+        loadingState,
+        bookPathOpened({ path: "/books/a.zip", origin: null, initialPosition: "last" }),
+      );
+      expect(ignored.pendingInitialPosition).toBeNull();
     });
   });
 
@@ -1287,6 +1340,41 @@ describe("ReaderReducer", () => {
 
         const navAfter = store.getState().fileNavigator;
         expect(navAfter.history[navAfter.historyIndex]).toBe("/other");
+      });
+
+      it("openBook reloads and re-registers a book detached by booksDeleted without duplicating history", async () => {
+        const reRegistered = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: createMockBookWithState({ id: 2, lastReadPageIndex: 0 }),
+        });
+        vi.mocked(api.openBook).mockResolvedValueOnce(pages(5)).mockResolvedValueOnce(reRegistered);
+
+        await store.dispatch(
+          openBook({
+            path: "/books/a.zip",
+            origin: { kind: "bookshelf", collectionId: null, sortOrder: "name_asc" },
+          }),
+        );
+        expect(store.getState().reader.book?.id).toBe(1);
+
+        store.dispatch(booksDeleted([1]));
+        expect(store.getState().reader.book).toBeNull();
+
+        await store.dispatch(
+          openBook({
+            path: "/books/a.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        expect(api.openBook).toHaveBeenCalledTimes(2);
+        const state = store.getState().reader;
+        expect(state.history).toEqual(["/books/a.zip"]);
+        expect(state.book?.id).toBe(2);
+        expect(state.index).toBe(4);
+        expect(state.loadFailed).toBe(false);
+        expect(state.pendingInitialPosition).toBeNull();
       });
 
       it("a new book starts from a clean view", async () => {

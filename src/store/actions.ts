@@ -40,3 +40,9 @@ export const bookOpened = createAction<{ book: BookWithState; updateHistory: boo
 export const bookThumbnailUpdated = createAction<{ bookId: number; thumbnailPath: string }>(
   "app/bookThumbnailUpdated",
 );
+
+/**
+ * Dispatched when books are deleted from the library (`api.deleteBooks` succeeds),
+ * so slices holding a reference to a deleted book can detach it immediately.
+ */
+export const booksDeleted = createAction<number[]>("app/booksDeleted");

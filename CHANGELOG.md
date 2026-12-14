@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * A book that failed to open can now be retried directly from the File Navigator, History, Bookshelf, or drag-and-drop without duplicating its history entry, and a slow earlier open of the same book no longer overwrites a newer one.
   * Opening another book while a slow book is still loading no longer rewinds the File Navigator back to the older book's folder when the earlier load finishes.
   * Opening another book or going back/forward in book history while an adjacent-book open is still loading now restores that book's saved page instead of jumping to the first or last page.
+* Fixed deleting the currently open book from the bookshelf leaving its stale bookmarks, "Go to reading book" button, and failed progress/bookmark writes behind; you can keep reading the open file without saving progress or bookmarks, and reopen it to register it again. (#486)
 
 ## [2.8.0] - 2026-12-11
 
