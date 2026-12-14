@@ -185,7 +185,7 @@ describe("HistoryReducer", () => {
 
     // Verify that clearing all history is successful
     it("clearAllHistory should update status on success", async () => {
-      vi.mocked(api.clearAllReadingHistory).mockResolvedValue(null);
+      vi.mocked(api.clearAllReadingHistory).mockResolvedValue(1);
 
       await store.dispatch(clearAllHistory());
 
@@ -198,6 +198,7 @@ describe("HistoryReducer", () => {
       const readingState = {
         flush: vi.fn(() => Promise.resolve()),
         discard: vi.fn(() => discarded.promise),
+        syncHistoryEpoch: vi.fn(),
       };
       vi.mocked(api.clearReadingHistory).mockResolvedValueOnce(null);
 
@@ -216,8 +217,9 @@ describe("HistoryReducer", () => {
       const readingState = {
         flush: vi.fn(() => Promise.resolve()),
         discard: vi.fn(() => discarded.promise),
+        syncHistoryEpoch: vi.fn(),
       };
-      vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(null);
+      vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(1);
 
       const clearing = createTestStore(undefined, { readingState }).dispatch(clearAllHistory());
       await Promise.resolve();

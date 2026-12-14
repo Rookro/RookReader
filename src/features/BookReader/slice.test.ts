@@ -43,6 +43,7 @@ const opened = (overrides: Partial<Opened> = {}): Opened => ({
   hasPreviews: false,
   book: null,
   recordError: null,
+  historyEpoch: 0,
   ...overrides,
 });
 
@@ -443,6 +444,7 @@ describe("ReaderReducer", () => {
             }),
           ),
           discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
         };
         const store = createTestStore(undefined, { readingState });
         vi.mocked(api.openBook).mockImplementationOnce(async () => {

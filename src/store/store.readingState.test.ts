@@ -22,6 +22,7 @@ const opened = (): Opened => ({
   hasPreviews: false,
   book: null,
   recordError: null,
+  historyEpoch: 0,
 });
 
 /** Book 1 open at `index`, with history recorded. */
@@ -58,7 +59,7 @@ describe("the store orders reading-position writes", () => {
     store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
     const loading = store.dispatch(loadBook("/b.zip"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, 0);
     expect(api.openBook).not.toHaveBeenCalled();
 
     write.resolve(null);

@@ -685,6 +685,7 @@ describe("CollectionReducer", () => {
         const readingState = {
           flush: vi.fn(() => Promise.resolve()),
           discard: vi.fn(() => discarded.promise),
+          syncHistoryEpoch: vi.fn(),
         };
         vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
 
@@ -705,6 +706,7 @@ describe("CollectionReducer", () => {
         const readingState = {
           flush: vi.fn(() => Promise.resolve()),
           discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
         };
         vi.mocked(api.removeBooksFromCollection).mockResolvedValueOnce(null);
 

@@ -80,6 +80,7 @@ describe("useLibrarySync", () => {
   const createMockStore = () =>
     ({
       getState: () => getMockState(),
+      syncReadingHistoryEpoch: vi.fn(),
     }) as unknown as ReturnType<typeof useAppStore>;
 
   /** Renders the hook and delivers a reading-progress event for `bookId`. */

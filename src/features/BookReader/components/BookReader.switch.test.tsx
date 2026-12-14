@@ -59,6 +59,7 @@ const heldOpen = () => {
           hasPreviews: false,
           book: null,
           recordError: null,
+          historyEpoch: 0,
         });
     }),
   );
