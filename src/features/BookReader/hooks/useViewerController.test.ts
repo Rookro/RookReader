@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookWithState } from "../../../test/factories";
+import { deferred } from "../../../test/utils";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import type { Image } from "../../../types/Image";
 import * as perfLog from "../../../utils/perf";
@@ -4283,6 +4284,157 @@ describe("useViewerController", () => {
       expect(moves()).toEqual([1]);
       expect(mockedFetchImageBlob).not.toHaveBeenCalled();
       expect(api.requestPreload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("preview loading state", () => {
+    const measuredBook = createMockBookWithState({ landscapeBits: "000" });
+
+    it("keeps isImageLoading true when the preview fails while the full image is still loading", async () => {
+      const full = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockRejectedValueOnce(
+        new CommandError(ErrorCode.io, "preview failed"),
+      );
+      mockedFetchImageBlob.mockReturnValueOnce(full.promise);
+      mockedCreateImageCacheItem.mockReturnValue({
+        fullUrl: "blob:full",
+        url: "blob:full",
+        width: 100,
+        height: 200,
+      } as ImageUtils.ImageCacheItem);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout).not.toBeNull();
+    });
+
+    it("keeps isImageLoading true when the preview returns null while the full image is still loading", async () => {
+      const full = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockResolvedValueOnce(null);
+      mockedFetchImageBlob.mockReturnValueOnce(full.promise);
+      mockedCreateImageCacheItem.mockReturnValue({
+        fullUrl: "blob:full",
+        url: "blob:full",
+        width: 100,
+        height: 200,
+      } as ImageUtils.ImageCacheItem);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout).not.toBeNull();
+    });
+
+    it("keeps isImageLoading true when only one page of a spread previews while full pages are still loading", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const full1 = deferred<Image | undefined>();
+      const full2 = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockImplementation(async (_, entry) =>
+        entry === "p1.jpg" ? ({} as Image) : null,
+      );
+      mockedFetchImageBlob.mockImplementation((_, entry) =>
+        entry === "p1.jpg" ? full1.promise : full2.promise,
+      );
+      mockedCreateImageCacheItem.mockImplementation(
+        (_, isPreview) =>
+          (isPreview
+            ? { previewUrl: "blob:preview", url: "blob:preview", width: 100, height: 200 }
+            : {
+                fullUrl: "blob:full",
+                url: "blob:full",
+                width: 100,
+                height: 200,
+              }) as ImageUtils.ImageCacheItem,
+      );
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, isTwoPagedView: true, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full1.resolve({} as Image);
+      full2.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout?.isSpread).toBe(true);
+      expect(result.current.displayedLayout?.secondImage).not.toBeNull();
+    });
+
+    it("clears isImageLoading once full images settle even when previews never resolve and full returns undefined", async () => {
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockReturnValueOnce(new Promise(() => {}));
+      mockedFetchImageBlob.mockResolvedValueOnce(undefined);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
     });
   });
 });

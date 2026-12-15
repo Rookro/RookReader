@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Opening another book or going back/forward in book history while an adjacent-book open is still loading now restores that book's saved page instead of jumping to the first or last page.
 * Fixed deleting the currently open book from the bookshelf leaving its stale bookmarks, "Go to reading book" button, and failed progress/bookmark writes behind; you can keep reading the open file without saving progress or bookmarks, and reopen it to register it again. (#486)
 * Fixed clearing all reading history or turning off reading-history recording from the Settings window allowing a recent page turn in the main window to reappear in History moments later. (#487)
+* Fixed page loading and rendering cache consistency issues. (#488)
+  * The loading indicator now stays visible while full-resolution pages are still loading even if thumbnail previews fail or return empty.
+  * Changing image rendering settings (such as resampling method, maximum image height, or PDF render resolution) no longer leaves stale cached or preloaded pages from the previous setting behind.
 
 ## [2.8.0] - 2026-12-11
 
