@@ -147,6 +147,9 @@ impl ContainerState {
     /// which read it through the same handle they write through.
     pub fn update_image_cache_size(&mut self, size_mib: u64) {
         log::debug!("Updating image cache size to {} MiB", size_mib);
+        // Invalidate the outgoing cache before swapping so in-flight workers holding a
+        // clone of it skip inserting into it too.
+        self.image_cache.invalidate_all();
         self.image_cache = build_image_cache(size_mib);
 
         if let Some(service) = self.service.as_ref() {
@@ -194,13 +197,16 @@ impl ContainerState {
             || self.settings.pdf_render_resolution_height != new.pdf_render_resolution_height;
         self.settings = new;
 
+        // Update the open book's pipeline BEFORE invalidating or replacing the cache:
+        // workers snapshot the cache generation before reading the pipeline, so this order
+        // guarantees no old-pipeline decode can store into the post-invalidation cache.
+        if rendering_changed {
+            self.apply_rendering();
+        }
         if cache_size_changed {
             self.update_image_cache_size(new_cache_size_mib);
         } else if rendering_changed {
             self.image_cache.invalidate_all();
-        }
-        if rendering_changed {
-            self.apply_rendering();
         }
     }
 
@@ -1063,5 +1069,155 @@ mod tests {
 
         // Same box, same output size: only the emptied cache makes it read again.
         assert_eq!(reads.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_detached_worker_from_a_closed_book_cannot_pollute_the_cache_after_a_rendering_change() {
+        use std::sync::{mpsc, Barrier};
+        use std::time::Duration;
+
+        use crate::{
+            container::traits::{MockContainer, MockPageReader, PageData, PageReader},
+            page::service::Priority,
+            settings::ImageResamplingMethod,
+        };
+
+        let mut page = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(4, 2))
+            .write_to(
+                &mut std::io::Cursor::new(&mut page),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let gate = Arc::new(Barrier::new(2));
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_max_readers().return_const(1usize);
+        let gate_for_open = gate.clone();
+        container.expect_open_reader().times(1).returning(move || {
+            let _ = entered_tx.send(());
+            gate_for_open.wait();
+            let page = page.clone();
+            let mut reader = MockPageReader::new();
+            reader
+                .expect_read_page()
+                .returning(move |_| Ok(PageData::Encoded(page.clone())));
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+
+        let mut state = ContainerState::default();
+        state.install(PageService::new(
+            "book-a".to_string(),
+            Arc::new(container),
+            Pipeline {
+                max_image_height: state.settings.max_image_height,
+                resize_method: state.settings.image_resampling_method,
+            },
+            state.image_cache.clone(),
+            1,
+        ));
+        let service = state.service_for("book-a").unwrap();
+        let req = std::thread::spawn(move || {
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("worker to enter open_reader");
+
+        // Close the book while its detached worker is still inside open_reader, then change
+        // a rendering setting so the shared cache invalidates.
+        state.clear();
+        let mut settings = AppSettings::default();
+        settings.reader.rendering.image_resampling_method = ImageResamplingMethod::Nearest;
+        state.apply_settings(&settings);
+
+        gate.wait();
+        assert!(req.join().unwrap().is_ok());
+        assert!(
+            state
+                .image_cache
+                .get("book-a", "p1.png", Fit::UNBOUNDED)
+                .is_none(),
+            "detached worker from a closed book must not pollute the invalidated cache"
+        );
+    }
+
+    #[test]
+    fn changing_cache_size_invalidates_outgoing_cache_for_in_flight_workers() {
+        use std::sync::{mpsc, Barrier};
+        use std::time::Duration;
+
+        use crate::{
+            container::traits::{MockContainer, MockPageReader, PageData, PageReader},
+            page::service::Priority,
+        };
+
+        let mut page = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(4, 2))
+            .write_to(
+                &mut std::io::Cursor::new(&mut page),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let entered_tx = Arc::new(std::sync::Mutex::new(Some(entered_tx)));
+        let gate = Arc::new(Barrier::new(2));
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_max_readers().return_const(1usize);
+        let gate_for_open = gate.clone();
+        container.expect_open_reader().times(1).returning(move || {
+            let page = page.clone();
+            let entered = entered_tx.clone();
+            let gate = gate_for_open.clone();
+            let mut reader = MockPageReader::new();
+            reader.expect_read_page().returning(move |_| {
+                if let Some(tx) = entered.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                gate.wait();
+                Ok(PageData::Encoded(page.clone()))
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+
+        let mut state = ContainerState::default();
+        let old_cache = state.image_cache.clone();
+        state.install(PageService::new(
+            "book-a".to_string(),
+            Arc::new(container),
+            Pipeline {
+                max_image_height: state.settings.max_image_height,
+                resize_method: state.settings.image_resampling_method,
+            },
+            state.image_cache.clone(),
+            1,
+        ));
+        let service = state.service_for("book-a").unwrap();
+        let req = std::thread::spawn(move || {
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("worker to enter read_page");
+
+        let mut settings = AppSettings::default();
+        settings.reader.comic.cache.image_cache_size_mib = 512;
+        state.apply_settings(&settings);
+
+        gate.wait();
+        assert!(req.join().unwrap().is_ok());
+        assert!(state
+            .image_cache
+            .get("book-a", "p1.png", Fit::UNBOUNDED)
+            .is_none());
+        assert!(old_cache.get("book-a", "p1.png", Fit::UNBOUNDED).is_none());
     }
 }
