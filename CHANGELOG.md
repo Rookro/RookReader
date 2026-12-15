@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed page loading and rendering cache consistency issues. (#488)
   * The loading indicator now stays visible while full-resolution pages are still loading even if thumbnail previews fail or return empty.
   * Changing image rendering settings (such as resampling method, maximum image height, or PDF render resolution) no longer leaves stale cached or preloaded pages from the previous setting behind.
+* Fixed inconsistent wording in the Japanese interface, such as bookmarks being called both "しおり" and "ブックマーク". (#489)
 
 ## [2.8.0] - 2026-12-11
 
