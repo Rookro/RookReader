@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { buildReleaseBody, extractVersionSection } from "./release-body";
 
 /**
  * Reads the current version from tauri.conf.json or package.json as a fallback.
@@ -33,47 +34,6 @@ async function getProjectVersion(cwd: string): Promise<string> {
   }
 }
 
-/**
- * Extracts the changelog content for a specific version from the given CHANGELOG.md file.
- * @param filePath The path to the CHANGELOG.md file.
- * @param version The version to extract (e.g., '2.0.2', 'v2.0.2').
- * @returns The extracted Markdown text (empty string if not found).
- */
-async function extractVersionContent(filePath: string, version: string): Promise<string> {
-  try {
-    const content = await fs.readFile(filePath, "utf-8");
-    const lines = content.split("\n");
-
-    // Remove the 'v' prefix if present to match the standard format like [2.0.2]
-    const cleanVersion = version.replace(/^v/, "");
-    const versionHeader = `## [${cleanVersion}]`;
-
-    let isCapturing = false;
-    const capturedLines: string[] = [];
-
-    for (const line of lines) {
-      if (line.startsWith("## [")) {
-        if (line.startsWith(versionHeader)) {
-          isCapturing = true;
-          continue; // Skip the version header line itself
-        } else if (isCapturing) {
-          break; // Stop capturing as the next version section has been reached
-        }
-      }
-
-      if (isCapturing) {
-        capturedLines.push(line);
-      }
-    }
-
-    // Remove unnecessary leading and trailing whitespace/newlines
-    return capturedLines.join("\n").trim();
-  } catch (error) {
-    console.error(`[Error] Failed to read or parse ${filePath}:`, error);
-    return "";
-  }
-}
-
 async function main(): Promise<void> {
   const cwd = process.cwd();
   const version = await getProjectVersion(cwd);
@@ -82,29 +42,15 @@ async function main(): Promise<void> {
   const enFilePath = path.join(cwd, "CHANGELOG.md");
   const jaFilePath = path.join(cwd, "docs/ja_JP/CHANGELOG.md");
 
-  // Read both changelog files in parallel
-  const [enContent, jaContent] = await Promise.all([
-    extractVersionContent(enFilePath, version),
-    extractVersionContent(jaFilePath, version),
+  const [enChangelog, jaChangelog] = await Promise.all([
+    fs.readFile(enFilePath, "utf-8"),
+    fs.readFile(jaFilePath, "utf-8"),
   ]);
-
-  if (!enContent && !jaContent) {
-    console.error(`[Error] No changelog entries found for version ${version} in either file.`);
-    process.exit(1);
-  }
-
-  // Build the output format
-  const releaseBody = [
-    "## English",
-    "",
-    enContent || "No English changelog available for this version.",
-    "",
-    "---",
-    "",
-    "## 日本語",
-    "",
-    jaContent || "日本語の変更履歴はありません。",
-  ].join("\n");
+  const releaseBody = buildReleaseBody(
+    version,
+    extractVersionSection(enChangelog, version),
+    extractVersionSection(jaChangelog, version),
+  );
 
   const githubOutput = process.env.GITHUB_OUTPUT;
   if (githubOutput) {
