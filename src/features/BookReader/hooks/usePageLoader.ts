@@ -333,21 +333,14 @@ export const usePageLoader = ({
           ? requests.filter((r) => !cache.get(r.entry)?.url)
           : [];
 
-      const previewPromises = missingPreview.map((request) =>
-        loadAndUpdate(request, true, generation),
-      );
+      // Launch previews concurrently; publishLayout() clears isImageLoading as soon as
+      // every page in the unit has something to show, so failed, empty, or slow previews
+      // neither hide the spinner early nor block full-image settlement.
+      for (const request of missingPreview) {
+        void loadAndUpdate(request, true, generation);
+      }
       const fullPromises = missingFull.map((request) => loadAndUpdate(request, false, generation));
 
-      // Wait for previews first (if any are needed) to display something quickly
-      if (previewPromises.length > 0) {
-        await Promise.all(previewPromises);
-
-        if (!controller.signal.aborted) {
-          setIsImageLoading(pairing === null);
-        }
-      }
-
-      // Continue fetching full-res images in the background
       await Promise.all(fullPromises);
 
       if (!controller.signal.aborted) {
@@ -371,9 +364,7 @@ export const usePageLoader = ({
             }
           }
         }
-        if (previewPromises.length === 0) {
-          setIsImageLoading(pairing === null);
-        }
+        setIsImageLoading(pairing === null);
         if (fallback) {
           const upgrade = await loadPageIntoCache(
             cache,
