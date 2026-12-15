@@ -40,7 +40,7 @@
       "clear-all": "履歴をすべて消去",
       "clear-all-dialog": {
         "title": "すべての読書履歴を消去しますか？",
-        "description": "すべての本を履歴から削除し、保存されている読書位置と本棚の表紙に表示される進捗もリセットします。本、ブックマーク、コレクション、タグ、シリーズは残ります。この操作は取り消せません。",
+        "description": "すべての本を履歴から削除し、保存されている読書位置と本棚の表紙に表示される進捗もリセットします。本、しおり、コレクション、タグ、シリーズは残ります。この操作は取り消せません。",
         "confirm": "すべて消去"
       }
     },
@@ -72,7 +72,7 @@
       "rename-dialog": {
         "title": "しおりの名前を変更",
         "name-label": "名前",
-        "ok": "OK",
+        "ok": "決定",
         "cancel": "キャンセル"
       }
     },
@@ -107,7 +107,7 @@
       "cancel-button": "キャンセル",
       "deletion": {
         "title": "このコレクションを削除しますか？",
-        "description": "「{{name}}」を削除します。中の本はライブラリーに残ります。この操作は取り消せません。"
+        "description": "「{{name}}」を削除します。中の本は本棚に残ります。この操作は取り消せません。"
       },
       "creation": {
         "title": "コレクションを作成",
@@ -225,10 +225,10 @@
         "description": "「{{name}}」のまとまりを解除し、本を個別に表示します。本自体は削除されません。"
       },
       "edit-order": {
-        "title": "シリーズの並び替え",
+        "title": "シリーズの並べ替え",
         "drag-handle": "{{name}} を移動",
         "role-description": "並べ替えできる本",
-        "instructions": "本を持ち上げるには Space か Enter を押します。矢印キーで動かし、もう一度 Space か Enter で置きます。Esc で取り消します。",
+        "instructions": "本を持ち上げるにはスペースか Enter を押します。矢印キーで動かし、もう一度スペースか Enter で置きます。Esc で取り消します。",
         "picked-up": "{{name}} を持ち上げました。",
         "moved": "{{name}} は {{total}} 冊中 {{position}} 番目です。",
         "dropped": "{{name}} を {{total}} 冊中 {{position}} 番目に置きました。",
@@ -276,8 +276,8 @@
     "book-deletion": {
       "title": "本当に削除しますか？",
       "title-multiple": "{{count}} 冊を本当に削除しますか？",
-      "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消すことができません。",
-      "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消すことができません。",
+      "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
+      "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
       "cancel-button": "キャンセル",
       "delete-button": "削除する"
     },
@@ -286,7 +286,7 @@
       "clear": "選択を解除"
     },
     "sort": {
-      "title": "並び替え",
+      "title": "並べ替え",
       "name-asc": "名前 (昇順: A→Z)",
       "name-desc": "名前 (降順: Z→A)",
       "date-asc": "日付 (古い順)",
@@ -342,7 +342,7 @@
       "title": "本棚設定",
       "auto-scroll": {
         "title": "長いタイトルを自動でスクロールする",
-        "description": "本棚ビューで長いタイトルを自動的にスクロール表示します。動作が重いと感じる場合は、オフにすることで動作が改善される場合があります。"
+        "description": "本棚画面で長いタイトルを自動的にスクロール表示します。動作が重いと感じる場合は、オフにすることで動作が改善される場合があります。"
       }
     },
     "file-navigator": {
@@ -365,7 +365,7 @@
       },
       "click-to-turn-pages": {
         "title": "クリックでのページめくり",
-        "description": "どこを左クリックしても次のページへ進むか、クリックした側へめくるかを選びます。右クリックは前のページに戻ります。個々のクリックは設定 → ショートカットで変更できます。",
+        "description": "どこを左クリックしても次のページへ進むか、クリックした側へめくるかを選びます。右クリックは前のページに戻ります。個々のクリックは「設定 → ショートカット」で変更できます。",
         "anywhere": "どこでも",
         "bySide": "ページの左右",
         "custom": "カスタム",
@@ -637,7 +637,7 @@
       "bookshelf": "本棚の操作でエラーが発生しました。",
       "tag": "タグの操作でエラーが発生しました。",
       "series": "シリーズの操作でエラーが発生しました。",
-      "bookmark": "ブックマークの操作でエラーが発生しました。",
+      "bookmark": "しおりの操作でエラーが発生しました。",
       "settings-save": "設定の保存に失敗しました。"
     },
     "reason": {
