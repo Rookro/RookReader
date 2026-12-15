@@ -30,7 +30,7 @@ RookReader is built with **Tauri**, using **React**, **TypeScript**, and **Rust*
 
 ### Prerequisites
 
-* [Node.js](https://nodejs.org/) (v22 or higher recommended)
+* [Node.js](https://nodejs.org/) (v22.12 or higher)
 * [Rust](https://www.rust-lang.org/tools/install/) (installed via `rustup`)
 * [Tauri Prerequisites](https://tauri.app/start/prerequisites/) (OS-specific dependencies for Windows, macOS, and Linux)
 * [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) — required to generate third-party license files, which run automatically during `dev` and `build`:
