@@ -85,6 +85,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Runs before the checks and tests, so a changelog without this version fails early.
+      - name: Generate Release Body
+        id: generate-release-body
+        run: npm run release:body
+
       - name: Run biome check
         run: npm run check
 
@@ -126,10 +131,6 @@ jobs:
       - name: Run e2e tests on windows
         if: matrix.platform == 'windows-latest'
         run: npm run test:e2e
-
-      - name: Generate Release Body
-        id: generate-release-body
-        run: npm run release:body
 
       - name: Build and create a draft Release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
