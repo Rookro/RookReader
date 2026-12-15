@@ -15,7 +15,11 @@ export type RootState = ReturnType<typeof rootReducer>;
 export const createStore = (preloadedState?: Partial<RootState>) => {
   const readingState = createReadingStateMiddleware();
   const extraArgument: ThunkExtra = {
-    readingState: { flush: readingState.flush, discard: readingState.discard },
+    readingState: {
+      flush: readingState.flush,
+      discard: readingState.discard,
+      syncHistoryEpoch: readingState.syncHistoryEpoch,
+    },
   };
   const store = configureStore({
     reducer: rootReducer,
@@ -25,8 +29,11 @@ export const createStore = (preloadedState?: Partial<RootState>) => {
         .concat(readingState.middleware)
         .concat(loggerMiddleware),
   });
-  // The flush rides on the store so whoever closes the window can reach it.
-  return Object.assign(store, { flushReadingState: readingState.flush });
+  // The flush and epoch sync ride on the store so window lifecycle and event hooks can reach them.
+  return Object.assign(store, {
+    flushReadingState: readingState.flush,
+    syncReadingHistoryEpoch: readingState.syncHistoryEpoch,
+  });
 };
 
 export type AppStore = ReturnType<typeof createStore>;

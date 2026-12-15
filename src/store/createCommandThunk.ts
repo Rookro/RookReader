@@ -25,6 +25,11 @@ export type ThunkExtra = {
      * sent so far has landed.
      */
     discard(bookIds?: readonly number[]): Promise<void>;
+    /**
+     * Monotonically advances the reading-history epoch and drops any pending write stamped
+     * with an earlier epoch.
+     */
+    syncHistoryEpoch(epoch: number): void;
   };
 };
 

@@ -9,6 +9,7 @@ type PendingUpdate = {
   bookId: number;
   pageIndex: number;
   cfi: string | null;
+  historyEpoch: number;
   shouldRecord: () => boolean;
 };
 
@@ -24,14 +25,16 @@ const DEBOUNCE_MS = 500;
  * Writes are sent one at a time, each after the previous one landed, so a caller that waits
  * on `flush` or `discard` runs its own command after every write already sent.
  *
- * @returns The middleware; `flush`, which sends whatever is still pending; and `discard`, which
- * drops the pending write (any, or only one for the given books). Both resolve once every write
- * sent so far has landed.
+ * @returns The middleware; `flush`, which sends whatever is still pending; `discard`, which
+ * drops the pending write (any, or only one for the given books); and `syncHistoryEpoch`, which
+ * monotonically advances the reading-history epoch and drops any pending write from an earlier
+ * epoch. `flush` and `discard` resolve once every write sent so far has landed.
  */
 export const createReadingStateMiddleware = () => {
   let pending: PendingUpdate | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let written: Promise<void> = Promise.resolve();
+  let historyEpoch = 0;
 
   const clearTimer = () => {
     if (timer) {
@@ -44,7 +47,17 @@ export const createReadingStateMiddleware = () => {
     // The handler sits on the outer promise, so even a call that throws synchronously
     // leaves the chain resolved.
     written = written
-      .then(() => api.updateReadingProgress(update.bookId, update.pageIndex, update.cfi))
+      .then(() => {
+        if (update.historyEpoch < historyEpoch) {
+          return;
+        }
+        return api.updateReadingProgress(
+          update.bookId,
+          update.pageIndex,
+          update.cfi,
+          update.historyEpoch,
+        );
+      })
       .then(
         () => undefined,
         (e) => {
@@ -72,6 +85,16 @@ export const createReadingStateMiddleware = () => {
       pending = null;
     }
     return written;
+  };
+
+  const syncHistoryEpoch = (epoch: number) => {
+    if (epoch > historyEpoch) {
+      historyEpoch = epoch;
+    }
+    if (pending && pending.historyEpoch < historyEpoch) {
+      clearTimer();
+      pending = null;
+    }
   };
 
   const queue = (update: PendingUpdate) => {
@@ -113,6 +136,7 @@ export const createReadingStateMiddleware = () => {
               pageIndex: index,
               // foliate-js occasionally emits an empty CFI; store null instead of "".
               cfi: cfi || null,
+              historyEpoch,
               shouldRecord: () => store.getState().settings.history.recordReadingHistory,
             });
           }
@@ -124,5 +148,5 @@ export const createReadingStateMiddleware = () => {
     return result;
   };
 
-  return { middleware, flush, discard };
+  return { middleware, flush, discard, syncHistoryEpoch };
 };

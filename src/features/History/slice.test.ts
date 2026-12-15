@@ -185,7 +185,7 @@ describe("HistoryReducer", () => {
 
     // Verify that clearing all history is successful
     it("clearAllHistory should update status on success", async () => {
-      vi.mocked(api.clearAllReadingHistory).mockResolvedValue(null);
+      vi.mocked(api.clearAllReadingHistory).mockResolvedValue(1);
 
       await store.dispatch(clearAllHistory());
 
@@ -198,6 +198,7 @@ describe("HistoryReducer", () => {
       const readingState = {
         flush: vi.fn(() => Promise.resolve()),
         discard: vi.fn(() => discarded.promise),
+        syncHistoryEpoch: vi.fn(),
       };
       vi.mocked(api.clearReadingHistory).mockResolvedValueOnce(null);
 
@@ -211,13 +212,14 @@ describe("HistoryReducer", () => {
       expect(api.clearReadingHistory).toHaveBeenCalledWith(7);
     });
 
-    it("clearAllHistory drops any pending write and waits before clearing", async () => {
+    it("clearAllHistory drops any pending write, waits before clearing, and syncs the returned epoch", async () => {
       const discarded = deferred();
       const readingState = {
         flush: vi.fn(() => Promise.resolve()),
         discard: vi.fn(() => discarded.promise),
+        syncHistoryEpoch: vi.fn(),
       };
-      vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(null);
+      vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(3);
 
       const clearing = createTestStore(undefined, { readingState }).dispatch(clearAllHistory());
       await Promise.resolve();
@@ -227,6 +229,20 @@ describe("HistoryReducer", () => {
       discarded.resolve();
       await clearing;
       expect(api.clearAllReadingHistory).toHaveBeenCalledTimes(1);
+      expect(readingState.syncHistoryEpoch).toHaveBeenCalledWith(3);
+    });
+
+    it("clearAllHistory does not advance the epoch when clearing fails", async () => {
+      const readingState = {
+        flush: vi.fn(() => Promise.resolve()),
+        discard: vi.fn(() => Promise.resolve()),
+        syncHistoryEpoch: vi.fn(),
+      };
+      vi.mocked(api.clearAllReadingHistory).mockRejectedValueOnce(new Error("db"));
+
+      await createTestStore(undefined, { readingState }).dispatch(clearAllHistory());
+
+      expect(readingState.syncHistoryEpoch).not.toHaveBeenCalled();
     });
 
     describe("Error Handling", () => {

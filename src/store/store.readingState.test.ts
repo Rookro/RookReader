@@ -7,7 +7,7 @@ import {
   setNovelLocation,
 } from "../features/BookReader/slice";
 import { deleteBooksFromCollection } from "../features/Bookshelf/slice";
-import { clearHistory } from "../features/History/slice";
+import { clearAllHistory, clearHistory } from "../features/History/slice";
 import { createMockBookWithState } from "../test/factories";
 import { createBasePreloadedState, deferred } from "../test/utils";
 import { createStore } from "./store";
@@ -22,6 +22,7 @@ const opened = (): Opened => ({
   hasPreviews: false,
   book: null,
   recordError: null,
+  historyEpoch: 0,
 });
 
 /** Book 1 open at `index`, with history recorded. */
@@ -58,7 +59,7 @@ describe("the store orders reading-position writes", () => {
     store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
     const loading = store.dispatch(loadBook("/b.zip"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, 0);
     expect(api.openBook).not.toHaveBeenCalled();
 
     write.resolve(null);
@@ -90,5 +91,52 @@ describe("the store orders reading-position writes", () => {
 
     expect(api.deleteBooks).toHaveBeenCalledWith([1]);
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
+  });
+
+  it("a cross-window history clear drops the pending position and advances the epoch for later turns", async () => {
+    const store = createStore(readingAt(0));
+
+    store.dispatch(setImageIndex(20));
+    store.syncReadingHistoryEpoch(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+
+    store.dispatch(setImageIndex(21));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 21, null, 1);
+  });
+
+  it("same-window clearAllHistory drops pending writes and stamps subsequent page turns with the returned epoch", async () => {
+    vi.mocked(api.clearAllReadingHistory).mockResolvedValueOnce(2);
+    const store = createStore(readingAt(0));
+
+    store.dispatch(setImageIndex(20));
+    await store.dispatch(clearAllHistory());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).not.toHaveBeenCalled();
+
+    store.dispatch(setImageIndex(22));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 22, null, 2);
+  });
+
+  it("reopening after a backend epoch bump adopts openBook's historyEpoch before the first page turn", async () => {
+    vi.mocked(api.openBook).mockResolvedValueOnce({
+      ...opened(),
+      entries: ["p0", "p1"],
+      book: createMockBookWithState({ id: 2 }),
+      historyEpoch: 5,
+    });
+    const store = createStore(readingAt(0));
+
+    store.dispatch(bookPathOpened({ path: "/books/b.zip", origin: null }));
+    await store.dispatch(loadBook("/books/b.zip"));
+    store.dispatch(setImageIndex(1));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(2, 1, null, 5);
   });
 });

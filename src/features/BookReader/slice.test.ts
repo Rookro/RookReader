@@ -43,6 +43,7 @@ const opened = (overrides: Partial<Opened> = {}): Opened => ({
   hasPreviews: false,
   book: null,
   recordError: null,
+  historyEpoch: 0,
   ...overrides,
 });
 
@@ -443,6 +444,7 @@ describe("ReaderReducer", () => {
             }),
           ),
           discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
         };
         const store = createTestStore(undefined, { readingState });
         vi.mocked(api.openBook).mockImplementationOnce(async () => {
@@ -459,6 +461,21 @@ describe("ReaderReducer", () => {
         flushed.resolve();
         await loading;
         expect(order).toEqual(["flushed", "open"]);
+      });
+
+      it("syncs the reading history epoch from openBook", async () => {
+        const readingState = {
+          flush: vi.fn(() => Promise.resolve()),
+          discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
+        };
+        const testStore = createTestStore(undefined, { readingState });
+        vi.mocked(api.openBook).mockResolvedValueOnce(opened({ historyEpoch: 4 }));
+
+        testStore.dispatch(bookPathOpened({ path: "/books/a.zip", origin: null }));
+        await testStore.dispatch(loadBook("/books/a.zip"));
+
+        expect(readingState.syncHistoryEpoch).toHaveBeenCalledWith(4);
       });
 
       // Verify that container is opened and state is updated on success

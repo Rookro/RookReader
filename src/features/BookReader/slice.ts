@@ -46,6 +46,7 @@ export const loadBook = createAppAsyncThunk(
       // The book reopens at whatever position was just recorded for it.
       await extra.readingState.flush();
       const [opened, dirPath] = await Promise.all([api.openBook(path), dirname(path)]);
+      extra.readingState.syncHistoryEpoch(opened.historyEpoch);
 
       const isEpubNovel = opened.isNovel;
 

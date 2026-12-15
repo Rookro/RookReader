@@ -176,11 +176,12 @@ export const commands = {
 	 *  * `app` - The Tauri AppHandle.
 	 *  * `state` - The managed container state.
 	 *  * `settings` - The current settings the history setting and default direction are read from.
+	 *  * `history_epoch` - The managed reading-history epoch state.
 	 * 
 	 *  # Returns
 	 * 
-	 *  The book's entries and its library record. When the book opens but cannot be recorded,
-	 *  `book` is `None` and `record_error` says why.
+	 *  The book's entries, its library record, and the current reading-history epoch. When the
+	 *  book opens but cannot be recorded, `book` is `None` and `record_error` says why.
 	 * 
 	 *  # Errors
 	 * 
@@ -219,19 +220,24 @@ export const commands = {
 	 */
 	clearReadingHistory: (bookId: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("clear_reading_history", { bookId })),
 	/**
-	 *  Clears the reading history for all books in the library.
+	 *  Clears the reading history for all books in the library and advances the history epoch.
 	 * 
 	 *  # Arguments
 	 * 
 	 *  * `repo` - The managed book repository state.
+	 *  * `history_epoch` - The managed reading-history epoch state.
 	 *  * `app` - The Tauri AppHandle.
+	 * 
+	 *  # Returns
+	 * 
+	 *  The new monotonic reading-history epoch after the clear.
 	 * 
 	 *  # Errors
 	 * 
 	 *  This function will return an `Err` if the underlying repository operation fails
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
-	clearAllReadingHistory: () => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("clear_all_reading_history")),
+	clearAllReadingHistory: () => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("clear_all_reading_history")),
 	/**
 	 *  Records the reader's correction to how a book pairs into spreads.
 	 * 
@@ -320,12 +326,19 @@ export const commands = {
 	/**
 	 *  Saves where the reader is in a book and announces it.
 	 * 
+	 *  Writes are dropped silently (returning `Ok(())` without emitting) if reading history
+	 *  recording is currently off or if `history_epoch` does not match the backend's current
+	 *  epoch (a stale write from before [`clear_all_reading_history`]).
+	 * 
 	 *  # Arguments
 	 * 
 	 *  * `book_id` - The book being read.
 	 *  * `page_index` - The page the reader is on.
 	 *  * `cfi` - The EPUB position, `None` for comics.
+	 *  * `history_epoch` - The reading-history epoch observed by the caller when the page turn occurred.
 	 *  * `repo` - The managed book repository state.
+	 *  * `settings` - The current settings, checked to guard against in-flight writes after history is disabled.
+	 *  * `epoch_state` - The managed reading-history epoch state.
 	 *  * `app` - The Tauri AppHandle.
 	 * 
 	 *  # Errors
@@ -333,7 +346,7 @@ export const commands = {
 	 *  This function will return an `Err` if the underlying repository operation fails
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
-	updateReadingProgress: (bookId: number, pageIndex: number, cfi: string | null) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("update_reading_progress", { bookId, pageIndex, cfi })),
+	updateReadingProgress: (bookId: number, pageIndex: number, cfi: string | null, historyEpoch: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("update_reading_progress", { bookId, pageIndex, cfi, historyEpoch })),
 	/**
 	 *  Retrieves all books, including their reading states.
 	 * 
@@ -724,6 +737,7 @@ export const events = {
 	collectionsChanged: makeEvent<CollectionsChanged, CollectionsChanged>("collections-changed"),
 	localeChanged: makeEvent<LocaleChanged, LocaleChanged>("locale-changed"),
 	readingHistoryChanged: makeEvent<ReadingHistoryChanged, ReadingHistoryChanged>("reading-history-changed"),
+	readingHistoryCleared: makeEvent<ReadingHistoryCleared, ReadingHistoryCleared>("reading-history-cleared"),
 	readingProgressChanged: makeEvent<ReadingProgressChanged_Serialize, ReadingProgressChanged_Deserialize>("reading-progress-changed"),
 	seriesChanged: makeEvent<SeriesChanged, SeriesChanged>("series-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
@@ -1461,6 +1475,8 @@ export type OpenedBook_Deserialize = {
 	book?: BookWithState_Deserialize | null,
 	/**  Why the book could not be recorded, when it could not. */
 	recordError?: CommandError_Deserialize | null,
+	/**  The backend's monotonic reading-history epoch when the book was opened. */
+	historyEpoch: number,
 };
 
 /**  What `open_book` returns: the open book's pages and its library record. */
@@ -1477,6 +1493,8 @@ export type OpenedBook_Serialize = {
 	book: BookWithState_Serialize | null,
 	/**  Why the book could not be recorded, when it could not. */
 	recordError: CommandError_Serialize | null,
+	/**  The backend's monotonic reading-history epoch when the book was opened. */
+	historyEpoch: number,
 };
 
 /**  A page to preload and the box it is drawn into. */
@@ -1567,6 +1585,15 @@ export type ReaderSettings_Serialize = {
 
 /**  The recently-read list changed: a book was deleted, or history was cleared. */
 export type ReadingHistoryChanged = null;
+
+/**
+ *  All reading history was cleared. Carries the new history epoch so every window
+ *  advances its epoch and discards pending progress writes from before the clear.
+ */
+export type ReadingHistoryCleared = {
+	/**  The monotonic epoch after the clear. */
+	epoch: number,
+};
 
 /**
  *  A page turn. Carries the updated `ReadingState` so the frontend patches the book in
