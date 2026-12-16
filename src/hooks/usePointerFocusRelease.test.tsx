@@ -53,6 +53,32 @@ describe("usePointerFocusRelease", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it.each([
+    ["primary", 0],
+    ["right", 2],
+  ])("keeps the focused field that a %s press lands on, so its selection stays", (_, button) => {
+    setup();
+    const input = screen.getByRole("textbox", { name: "Search" });
+    act(() => input.focus());
+
+    fireEvent.pointerDown(input, { button });
+    fireEvent.pointerUp(window, { button });
+
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("releases the focused field when a press inside the panel lands elsewhere", () => {
+    setup();
+    const input = screen.getByRole("textbox", { name: "Search" });
+    act(() => input.focus());
+
+    // A scrollbar press moves no focus.
+    fireEvent.pointerDown(screen.getByRole("listbox"));
+    fireEvent.pointerUp(window);
+
+    expect(document.activeElement).not.toBe(input);
+  });
+
   it("releases the panel that a press on its title focused while its list had focus", () => {
     const { panel } = setup();
 

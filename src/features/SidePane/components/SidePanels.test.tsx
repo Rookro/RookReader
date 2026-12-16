@@ -1,9 +1,25 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import Tooltip from "../../../components/ui/Tooltip";
+import { useTooltipShown, useViewShown, ViewShownContext } from "../../../hooks/useViewShown";
 import { renderWithProviders } from "../../../test/utils";
 import SidePanels from "./SidePanels";
 
+function VisibilityProbe() {
+  return (
+    <>
+      <Tooltip title="Panel tip">
+        <button type="button">Action</button>
+      </Tooltip>
+      <div data-testid="view-shown">{String(useViewShown())}</div>
+      <div data-testid="tooltip-shown">{String(useTooltipShown())}</div>
+    </>
+  );
+}
+
 describe("SidePanels", () => {
+  const user = userEvent.setup();
   const mockTabs = [
     { label: "Tab 1", icon: <span />, panel: <div data-testid="panel-1">Panel 1 Content</div> },
     { label: "Tab 2", icon: <span />, panel: <div data-testid="panel-2">Panel 2 Content</div> },
@@ -30,5 +46,35 @@ describe("SidePanels", () => {
 
     rerender(<SidePanels tabs={mockTabs} index={0} isHidden={false} />);
     expect(panels).not.toHaveAttribute("inert");
+  });
+
+  it("hides tooltips when the side pane hides without marking the view hidden for layout hooks", async () => {
+    const probeTabs = [{ label: "Tab 1", icon: <span />, panel: <VisibilityProbe /> }];
+    const { rerender } = renderWithProviders(
+      <ViewShownContext value={true}>
+        <SidePanels tabs={probeTabs} index={0} isHidden={false} />
+      </ViewShownContext>,
+    );
+
+    await user.hover(screen.getByRole("button", { name: "Panel tip" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Panel tip");
+    expect(screen.getByTestId("view-shown")).toHaveTextContent("true");
+    expect(screen.getByTestId("tooltip-shown")).toHaveTextContent("true");
+
+    rerender(
+      <ViewShownContext value={true}>
+        <SidePanels tabs={probeTabs} index={0} isHidden={true} />
+      </ViewShownContext>,
+    );
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    expect(screen.getByTestId("tooltip-shown")).toHaveTextContent("false");
+    expect(screen.getByTestId("view-shown")).toHaveTextContent("true");
+
+    rerender(
+      <ViewShownContext value={false}>
+        <SidePanels tabs={probeTabs} index={0} isHidden={false} />
+      </ViewShownContext>,
+    );
+    expect(screen.getByTestId("tooltip-shown")).toHaveTextContent("false");
   });
 });

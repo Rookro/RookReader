@@ -3,14 +3,17 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { useKeyboardFocus } from "./useKeyboardFocus";
 
 // jsdom has no :focus-visible; the element claims it while `visible.current` is true.
-const appendFocusable = (focusVisible: boolean, tagName: "button" | "div" = "button") => {
+const appendFocusable = <T extends "button" | "div" | "input" | "a" = "button">(
+  focusVisible: boolean,
+  tagName: T = "button" as T,
+) => {
   const el = document.createElement(tagName);
   el.tabIndex = 0;
   document.body.appendChild(el);
   onTestFinished(() => el.remove());
   const visible = { current: focusVisible };
   const native = el.matches.bind(el);
-  vi.spyOn(el, "matches").mockImplementation((selector) =>
+  vi.spyOn(el as HTMLElement, "matches").mockImplementation((selector) =>
     selector === ":focus-visible" ? visible.current : native(selector),
   );
   return { el, visible };
@@ -88,17 +91,45 @@ describe("useKeyboardFocus", () => {
     expect(document.activeElement).not.toBe(el);
   });
 
-  it("keeps the focus for another button, a press elsewhere, or a mouse-focused button", () => {
-    renderHook(() => useKeyboardFocus(true));
+  it("blurs a keyboard-focused button on a middle-click, right-click, or press elsewhere", () => {
+    const { result } = renderHook(() => useKeyboardFocus(true));
     const keyboard = appendFocusable(true);
+
+    keyboard.el.focus();
+    pointerDown(keyboard.el, 1);
+    expect(document.activeElement).not.toBe(keyboard.el);
+    expect(result.current(keyboard.el)).toBe(false);
+
     keyboard.el.focus();
     pointerDown(keyboard.el, 2);
-    expect(document.activeElement).toBe(keyboard.el);
+    expect(document.activeElement).not.toBe(keyboard.el);
+    expect(result.current(keyboard.el)).toBe(false);
 
-    keyboard.el.blur();
     keyboard.el.focus();
     pointerDown(document.body);
-    expect(document.activeElement).toBe(keyboard.el);
+    expect(document.activeElement).not.toBe(keyboard.el);
+    expect(result.current(keyboard.el)).toBe(false);
+  });
+
+  it("blurs a keyboard-focused combobox or link on pointerdown, while keeping focus on text inputs and mouse-focused buttons", () => {
+    renderHook(() => useKeyboardFocus(true));
+
+    const combobox = appendFocusable(true, "div");
+    combobox.el.setAttribute("role", "combobox");
+    combobox.el.focus();
+    pointerDown(document.body);
+    expect(document.activeElement).not.toBe(combobox.el);
+
+    const link = appendFocusable(true, "a");
+    link.el.href = "https://example.com";
+    link.el.focus();
+    pointerDown(document.body);
+    expect(document.activeElement).not.toBe(link.el);
+
+    const textInput = appendFocusable(true, "input");
+    textInput.el.focus();
+    pointerDown(textInput.el, 2);
+    expect(document.activeElement).toBe(textInput.el);
 
     const mouse = appendFocusable(false);
     mouse.el.focus();

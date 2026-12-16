@@ -307,6 +307,29 @@ describe("dispatchBookshelfKey", () => {
     expect(dispatchBookshelfKey(keyAt(target, " "), clicked)).toBe(true);
     expect(clicked.run.goToReadingBook).toHaveBeenCalledOnce();
   });
+
+  it("leaves Space and Enter to a keyboard-focused combobox, and Enter only to a link", () => {
+    const bindings = tableOf({
+      bookshelf: { goToReadingBook: ["Space"] },
+      global: { openSettings: ["Enter"] },
+    });
+
+    const combobox = append(document.createElement("div"));
+    combobox.setAttribute("role", "combobox");
+    const focusedCombobox = context({ bindings, isKeyboardFocused: (t) => t === combobox });
+    expect(dispatchBookshelfKey(keyAt(combobox, " "), focusedCombobox)).toBe(false);
+    expect(dispatchBookshelfKey(keyAt(combobox, "Enter"), focusedCombobox)).toBe(false);
+    expect(focusedCombobox.run.goToReadingBook).not.toHaveBeenCalled();
+    expect(focusedCombobox.run.openSettings).not.toHaveBeenCalled();
+
+    const link = append(document.createElement("a"));
+    link.href = "https://example.com";
+    const focusedLink = context({ bindings, isKeyboardFocused: (t) => t === link });
+    expect(dispatchBookshelfKey(keyAt(link, "Enter"), focusedLink)).toBe(false);
+    expect(focusedLink.run.openSettings).not.toHaveBeenCalled();
+    expect(dispatchBookshelfKey(keyAt(link, " "), focusedLink)).toBe(true);
+    expect(focusedLink.run.goToReadingBook).toHaveBeenCalledOnce();
+  });
 });
 
 describe("dispatchBookshelfButton", () => {

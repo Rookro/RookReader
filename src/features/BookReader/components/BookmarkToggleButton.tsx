@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useAppSelector } from "../../../store/store";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
-import { selectCurrentBookmark, selectIsBookmarkListReady } from "../bookmarkSlice";
+import { selectCanToggleBookmark, selectCurrentBookmark } from "../bookmarkSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 
 /**
@@ -16,7 +16,7 @@ import { useToggleBookmark } from "../hooks/useToggleBookmark";
  */
 export default function BookmarkToggleButton() {
   const { t } = useTranslation();
-  const isReady = useAppSelector(selectIsBookmarkListReady);
+  const canToggle = useAppSelector(selectCanToggleBookmark);
   const isBookmarked = useAppSelector((state) => selectCurrentBookmark(state) !== undefined);
   const toggleBookmark = useToggleBookmark();
   const hint = useShortcutHint({ scope: "reader", command: "toggleBookmark" });
@@ -31,9 +31,9 @@ export default function BookmarkToggleButton() {
       <span>
         <IconButton
           onClick={toggleBookmark}
-          disabled={!isReady}
+          disabled={!canToggle}
           aria-label="toggle-bookmark"
-          aria-keyshortcuts={isReady ? hint.aria : undefined}
+          aria-keyshortcuts={canToggle ? hint.aria : undefined}
         >
           {isBookmarked ? <Bookmark /> : <BookmarkBorder />}
         </IconButton>

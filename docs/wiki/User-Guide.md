@@ -50,8 +50,8 @@ The reader is made up of four areas:
   - **Back / Forward** — return to the books you opened before, in the order you opened them (this is separate from the folder history of the File Navigator).
   - **Path box** — shows the path of the current book; type or paste a path to open that book directly (right-click for cut/copy/paste).
   - **Add / Remove bookmark** — bookmark the current position (see *Bookmarks* below).
-  - **Toggle two-page spread** — switch between single-page and two-page view.
-  - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view.
+  - **Toggle two-page spread** — switch between single-page and two-page view. Disabled for EPUB novels.
+  - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view and for EPUB novels.
   - **Direction toggle** — switch the current book between **Right-to-Left** (for Japanese comics) and **Left-to-Right**. The choice is remembered **for that book**. Disabled for EPUB novels, which follow their own writing direction (see *Novels (EPUB)* below).
   - **Settings** — open the settings window.
 - **Side panels** (left): switch between them with the side tabs (from top to bottom). Click a tab to open its panel. Clicking the **active tab** again collapses the panel, and clicking once more reopens it — useful for maximizing the reading area. The panels can also be used from the keyboard (see *Keyboard Shortcuts & Controls*).
@@ -92,11 +92,11 @@ The keys and the mouse side buttons work in the reader view, for comics and EPUB
 - The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
-- Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
+- Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
 - Letter keys work with Caps Lock on. `Ctrl`, `Alt` and `Meta` must be held exactly as a shortcut names them. When `Shift` is the only modifier held, it is ignored for a key that has no `Shift` shortcut of its own, so `Shift+Left Arrow` still turns the page, while `Shift+Space` and `Shift+S` run their own shortcuts. In the settings window, `Shift` must match too.
 - The loupe's toggle key is an ordinary shortcut: it toggles the loupe while a comic is open (a mouse button or a click only over the reading area). In a novel, or for a mouse button anywhere else, it does nothing, and the key keeps no second meaning.
 - The keys go back to the reader when you leave the side panel with `F6` / `Shift+F6` or `Esc`, click a row, a tab or a button in it, or close a row's menu opened with a right-click: `Space` then turns the page rather than pressing the row.
-- On a button you reached with the keyboard (for example with `Tab` to the toolbar), `Space` and `Enter` press the button instead of running a shortcut bound to them. After you click a button, they run the shortcuts again. This holds in the reader, the side panel and the bookshelf. In the settings window, a bare `Space` or `Enter` always goes to a focused button or tab however it got the focus, and a bare `Space` always goes to a switch.
+- On a button or dropdown you reached with the keyboard (for example with `Tab` to the toolbar), `Space` and `Enter` activate the control instead of running a shortcut bound to them; on a link reached with the keyboard, `Enter` follows it. Clicking anywhere clears that keyboard-control mode so the shortcuts run again. This holds in the reader, the side panel and the bookshelf. In the settings window, a bare `Space` or `Enter` always goes to a focused button, tab or dropdown, a bare `Enter` always goes to a link, and a bare `Space` always goes to a switch, however it got the focus.
 
 > [!NOTE]
 > The behavior of the `Left Arrow` and `Right Arrow` keys adapts automatically based on the reading direction (Right-to-Left vs. Left-to-Right) selected via the toggle button in the top app bar or the `D` key. For Japanese vertical reading (Right-to-Left), the Left Arrow goes to the Next Page, and the Right Arrow goes to the Previous Page.
@@ -109,7 +109,7 @@ In the side panel:
 
 - `Up Arrow` / `Down Arrow`, `Home` / `End` and `Page Up` / `Page Down` move through the panel's list. `Enter` does what a click on the entry does (open the book, or go to the page or bookmark) and returns to the reader.
 - In the File Navigator, `Right Arrow` enters a folder or a zip/cbz/rar/cbr archive, like a double-click, and `Left Arrow` goes up to the parent folder.
-- In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader.
+- In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader. Leaving the File Navigator's path box with `F6` / `Shift+F6`, `Shift+Esc` or `Ctrl+Tab` also discards an unsubmitted edit.
 - In History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list, except after **Open** or **Jump**, which return to the reader; a click on the menu or outside it also returns to the reader. The **Rename** dialog, used from the keyboard, also brings you back to the bookmark.
 - In the File Navigator, Pages and History, the highlighted entry shows the same tooltip as when you point at it.
 - The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page. `L` still switches to the bookshelf (except while you type in a search or path box), and `Ctrl+,` still opens the settings window.
@@ -130,7 +130,7 @@ RookReader can display two pages side by side, like an open book. Turn the view 
 Which pages share a screen is worked out from where each page falls in the printed book, so the pairing is the same whether you reach a page by turning, by dragging the slider, from the Pages list, or from a bookmark. Books that contain a double-page illustration work out on their own whether the archive starts with the cover.
 
 - **Show the initial page in single-page view** (**Settings → Reader**, on by default) shows the cover on its own rather than paired.
-- For books that offer no clue about their pairing, press **Shift the spread pairing** in the top app bar to shift the pairing by one page; press it again to reset. The shift is remembered the next time you open that book.
+- For books that offer no clue about their pairing, press **Shift the spread pairing** in the top app bar to shift the pairing by one page; press it again to reset. Pressed again right away, it returns you to the spread you were on. The shift is remembered the next time you open that book.
 
 ### Magnifier (Loupe)
 
@@ -239,6 +239,7 @@ When **reading history** is enabled (Settings → Reader), RookReader remembers 
 RookReader opens EPUB files in a dedicated text reader. You can adjust the **font family** and **font size** for novels in **Settings → Reader**.
 
 - **Page direction** is taken from the book itself: the page progression direction it declares, or — when it declares none — the writing mode of its body text (vertically written books turn right-to-left, horizontally written ones left-to-right). The direction toggle in the top app bar is disabled for novels and only shows the detected direction; the page slider follows it too.
+- **Two-page spread** controls in the top app bar (**Toggle two-page spread** and **Shift the spread pairing**) are disabled for novels, which handle their own pagination.
 - **Bookmarks** and **reading history** return you to the exact position in the text.
 - If the file has been moved, deleted or cannot be read, the reader says so instead of showing an empty page.
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.

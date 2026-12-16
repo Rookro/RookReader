@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-16
+
+### Fixed
+
+* Fixed pages in two-page view looking blurry when the window leaves space above and below them. (#479, #482)
+* Fixed text selected in a side-pane search or path box being cleared when you dragged over it again or right-clicked it, which left nothing to copy. (#480)
+* Fixed turning the spread shift off right after turning it on moving back a spread each time instead of returning to the spread you were on. (#481)
+* Fixed several EPUB novel reader issues. (#483)
+  * Bookmarking the first page of a newly opened EPUB now saves the exact position so it can be toggled off and jumped back to; the bookmark button stays disabled while a novel's position is not yet loaded.
+  * The bundled default font (Noto Serif JP) now loads inside EPUB pages, and font family names containing quotes or backslashes are applied safely.
+  * The **Toggle two-page spread** and **Shift the spread pairing** toolbar buttons are now disabled while reading an EPUB novel.
+  * Closing or switching away from an EPUB while it is still opening now cleans up the viewer cleanly without teardown errors.
+* Fixed several keyboard, focus, path box, page slider, and drag-and-drop issues. (#484)
+  * Context menus opened with the `Menu` key or `Shift+F10` on Linux (WebKitGTK) no longer close immediately, and keyboard focus rings appear reliably after clicking inside an EPUB novel.
+  * Hiding the side pane (`P`) now dismisses open tooltips immediately without losing your list scroll position, and pressing `Esc` during IME composition in the bookmark rename dialog cancels only the composition instead of closing the dialog.
+  * Clicking anywhere clears the keyboard focus highlight on toolbar controls in sync with shortcuts resuming; bare `Space` / `Enter` on dropdowns and bare `Enter` on links now activate the control instead of running bound shortcuts.
+  * Adjusting the page slider with arrow keys now keeps focus on the slider and steps cleanly through two-page spreads, while releasing a mouse drag still returns arrow keys to page turning.
+  * Unsubmitted edits in the File Navigator and top app bar path boxes now revert when leaving via keyboard shortcuts (`F6`, `Shift+F6`, `Shift+Esc`, `Ctrl+Tab`), whitespace-only path submissions are ignored, and `Esc` now reverts or leaves the top app bar path box.
+  * Dragging and dropping files while a dialog or menu is open no longer triggers the drop overlay or opens books behind it, and leaving the File Navigator mid-folder-move no longer pulls focus back.
+* Fixed several state issues when opening books or moving through book history. (#485)
+  * A book that failed to open can now be retried directly from the File Navigator, History, Bookshelf, or drag-and-drop without duplicating its history entry, and a slow earlier open of the same book no longer overwrites a newer one.
+  * Opening another book while a slow book is still loading no longer rewinds the File Navigator back to the older book's folder when the earlier load finishes.
+  * Opening another book or going back/forward in book history while an adjacent-book open is still loading now restores that book's saved page instead of jumping to the first or last page.
+* Fixed deleting the currently open book from the bookshelf leaving its stale bookmarks, "Go to reading book" button, and failed progress/bookmark writes behind; you can keep reading the open file without saving progress or bookmarks, and reopen it to register it again. (#486)
+* Fixed clearing all reading history or turning off reading-history recording from the Settings window allowing a recent page turn in the main window to reappear in History moments later. (#487)
+* Fixed page loading and rendering cache consistency issues. (#488)
+  * The loading indicator now stays visible while full-resolution pages are still loading even if thumbnail previews fail or return empty.
+  * Changing image rendering settings (such as resampling method, maximum image height, or PDF render resolution) no longer leaves stale cached or preloaded pages from the previous setting behind.
+* Fixed inconsistent wording in the Japanese interface, such as bookmarks being called both "しおり" and "ブックマーク". (#489)
+
+### Security
+
+* Updated the dependencies to versions with security fixes, including the bundled SQLite database engine, and updated the PDFium engine that renders PDF pages. (#490)
+
 ## [2.8.0] - 2026-12-11
 
 ### Added
@@ -783,7 +817,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Add an automatic two-page spread display feature (#4)
 * Add a page navigation feature using the mouse wheel up/down (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.0...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.1...HEAD
+[2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rookro/RookReader/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rookro/RookReader/compare/v2.6.1...v2.7.0

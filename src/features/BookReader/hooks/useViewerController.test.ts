@@ -1,8 +1,8 @@
-import { warn } from "@tauri-apps/plugin-log";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookWithState } from "../../../test/factories";
+import { deferred } from "../../../test/utils";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import type { Image } from "../../../types/Image";
 import * as perfLog from "../../../utils/perf";
@@ -37,6 +37,13 @@ vi.mock("../utils/ImageUtils", () => ({
   fetchImageBlob: vi.fn(),
   fetchImagePreviewBlob: vi.fn(),
   createImageCacheItem: vi.fn(),
+  // Mirrors the real one; the sides are compared here because this factory imports nothing.
+  isLoadedFor: vi.fn(
+    (item: ImageUtils.ImageCacheItem | undefined, box: { width: number; height: number }) =>
+      item?.fullUrl !== undefined &&
+      item.box?.width === box.width &&
+      item.box?.height === box.height,
+  ),
   buildSinglePageLayout: vi.fn((firstImage, firstEntry) => ({
     firstImage,
     firstEntry,
@@ -111,6 +118,8 @@ vi.mock("../utils/pageLoading", async (importActual) => ({
   ...(await importActual<typeof import("../utils/pageLoading")>()),
   pagesAhead: vi.fn(() => []),
 }));
+const { buildUnitChain: realBuildUnitChain } =
+  await vi.importActual<typeof ImageUtils>("../utils/ImageUtils");
 const { pagesAhead: realPagesAhead } =
   await vi.importActual<typeof import("../utils/pageLoading")>("../utils/pageLoading");
 
@@ -299,7 +308,12 @@ describe("useViewerController", () => {
       await new Promise(process.nextTick);
     });
 
-    expect(mockedFetchImageBlob).toHaveBeenCalledWith("path2", "p1.jpg", expect.any(Number));
+    expect(mockedFetchImageBlob).toHaveBeenCalledWith(
+      "path2",
+      "p1.jpg",
+      VIEWPORT,
+      expect.any(Number),
+    );
     expect(result.current.displayedLayout).toBeNull();
   });
 
@@ -483,6 +497,7 @@ describe("useViewerController", () => {
         width: 100,
         height: 100,
         fullUrl: "url1",
+        box: VIEWPORT,
       } as ImageUtils.ImageCacheItem,
     };
     mockedFetchImageBlob.mockResolvedValue({} as Image);
@@ -514,7 +529,6 @@ describe("useViewerController", () => {
     });
 
     expect(result.current.displayedLayout).toEqual(mockLayout);
-    expect(result.current.reportedSize).toEqual(VIEWPORT);
   });
 
   // Verify that a spread on screen is published to the store for the page list
@@ -1025,7 +1039,7 @@ describe("useViewerController", () => {
     it("should go back 1 page when the page before is a single unit", async () => {
       mockedFetchImageBlob.mockResolvedValue({} as Image);
       // Chain around index 2: {0} {1} {2} - page 1 is single, so index 2 follows it directly.
-      mockUnitsByIndex({ 0: 1, 1: 1 });
+      mockUnitsByIndex({ 0: 1, 1: 1, 2: 1 });
 
       const { result } = renderHook(() =>
         useViewerController({
@@ -1068,7 +1082,10 @@ describe("useViewerController", () => {
         }),
       );
 
-      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      // The snap moves a mid-spread index to its spread; this dispatch never moves it, so
+      // the viewer waits there, loading nothing for the page inside the unit.
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1)));
+      mockDispatch.mockClear();
       result.current.moveBack();
       expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1));
     });
@@ -1079,12 +1096,8 @@ describe("useViewerController", () => {
       mockedFetchImageBlob.mockImplementation((_path, entry) =>
         Promise.resolve(entry === "p1.jpg" ? ({} as Image) : undefined),
       );
-      mockedCreateImageCacheItem.mockReturnValue({
-        fullUrl: "url1",
-        url: "url1",
-        width: 100,
-        height: 200,
-      } as ImageUtils.ImageCacheItem);
+      // A new item per load: shown alone, the page is fetched again at the whole area.
+      urlPerLoad();
       // A spread is the current unit, but its second page never reaches the cache.
       mockedBuildUnitChain.mockImplementation(spreadPairs);
 
@@ -1107,12 +1120,11 @@ describe("useViewerController", () => {
       expect(result.current.displayedLayout).not.toBeNull();
       expect(result.current.displayedLayout?.isSpread).toBe(false);
       expect(result.current.displayedLayout?.nextIndexIncrement).toBe(1);
-      expect(result.current.displayedLayout?.firstImage).toEqual({
-        fullUrl: "url1",
-        url: "url1",
-        width: 100,
-        height: 200,
-      });
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.firstImage).toEqual(
+          expect.objectContaining({ fullUrl: "blob:1", box: VIEWPORT }),
+        ),
+      );
     });
 
     // The failure belongs to one page of the pair, so the other keeps its place beside it
@@ -1148,6 +1160,7 @@ describe("useViewerController", () => {
       expect(result.current.displayedLayout?.firstImage).toEqual({
         fullUrl: "url1",
         url: "url1",
+        box: { width: VIEWPORT.width / 2, height: VIEWPORT.height },
       });
     });
 
@@ -1399,7 +1412,12 @@ describe("useViewerController", () => {
       const { result } = renderMoves(0, { settings: twoPagedSettings });
       await waitFor(() => expect(mockedBuildUnitChain).toHaveBeenCalled());
       await waitFor(() =>
-        expect(mockedFetchImageBlob).toHaveBeenCalledWith("path", "p1.jpg", expect.anything()),
+        expect(mockedFetchImageBlob).toHaveBeenCalledWith(
+          "path",
+          "p1.jpg",
+          expect.anything(),
+          expect.anything(),
+        ),
       );
       await act(async () => {
         await new Promise((r) => setTimeout(r, 0));
@@ -1805,6 +1823,8 @@ describe("useViewerController", () => {
     it("loads each page of a spread once while the book is being measured", async () => {
       vi.useFakeTimers();
       try {
+        // The assumed pairing sizes the loads, so it has to pair the spread.
+        pairBySetting();
         vi.mocked(api.getImageDimensions).mockReturnValue(new Promise(() => {}));
         let releaseSecond: () => void = () => {};
         const second = new Promise<Image>((resolve) => {
@@ -2052,8 +2072,14 @@ describe("useViewerController", () => {
         expect(result.current.isImageLoading).toBe(true);
         expectNoPageMove();
 
+        // The cap passes: the assumed pairing moves index 1 to its spread, which is shown.
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(0));
+        rerender({ containerPath: "b", index: 0 });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
         });
         expect(result.current.displayedLayout).not.toBeNull();
       } finally {
@@ -2182,6 +2208,8 @@ describe("useViewerController", () => {
           height: 100,
         } as ImageUtils.ImageCacheItem);
         vi.mocked(api.getImageDimensions).mockReturnValue(new Promise(() => {}));
+        // The assumed pairing sizes the loads, so it has to pair the first two pages.
+        pairBySetting();
 
         renderHook(() =>
           useViewerController({
@@ -2740,6 +2768,7 @@ describe("useViewerController", () => {
         expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledWith(
           "path",
           "p3.jpg",
+          VIEWPORT,
           expect.any(Number),
         ),
       );
@@ -2794,6 +2823,9 @@ describe("useViewerController", () => {
       };
       mockedFetchImageBlob.mockReturnValue(new Promise(() => {}));
       vi.mocked(ImageUtils.fetchImagePreviewBlob).mockReturnValue(new Promise(() => {}));
+      // Measured, so the run is not restarted by a measurement landing mid-load.
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const book = createMockBookWithState({ landscapeBits: "000" });
 
       const { rerender } = renderHook(
         ({ index }: { index: number }) =>
@@ -2806,6 +2838,7 @@ describe("useViewerController", () => {
             settings: spreadWithPreview,
             dispatch: mockDispatch,
             hasPreviews: true,
+            book,
           }),
         { initialProps: { index: 0 } },
       );
@@ -2816,8 +2849,8 @@ describe("useViewerController", () => {
       });
 
       const firstRunGenerations = [
-        ...mockedFetchImageBlob.mock.calls.map((call) => call[2]),
-        ...vi.mocked(ImageUtils.fetchImagePreviewBlob).mock.calls.map((call) => call[2]),
+        ...mockedFetchImageBlob.mock.calls.map((call) => call[3]),
+        ...vi.mocked(ImageUtils.fetchImagePreviewBlob).mock.calls.map((call) => call[3]),
       ];
       expect(typeof firstRunGenerations[0]).toBe("number");
       expect(new Set(firstRunGenerations).size).toBe(1);
@@ -2825,7 +2858,7 @@ describe("useViewerController", () => {
       rerender({ index: 2 });
       await waitFor(() => expect(mockedFetchImageBlob).toHaveBeenCalledTimes(3));
 
-      expect(mockedFetchImageBlob.mock.calls[2][2]).toBeGreaterThan(firstRunGenerations[0]);
+      expect(mockedFetchImageBlob.mock.calls[2][3]).toBeGreaterThan(firstRunGenerations[0]);
     });
   });
 
@@ -2837,6 +2870,12 @@ describe("useViewerController", () => {
       mockedFetchImageBlob.mockResolvedValue({} as Image);
       urlPerLoad();
     });
+
+    /** A page preloaded at the whole area, as every page of a single-page view is. */
+    const page = (entryName: string) => ({ entryName, ...VIEWPORT });
+    /** The `ahead` and `behind` lists for a single page at `index` of `mockEntries`. */
+    const windowAt = (index: number) =>
+      [mockEntries.slice(index + 1).map(page), mockEntries.slice(0, index).map(page)] as const;
 
     /** Lets React commit and resolved fetches settle, without moving the fake clock. */
     const settle = async () => {
@@ -2901,29 +2940,38 @@ describe("useViewerController", () => {
         { initialProps: { containerPath: "a", entries: mockEntries } },
       );
 
-    it("names one page in single-page view", async () => {
-      renderAt(mockSettings, 0);
-
-      await waitFor(() => expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1));
-    });
-
-    it("names both pages in spread view", async () => {
-      renderAt({ ...mockSettings, isTwoPagedView: true }, 0);
-
-      await waitFor(() => expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 2));
-    });
-
-    // The last page has nothing beside it, so the viewer loads one page there whatever the
-    // setting says — and preload must not be told to skip a page that follows the book.
-    it("names one page on the last page of a spread book", async () => {
-      renderAt({ ...mockSettings, isTwoPagedView: true }, mockEntries.length - 1);
+    it("preloads the pages around the one shown, each at the whole area", async () => {
+      renderAt(mockSettings, 1);
 
       await waitFor(() =>
-        expect(api.requestPreloadAround).toHaveBeenCalledWith(
+        expect(api.requestPreload).toHaveBeenCalledWith("path", [page("p3.jpg")], [page("p1.jpg")]),
+      );
+    });
+
+    // The viewer fetches its own spread at foreground priority; preloading it too would
+    // only let a background job reach it first.
+    it("leaves out both pages of the spread on screen", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      renderAt({ ...mockSettings, isTwoPagedView: true }, 0);
+
+      await waitFor(() =>
+        expect(api.requestPreload).toHaveBeenCalledWith("path", [page("p3.jpg")], []),
+      );
+    });
+
+    it("preloads a spread's pages at half the width", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      renderAt({ ...mockSettings, isTwoPagedView: true }, mockEntries.length - 1);
+
+      const half = { width: VIEWPORT.width / 2, height: VIEWPORT.height };
+      await waitFor(() =>
+        expect(api.requestPreload).toHaveBeenCalledWith(
           "path",
-          mockEntries.length - 1,
-          10,
-          1,
+          [],
+          [
+            { entryName: "p1.jpg", ...half },
+            { entryName: "p2.jpg", ...half },
+          ],
         ),
       );
     });
@@ -2942,7 +2990,7 @@ describe("useViewerController", () => {
         await settle();
         await tick(1000);
 
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
       }
@@ -2957,15 +3005,15 @@ describe("useViewerController", () => {
         const { result } = renderTurning();
         await settle();
         await tick(1000);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
 
         page.deliver();
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledWith("path", ...windowAt(0));
       } finally {
         vi.useRealTimers();
       }
@@ -2982,7 +3030,7 @@ describe("useViewerController", () => {
         expect(result.current.displayedLayout?.firstError).toBe(ErrorCode.image);
         await tick(0);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledWith("path", ...windowAt(0));
       } finally {
         vi.useRealTimers();
       }
@@ -2996,22 +3044,22 @@ describe("useViewerController", () => {
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
-        vi.mocked(api.requestPreloadAround).mockClear();
+        expect(api.requestPreload).toHaveBeenCalledWith("a", ...windowAt(0));
+        vi.mocked(api.requestPreload).mockClear();
 
         const page = heldFetch();
         mockedFetchImageBlob.mockReturnValue(page.promise);
         rerender({ containerPath: "b", entries: mockEntries });
         await settle();
         await tick(1000);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
 
         page.deliver();
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("b", 0, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledWith("b", ...windowAt(0));
       } finally {
         vi.useRealTimers();
       }
@@ -3025,8 +3073,8 @@ describe("useViewerController", () => {
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
-        vi.mocked(api.requestPreloadAround).mockClear();
+        expect(api.requestPreload).toHaveBeenCalledWith("a", ...windowAt(0));
+        vi.mocked(api.requestPreload).mockClear();
 
         // "b" failed to open: the reader emptied and went back to "a".
         rerender({ containerPath: "b", entries: [] });
@@ -3037,15 +3085,15 @@ describe("useViewerController", () => {
         rerender({ containerPath: "a", entries: mockEntries });
         await settle();
         await tick(1000);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
 
         page.deliver();
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("a", 0, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledWith("a", ...windowAt(0));
       } finally {
         vi.useRealTimers();
       }
@@ -3059,14 +3107,14 @@ describe("useViewerController", () => {
         const { result, rerender } = renderTurning();
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
 
         rerender({ index: 1 });
         await settle();
         await tick(0);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 1, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledWith("path", ...windowAt(1));
       } finally {
         vi.useRealTimers();
       }
@@ -3080,8 +3128,8 @@ describe("useViewerController", () => {
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 0, 10, 1);
-        vi.mocked(api.requestPreloadAround).mockClear();
+        expect(api.requestPreload).toHaveBeenCalledWith("path", ...windowAt(0));
+        vi.mocked(api.requestPreload).mockClear();
 
         rerender({ index: 1 });
         await settle();
@@ -3089,11 +3137,11 @@ describe("useViewerController", () => {
         await settle();
 
         await tick(99);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
 
         await tick(1);
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
-        expect(api.requestPreloadAround).toHaveBeenCalledWith("path", 2, 10, 1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledWith("path", ...windowAt(2));
       } finally {
         vi.useRealTimers();
       }
@@ -3107,236 +3155,373 @@ describe("useViewerController", () => {
         await settle();
         expect(result.current.displayedLayout).not.toBeNull();
         await tick(0);
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
 
         rerender({ index: 1 });
         await settle();
         unmount();
         await tick(200);
 
-        expect(api.requestPreloadAround).toHaveBeenCalledTimes(1);
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();
       }
     });
   });
 
-  describe("the reader's viewport", () => {
+  describe("slot boxes", () => {
+    const whole = { width: VIEWPORT.width, height: VIEWPORT.height };
+    const half = { width: VIEWPORT.width / 2, height: VIEWPORT.height };
+    const twoPaged: ImageUtils.ViewerSettings = { ...mockSettings, isTwoPagedView: true };
+    const measured = () => createMockBookWithState({ landscapeBits: "000" });
+
     beforeEach(() => {
       mockedFetchImageBlob.mockResolvedValue({} as Image);
       urlPerLoad();
     });
 
-    const renderAtSize = (displaySize: DisplaySize) =>
+    /** The boxes the full pages were asked for at, by entry, in call order. */
+    const fetchedAt = (entry: string) =>
+      mockedFetchImageBlob.mock.calls.filter((call) => call[1] === entry).map((call) => call[2]);
+
+    const renderWith = (props: {
+      size?: DisplaySize;
+      index?: number;
+      settings?: ImageUtils.ViewerSettings;
+      shifted?: boolean;
+      path?: string;
+      book?: ReturnType<typeof createMockBookWithState>;
+    }) =>
       renderHook(
-        ({ size }: { size: DisplaySize }) =>
+        ({
+          size = VIEWPORT,
+          index = 0,
+          settings = mockSettings,
+          shifted = false,
+          path = "path",
+          book,
+        }: typeof props) =>
           useViewerController({
-            containerPath: "path",
-            displaySize: size,
-            entries: mockEntries,
-            index: 0,
-            isSpreadShifted: false,
-            settings: mockSettings,
-            dispatch: mockDispatch,
-            hasPreviews: true,
-          }),
-        { initialProps: { size: displaySize } },
-      );
-
-    it("loads nothing before the viewport has been measured", async () => {
-      renderAtSize({ width: 0, height: 0 });
-
-      // A page fetched now would arrive at its stored size and be fetched again at the
-      // right one, so the viewer waits instead.
-      await waitFor(() => expect(api.getImageDimensions).toHaveBeenCalled());
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 150));
-      });
-      expect(api.setDisplaySize).not.toHaveBeenCalled();
-      expect(ImageUtils.fetchImageBlob).not.toHaveBeenCalled();
-      expect(api.requestPreloadAround).not.toHaveBeenCalled();
-    });
-
-    it("waits for the backend to have the viewport before asking for a page", async () => {
-      // Not merely called first: a page asked for while this is in flight is rendered
-      // for whatever viewport the backend still had, and fetched again after.
-      let acknowledge: () => void = () => {};
-      vi.mocked(api.setDisplaySize).mockReturnValueOnce(
-        new Promise((resolve) => {
-          acknowledge = () => {
-            resolve(null);
-          };
-        }),
-      );
-
-      const { result } = renderAtSize(VIEWPORT);
-
-      await waitFor(() =>
-        expect(api.setDisplaySize).toHaveBeenCalledWith(VIEWPORT.width, VIEWPORT.height),
-      );
-      expect(ImageUtils.fetchImageBlob).not.toHaveBeenCalled();
-      // And the reader is told it is waiting, because it is.
-      expect(result.current.isImageLoading).toBe(true);
-
-      act(() => {
-        acknowledge();
-      });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalled());
-    });
-
-    it("waits for the backend to have the viewport before asking it to preload", async () => {
-      let acknowledge: () => void = () => {};
-      vi.mocked(api.setDisplaySize).mockReturnValueOnce(
-        new Promise((resolve) => {
-          acknowledge = () => {
-            resolve(null);
-          };
-        }),
-      );
-
-      renderAtSize(VIEWPORT);
-
-      // A preload that lands first fills the cache with pages rendered for whatever
-      // viewport the backend still had, and the next page turn misses on every one.
-      await waitFor(() =>
-        expect(api.setDisplaySize).toHaveBeenCalledWith(VIEWPORT.width, VIEWPORT.height),
-      );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 150));
-      });
-      expect(api.requestPreloadAround).not.toHaveBeenCalled();
-
-      act(() => {
-        acknowledge();
-      });
-      await waitFor(() => expect(api.requestPreloadAround).toHaveBeenCalledTimes(1));
-    });
-
-    it("re-fetches the current page when the viewport changes", async () => {
-      const { rerender } = renderAtSize(VIEWPORT);
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(1));
-
-      rerender({ size: { width: 2048, height: 1536 } });
-
-      await waitFor(() => expect(api.setDisplaySize).toHaveBeenCalledWith(2048, 1536));
-      // The cached blob URL is a page rendered for the old viewport: nothing would
-      // reload it, because the backend keys a page by the box it was fitted into.
-      await waitFor(() => expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0"));
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
-    });
-
-    it("preloads again when the viewport changes", async () => {
-      const { rerender } = renderAtSize(VIEWPORT);
-      await waitFor(() => expect(api.requestPreloadAround).toHaveBeenCalledTimes(1));
-
-      rerender({ size: { width: 2048, height: 1536 } });
-
-      // The pages around this one are wanted at the new size too, and asking is also
-      // what makes the backend drop the preload jobs still queued for the old one.
-      await waitFor(() => expect(api.requestPreloadAround).toHaveBeenCalledTimes(2));
-    });
-
-    it("keeps the page when the viewport is re-rendered at the same size", async () => {
-      const { rerender } = renderAtSize(VIEWPORT);
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(1));
-
-      rerender({ size: VIEWPORT });
-
-      await waitFor(() => expect(api.setDisplaySize).toHaveBeenCalledTimes(1));
-      expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(1);
-    });
-
-    it("still shows a page when the viewport cannot be reported", async () => {
-      vi.mocked(api.setDisplaySize).mockRejectedValueOnce(new Error("the book was closed"));
-      renderAtSize(VIEWPORT);
-
-      // The backend still has whatever viewport it was last told, so a page rendered for
-      // that beats no page at all.
-      await waitFor(() => expect(warn).toHaveBeenCalled());
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalled());
-      // And the cache is kept, because it matches what the backend would serve.
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalled();
-    });
-
-    const renderAt = (props: { size: DisplaySize; index: number; path?: string }) =>
-      renderHook(
-        ({ size, index, path }: { size: DisplaySize; index: number; path?: string }) =>
-          useViewerController({
-            containerPath: path ?? "path",
+            containerPath: path,
             displaySize: size,
             entries: mockEntries,
             index,
-            isSpreadShifted: false,
-            settings: mockSettings,
+            isSpreadShifted: shifted,
+            settings,
             dispatch: mockDispatch,
             hasPreviews: true,
+            book,
           }),
         { initialProps: props },
       );
 
-    it("keeps the page on screen through a viewport change until its replacement is shown", async () => {
+    it("loads nothing before the area is measured", async () => {
+      renderWith({ size: { width: 0, height: 0 } });
+
+      await waitFor(() => expect(api.getImageDimensions).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      expect(ImageUtils.fetchImageBlob).not.toHaveBeenCalled();
+      expect(api.requestPreload).not.toHaveBeenCalled();
+    });
+
+    it("asks for a page alone at the whole area", async () => {
+      renderWith({});
+
+      await waitFor(() =>
+        expect(mockedFetchImageBlob).toHaveBeenCalledWith(
+          "path",
+          "p1.jpg",
+          whole,
+          expect.any(Number),
+        ),
+      );
+    });
+
+    it("asks for a spread's pages at half the width", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      renderWith({ settings: twoPaged, book: measured() });
+
+      await waitFor(() => expect(fetchedAt("p2.jpg")).toEqual([half]));
+      expect(fetchedAt("p1.jpg")).toEqual([half]);
+    });
+
+    it("sizes pages from the assumed pairing before the book is measured", async () => {
+      vi.mocked(api.getImageDimensions).mockReturnValue(new Promise(() => {}));
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      renderWith({ settings: twoPaged });
+
+      await waitFor(() => expect(fetchedAt("p2.jpg")).toEqual([half]));
+      expect(fetchedAt("p1.jpg")).toEqual([half]);
+    });
+
+    it("asks again for a page whose slot changed", async () => {
+      // Shifting the spreads gives page 0 a page of its own: a cover.
+      mockedBuildUnitChain.mockImplementation((landscape, _settings, hasCover) =>
+        hasCover
+          ? {
+              starts: [0, 1],
+              units: new Map([
+                [0, { isSpread: false, nextIndexIncrement: 1 }],
+                [1, { isSpread: true, nextIndexIncrement: 2 }],
+              ]),
+            }
+          : spreadPairs(landscape),
+      );
+      const { rerender } = renderWith({ settings: twoPaged, book: measured() });
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toEqual([half]));
+      await waitFor(() => expect(api.requestPreload).toHaveBeenCalled());
+      vi.mocked(api.requestPreload).mockClear();
+
+      rerender({ settings: twoPaged, book: measured(), shifted: true });
+
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toEqual([half, whole]));
+      await waitFor(() =>
+        expect(api.requestPreload).toHaveBeenCalledWith(
+          "path",
+          [
+            { entryName: "p2.jpg", ...half },
+            { entryName: "p3.jpg", ...half },
+          ],
+          [],
+        ),
+      );
+    });
+
+    it("keeps the old-box page on screen until its replacement arrives", async () => {
       const replacement = heldFetch();
       mockedFetchImageBlob
         .mockResolvedValueOnce({} as Image)
-        .mockResolvedValueOnce({} as Image)
         .mockReturnValueOnce(replacement.promise);
-      const { result, rerender } = renderAt({ size: VIEWPORT, index: 0 });
+      const { result, rerender } = renderWith({});
       await waitFor(() =>
         expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
       );
-      rerender({ size: VIEWPORT, index: 1 });
-      await waitFor(() =>
-        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:1"),
-      );
 
-      rerender({ size: WIDER, index: 1 });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(3));
-      // Off screen, nothing shows it again.
-      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
-      // On screen until the page rendered for the new size replaces it.
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:1");
+      rerender({ size: WIDER });
+      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
+      // The page rendered for the old area stays on screen, not a blank frame.
+      expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0");
+      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:0");
 
       act(() => {
         replacement.deliver();
       });
       await waitFor(() =>
-        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:2"),
+        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:1"),
       );
-      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
-    });
-
-    it("revokes a page held on screen when the book changes", async () => {
-      mockedFetchImageBlob
-        .mockResolvedValueOnce({} as Image)
-        .mockReturnValueOnce(heldFetch().promise);
-      const { result, rerender } = renderAt({ size: VIEWPORT, index: 0 });
-      await waitFor(() =>
-        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
-      );
-      rerender({ size: WIDER, index: 0 });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:0");
-
-      rerender({ size: WIDER, index: 0, path: "other" });
-
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
     });
 
-    it("revokes a page held on screen when the reader unmounts", async () => {
+    it("asks for nothing new when the area is re-rendered at the same size", async () => {
+      const { rerender } = renderWith({});
+      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(1));
+
+      rerender({ size: { ...VIEWPORT } });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+
+      expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads nothing for an index inside a unit while the snap is pending", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const { rerender } = renderWith({ settings: twoPaged, book: measured(), index: 1 });
+
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(0)));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      expect(ImageUtils.fetchImageBlob).not.toHaveBeenCalled();
+
+      rerender({ settings: twoPaged, book: measured(), index: 0 });
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toEqual([half]));
+    });
+
+    it("sends no preload for an index inside a unit while the snap is pending", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const { result, rerender } = renderWith({ settings: twoPaged, book: measured() });
+      await waitFor(() => expect(result.current.displayedLayout).not.toBeNull());
+      await waitFor(() => expect(api.requestPreload).toHaveBeenCalledTimes(1));
+      vi.mocked(api.requestPreload).mockClear();
+
+      rerender({ settings: twoPaged, book: measured(), index: 1 });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      expect(api.requestPreload).not.toHaveBeenCalled();
+    });
+
+    it("shows the first page alone at the whole area when its spread cannot be laid out", async () => {
+      // The second page's fetch has nothing to say: the spread never resolves.
+      mockedFetchImageBlob.mockImplementation((_path, entry) =>
+        Promise.resolve(entry === "p2.jpg" ? undefined : ({} as Image)),
+      );
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const { result } = renderWith({ settings: twoPaged, book: measured() });
+
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toEqual([half, whole]));
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.firstImage).toEqual(
+          expect.objectContaining({ box: whole }),
+        ),
+      );
+      expect(result.current.displayedLayout?.isSpread).toBe(false);
+      expect(result.current.isImageLoading).toBe(false);
+    });
+
+    it("leaves the page shown alone as it is when its whole-area fetch fails", async () => {
+      let failWhole: () => void = () => {};
+      const whole = new Promise<Image>((_, reject) => {
+        failWhole = () => reject(new CommandError(ErrorCode.io, "gone"));
+      });
       mockedFetchImageBlob
         .mockResolvedValueOnce({} as Image)
-        .mockReturnValueOnce(heldFetch().promise);
-      const { result, rerender, unmount } = renderAt({ size: VIEWPORT, index: 0 });
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(whole);
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const { result } = renderWith({ settings: twoPaged, book: measured() });
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toHaveLength(2));
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(false));
+      const shown = result.current.displayedLayout;
+
+      await act(async () => {
+        failWhole();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(result.current.displayedLayout).toBe(shown);
+    });
+
+    it("sends preload without waiting when the area changes", async () => {
+      vi.useFakeTimers();
+      try {
+        const { result, rerender } = renderWith({});
+        for (let i = 0; i < 5; i++) {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+          });
+        }
+        expect(result.current.displayedLayout).not.toBeNull();
+        expect(api.requestPreload).toHaveBeenCalledTimes(1);
+
+        rerender({ size: WIDER });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+
+        expect(api.requestPreload).toHaveBeenCalledTimes(2);
+        expect(api.requestPreload).toHaveBeenLastCalledWith(
+          "path",
+          [
+            { entryName: "p2.jpg", ...WIDER },
+            { entryName: "p3.jpg", ...WIDER },
+          ],
+          [],
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asks for no preview of a page it already shows at another box", async () => {
+      const withPreview = { ...mockSettings, enablePreview: true };
+      const { result, rerender } = renderWith({ settings: withPreview });
       await waitFor(() =>
         expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
       );
-      rerender({ size: WIDER, index: 0 });
-      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(2));
-      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:0");
+      const previews = vi.mocked(ImageUtils.fetchImagePreviewBlob).mock.calls.length;
+
+      rerender({ settings: withPreview, size: WIDER });
+
+      await waitFor(() => expect(fetchedAt("p1.jpg")).toEqual([whole, WIDER]));
+      expect(vi.mocked(ImageUtils.fetchImagePreviewBlob).mock.calls.length).toBe(previews);
+    });
+
+    /**
+     * Shows p1 alone, then turns the spread on: p1 comes back at half the width while p2
+     * stays in flight, so the spread cannot be shown yet. The page shown alone (`blob:0`)
+     * has left the cache but is still on screen, so the cache holds it.
+     */
+    const holdThePageShownAlone = async () => {
+      mockedBuildUnitChain.mockImplementation((landscape, settings) =>
+        settings.isTwoPagedView ? spreadPairs(landscape) : singlePages(landscape),
+      );
+      mockedFetchImageBlob
+        .mockResolvedValueOnce({} as Image)
+        .mockResolvedValueOnce({} as Image)
+        .mockReturnValueOnce(heldFetch().promise);
+      const book = measured();
+      const view = renderWith({ book });
+      await waitFor(() =>
+        expect(view.result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0"),
+      );
+
+      view.rerender({ book, settings: twoPaged });
+      await waitFor(() => expect(mockedCreateImageCacheItem).toHaveBeenCalledTimes(2));
+      expect(fetchedAt("p1.jpg")).toEqual([whole, half]);
+      expect(view.result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0");
+      expect(global.URL.revokeObjectURL).not.toHaveBeenCalled();
+      return { ...view, book };
+    };
+
+    it("revokes a page held on screen when the book changes", async () => {
+      const { rerender, book } = await holdThePageShownAlone();
+
+      rerender({ book, settings: twoPaged, path: "other" });
+
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
+    });
+
+    it("revokes a page held on screen when the reader unmounts", async () => {
+      const { unmount } = await holdThePageShownAlone();
 
       unmount();
 
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
+    });
+
+    it("replaces each page of a spread as it arrives after a resize", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const first = heldFetch();
+      const second = heldFetch();
+      mockedFetchImageBlob
+        .mockResolvedValueOnce({} as Image)
+        .mockResolvedValueOnce({} as Image)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const book = measured();
+      const { result, rerender } = renderWith({ book, settings: twoPaged });
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(true));
+      expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:0");
+      expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:1");
+
+      rerender({ book, settings: twoPaged, size: WIDER });
+      await waitFor(() => expect(ImageUtils.fetchImageBlob).toHaveBeenCalledTimes(4));
+
+      act(() => {
+        first.deliver();
+      });
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.firstImage?.fullUrl).toBe("blob:2"),
+      );
+      // The other half still shows its stand-in until its own replacement lands.
+      expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:1");
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:0");
+      expect(global.URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:1");
+
+      act(() => {
+        second.deliver();
+      });
+      await waitFor(() =>
+        expect(result.current.displayedLayout?.secondImage?.fullUrl).toBe("blob:3"),
+      );
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
     });
   });
 
@@ -3486,7 +3671,9 @@ describe("useViewerController", () => {
       ) {
         return this.getAttribute("src") === "blob:0" ? held.promise : Promise.resolve();
       });
-      const { result } = renderMoves(0, { entries, settings: twoPaged });
+      // Measured, so the run is not restarted by a measurement landing mid-decode.
+      const book = createMockBookWithState({ landscapeBits: "000000" });
+      const { result } = renderMoves(0, { entries, settings: twoPaged, book });
 
       await waitFor(() => expect(decode).toHaveBeenCalledTimes(2));
       await act(async () => {
@@ -3550,9 +3737,9 @@ describe("useViewerController", () => {
       measured = true,
     ) => {
       const entries = Array.from({ length: count }, (_, i) => `p${i}.jpg`);
-      if (measured) {
-        mockScan(count);
-      }
+      // Measured on the book's record, so the pairing is known from the first render and
+      // no measurement lands mid-load to restart it.
+      const book = measured ? createMockBookWithState({ landscapeBits: "0".repeat(count) }) : null;
       return renderHook(
         (p: Partial<ViewerControllerOptions>) =>
           useViewerController({
@@ -3564,12 +3751,13 @@ describe("useViewerController", () => {
             settings: mockSettings,
             dispatch: mockDispatch,
             hasPreviews: true,
+            book,
             ...p,
           }),
         { initialProps: props },
       );
     };
-    /** The fetches of `entry`'s full page for `path`; a call's generation is `[2]`. */
+    /** The fetches of `entry`'s full page for `path`; a call's generation is `[3]`. */
     const fetched = (entry: string, path = "path") =>
       mockedFetchImageBlob.mock.calls.filter(([p, e]) => p === path && e === entry);
     /** Waits past the preload delay. */
@@ -3598,13 +3786,13 @@ describe("useViewerController", () => {
       renderAhead(6);
 
       await waitFor(() => expect(fetched("p1.jpg")).toHaveLength(1));
-      const generation = fetched("p0.jpg")[0][2];
-      expect(fetched("p1.jpg")[0][2]).toBe(generation);
+      const generation = fetched("p0.jpg")[0][3];
+      expect(fetched("p1.jpg")[0][3]).toBe(generation);
       expect(fetched("p2.jpg")).toHaveLength(0);
 
       act(() => held.deliver());
       await waitFor(() => expect(fetched("p2.jpg")).toHaveLength(1));
-      expect(fetched("p2.jpg")[0][2]).toBe(generation);
+      expect(fetched("p2.jpg")[0][3]).toBe(generation);
       await pastDelay();
       expect(fetched("p3.jpg")).toHaveLength(0);
     });
@@ -3654,7 +3842,7 @@ describe("useViewerController", () => {
       expect(result.current.displayedLayout?.firstImage).toBe(p1Item);
       expect(result.current.displayedLayout?.firstImage?.decoded).toBeUndefined();
       await waitFor(() => expect(fetched("p3.jpg")).toHaveLength(1));
-      expect(fetched("p3.jpg")[0][2]).toBeGreaterThan(fetched("p1.jpg")[0][2]);
+      expect(fetched("p3.jpg")[0][3]).toBeGreaterThan(fetched("p1.jpg")[0][3]);
       expect(fetched("p1.jpg")).toHaveLength(1);
       expect(fetched("p2.jpg")).toHaveLength(1);
     });
@@ -3712,12 +3900,12 @@ describe("useViewerController", () => {
       const { rerender } = renderAhead(6);
 
       await waitFor(() => expect(fetched("p1.jpg")).toHaveLength(1));
-      const first = fetched("p1.jpg")[0][2];
+      const first = fetched("p1.jpg")[0][3];
       rerender({ displaySize: WIDER });
       await waitFor(() => expect(fetched("p0.jpg")).toHaveLength(2));
       act(() => held.deliver());
       await waitFor(() => expect(fetched("p2.jpg")).toHaveLength(1));
-      expect(fetched("p2.jpg")[0][2]).toBeGreaterThan(first);
+      expect(fetched("p2.jpg")[0][3]).toBeGreaterThan(first);
     });
 
     // Verify an unmeasured book's assumed pairing is never preloaded
@@ -3803,6 +3991,450 @@ describe("useViewerController", () => {
       act(() => held.deliver());
       await waitFor(() => expect(fetched("p1.jpg", "other")).toHaveLength(1));
       expect(fetched("p2.jpg")).toHaveLength(0);
+    });
+  });
+
+  describe("the spread shift toggle", () => {
+    const twoPaged = { ...mockSettings, isTwoPagedView: true, isFirstPageSingleView: false };
+    const coverTwoPaged = { ...twoPaged, isFirstPageSingleView: true };
+    const single = { ...twoPaged, isTwoPagedView: false };
+    const pages = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}.jpg`);
+    /** The indexes the hook has moved to, in order. */
+    const moves = () =>
+      mockDispatch.mock.calls
+        .map(([action]) => action as { type: string; payload: unknown })
+        .filter((action) => action.type === setImageIndex.type)
+        .map((action) => action.payload);
+
+    type Props = Pick<
+      ViewerControllerOptions,
+      "entries" | "index" | "isSpreadShifted" | "settings"
+    > &
+      Partial<ViewerControllerOptions>;
+
+    /**
+     * Renders the viewer and returns `update`, which re-renders with changed props. The other
+     * props keep their identity, as they do in the store: a new `entries` is another book.
+     */
+    const renderToggle = (initialProps: Props) => {
+      let props = initialProps;
+      const rendered = renderHook(
+        (p: Props) =>
+          useViewerController({
+            containerPath: "path",
+            displaySize: VIEWPORT,
+            dispatch: mockDispatch,
+            hasPreviews: true,
+            ...p,
+          }),
+        { initialProps },
+      );
+      const update = (change: Partial<Props>) => {
+        props = { ...props, ...change };
+        rendered.rerender(props);
+      };
+      return { ...rendered, update };
+    };
+
+    const measuredLayout = async (result: { current: { displayedLayout: unknown } }) => {
+      await waitFor(() => expect(result.current.displayedLayout).not.toBeNull());
+    };
+
+    beforeEach(() => {
+      mockedBuildUnitChain.mockImplementation(realBuildUnitChain);
+      mockedFetchImageBlob.mockResolvedValue({} as Image);
+      urlPerLoad();
+    });
+
+    it("returns to the spread it was on when the shift is turned off right after", async () => {
+      mockScan(8);
+      const { result, update } = renderToggle({
+        entries: pages(8),
+        index: 4,
+        isSpreadShifted: false,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+      update({ index: 3 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+      update({ index: 4 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+    });
+
+    it("keeps the later page when the shift is turned off after reading on", async () => {
+      mockScan(8);
+      const { result, update } = renderToggle({
+        entries: pages(8),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+    });
+
+    it("returns to the cover shown alone", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 0,
+        isSpreadShifted: false,
+        settings: coverTwoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+      // The spread is shown before the reader presses again, which re-renders without a move.
+      await waitFor(() => expect(result.current.displayedLayout?.isSpread).toBe(true));
+
+      update({ isSpreadShifted: false });
+      expectNoPageMove();
+    });
+
+    it("ignores a stale memory after the reader moved", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+      update({ index: 0 });
+      update({ index: 2 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([1]);
+    });
+
+    it("ignores a stale memory after the pairing changed", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+      update({ settings: single });
+      update({ settings: twoPaged });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([1]);
+    });
+
+    it("moves nothing when the shift is toggled in single-page view", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 3,
+        isSpreadShifted: false,
+        settings: single,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+    });
+
+    it("moves nothing when the shift is toggled while the pairing is unknown", async () => {
+      let resolveScan: (pages: { width: number; height: number }[]) => void = () => {};
+      vi.mocked(api.getImageDimensions).mockReturnValue(
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+      );
+      const { update } = renderToggle({
+        entries: pages(6),
+        index: 2,
+        isSpreadShifted: false,
+        settings: twoPaged,
+      });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expectNoPageMove();
+
+      await act(async () => {
+        resolveScan(Array.from({ length: 6 }, () => ({ width: 100, height: 200 })));
+      });
+      // The normal snap: shifted [0][1,2][3,4][5].
+      await waitFor(() => expect(moves()).toEqual([1]));
+    });
+
+    it("treats a book opened shifted in single-page view as not toggled", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        entries: [],
+        book: null,
+        index: 0,
+        isSpreadShifted: false,
+        settings: single,
+      });
+      // As loadBook.fulfilled does: the book's pages and its shift arrive together.
+      update({
+        entries: pages(6),
+        book: createMockBookWithState({ landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: true,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ settings: twoPaged });
+      expectNoPageMove();
+
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([4]);
+    });
+
+    it("treats switching straight to another book as not toggled", async () => {
+      mockScan(6);
+      const { result, update } = renderToggle({
+        containerPath: "a",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 1, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      // Book B's pages and its unshifted state arrive with a new path: the normal snap, not OFF.
+      mockDispatch.mockClear();
+      update({
+        containerPath: "b",
+        entries: pages(6),
+        book: createMockBookWithState({ id: 2, landscapeBits: "000000" }),
+        index: 3,
+        isSpreadShifted: false,
+      });
+      expect(moves()).toEqual([2]);
+    });
+
+    it("returns to a last page shown alone", async () => {
+      mockScan(4);
+      const { result, update } = renderToggle({
+        entries: pages(4),
+        index: 3,
+        isSpreadShifted: true,
+        settings: twoPaged,
+      });
+      await measuredLayout(result);
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: false });
+      expect(moves()).toEqual([2]);
+      update({ index: 2 });
+
+      mockDispatch.mockClear();
+      update({ isSpreadShifted: true });
+      expect(moves()).toEqual([3]);
+    });
+
+    it("loads nothing for the old index while the toggle moves it", async () => {
+      mockScan(6);
+      // Shifted [0,1][2,3][4,5]; unshifted [0][1,2][3,4][5].
+      const { result, update } = renderToggle({
+        entries: pages(6),
+        index: 0,
+        isSpreadShifted: true,
+        settings: coverTwoPaged,
+      });
+      await measuredLayout(result);
+      await waitFor(() => expect(api.requestPreload).toHaveBeenCalledTimes(1));
+      mockedFetchImageBlob.mockClear();
+      vi.mocked(api.requestPreload).mockClear();
+      mockDispatch.mockClear();
+
+      // No memory, so OFF keeps the last page: index 1. The store's move is not applied.
+      update({ isSpreadShifted: false });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      expect(moves()).toEqual([1]);
+      expect(mockedFetchImageBlob).not.toHaveBeenCalled();
+      expect(api.requestPreload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("preview loading state", () => {
+    const measuredBook = createMockBookWithState({ landscapeBits: "000" });
+
+    it("keeps isImageLoading true when the preview fails while the full image is still loading", async () => {
+      const full = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockRejectedValueOnce(
+        new CommandError(ErrorCode.io, "preview failed"),
+      );
+      mockedFetchImageBlob.mockReturnValueOnce(full.promise);
+      mockedCreateImageCacheItem.mockReturnValue({
+        fullUrl: "blob:full",
+        url: "blob:full",
+        width: 100,
+        height: 200,
+      } as ImageUtils.ImageCacheItem);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout).not.toBeNull();
+    });
+
+    it("keeps isImageLoading true when the preview returns null while the full image is still loading", async () => {
+      const full = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockResolvedValueOnce(null);
+      mockedFetchImageBlob.mockReturnValueOnce(full.promise);
+      mockedCreateImageCacheItem.mockReturnValue({
+        fullUrl: "blob:full",
+        url: "blob:full",
+        width: 100,
+        height: 200,
+      } as ImageUtils.ImageCacheItem);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout).not.toBeNull();
+    });
+
+    it("keeps isImageLoading true when only one page of a spread previews while full pages are still loading", async () => {
+      mockedBuildUnitChain.mockImplementation(spreadPairs);
+      const full1 = deferred<Image | undefined>();
+      const full2 = deferred<Image | undefined>();
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockImplementation(async (_, entry) =>
+        entry === "p1.jpg" ? ({} as Image) : null,
+      );
+      mockedFetchImageBlob.mockImplementation((_, entry) =>
+        entry === "p1.jpg" ? full1.promise : full2.promise,
+      );
+      mockedCreateImageCacheItem.mockImplementation(
+        (_, isPreview) =>
+          (isPreview
+            ? { previewUrl: "blob:preview", url: "blob:preview", width: 100, height: 200 }
+            : {
+                fullUrl: "blob:full",
+                url: "blob:full",
+                width: 100,
+                height: 200,
+              }) as ImageUtils.ImageCacheItem,
+      );
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, isTwoPagedView: true, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(ImageUtils.fetchImagePreviewBlob).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isImageLoading).toBe(true);
+      expect(result.current.displayedLayout).toBeNull();
+
+      full1.resolve({} as Image);
+      full2.resolve({} as Image);
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
+      expect(result.current.displayedLayout?.isSpread).toBe(true);
+      expect(result.current.displayedLayout?.secondImage).not.toBeNull();
+    });
+
+    it("clears isImageLoading once full images settle even when previews never resolve and full returns undefined", async () => {
+      vi.mocked(ImageUtils.fetchImagePreviewBlob).mockReturnValueOnce(new Promise(() => {}));
+      mockedFetchImageBlob.mockResolvedValueOnce(undefined);
+
+      const { result } = renderHook(() =>
+        useViewerController({
+          containerPath: "path",
+          displaySize: VIEWPORT,
+          entries: mockEntries,
+          index: 0,
+          isSpreadShifted: false,
+          settings: { ...mockSettings, enablePreview: true },
+          dispatch: mockDispatch,
+          hasPreviews: true,
+          book: measuredBook,
+        }),
+      );
+
+      await waitFor(() => expect(result.current.isImageLoading).toBe(false));
     });
   });
 });

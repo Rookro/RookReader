@@ -14,6 +14,7 @@ import {
   fetchImageMagnifiedBlob,
   fetchImagePreviewBlob,
   ImageCacheItem,
+  isLoadedFor,
   revokeCacheItemUrls,
   type ViewerSettings,
 } from "./ImageUtils";
@@ -343,11 +344,33 @@ describe("ImageUtils", () => {
     });
   });
 
+  describe("isLoadedFor", () => {
+    const box = { width: 400, height: 300 };
+    const tagged = (item: ImageCacheItem, itemBox?: { width: number; height: number }) => {
+      item.box = itemBox;
+      return item;
+    };
+
+    it("is true only for a full image fitted to the same box", () => {
+      expect(isLoadedFor(undefined, box)).toBe(false);
+      expect(isLoadedFor(tagged(new ImageCacheItem(1, 1, "blob:p")), box)).toBe(false);
+      expect(
+        isLoadedFor(
+          tagged(new ImageCacheItem(1, 1, undefined, "blob:f"), { width: 200, height: 300 }),
+          box,
+        ),
+      ).toBe(false);
+      expect(
+        isLoadedFor(tagged(new ImageCacheItem(1, 1, undefined, "blob:f"), { ...box }), box),
+      ).toBe(true);
+    });
+  });
+
   describe("fetchImageBlob", () => {
     // Verify that image acquisition returns undefined if the path is empty
     it("should return undefined if path is empty", async () => {
-      expect(await fetchImageBlob("", "file", 1)).toBeUndefined();
-      expect(await fetchImageBlob("path", "", 1)).toBeUndefined();
+      expect(await fetchImageBlob("", "file", { width: 400, height: 300 }, 1)).toBeUndefined();
+      expect(await fetchImageBlob("path", "", { width: 400, height: 300 }, 1)).toBeUndefined();
     });
 
     // Verify that an Image instance is correctly created on successful image acquisition
@@ -363,8 +386,8 @@ describe("ImageUtils", () => {
       new Uint8Array(buffer).set(data, 12);
 
       vi.mocked(binaryApi.getImage).mockResolvedValue(buffer);
-      const result = await fetchImageBlob("path", "file", 7);
-      expect(binaryApi.getImage).toHaveBeenCalledWith("path", "file", 7);
+      const result = await fetchImageBlob("path", "file", { width: 400, height: 300 }, 7);
+      expect(binaryApi.getImage).toHaveBeenCalledWith("path", "file", 400, 300, 7);
       expect(result).toBeInstanceOf(Image);
       expect(result?.width).toBe(width);
     });
@@ -374,27 +397,38 @@ describe("ImageUtils", () => {
       vi.mocked(binaryApi.getImage).mockRejectedValue(
         new CommandError(ErrorCode.image, "fetch failed"),
       );
-      await expect(fetchImageBlob("path", "file", 1)).rejects.toBeInstanceOf(CommandError);
+      await expect(
+        fetchImageBlob("path", "file", { width: 400, height: 300 }, 1),
+      ).rejects.toBeInstanceOf(CommandError);
     });
   });
 
   describe("fetchImageMagnifiedBlob", () => {
     it("returns undefined without calling the backend when path or entry is empty", async () => {
-      expect(await fetchImageMagnifiedBlob("", "file", 2)).toBeUndefined();
-      expect(await fetchImageMagnifiedBlob("path", "", 2)).toBeUndefined();
+      expect(
+        await fetchImageMagnifiedBlob("", "file", { width: 400, height: 300 }, 2),
+      ).toBeUndefined();
+      expect(
+        await fetchImageMagnifiedBlob("path", "", { width: 400, height: 300 }, 2),
+      ).toBeUndefined();
       expect(binaryApi.getImageMagnified).not.toHaveBeenCalled();
     });
 
-    it("forwards the zoom to getImageMagnified and parses the image", async () => {
+    it("forwards the box and the zoom to getImageMagnified and parses the image", async () => {
       const buffer = new ArrayBuffer(9);
       const view = new DataView(buffer);
       view.setUint32(0, 600);
       view.setUint32(4, 450);
       vi.mocked(binaryApi.getImageMagnified).mockResolvedValue(buffer);
 
-      const result = await fetchImageMagnifiedBlob("path", "file", 1.5);
+      const result = await fetchImageMagnifiedBlob(
+        "path",
+        "file",
+        { width: 400, height: 300 },
+        1.5,
+      );
 
-      expect(binaryApi.getImageMagnified).toHaveBeenCalledWith("path", "file", 1.5);
+      expect(binaryApi.getImageMagnified).toHaveBeenCalledWith("path", "file", 400, 300, 1.5);
       expect(result).toBeInstanceOf(Image);
       expect(result?.width).toBe(600);
       expect(result?.height).toBe(450);
@@ -404,15 +438,21 @@ describe("ImageUtils", () => {
       vi.mocked(binaryApi.getImageMagnified).mockRejectedValue(
         new CommandError(ErrorCode.image, "magnify failed"),
       );
-      await expect(fetchImageMagnifiedBlob("path", "file", 2)).rejects.toBeInstanceOf(CommandError);
+      await expect(
+        fetchImageMagnifiedBlob("path", "file", { width: 400, height: 300 }, 2),
+      ).rejects.toBeInstanceOf(CommandError);
     });
   });
 
   describe("fetchImagePreviewBlob", () => {
     // Verify that preview image acquisition returns undefined if the path is empty
     it("should return undefined if path is empty", async () => {
-      expect(await fetchImagePreviewBlob("", "file", 1)).toBeUndefined();
-      expect(await fetchImagePreviewBlob("path", "", 1)).toBeUndefined();
+      expect(
+        await fetchImagePreviewBlob("", "file", { width: 400, height: 300 }, 1),
+      ).toBeUndefined();
+      expect(
+        await fetchImagePreviewBlob("path", "", { width: 400, height: 300 }, 1),
+      ).toBeUndefined();
     });
 
     // Verify that an Image instance is correctly created on successful preview image acquisition
@@ -428,8 +468,8 @@ describe("ImageUtils", () => {
       new Uint8Array(buffer).set(data, 12);
 
       vi.mocked(binaryApi.getImagePreview).mockResolvedValue(buffer);
-      const result = await fetchImagePreviewBlob("path", "file", 7);
-      expect(binaryApi.getImagePreview).toHaveBeenCalledWith("path", "file", 7);
+      const result = await fetchImagePreviewBlob("path", "file", { width: 400, height: 300 }, 7);
+      expect(binaryApi.getImagePreview).toHaveBeenCalledWith("path", "file", 400, 300, 7);
       expect(result).toBeInstanceOf(Image);
       expect(result?.width).toBe(50);
     });
@@ -439,7 +479,7 @@ describe("ImageUtils", () => {
     it("should return null if response is empty (skip preview)", async () => {
       const buffer = new ArrayBuffer(0);
       vi.mocked(binaryApi.getImagePreview).mockResolvedValue(buffer);
-      const result = await fetchImagePreviewBlob("path", "file", 1);
+      const result = await fetchImagePreviewBlob("path", "file", { width: 400, height: 300 }, 1);
       expect(result).toBeNull();
       expect(debug).not.toHaveBeenCalled();
     });
@@ -449,7 +489,9 @@ describe("ImageUtils", () => {
       vi.mocked(binaryApi.getImagePreview).mockRejectedValue(
         new CommandError(ErrorCode.image, "preview failed"),
       );
-      await expect(fetchImagePreviewBlob("path", "file", 1)).rejects.toBeInstanceOf(CommandError);
+      await expect(
+        fetchImagePreviewBlob("path", "file", { width: 400, height: 300 }, 1),
+      ).rejects.toBeInstanceOf(CommandError);
     });
   });
 

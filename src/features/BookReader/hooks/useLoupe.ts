@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerPosition } from "../input/types";
 import type { Point, Size } from "../utils/lensDraws";
+import { watchDevicePixelRatio } from "../utils/watchDevicePixelRatio";
 
 /** What `Loupe` needs from `useLoupe` to place and draw the lens. */
 export interface LensControl {
@@ -123,8 +124,15 @@ export function useLoupe(containerPath: string | undefined): {
       }
     });
     observer.observe(element);
+    // Moving across displays with different DPI can leave CSS size unchanged (no ResizeObserver
+    // callback) while changing window position, canvas backing scale, and spread slot rounding.
+    const stopWatchingDpr = watchDevicePixelRatio(() => {
+      measure();
+      drawNow();
+    });
     return () => {
       observer.disconnect();
+      stopWatchingDpr();
     };
   }, [isLoupeEnabled, measure, drawNow, cancelPendingFrame]);
 

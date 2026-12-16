@@ -30,7 +30,7 @@ RookReader is built with **Tauri**, using **React**, **TypeScript**, and **Rust*
 
 ### Prerequisites
 
-* [Node.js](https://nodejs.org/) (v22 or higher recommended)
+* [Node.js](https://nodejs.org/) 22 (22.23.4 or later), 24 (24.22.1 or later) or 26 (26.12.1 or later)
 * [Rust](https://www.rust-lang.org/tools/install/) (installed via `rustup`)
 * [Tauri Prerequisites](https://tauri.app/start/prerequisites/) (OS-specific dependencies for Windows, macOS, and Linux)
 * [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) — required to generate third-party license files, which run automatically during `dev` and `build`:
@@ -68,10 +68,10 @@ To maintain consistency across the codebase, please follow these rules:
 * **Comments:** Write all code comments in English.
 * **Frontend (React/TypeScript):**
   * Follow the existing project structure (e.g., separating Redux slices, MUI components, etc.).
-  * Run `npm run check` before committing (Biome lint + format). Use `npm run check:fix` to apply fixes automatically.
+  * Run `npm run typecheck` and `npm run check` before committing (type check, then Biome lint + format). Use `npm run check:fix` to apply fixes automatically.
 * **Backend (Rust):**
   * Format your code with `cargo fmt --all` (run from `src-tauri/`).
-  * Ensure `cargo clippy --all-targets --all-features -- -D warnings` is clean.
+  * Ensure `cargo clippy --all-targets --all-features -- -D warnings` (run from `src-tauri/`) is clean.
 * **Generated bindings:** If you change Rust types exposed to the frontend, regenerate the TypeScript bindings with `npm run gen:bindings` and commit the updated `src/bindings/*` files.
 * **Domain Logic:** If you are modifying the reader core (e.g., EPUB parsing), please test the right-to-left (RTL) page-turning logic for vertically written comics/novels, as this is a core feature of RookReader.
 
@@ -91,15 +91,16 @@ The [project wiki](https://github.com/Rookro/RookReader/wiki) is generated from 
 
 Run the same checks that CI enforces, so your PR passes on the first try:
 
-| Check                    | Command                                                       |
-| ------------------------ | ------------------------------------------------------------- |
-| Frontend lint & format   | `npm run check` (auto-fix: `npm run check:fix`)               |
-| Rust format              | `cargo fmt --all` (from `src-tauri/`)                         |
-| Rust lint                | `cargo clippy --all-targets --all-features -- -D warnings`    |
-| Generated TS bindings    | `npm run gen:bindings:check`                                  |
-| Wiki pages               | `npm run check:wiki`                                          |
-| Tests (frontend + Rust)  | `npm run test`                                                |
-| End-to-end tests         | `npm run test:e2e`                                            |
+| Check                   | Command                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| TypeScript type check   | `npm run typecheck`                                                            |
+| Frontend lint & format  | `npm run check` (auto-fix: `npm run check:fix`)                                |
+| Rust format             | `cargo fmt --all` (from `src-tauri/`)                                          |
+| Rust lint               | `cargo clippy --all-targets --all-features -- -D warnings` (from `src-tauri/`) |
+| Generated TS bindings   | `npm run gen:bindings:check`                                                   |
+| Wiki pages              | `npm run check:wiki`                                                           |
+| Tests (frontend + Rust) | `npm run test`                                                                 |
+| End-to-end tests        | `npm run test:e2e`                                                             |
 
 > **Tip:** `npm run gen:bindings:check` fails if the committed TypeScript bindings are out of date. If it fails, run `npm run gen:bindings` and commit the changes.
 

@@ -19,7 +19,7 @@ export interface PointerFocusRelease {
  * that mouse use does not leave the reader's keys swallowed. A press that focuses the element
  * blurs it again; a press while focus is inside the element blurs that focus on pointerup, so
  * that a scrollbar drag is not cut short, unless the press moved it to a tab stop (a field, a
- * button) other than the element.
+ * button) other than the element or landed on the focused text field.
  *
  * @returns The handlers to put on the element.
  */
@@ -35,6 +35,14 @@ export function usePointerFocusRelease(): PointerFocusRelease {
     // A press inside the focused element fires no focus event on it.
     const focusInside = element.contains(focusedAtPress);
     pressedRef.current = !focusInside;
+    // A press in the focused field selects text or opens its menu, which a blur would cut short.
+    if (
+      (focusedAtPress instanceof HTMLInputElement ||
+        focusedAtPress instanceof HTMLTextAreaElement) &&
+      focusedAtPress.contains(e.target as Node)
+    ) {
+      return;
+    }
     const stop = () => {
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", stop);

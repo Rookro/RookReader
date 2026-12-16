@@ -90,10 +90,12 @@ describe("ContextMenu", () => {
       </ContextMenu>,
     );
 
+    const menu = screen.getByRole("menu");
+    fireEvent.mouseDown(menu, { button: 2 });
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
     vi.spyOn(event, "preventDefault");
     vi.spyOn(event, "stopPropagation");
-    fireEvent(screen.getByRole("menu"), event);
+    fireEvent(menu, event);
 
     expect(onClose).toHaveBeenCalledWith("contextMenu");
     expect(event.preventDefault).toHaveBeenCalled();
@@ -116,6 +118,41 @@ describe("ContextMenu", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(event.preventDefault).toHaveBeenCalled();
     expect(event.stopPropagation).toHaveBeenCalled();
+  });
+
+  it("stays open on a WebKitGTK keyboard contextmenu that reports button 2 without a right press", () => {
+    const onClose = vi.fn();
+    render(
+      <ContextMenu anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} onClose={onClose}>
+        <MenuItem>Item</MenuItem>
+      </ContextMenu>,
+    );
+
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    vi.spyOn(event, "preventDefault");
+    vi.spyOn(event, "stopPropagation");
+    fireEvent(screen.getByRole("menu"), event);
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(event.stopPropagation).toHaveBeenCalled();
+  });
+
+  it("stays open when Menu key follows an earlier right press (WebKitGTK)", () => {
+    const onClose = vi.fn();
+    render(
+      <ContextMenu anchor={{ mouseX: 1, mouseY: 1, fromKeyboard: true }} onClose={onClose}>
+        <MenuItem>Item</MenuItem>
+      </ContextMenu>,
+    );
+    const menu = screen.getByRole("menu");
+
+    fireEvent.mouseDown(menu, { button: 2 });
+    fireEvent.keyDown(menu, { key: "ContextMenu" });
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    fireEvent(menu, event);
+
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("restores focus after a mouse anchor but not after a keyboard anchor", async () => {

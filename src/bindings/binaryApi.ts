@@ -3,37 +3,45 @@ import { runBinaryCommand } from "./result";
 // The binary commands return a raw `tauri::ipc::Response`, which is not in the generated `commands`.
 
 /**
- * Fetches an image from a container in the backend.
+ * Fetches an image from a container in the backend, fitted to the box it is drawn into.
  *
  * @param path The path of the container file.
  * @param entryName The name of the image entry.
+ * @param width The width of the box the page is drawn into, in device pixels.
+ * @param height The height of the box the page is drawn into, in device pixels.
  * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns A promise that resolves to the image data as an ArrayBuffer.
  */
 export async function getImage(
   path: string,
   entryName: string,
+  width: number,
+  height: number,
   generation: number,
 ): Promise<ArrayBuffer> {
-  return runBinaryCommand("get_image", { path, entryName, generation });
+  return runBinaryCommand("get_image", { path, entryName, width, height, generation });
 }
 
 /**
- * Fetches a page fitted to the reader's viewport times `zoom`, for the loupe.
+ * Fetches a page fitted to its box times `zoom`, for the loupe.
  *
  * At zoom 1 this hits the viewer's cached page and avoids browser downscale moiré.
  *
  * @param path The path of the container file.
  * @param entryName The name of the image entry.
+ * @param width The width of the box the page is drawn into, in device pixels.
+ * @param height The height of the box the page is drawn into, in device pixels.
  * @param zoom The loupe's magnification factor.
  * @returns A promise that resolves to the image data as an ArrayBuffer.
  */
 export async function getImageMagnified(
   path: string,
   entryName: string,
+  width: number,
+  height: number,
   zoom: number,
 ): Promise<ArrayBuffer> {
-  return runBinaryCommand("get_image_magnified", { path, entryName, zoom });
+  return runBinaryCommand("get_image_magnified", { path, entryName, width, height, zoom });
 }
 
 /**
@@ -41,15 +49,19 @@ export async function getImageMagnified(
  *
  * @param path The path of the container file.
  * @param entryName The name of the image entry.
+ * @param width The width of the box the page is drawn into, in device pixels; a page already cached for it needs no preview.
+ * @param height The height of the box the page is drawn into, in device pixels.
  * @param generation The reader's display generation; a newer one cancels older queued requests.
  * @returns A promise that resolves to the image data as an ArrayBuffer.
  */
 export async function getImagePreview(
   path: string,
   entryName: string,
+  width: number,
+  height: number,
   generation: number,
 ): Promise<ArrayBuffer> {
-  return runBinaryCommand("get_image_preview", { path, entryName, generation });
+  return runBinaryCommand("get_image_preview", { path, entryName, width, height, generation });
 }
 
 /**

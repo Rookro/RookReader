@@ -5,6 +5,7 @@ import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import * as adjacentBookNavigation from "../hooks/useAdjacentBookNavigation";
+import { useDisplaySize } from "../hooks/useDisplaySize";
 import * as loupe from "../hooks/useLoupe";
 import * as magnifiedPages from "../hooks/useMagnifiedPages";
 import * as pageNavigation from "../hooks/usePageNavigation";
@@ -23,6 +24,13 @@ vi.mock("../hooks/usePageNavigation");
 vi.mock("../hooks/useAdjacentBookNavigation");
 vi.mock("../hooks/useMagnifiedPages");
 vi.mock("../hooks/useLoupe");
+// The real hook, spied on so the loupe's tests can give the reader a measured size.
+vi.mock("../hooks/useDisplaySize", async (importActual) => {
+  const actual = await importActual<typeof import("../hooks/useDisplaySize")>();
+  return { ...actual, useDisplaySize: vi.fn(actual.useDisplaySize) };
+});
+const { useDisplaySize: realUseDisplaySize } =
+  await vi.importActual<typeof import("../hooks/useDisplaySize")>("../hooks/useDisplaySize");
 vi.mock("./Loupe", () => ({
   default: (props: LoupeProps) => loupeMock(props),
 }));
@@ -39,6 +47,7 @@ describe("ComicReader", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useDisplaySize).mockImplementation(realUseDisplaySize);
 
     // Default mock implementation for usePageNavigation
     vi.mocked(pageNavigation.usePageNavigation).mockReturnValue({
@@ -74,7 +83,6 @@ describe("ComicReader", () => {
     // Default mock implementation for useViewerController
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: null,
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -179,7 +187,11 @@ describe("ComicReader", () => {
   });
 
   describe("the loupe", () => {
-    const REPORTED_SIZE = { width: 1000, height: 800 };
+    const half = { width: 500, height: 800 };
+
+    beforeEach(() => {
+      vi.mocked(useDisplaySize).mockReturnValue({ width: 1000, height: 800 });
+    });
 
     /** A fake decoded magnified image element carrying `src`. */
     const decodedImage = (src: string) => {
@@ -216,7 +228,6 @@ describe("ComicReader", () => {
           secondEntry: "p2.jpg",
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -235,12 +246,14 @@ describe("ComicReader", () => {
     it("asks for the pages on screen at the configured zoom", () => {
       openOverASpread(new Map());
 
+      // Screen order, right-to-left by default: p2 is on the left.
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        "p2.jpg",
+        [
+          { entry: "p2.jpg", box: half },
+          { entry: "p1.jpg", box: half },
+        ],
         2,
-        REPORTED_SIZE,
         true,
       );
     });
@@ -279,7 +292,6 @@ describe("ComicReader", () => {
           firstEntry: "p1.jpg",
           nextIndexIncrement: 1,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -296,10 +308,8 @@ describe("ComicReader", () => {
 
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        undefined,
+        [{ entry: "p1.jpg", box: { width: 1000, height: 800 } }],
         2,
-        REPORTED_SIZE,
         true,
       );
     });
@@ -316,7 +326,6 @@ describe("ComicReader", () => {
           secondError: ErrorCode.entryNotFound,
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -333,10 +342,8 @@ describe("ComicReader", () => {
 
       expect(vi.mocked(magnifiedPages.useMagnifiedPages)).toHaveBeenCalledWith(
         "book.zip",
-        "p1.jpg",
-        undefined,
+        [{ entry: "p1.jpg", box: half }],
         2,
-        REPORTED_SIZE,
         true,
       );
     });
@@ -354,7 +361,6 @@ describe("ComicReader", () => {
           secondEntry: "p2.jpg",
           nextIndexIncrement: 2,
         },
-        reportedSize: REPORTED_SIZE,
         moveForward: vi.fn(),
         moveBack: vi.fn(),
         moveToFirst: vi.fn(),
@@ -378,7 +384,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -404,7 +409,6 @@ describe("ComicReader", () => {
         secondImage: { url: "blob:p2", width: 100, height: 100 }, // second is right
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -421,6 +425,151 @@ describe("ComicReader", () => {
     expect(rightImg).toHaveAttribute("src", "blob:p2");
   });
 
+  it("sizes spread slots from the live CSS custom property without flex shrinking", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = true;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: true,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondImage: { url: "blob:p2", width: 100, height: 100 },
+        nextIndexIncrement: 2,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Left Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
+      flexShrink: "0",
+    });
+    expect(screen.getByAltText("Right Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
+      flexShrink: "0",
+    });
+  });
+
+  it("sizes a spread error slot alongside a loaded page with the same CSS variable and flex-shrink: 0", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = true;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: true,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondError: ErrorCode.image,
+        nextIndexIncrement: 2,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Right Page")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
+      flexShrink: "0",
+    });
+    expect(screen.getByTestId("page-error-message")).toHaveStyle({
+      width: "var(--reader-half-slot-width, 50%)",
+      height: "var(--reader-slot-height, 100%)",
+      flexShrink: "0",
+    });
+  });
+
+  it("sizes a single page from the live whole-slot CSS variables with flex-shrink: 0", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.reader.comic.enableSpread = false;
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread: false,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        nextIndexIncrement: 1,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+    expect(screen.getByAltText("Single Page")).toHaveStyle({
+      width: "var(--reader-whole-slot-width, 100%)",
+      height: "var(--reader-slot-height, 100%)",
+      flexShrink: "0",
+    });
+  });
+
+  it("publishes the live slot CSS variables on the reader container wrapping spread slots", () => {
+    vi.stubGlobal("devicePixelRatio", 1.75);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 574.419677734375,
+      height: 353.4285888671875,
+      top: 40,
+      left: 369,
+      bottom: 393.4285888671875,
+      right: 943.419677734375,
+      x: 369,
+      y: 40,
+      toJSON: () => {},
+    } as DOMRect);
+    try {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.reader.comic.enableSpread = true;
+      vi.mocked(viewerController.useViewerController).mockReturnValue({
+        displayedLayout: {
+          isSpread: true,
+          firstImage: { url: "blob:p1", width: 100, height: 100 },
+          secondImage: { url: "blob:p2", width: 100, height: 100 },
+          nextIndexIncrement: 2,
+        },
+        moveForward: vi.fn(),
+        moveBack: vi.fn(),
+        moveToFirst: vi.fn(),
+        moveToLast: vi.fn(),
+        isImageLoading: false,
+      });
+
+      renderWithProviders(<ProvidedComicReader />, { preloadedState });
+
+      const area = screen.getByTestId("comic-reader-area");
+      const leftImg = screen.getByAltText("Left Page");
+      const rightImg = screen.getByAltText("Right Page");
+
+      // useDisplaySize(containerRef) writes whole-device-pixel CSS sizes (502x618 @ 1.75) onto
+      // `comic-reader-area`, and the spread slots inherit them as descendants of that element.
+      expect(area.style.getPropertyValue("--reader-half-slot-width")).toBe(`${502 / 1.75}px`);
+      expect(area.style.getPropertyValue("--reader-slot-height")).toBe(`${618 / 1.75}px`);
+      expect(area).toContainElement(leftImg);
+      expect(area).toContainElement(rightImg);
+      expect(leftImg).toHaveStyle({
+        width: "var(--reader-half-slot-width, 50%)",
+        height: "var(--reader-slot-height, 100%)",
+        flexShrink: "0",
+      });
+      expect(rightImg).toHaveStyle({
+        width: "var(--reader-half-slot-width, 50%)",
+        height: "var(--reader-slot-height, 100%)",
+        flexShrink: "0",
+      });
+    } finally {
+      rectSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("should render a spread layout in RTL correctly", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.reader.comic.readingDirection = "rtl";
@@ -433,7 +582,6 @@ describe("ComicReader", () => {
         secondImage: { url: "blob:p2", width: 100, height: 100 }, // second is left
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -467,7 +615,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -517,7 +664,6 @@ describe("ComicReader", () => {
         firstImage: { url: "blob:p1", width: 100, height: 100 },
         nextIndexIncrement: 1,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -539,7 +685,6 @@ describe("ComicReader", () => {
   it("shows why the page could not be loaded in the page's place", () => {
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: { isSpread: false, firstError: ErrorCode.image, nextIndexIncrement: 1 },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -568,7 +713,6 @@ describe("ComicReader", () => {
         secondError: ErrorCode.entryNotFound,
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -596,7 +740,6 @@ describe("ComicReader", () => {
         secondError: ErrorCode.entryNotFound,
         nextIndexIncrement: 2,
       },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),
@@ -624,7 +767,6 @@ describe("ComicReader", () => {
     });
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: { isSpread: false, firstError: ErrorCode.image, nextIndexIncrement: 1 },
-      reportedSize: null,
       moveForward: vi.fn(),
       moveBack: vi.fn(),
       moveToFirst: vi.fn(),

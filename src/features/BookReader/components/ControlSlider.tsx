@@ -6,7 +6,7 @@ import rtlPlugin from "@mui/stylis-plugin-rtl";
 import { type SyntheticEvent, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { prefixer } from "stylis";
-import { useAppDispatch, useAppSelector } from "../../../store/store";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { setImageIndex } from "../slice";
 
@@ -22,6 +22,7 @@ export default function ControlSlider() {
   const entries = useAppSelector((state) => state.reader.entries);
   const index = useAppSelector((state) => state.reader.index);
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const appTheme = useTheme();
   // Follows the novel's detected writing mode, or the comic setting.
   const isRtl = useReadingDirection() === "rtl";
@@ -33,21 +34,29 @@ export default function ControlSlider() {
   }, [appTheme, isRtl]);
 
   const handleSliderValueChanged = useCallback(
-    (_event: Event, value: number, _activeThumb: number) => {
-      dispatch(setImageIndex(value));
+    (event: Event, value: number, _activeThumb: number) => {
+      // In two-page spread mode, `index + 1` is the facing page of the spread already on screen,
+      // so `useSpreadPairing` snaps it straight back to `index`. Step past the spread on a
+      // keyboard single-page increment instead. Read via store so flipping `isSpreadDisplayed`
+      // never re-renders the slider.
+      const { isSpreadDisplayed } = store.getState().reader;
+      const next =
+        event.type === "keydown" && isSpreadDisplayed && value === index + 1 ? index + 2 : value;
+      if (next < entries.length) {
+        dispatch(setImageIndex(next));
+      }
     },
-    [dispatch],
+    [dispatch, entries.length, index, store],
   );
 
   const handleSliderChangeCommitted = useCallback(
-    (_event: SyntheticEvent | Event, _value: number | number[]) => {
-      // Blur the slider element once the user finishes interacting with it (dragging or clicking).
-      // This is crucial to release focus from the Slider component. If focus remains on the Slider,
-      // subsequent left/right keyboard arrow key presses are intercepted by the Slider to change its
-      // value by its step size (1 page at a time), which bypasses the reader's correct keyboard navigation
-      // logic (e.g. 2-page navigation in spread mode). Blurring allows the window keydown listener
-      // to handle subsequent keyboard events correctly.
-      if (document.activeElement instanceof HTMLElement) {
+    (event: SyntheticEvent | Event, _value: number | number[]) => {
+      // Blur the slider after a pointer drag or click commit so subsequent Left/Right arrow keys
+      // turn pages via the window shortcut listener instead of stepping the slider 1 page at a
+      // time. Keyboard adjustments keep focus on the slider so the user can keep stepping with
+      // arrow keys and leave with Tab or Esc.
+      const isPointerCommit = event.type === "pointerup" || event.type === "touchend";
+      if (isPointerCommit && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
     },

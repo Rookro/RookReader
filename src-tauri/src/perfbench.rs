@@ -270,25 +270,25 @@ fn build_pdf(dir: &Path, pages: &[Vec<u8>]) -> PathBuf {
 /// The pipeline the shipped defaults produce: no height cap, so a page reaches the
 /// viewer as its archive stored it.
 const PIPELINE: Pipeline = Pipeline {
-    display: None,
     max_image_height: 0,
     resize_method: ResizeFilter::Bilinear,
 };
 
-/// A viewer's pipeline: pages fitted to a `VIEWPORT_W`x`VIEWPORT_H` box with the shipped
-/// default filter.
+/// A viewer's pipeline: the shipped default filter, for pages fitted to [`VIEWPORT`].
 const FITTED: Pipeline = Pipeline {
-    display: Some(Fit {
-        width: VIEWPORT_W,
-        height: VIEWPORT_H,
-    }),
     max_image_height: 0,
     resize_method: ResizeFilter::Lanczos3,
 };
 
+/// The box a viewer draws a page into: `VIEWPORT_W`x`VIEWPORT_H`.
+const VIEWPORT: Fit = Fit {
+    width: VIEWPORT_W,
+    height: VIEWPORT_H,
+};
+
 /// One page, read and prepared exactly as a `PageService` worker prepares it.
 fn page(container: &Arc<dyn Container>, entry: &str) -> Arc<Image> {
-    page_with(&PIPELINE, PIPELINE.fit(), container, entry)
+    page_with(&PIPELINE, PIPELINE.fit(Fit::UNBOUNDED), container, entry)
 }
 
 /// [`page`] through `pipeline`, fitted into `fit`.
@@ -629,7 +629,6 @@ fn perfbench_report() {
             "bench".to_string(),
             Arc::clone(&zip),
             Pipeline {
-                display: None,
                 max_image_height: 0,
                 resize_method: ResizeFilter::Bilinear,
             },
@@ -646,10 +645,14 @@ fn perfbench_report() {
 
     let svc_burst = bench("preload burst 20 pages through the queue", 5, || {
         let service = service_for(fresh());
-        service.request_preload_around(0, BURST - 1, 0).unwrap();
+        let burst: Vec<(String, Fit)> = entries[..BURST]
+            .iter()
+            .map(|entry| (entry.clone(), Fit::UNBOUNDED))
+            .collect();
+        service.request_preload(&burst, &[]).unwrap();
         while entries[..BURST]
             .iter()
-            .any(|entry| service.cached(entry).is_none())
+            .any(|entry| service.cached(entry, Fit::UNBOUNDED).is_none())
         {
             std::thread::yield_now();
         }
@@ -662,7 +665,7 @@ fn perfbench_report() {
             let t = Instant::now();
             std::hint::black_box(
                 service
-                    .page_blocking(&entries[0], Priority::Foreground)
+                    .page_blocking(&entries[0], Priority::Foreground, Fit::UNBOUNDED)
                     .unwrap(),
             );
             samples.push(t.elapsed());
@@ -680,7 +683,7 @@ fn perfbench_report() {
         let t = Instant::now();
         std::hint::black_box(
             service
-                .page_blocking(&entries[0], Priority::Foreground)
+                .page_blocking(&entries[0], Priority::Foreground, Fit::UNBOUNDED)
                 .unwrap(),
         );
         let waited = t.elapsed();
@@ -845,12 +848,12 @@ fn perfbench_report() {
     bench(
         "read_page + pipeline, fitted 1000x1440 Lanczos3",
         10,
-        || page_with(&FITTED, FITTED.fit(), &p, &p_entries[7]),
+        || page_with(&FITTED, FITTED.fit(VIEWPORT), &p, &p_entries[7]),
     );
     println!(
         "  => encoded {} KiB unbounded, {} KiB fitted",
         page(&p, &p_entries[7]).data.len() / 1024,
-        page_with(&FITTED, FITTED.fit(), &p, &p_entries[7])
+        page_with(&FITTED, FITTED.fit(VIEWPORT), &p, &p_entries[7])
             .data
             .len()
             / 1024
@@ -877,6 +880,11 @@ fn perfbench_report() {
     // one page's resize and encode, on its reader's thread, overlapping the next render.
     println!("--- PDF via PageService ---");
     let spread = [p_entries[100].clone(), p_entries[101].clone()];
+    // Fitted, as the viewer asks: every request names the viewport box.
+    let burst: Vec<(String, Fit)> = p_entries[..BURST]
+        .iter()
+        .map(|entry| (entry.clone(), VIEWPORT))
+        .collect();
     for readers in 1..=3 {
         let pdf: Arc<dyn Container> = Arc::new(WithReaders(Arc::clone(&p), readers));
         let service_for = || {
@@ -893,10 +901,10 @@ fn perfbench_report() {
             3,
             || {
                 let service = service_for();
-                service.request_preload_around(0, BURST - 1, 0).unwrap();
+                service.request_preload(&burst, &[]).unwrap();
                 while p_entries[..BURST]
                     .iter()
-                    .any(|entry| service.cached(entry).is_none())
+                    .any(|entry| service.cached(entry, VIEWPORT).is_none())
                 {
                     std::thread::yield_now();
                 }
@@ -907,7 +915,7 @@ fn perfbench_report() {
             5,
             || {
                 let service = service_for();
-                service.request_preload_around(0, BURST - 1, 0).unwrap();
+                service.request_preload(&burst, &[]).unwrap();
                 // As the reader asks: each page's preview and the page itself, at once.
                 let requests: Vec<_> = spread
                     .iter()
@@ -917,12 +925,12 @@ fn perfbench_report() {
                         [
                             std::thread::spawn(move || {
                                 for_preview
-                                    .preview_blocking(&preview_entry)
+                                    .preview_blocking(&preview_entry, VIEWPORT)
                                     .expect("preview");
                             }),
                             std::thread::spawn(move || {
                                 for_page
-                                    .page_blocking(&page_entry, Priority::Foreground)
+                                    .page_blocking(&page_entry, Priority::Foreground, VIEWPORT)
                                     .expect("page");
                             }),
                         ]

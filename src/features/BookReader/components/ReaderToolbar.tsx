@@ -18,6 +18,7 @@ import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useReadingDirection } from "../hooks/useReadingDirection";
+import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../input/guards";
 import {
   goBackBookHistory,
   goForwardBookHistory,
@@ -58,7 +59,7 @@ export default function ReaderToolbar() {
     (formData: FormData) => {
       const inputPath = formData.get("path")?.toString();
 
-      if (inputPath && inputPath !== currentPath) {
+      if (inputPath?.trim() && inputPath !== currentPath) {
         dispatch(openBook({ path: inputPath, origin: null }));
       }
     },
@@ -68,6 +69,20 @@ export default function ReaderToolbar() {
   const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
     e.currentTarget.form?.requestSubmit();
   }, []);
+
+  const handlePathKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (isBareEscape(e) && !isComposing(e.nativeEvent)) {
+        e.preventDefault();
+        if (e.currentTarget.value !== currentPath) {
+          e.currentTarget.value = currentPath;
+        } else {
+          e.currentTarget.blur();
+        }
+      }
+    },
+    [currentPath],
+  );
 
   const handleSwitchTwoPagedClicked = useCallback(
     (_e: React.MouseEvent<HTMLButtonElement>) => {
@@ -172,10 +187,11 @@ export default function ReaderToolbar() {
           name="path"
           defaultValue={currentPath}
           onContextMenu={handleContextMenu}
+          onKeyDown={handlePathKeyDown}
           onBlur={handleBlur}
           size="small"
           fullWidth
-          inputProps={{ "aria-label": "container-path-input" }}
+          inputProps={{ "aria-label": "container-path-input", [REVERT_ON_LEAVE_ATTR]: "" }}
           sx={{
             bgcolor: (theme) => theme.palette.background.default,
             "& .MuiOutlinedInput-input": {
@@ -192,14 +208,18 @@ export default function ReaderToolbar() {
             ? t("book-reader.toggle-spread")
             : toggleSpread.tooltip(t("book-reader.toggle-spread"))
         }
+        describeChild
       >
-        <IconButton
-          onClick={handleSwitchTwoPagedClicked}
-          aria-label="toggle-two-paged"
-          aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
-        >
-          {enableSpread ? <LooksTwo /> : <LooksOne />}
-        </IconButton>
+        <span>
+          <IconButton
+            onClick={handleSwitchTwoPagedClicked}
+            disabled={isNovel}
+            aria-label="toggle-two-paged"
+            aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
+          >
+            {enableSpread ? <LooksTwo /> : <LooksOne />}
+          </IconButton>
+        </span>
       </Tooltip>
       <Tooltip
         title={isNovel ? shiftSpreadLabel : shiftSpread.tooltip(shiftSpreadLabel)}
@@ -208,7 +228,7 @@ export default function ReaderToolbar() {
         <span>
           <IconButton
             onClick={handleShiftSpreadClicked}
-            disabled={!enableSpread}
+            disabled={!enableSpread || isNovel}
             color={isSpreadShifted ? "primary" : "default"}
             aria-label="shift-spread"
             aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}

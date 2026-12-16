@@ -10,11 +10,7 @@ use crate::{
         traits::Container,
     },
     error::{Error, Result},
-    page::{
-        cache::Cache,
-        pipeline::{Fit, Pipeline},
-        service::PageService,
-    },
+    page::{cache::Cache, pipeline::Pipeline, service::PageService},
     perf,
     perf::Span,
     settings::AppSettings,
@@ -89,12 +85,6 @@ pub struct ContainerState {
     service: Option<Arc<PageService>>,
     /// Global image cache shared across all containers.
     pub image_cache: Cache,
-    /// The reader's viewport in device pixels, or `None` until the frontend reports one.
-    ///
-    /// Here rather than in [`ContainerSettings`] because it is a property of the window,
-    /// not a setting the user chose, and it has to outlive a book switch: the next book
-    /// must open at the size the current one is being read at.
-    pub display_size: Option<Fit>,
     /// Serializes container opens so the most recently started one is left installed.
     ///
     /// The heavy build runs without the state lock so page fetches are not blocked; this
@@ -112,7 +102,6 @@ impl Default for ContainerState {
             settings,
             service: None,
             image_cache,
-            display_size: None,
             open_lock: Arc::new(Mutex::new(())),
         }
     }
@@ -136,11 +125,8 @@ impl ContainerState {
             .cloned()
     }
 
-    /// The open book's service, whatever book that is.
-    ///
-    /// Unlike [`ContainerState::service_for`] this asks no question about which book:
-    /// the viewport belongs to the window, so reporting it is one of the few things
-    /// that is right for whichever book happens to be open.
+    /// The open book's service, whatever book that is, for a test that installed it.
+    #[cfg(test)]
     pub fn current_service(&self) -> Option<Arc<PageService>> {
         self.service.clone()
     }
@@ -161,6 +147,9 @@ impl ContainerState {
     /// which read it through the same handle they write through.
     pub fn update_image_cache_size(&mut self, size_mib: u64) {
         log::debug!("Updating image cache size to {} MiB", size_mib);
+        // Invalidate the outgoing cache before swapping so in-flight workers holding a
+        // clone of it skip inserting into it too.
+        self.image_cache.invalidate_all();
         self.image_cache = build_image_cache(size_mib);
 
         if let Some(service) = self.service.as_ref() {
@@ -208,13 +197,16 @@ impl ContainerState {
             || self.settings.pdf_render_resolution_height != new.pdf_render_resolution_height;
         self.settings = new;
 
+        // Update the open book's pipeline BEFORE invalidating or replacing the cache:
+        // workers snapshot the cache generation before reading the pipeline, so this order
+        // guarantees no old-pipeline decode can store into the post-invalidation cache.
+        if rendering_changed {
+            self.apply_rendering();
+        }
         if cache_size_changed {
             self.update_image_cache_size(new_cache_size_mib);
         } else if rendering_changed {
             self.image_cache.invalidate_all();
-        }
-        if rendering_changed {
-            self.apply_rendering();
         }
     }
 
@@ -266,7 +258,6 @@ impl ContainerState {
     ///
     /// * `settings` - The container settings snapshot to build with.
     /// * `image_cache` - The shared image cache handle.
-    /// * `display_size` - The reader's viewport in device pixels, if it has reported one.
     /// * `path` - The file system path to the container to build.
     ///
     /// # Returns
@@ -280,14 +271,12 @@ impl ContainerState {
     pub fn build_with(
         settings: &ContainerSettings,
         image_cache: &Cache,
-        display_size: Option<Fit>,
         path: &str,
     ) -> Result<PageService> {
         Ok(PageService::new(
             path.to_string(),
             create_container(path, Self::container_config(settings))?,
             Pipeline {
-                display: display_size,
                 max_image_height: settings.max_image_height,
                 resize_method: settings.image_resampling_method,
             },
@@ -298,8 +287,8 @@ impl ContainerState {
 
     /// Installs a previously built service, closing and replacing any open one.
     ///
-    /// The service is brought up to date with the viewport, the cache and the rendering
-    /// settings the state holds *now*: it was built from a snapshot, and any of them may
+    /// The service is brought up to date with the cache and the rendering settings the
+    /// state holds *now*: it was built from a snapshot, and any of them may
     /// have changed while the build ran.
     ///
     /// # Arguments
@@ -307,7 +296,6 @@ impl ContainerState {
     /// * `service` - The service to install.
     pub fn install(&mut self, service: PageService) {
         self.clear();
-        service.set_display_size(self.display_size);
         service.set_cache(self.image_cache.clone());
         self.service = Some(Arc::new(service));
         self.apply_rendering();
@@ -341,19 +329,13 @@ impl ContainerState {
         // Snapshot the (cheap-to-clone) settings and cache handle under a brief read lock,
         // then run the heavy build on a blocking thread so it never stalls the async runtime
         // (image fetches, IPC) while opening a large book on slow storage.
-        let (settings, image_cache, display_size) = {
+        let (settings, image_cache) = {
             let state_lock = state.read().await;
-            (
-                state_lock.settings.clone(),
-                state_lock.image_cache.clone(),
-                state_lock.display_size,
-            )
+            (state_lock.settings.clone(), state_lock.image_cache.clone())
         };
         let path_owned = path.to_string();
-        let built = run_blocking(move || {
-            Self::build_with(&settings, &image_cache, display_size, &path_owned)
-        })
-        .await;
+        let built =
+            run_blocking(move || Self::build_with(&settings, &image_cache, &path_owned)).await;
         let service = match built {
             Ok(service) => service,
             Err(e) => {
@@ -441,6 +423,7 @@ mod tests {
     use std::path;
 
     use super::*;
+    use crate::page::pipeline::Fit;
 
     pub fn get_pdfium_lib_path() -> String {
         let pdfium_path = path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -492,7 +475,6 @@ mod tests {
             "book".to_string(),
             Arc::new(container),
             Pipeline {
-                display: None,
                 max_image_height: 2000,
                 resize_method: state.settings.image_resampling_method,
             },
@@ -501,7 +483,7 @@ mod tests {
         ));
         let service = state.service_for("book").unwrap();
         let image = service
-            .page_blocking("p1.png", Priority::Foreground)
+            .page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
         service.close();
 
@@ -531,7 +513,6 @@ mod tests {
         let result = ContainerState::build_with(
             &state.settings,
             &state.image_cache,
-            None,
             file.to_string_lossy().as_ref(),
         );
 
@@ -552,7 +533,6 @@ mod tests {
         let result = ContainerState::build_with(
             &state.settings,
             &state.image_cache,
-            None,
             missing.to_string_lossy().as_ref(),
         );
 
@@ -582,7 +562,7 @@ mod tests {
 
         // Build a valid directory container and install it.
         let path = dir.path().to_string_lossy().to_string();
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
+        let service = ContainerState::build_with(&state.settings, &state.image_cache, &path)
             .expect("building a valid directory container should succeed");
         state.install(service);
         assert!(state.service_for(&path).is_some());
@@ -630,7 +610,6 @@ mod tests {
             let result = ContainerState::build_with(
                 &state.settings,
                 &state.image_cache,
-                None,
                 file_path.to_string_lossy().as_ref(),
             );
 
@@ -662,7 +641,6 @@ mod tests {
             let result = ContainerState::build_with(
                 &state.settings,
                 &state.image_cache,
-                None,
                 file_path.to_string_lossy().as_ref(),
             );
 
@@ -686,24 +664,16 @@ mod tests {
         state.settings.pdfium_library_path = Some(get_pdfium_lib_path());
 
         // Test uppercase extension
-        let result = ContainerState::build_with(
-            &state.settings,
-            &state.image_cache,
-            None,
-            "/path/to/file.ZIP",
-        );
+        let result =
+            ContainerState::build_with(&state.settings, &state.image_cache, "/path/to/file.ZIP");
         if let Err(err) = result {
             // Should not be "Unsupported" error, meaning it recognized ZIP
             assert!(!err.to_string().contains("Unsupported Container Type"));
         }
 
         // Test mixed case
-        let result = ContainerState::build_with(
-            &state.settings,
-            &state.image_cache,
-            None,
-            "/path/to/file.Pdf",
-        );
+        let result =
+            ContainerState::build_with(&state.settings, &state.image_cache, "/path/to/file.Pdf");
         if let Err(err) = result {
             assert!(!err.to_string().contains("Unsupported Container Type"));
         }
@@ -713,8 +683,7 @@ mod tests {
     fn test_container_error_fields() {
         let state = ContainerState::default();
         let test_path = "/test/path/file.unknown".to_string();
-        let result =
-            ContainerState::build_with(&state.settings, &state.image_cache, None, &test_path);
+        let result = ContainerState::build_with(&state.settings, &state.image_cache, &test_path);
 
         let Err(err) = result else {
             panic!("expected an error for an unknown extension");
@@ -726,7 +695,7 @@ mod tests {
     fn test_build_image_cache_stores_and_reads_back() {
         use crate::{
             image::types::Image,
-            page::pipeline::{Fit, Rendered, Shape},
+            page::pipeline::{Rendered, Shape},
         };
 
         let cache = build_image_cache(64);
@@ -771,56 +740,10 @@ mod tests {
     }
 
     #[test]
-    fn a_book_opens_at_the_size_already_reported() {
-        let (_dir, path) = one_page_book();
-        // The viewport belongs to the window, so a book opened after it was measured
-        // must not have to wait for the frontend to report it again.
-        let state = ContainerState {
-            display_size: Some(Fit {
-                width: 2,
-                height: 2,
-            }),
-            ..ContainerState::default()
-        };
-        let service = ContainerState::build_with(
-            &state.settings,
-            &state.image_cache,
-            state.display_size,
-            &path,
-        )
-        .expect("building a valid directory container should succeed");
-
-        let page = service
-            .page_blocking("p001.png", crate::page::service::Priority::Foreground)
-            .expect("read the page");
-        assert_eq!((page.width, page.height), (2, 1));
-    }
-
-    #[test]
-    fn reporting_a_size_re_renders_the_open_book() {
-        let (_dir, path) = one_page_book();
-        let mut state = ContainerState::default();
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
-            .expect("building a valid directory container should succeed");
-        state.install(service);
-
-        let service = state.current_service().expect("a book is open");
-        service.set_display_size(Some(Fit {
-            width: 2,
-            height: 2,
-        }));
-
-        let page = service
-            .page_blocking("p001.png", crate::page::service::Priority::Foreground)
-            .expect("read the page");
-        assert_eq!((page.width, page.height), (2, 1));
-    }
-
-    #[test]
     fn applying_a_height_cap_re_renders_the_open_book() {
         let (_dir, path) = one_page_book();
         let mut state = ContainerState::default();
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
+        let service = ContainerState::build_with(&state.settings, &state.image_cache, &path)
             .expect("building a valid directory container should succeed");
         state.install(service);
 
@@ -830,28 +753,11 @@ mod tests {
         let page = state
             .service_for(&path)
             .expect("the book is open")
-            .page_blocking("p001.png", crate::page::service::Priority::Foreground)
-            .expect("read the page");
-        assert_eq!((page.width, page.height), (2, 1));
-    }
-
-    #[test]
-    fn installing_applies_the_size_reported_while_the_book_was_built() {
-        let (_dir, path) = one_page_book();
-        let mut state = ContainerState::default();
-        // Built from a snapshot taken before the viewport was reported.
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
-            .expect("building a valid directory container should succeed");
-        state.display_size = Some(Fit {
-            width: 2,
-            height: 2,
-        });
-        state.install(service);
-
-        let page = state
-            .service_for(&path)
-            .expect("the book is open")
-            .page_blocking("p001.png", crate::page::service::Priority::Foreground)
+            .page_blocking(
+                "p001.png",
+                crate::page::service::Priority::Foreground,
+                Fit::UNBOUNDED,
+            )
             .expect("read the page");
         assert_eq!((page.width, page.height), (2, 1));
     }
@@ -861,7 +767,7 @@ mod tests {
         let (_dir, path) = one_page_book();
         let mut state = ContainerState::default();
         // Built against the cache the state held at the time...
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
+        let service = ContainerState::build_with(&state.settings, &state.image_cache, &path)
             .expect("building a valid directory container should succeed");
         // ...which is then replaced before the install.
         state.update_image_cache_size(64);
@@ -870,7 +776,11 @@ mod tests {
         state
             .service_for(&path)
             .expect("the book is open")
-            .page_blocking("p001.png", crate::page::service::Priority::Foreground)
+            .page_blocking(
+                "p001.png",
+                crate::page::service::Priority::Foreground,
+                Fit::UNBOUNDED,
+            )
             .expect("read the page");
         assert!(
             state
@@ -980,7 +890,7 @@ mod tests {
         let service = guard.service_for(&path).expect("the open book's service");
         assert_eq!(service.pending(), 0, "the open queued work of its own");
         assert!(
-            service.cached("p001.png").is_none(),
+            service.cached("p001.png", Fit::UNBOUNDED).is_none(),
             "the open read p001.png before anyone asked for it"
         );
     }
@@ -1027,7 +937,7 @@ mod tests {
         let (_dir, path) = one_page_book();
 
         let mut state = ContainerState::default();
-        let service = ContainerState::build_with(&state.settings, &state.image_cache, None, &path)
+        let service = ContainerState::build_with(&state.settings, &state.image_cache, &path)
             .expect("building a valid directory container should succeed");
         state.install(service);
 
@@ -1038,7 +948,7 @@ mod tests {
         let page = state
             .service_for(&path)
             .expect("the book is open")
-            .page_blocking("p001.png", Priority::Foreground)
+            .page_blocking("p001.png", Priority::Foreground, Fit::UNBOUNDED)
             .expect("read the page");
         assert_eq!((page.width, page.height), (2, 1));
     }
@@ -1138,7 +1048,6 @@ mod tests {
             "book".to_string(),
             Arc::new(container),
             Pipeline {
-                display: None,
                 max_image_height: state.settings.max_image_height,
                 resize_method: state.settings.image_resampling_method,
             },
@@ -1147,18 +1056,168 @@ mod tests {
         ));
         let service = state.service_for("book").unwrap();
         service
-            .page_blocking("p1.png", Priority::Foreground)
+            .page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
 
         let mut settings = AppSettings::default();
         settings.reader.rendering.image_resampling_method = ImageResamplingMethod::Nearest;
         state.apply_settings(&settings);
         service
-            .page_blocking("p1.png", Priority::Foreground)
+            .page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
             .unwrap();
         service.close();
 
-        // Same viewport, same output size: only the emptied cache makes it read again.
+        // Same box, same output size: only the emptied cache makes it read again.
         assert_eq!(reads.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_detached_worker_from_a_closed_book_cannot_pollute_the_cache_after_a_rendering_change() {
+        use std::sync::{mpsc, Barrier};
+        use std::time::Duration;
+
+        use crate::{
+            container::traits::{MockContainer, MockPageReader, PageData, PageReader},
+            page::service::Priority,
+            settings::ImageResamplingMethod,
+        };
+
+        let mut page = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(4, 2))
+            .write_to(
+                &mut std::io::Cursor::new(&mut page),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let gate = Arc::new(Barrier::new(2));
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_max_readers().return_const(1usize);
+        let gate_for_open = gate.clone();
+        container.expect_open_reader().times(1).returning(move || {
+            let _ = entered_tx.send(());
+            gate_for_open.wait();
+            let page = page.clone();
+            let mut reader = MockPageReader::new();
+            reader
+                .expect_read_page()
+                .returning(move |_| Ok(PageData::Encoded(page.clone())));
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+
+        let mut state = ContainerState::default();
+        state.install(PageService::new(
+            "book-a".to_string(),
+            Arc::new(container),
+            Pipeline {
+                max_image_height: state.settings.max_image_height,
+                resize_method: state.settings.image_resampling_method,
+            },
+            state.image_cache.clone(),
+            1,
+        ));
+        let service = state.service_for("book-a").unwrap();
+        let req = std::thread::spawn(move || {
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("worker to enter open_reader");
+
+        // Close the book while its detached worker is still inside open_reader, then change
+        // a rendering setting so the shared cache invalidates.
+        state.clear();
+        let mut settings = AppSettings::default();
+        settings.reader.rendering.image_resampling_method = ImageResamplingMethod::Nearest;
+        state.apply_settings(&settings);
+
+        gate.wait();
+        assert!(req.join().unwrap().is_ok());
+        assert!(
+            state
+                .image_cache
+                .get("book-a", "p1.png", Fit::UNBOUNDED)
+                .is_none(),
+            "detached worker from a closed book must not pollute the invalidated cache"
+        );
+    }
+
+    #[test]
+    fn changing_cache_size_invalidates_outgoing_cache_for_in_flight_workers() {
+        use std::sync::{mpsc, Barrier};
+        use std::time::Duration;
+
+        use crate::{
+            container::traits::{MockContainer, MockPageReader, PageData, PageReader},
+            page::service::Priority,
+        };
+
+        let mut page = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(4, 2))
+            .write_to(
+                &mut std::io::Cursor::new(&mut page),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let entered_tx = Arc::new(std::sync::Mutex::new(Some(entered_tx)));
+        let gate = Arc::new(Barrier::new(2));
+
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        container.expect_max_readers().return_const(1usize);
+        let gate_for_open = gate.clone();
+        container.expect_open_reader().times(1).returning(move || {
+            let page = page.clone();
+            let entered = entered_tx.clone();
+            let gate = gate_for_open.clone();
+            let mut reader = MockPageReader::new();
+            reader.expect_read_page().returning(move |_| {
+                if let Some(tx) = entered.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                gate.wait();
+                Ok(PageData::Encoded(page.clone()))
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+
+        let mut state = ContainerState::default();
+        let old_cache = state.image_cache.clone();
+        state.install(PageService::new(
+            "book-a".to_string(),
+            Arc::new(container),
+            Pipeline {
+                max_image_height: state.settings.max_image_height,
+                resize_method: state.settings.image_resampling_method,
+            },
+            state.image_cache.clone(),
+            1,
+        ));
+        let service = state.service_for("book-a").unwrap();
+        let req = std::thread::spawn(move || {
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED)
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("worker to enter read_page");
+
+        let mut settings = AppSettings::default();
+        settings.reader.comic.cache.image_cache_size_mib = 512;
+        state.apply_settings(&settings);
+
+        gate.wait();
+        assert!(req.join().unwrap().is_ok());
+        assert!(state
+            .image_cache
+            .get("book-a", "p1.png", Fit::UNBOUNDED)
+            .is_none());
+        assert!(old_cache.get("book-a", "p1.png", Fit::UNBOUNDED).is_none());
     }
 }

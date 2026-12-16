@@ -59,6 +59,7 @@ const heldOpen = () => {
           hasPreviews: false,
           book: null,
           recordError: null,
+          historyEpoch: 0,
         });
     }),
   );
@@ -104,9 +105,9 @@ describe("BookReader switching books", () => {
     });
 
     await waitFor(() =>
-      expect(getImage).toHaveBeenCalledWith("/books/b.zip", "b1", expect.any(Number)),
+      // The 800x600 measured before the switch, whole: spread is off.
+      expect(getImage).toHaveBeenCalledWith("/books/b.zip", "b1", 800, 600, expect.any(Number)),
     );
-    expect(api.setDisplaySize).toHaveBeenCalledTimes(1);
   });
 
   it("never shows the page spinner beside the loading overlay", async () => {

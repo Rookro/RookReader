@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y \
 RUN locale-gen ja_JP.UTF-8
 
 # Install Node.js
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+RUN curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - && \
     apt-get install -y nodejs
 
 USER vscode

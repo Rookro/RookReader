@@ -163,6 +163,10 @@ export default function BookmarkViewer() {
   // Enter confirms as OK does, and only when OK is enabled.
   const handleRenameKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (isComposing(e.nativeEvent) && e.key === "Escape") {
+        e.stopPropagation();
+        return;
+      }
       if (e.key !== "Enter" || isComposing(e.nativeEvent) || renameText.trim().length === 0) {
         return;
       }

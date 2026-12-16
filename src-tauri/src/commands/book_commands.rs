@@ -1,13 +1,13 @@
 use std::collections::HashSet;
 use std::sync::Arc;
-use tokio::sync::{RwLock, Semaphore};
+use tokio::sync::{Mutex, MutexGuard, RwLock, Semaphore};
 
 use serde::Serialize;
 use tauri::{Manager, State};
 
 use crate::commands::events::{
     emit, BookOpened, BookThumbnailUpdated, BooksChanged, ReadingHistoryChanged,
-    ReadingProgressChanged,
+    ReadingHistoryCleared, ReadingProgressChanged,
 };
 use crate::container::describe::describe;
 use crate::container::traits::Container;
@@ -15,8 +15,23 @@ use crate::domain::book::entity::{BookWithState, Direction, NewBook};
 use crate::domain::book::repository::BookRepository;
 use crate::error::{Error, Result};
 use crate::infrastructure::thumbnails;
-use crate::settings::{AppSettings, CurrentSettings};
+use crate::settings::CurrentSettings;
 use crate::state::container_state::ContainerState;
+
+/// Monotonic epoch incremented on every [`clear_all_reading_history`] call, and the lock
+/// serializing history clears, progress updates, and book-open history recording.
+///
+/// Managed as application state. Lock ordering: always acquire `CurrentSettings` before
+/// `ReadingHistoryEpoch`.
+#[derive(Default)]
+pub struct ReadingHistoryEpoch(Mutex<u64>);
+
+impl ReadingHistoryEpoch {
+    /// Acquires the lock guarding the current reading-history epoch and history mutations.
+    async fn lock(&self) -> MutexGuard<'_, u64> {
+        self.0.lock().await
+    }
+}
 
 /// A single path that failed container inspection during [`register_books`].
 #[derive(Debug, Serialize, specta::Type)]
@@ -168,6 +183,8 @@ pub struct OpenedBook {
     pub book: Option<BookWithState>,
     /// Why the book could not be recorded, when it could not.
     pub record_error: Option<Error>,
+    /// The backend's monotonic reading-history epoch when the book was opened.
+    pub history_epoch: u64,
 }
 
 /// Opens a book as the open book and records it in the library, and in the reading history
@@ -183,11 +200,12 @@ pub struct OpenedBook {
 /// * `app` - The Tauri AppHandle.
 /// * `state` - The managed container state.
 /// * `settings` - The current settings the history setting and default direction are read from.
+/// * `history_epoch` - The managed reading-history epoch state.
 ///
 /// # Returns
 ///
-/// The book's entries and its library record. When the book opens but cannot be recorded,
-/// `book` is `None` and `record_error` says why.
+/// The book's entries, its library record, and the current reading-history epoch. When the
+/// book opens but cannot be recorded, `book` is `None` and `record_error` says why.
 ///
 /// # Errors
 ///
@@ -202,19 +220,27 @@ pub async fn open_book<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     state: State<'_, RwLock<ContainerState>>,
     settings: State<'_, CurrentSettings>,
+    history_epoch: State<'_, ReadingHistoryEpoch>,
 ) -> Result<OpenedBook> {
     log::debug!("Open book: {path}");
 
     let container = ContainerState::open(&state, &path).await?;
-    let settings = settings.read().await.clone();
-    let recorded =
-        record_opened_book(&path, container.clone(), repo.inner(), &app, &settings).await;
+    let recorded = record_opened_book(
+        &path,
+        container.clone(),
+        repo.inner(),
+        &app,
+        settings.inner(),
+        history_epoch.inner(),
+    )
+    .await;
     // The pages are open either way; failing to remember the book is reported apart.
-    let (book, record_error) = match recorded {
-        Ok(book) => (Some(book), None),
+    let (book, record_error, current_epoch) = match recorded {
+        Ok((book, epoch)) => (Some(book), None, epoch),
         Err(e) => {
             log::error!("Could not record the opened book {path}: {e}");
-            (None, Some(e))
+            let epoch = *history_epoch.lock().await;
+            (None, Some(e), epoch)
         }
     };
 
@@ -225,6 +251,7 @@ pub async fn open_book<R: tauri::Runtime>(
         has_previews: container.has_previews(),
         book,
         record_error,
+        history_epoch: current_epoch,
     })
 }
 
@@ -239,55 +266,67 @@ async fn record_opened_book<R: tauri::Runtime>(
     container: Arc<dyn Container>,
     repo: &Arc<dyn BookRepository>,
     app: &tauri::AppHandle<R>,
-    settings: &AppSettings,
-) -> Result<BookWithState> {
+    settings: &CurrentSettings,
+    history_epoch: &ReadingHistoryEpoch,
+) -> Result<(BookWithState, u64)> {
     let description = describe(file_path, container.as_ref())?;
     let existing_cover = thumbnails::existing_cover(app, file_path).await;
-    let records_history = settings.history.record_reading_history;
 
-    let book_id = if records_history {
-        repo.record_opened(
-            file_path,
-            description.item_type,
-            &description.display_name,
-            description.total_pages,
-            existing_cover.clone(),
-        )
-        .await?
-    } else {
-        repo.register(
-            file_path,
-            description.item_type,
-            &description.display_name,
-            description.total_pages,
-            existing_cover.clone(),
-        )
-        .await?
-    };
-    let mut book = repo
-        .get_book_with_state_by_id(book_id)
-        .await?
-        .ok_or_else(|| Error::Other(format!("Book {book_id} vanished after it was recorded")))?;
+    // Lock order: CurrentSettings (read) -> ReadingHistoryEpoch (lock), released before
+    // spawning background cover generation.
+    let (book, current_epoch) = {
+        let current_settings = settings.read().await;
+        let epoch_guard = history_epoch.lock().await;
+        let records_history = current_settings.history.record_reading_history;
 
-    // A novel's direction is the EPUB's own and cannot be overridden.
-    if !description.is_novel && book.reading_direction.is_none() {
-        let direction = settings.reader.comic.reading_direction;
-        if let Err(e) = repo.update_reading_direction(book_id, direction).await {
-            log::warn!("Could not store the reading direction of book {book_id}: {e}");
+        let book_id = if records_history {
+            repo.record_opened(
+                file_path,
+                description.item_type,
+                &description.display_name,
+                description.total_pages,
+                existing_cover.clone(),
+            )
+            .await?
+        } else {
+            repo.register(
+                file_path,
+                description.item_type,
+                &description.display_name,
+                description.total_pages,
+                existing_cover.clone(),
+            )
+            .await?
+        };
+        let mut book = repo
+            .get_book_with_state_by_id(book_id)
+            .await?
+            .ok_or_else(|| {
+                Error::Other(format!("Book {book_id} vanished after it was recorded"))
+            })?;
+
+        // A novel's direction is the EPUB's own and cannot be overridden.
+        if !description.is_novel && book.reading_direction.is_none() {
+            let direction = current_settings.reader.comic.reading_direction;
+            if let Err(e) = repo.update_reading_direction(book_id, direction).await {
+                log::warn!("Could not store the reading direction of book {book_id}: {e}");
+            }
+            book.reading_direction = Some(direction);
         }
-        book.reading_direction = Some(direction);
-    }
 
-    emit(
-        app,
-        &BookOpened {
-            book: BookWithState {
-                landscape_bits: None,
-                ..book.clone()
+        let current_epoch = *epoch_guard;
+        emit(
+            app,
+            &BookOpened {
+                book: BookWithState {
+                    landscape_bits: None,
+                    ..book.clone()
+                },
+                recorded_history: records_history,
             },
-            recorded_history: records_history,
-        },
-    );
+        );
+        (book, current_epoch)
+    };
 
     if existing_cover.is_none() && !container.get_entries().is_empty() {
         tauri::async_runtime::spawn(generate_and_store_cover(
@@ -298,7 +337,7 @@ async fn record_opened_book<R: tauri::Runtime>(
         ));
     }
 
-    Ok(book)
+    Ok((book, current_epoch))
 }
 
 /// Generates a book's cover thumbnail in the background and persists its path.
@@ -356,12 +395,17 @@ pub async fn clear_reading_history<R: tauri::Runtime>(
     Ok(())
 }
 
-/// Clears the reading history for all books in the library.
+/// Clears the reading history for all books in the library and advances the history epoch.
 ///
 /// # Arguments
 ///
 /// * `repo` - The managed book repository state.
+/// * `history_epoch` - The managed reading-history epoch state.
 /// * `app` - The Tauri AppHandle.
+///
+/// # Returns
+///
+/// The new monotonic reading-history epoch after the clear.
 ///
 /// # Errors
 ///
@@ -371,23 +415,35 @@ pub async fn clear_reading_history<R: tauri::Runtime>(
 #[specta::specta]
 pub async fn clear_all_reading_history<R: tauri::Runtime>(
     repo: State<'_, Arc<dyn BookRepository>>,
+    history_epoch: State<'_, ReadingHistoryEpoch>,
     app: tauri::AppHandle<R>,
-) -> Result<()> {
+) -> Result<u64> {
     log::debug!("Clear all reading history");
+    let mut epoch = history_epoch.lock().await;
     repo.clear_all_reading_history().await?;
+    *epoch += 1;
+    let new_epoch = *epoch;
     emit(&app, &BooksChanged);
     emit(&app, &ReadingHistoryChanged);
-    Ok(())
+    emit(&app, &ReadingHistoryCleared { epoch: new_epoch });
+    Ok(new_epoch)
 }
 
 /// Saves where the reader is in a book and announces it.
+///
+/// Writes are dropped silently (returning `Ok(())` without emitting) if reading history
+/// recording is currently off or if `history_epoch` does not match the backend's current
+/// epoch (a stale write from before [`clear_all_reading_history`]).
 ///
 /// # Arguments
 ///
 /// * `book_id` - The book being read.
 /// * `page_index` - The page the reader is on.
 /// * `cfi` - The EPUB position, `None` for comics.
+/// * `history_epoch` - The reading-history epoch observed by the caller when the page turn occurred.
 /// * `repo` - The managed book repository state.
+/// * `settings` - The current settings, checked to guard against in-flight writes after history is disabled.
+/// * `epoch_state` - The managed reading-history epoch state.
 /// * `app` - The Tauri AppHandle.
 ///
 /// # Errors
@@ -396,13 +452,35 @@ pub async fn clear_all_reading_history<R: tauri::Runtime>(
 /// (e.g., due to a database error, connection issue, or query execution failure).
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn update_reading_progress<R: tauri::Runtime>(
     book_id: i64,
     page_index: i64,
     cfi: Option<String>,
+    history_epoch: u64,
     repo: State<'_, Arc<dyn BookRepository>>,
+    settings: State<'_, CurrentSettings>,
+    epoch_state: State<'_, ReadingHistoryEpoch>,
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
+    // Lock order: CurrentSettings (read) -> ReadingHistoryEpoch (lock). Holding the read
+    // lock across the write ensures no already-checked write lands after `set_settings`
+    // disables reading history.
+    let current_settings = settings.read().await;
+    if !current_settings.history.record_reading_history {
+        log::debug!(
+            "Skipping reading progress update for book {book_id}: reading history recording is off"
+        );
+        return Ok(());
+    }
+    let current_epoch = epoch_state.lock().await;
+    if history_epoch != *current_epoch {
+        log::debug!(
+            "Skipping stale reading progress update for book {book_id}: epoch {history_epoch} != {}",
+            *current_epoch
+        );
+        return Ok(());
+    }
     log::debug!("Update reading progress of book {book_id}: page {page_index}");
     let state = repo
         .update_reading_progress(book_id, page_index, cfi)
@@ -601,9 +679,12 @@ mod tests {
 
     use super::*;
     use crate::commands::events::test_support::{record_events, record_payloads};
-    use crate::domain::book::entity::{ItemType, ReadingState};
+    use crate::domain::book::entity::{Book, DeletedBooks, ItemType, ReadingState};
     use crate::domain::book::repository::MockBookRepository;
     use crate::error::ErrorCode;
+    use crate::settings::AppSettings;
+    use async_trait::async_trait;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::Manager;
     use tauri_specta::Event;
 
@@ -724,17 +805,261 @@ mod tests {
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
-        let repo = app.state::<Arc<dyn BookRepository>>();
+        app.manage(CurrentSettings::new(AppSettings::default()));
+        app.manage(ReadingHistoryEpoch::default());
+        let payloads = record_payloads(app.handle(), ReadingProgressChanged::NAME);
 
         let result = update_reading_progress(
             1,
             7,
             Some("epubcfi(/6/8!/4/2/1:0)".to_string()),
-            repo,
+            0,
+            app.state(),
+            app.state(),
+            app.state(),
             app.handle().clone(),
         )
         .await;
         assert!(result.is_ok());
+        assert_eq!(payloads.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_update_reading_progress_drops_stale_epoch() {
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_clear_all_reading_history()
+            .times(1)
+            .returning(|| Ok(()));
+        mock_repo
+            .expect_update_reading_progress()
+            .withf(|book_id, page_index, _| *book_id == 1 && *page_index == 8)
+            .times(1)
+            .returning(|book_id, last_read_page_index, cfi| {
+                Ok(ReadingState {
+                    book_id,
+                    last_read_page_index,
+                    cfi,
+                    last_opened_at: None,
+                })
+            });
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
+        app.manage(CurrentSettings::new(AppSettings::default()));
+        app.manage(ReadingHistoryEpoch::default());
+        let payloads = record_payloads(app.handle(), ReadingProgressChanged::NAME);
+
+        let epoch = clear_all_reading_history(app.state(), app.state(), app.handle().clone())
+            .await
+            .unwrap();
+        assert_eq!(epoch, 1);
+
+        // Stale epoch 0: dropped silently without writing or emitting.
+        update_reading_progress(
+            1,
+            7,
+            None,
+            0,
+            app.state(),
+            app.state(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
+        assert!(payloads.lock().unwrap().is_empty());
+
+        // Current epoch 1: written and emitted normally.
+        update_reading_progress(
+            1,
+            8,
+            None,
+            1,
+            app.state(),
+            app.state(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(payloads.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_update_reading_progress_skips_when_recording_disabled() {
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo.expect_update_reading_progress().times(0);
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
+        app.manage(CurrentSettings::new(history_off_settings()));
+        app.manage(ReadingHistoryEpoch::default());
+        let payloads = record_payloads(app.handle(), ReadingProgressChanged::NAME);
+
+        update_reading_progress(
+            1,
+            7,
+            None,
+            0,
+            app.state(),
+            app.state(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
+        assert!(payloads.lock().unwrap().is_empty());
+    }
+
+    /// Async test double for serializing a gated `clear_all_reading_history` against a
+    /// concurrent `update_reading_progress`.
+    struct GatedClearRepo {
+        entered: tokio::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        release: Arc<tokio::sync::Notify>,
+        progress_calls: Arc<AtomicUsize>,
+    }
+
+    #[async_trait]
+    impl BookRepository for GatedClearRepo {
+        async fn clear_all_reading_history(&self) -> Result<()> {
+            if let Some(tx) = self.entered.lock().await.take() {
+                let _ = tx.send(());
+            }
+            self.release.notified().await;
+            Ok(())
+        }
+
+        async fn update_reading_progress(
+            &self,
+            book_id: i64,
+            page_index: i64,
+            cfi: Option<String>,
+        ) -> Result<ReadingState> {
+            self.progress_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(ReadingState {
+                book_id,
+                last_read_page_index: page_index,
+                cfi,
+                last_opened_at: None,
+            })
+        }
+
+        async fn get_by_id(&self, _: i64) -> Result<Option<Book>> {
+            unimplemented!()
+        }
+        async fn get_book_with_state_by_id(&self, _: i64) -> Result<Option<BookWithState>> {
+            unimplemented!()
+        }
+        async fn register(
+            &self,
+            _: &str,
+            _: ItemType,
+            _: &str,
+            _: i64,
+            _: Option<String>,
+        ) -> Result<i64> {
+            unimplemented!()
+        }
+        async fn register_batch(
+            &self,
+            _: &[NewBook],
+            _: Option<i64>,
+            _: Option<i64>,
+        ) -> Result<Vec<i64>> {
+            unimplemented!()
+        }
+        async fn record_opened(
+            &self,
+            _: &str,
+            _: ItemType,
+            _: &str,
+            _: i64,
+            _: Option<String>,
+        ) -> Result<i64> {
+            unimplemented!()
+        }
+        async fn clear_reading_history(&self, _: i64) -> Result<()> {
+            unimplemented!()
+        }
+        async fn update_spread_shift(&self, _: i64, _: bool) -> Result<()> {
+            unimplemented!()
+        }
+        async fn update_reading_direction(&self, _: i64, _: Direction) -> Result<()> {
+            unimplemented!()
+        }
+        async fn update_page_layout(&self, _: i64, _: &str) -> Result<()> {
+            unimplemented!()
+        }
+        async fn get_recently_read_books(&self) -> Result<Vec<BookWithState>> {
+            unimplemented!()
+        }
+        async fn get_latest_read_book(&self) -> Result<Option<BookWithState>> {
+            unimplemented!()
+        }
+        async fn get_all_books_with_state(&self) -> Result<Vec<BookWithState>> {
+            unimplemented!()
+        }
+        async fn update_thumbnail_path(&self, _: &str, _: &str) -> Result<Option<i64>> {
+            unimplemented!()
+        }
+        async fn delete_many(&self, _: &[i64]) -> Result<DeletedBooks> {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_clear_all_serializes_concurrent_stale_progress_update() {
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let release = Arc::new(tokio::sync::Notify::new());
+        let progress_calls = Arc::new(AtomicUsize::new(0));
+        let repo = GatedClearRepo {
+            entered: tokio::sync::Mutex::new(Some(entered_tx)),
+            release: Arc::clone(&release),
+            progress_calls: Arc::clone(&progress_calls),
+        };
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(repo) as Arc<dyn BookRepository>);
+        app.manage(CurrentSettings::new(AppSettings::default()));
+        app.manage(ReadingHistoryEpoch::default());
+        let payloads = record_payloads(app.handle(), ReadingProgressChanged::NAME);
+
+        let clear_handle = app.handle().clone();
+        let clear_task = tokio::spawn(async move {
+            clear_all_reading_history(
+                clear_handle.state(),
+                clear_handle.state(),
+                clear_handle.clone(),
+            )
+            .await
+        });
+
+        entered_rx.await.unwrap();
+
+        let update_handle = app.handle().clone();
+        let update_task = tokio::spawn(async move {
+            update_reading_progress(
+                1,
+                7,
+                None,
+                0,
+                update_handle.state(),
+                update_handle.state(),
+                update_handle.state(),
+                update_handle.clone(),
+            )
+            .await
+        });
+
+        // Yield so `update_reading_progress` runs up to `ReadingHistoryEpoch::lock()`.
+        tokio::task::yield_now().await;
+        release.notify_one();
+
+        assert_eq!(clear_task.await.unwrap().unwrap(), 1);
+        update_task.await.unwrap().unwrap();
+        assert_eq!(progress_calls.load(Ordering::SeqCst), 0);
+        assert!(payloads.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -767,15 +1092,71 @@ mod tests {
 
         let app = tauri::test::mock_app();
         app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
-        let repo = app.state::<Arc<dyn BookRepository>>();
+        app.manage(ReadingHistoryEpoch::default());
         let events = record_events(app.handle());
+        let cleared_payloads = record_payloads(app.handle(), ReadingHistoryCleared::NAME);
 
-        let result = clear_all_reading_history(repo, app.handle().clone()).await;
-        assert!(result.is_ok());
+        let epoch = clear_all_reading_history(app.state(), app.state(), app.handle().clone())
+            .await
+            .unwrap();
+        assert_eq!(epoch, 1);
         assert_eq!(
             *events.lock().unwrap(),
-            [BooksChanged::NAME, ReadingHistoryChanged::NAME]
+            [
+                BooksChanged::NAME,
+                ReadingHistoryChanged::NAME,
+                ReadingHistoryCleared::NAME,
+            ]
         );
+        assert_eq!(
+            *cleared_payloads.lock().unwrap(),
+            [serde_json::json!({ "epoch": 1 })]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_clear_all_reading_history_error_leaves_epoch_and_events_untouched() {
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_clear_all_reading_history()
+            .times(1)
+            .returning(|| Err(Error::Other("database is locked".to_string())));
+        mock_repo
+            .expect_update_reading_progress()
+            .times(1)
+            .returning(|book_id, last_read_page_index, cfi| {
+                Ok(ReadingState {
+                    book_id,
+                    last_read_page_index,
+                    cfi,
+                    last_opened_at: None,
+                })
+            });
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
+        app.manage(CurrentSettings::new(AppSettings::default()));
+        app.manage(ReadingHistoryEpoch::default());
+        let events = record_events(app.handle());
+
+        let result =
+            clear_all_reading_history(app.state(), app.state(), app.handle().clone()).await;
+        assert!(result.is_err());
+        assert!(events.lock().unwrap().is_empty());
+
+        // Epoch stayed at 0 so a subsequent epoch-0 write still succeeds.
+        update_reading_progress(
+            1,
+            3,
+            None,
+            0,
+            app.state(),
+            app.state(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -1169,7 +1550,7 @@ mod tests {
         mock_repo
     }
 
-    /// Manages `mock_repo`, an empty container state and `settings` as the current settings.
+    /// Manages `mock_repo`, an empty container state, `settings`, and a fresh history epoch.
     fn manage_for_opening(
         app: &tauri::App<tauri::test::MockRuntime>,
         mock_repo: MockBookRepository,
@@ -1178,6 +1559,7 @@ mod tests {
         app.manage(CurrentSettings::new(settings));
         app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
         app.manage(RwLock::new(ContainerState::default()));
+        app.manage(ReadingHistoryEpoch::default());
     }
 
     /// Settings whose default comic direction is `ltr`, with history on.
@@ -1232,6 +1614,7 @@ mod tests {
             app.handle().clone(),
             app.state(),
             app.state(),
+            app.state(),
         )
         .await
         .unwrap();
@@ -1281,6 +1664,7 @@ mod tests {
             app.handle().clone(),
             app.state(),
             app.state(),
+            app.state(),
         )
         .await
         .unwrap();
@@ -1303,6 +1687,7 @@ mod tests {
             path,
             app.state(),
             app.handle().clone(),
+            app.state(),
             app.state(),
             app.state(),
         )
@@ -1333,12 +1718,13 @@ mod tests {
         let app = tauri::test::mock_app();
         manage_for_opening(&app, mock_repo, ltr_settings());
 
-        let book = record_opened_book(
+        let (book, _) = record_opened_book(
             &path,
             Arc::new(container),
             app.state::<Arc<dyn BookRepository>>().inner(),
             app.handle(),
-            &ltr_settings(),
+            app.state::<CurrentSettings>().inner(),
+            app.state::<ReadingHistoryEpoch>().inner(),
         )
         .await
         .unwrap();
@@ -1364,6 +1750,7 @@ mod tests {
             path,
             app.state(),
             app.handle().clone(),
+            app.state(),
             app.state(),
             app.state(),
         )
@@ -1398,6 +1785,7 @@ mod tests {
             path,
             app.state(),
             app.handle().clone(),
+            app.state(),
             app.state(),
             app.state(),
         )
@@ -1445,6 +1833,7 @@ mod tests {
             app.handle().clone(),
             app.state(),
             app.state(),
+            app.state(),
         )
         .await
         .unwrap();
@@ -1473,6 +1862,7 @@ mod tests {
             app.handle().clone(),
             app.state(),
             app.state(),
+            app.state(),
         )
         .await
         .unwrap();
@@ -1499,10 +1889,65 @@ mod tests {
             app.handle().clone(),
             app.state(),
             app.state(),
+            app.state(),
         )
         .await;
 
         assert!(matches!(result, Err(Error::PathNotFound(_))));
+    }
+
+    #[tokio::test]
+    async fn open_book_returns_current_history_epoch_on_success_and_record_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = png_folder(dir.path(), "Epoch Book", 2);
+
+        // Success path.
+        let app = tauri::test::mock_app();
+        let _thumbnail = ThumbnailCleanup::with_existing(&app, &path);
+        manage_for_opening(
+            &app,
+            recording_repo(&path, Some(Direction::Rtl)),
+            ltr_settings(),
+        );
+        *app.state::<ReadingHistoryEpoch>().lock().await = 2;
+
+        let opened = open_book(
+            path.clone(),
+            app.state(),
+            app.handle().clone(),
+            app.state(),
+            app.state(),
+            app.state(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(opened.history_epoch, 2);
+        assert!(opened.book.is_some());
+
+        // Record-error path still returns the current epoch.
+        let mut failing_repo = MockBookRepository::new();
+        failing_repo
+            .expect_record_opened()
+            .returning(|_, _, _, _, _| Err(Error::Other("database is locked".to_string())));
+
+        let failing_app = tauri::test::mock_app();
+        let _thumbnail2 = ThumbnailCleanup::with_existing(&failing_app, &path);
+        manage_for_opening(&failing_app, failing_repo, ltr_settings());
+        *failing_app.state::<ReadingHistoryEpoch>().lock().await = 2;
+
+        let opened_err = open_book(
+            path,
+            failing_app.state(),
+            failing_app.handle().clone(),
+            failing_app.state(),
+            failing_app.state(),
+            failing_app.state(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(opened_err.history_epoch, 2);
+        assert!(opened_err.book.is_none());
+        assert!(opened_err.record_error.is_some());
     }
 
     #[tokio::test]
@@ -1621,12 +2066,13 @@ mod tests {
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
         let container = gated_cover_container(gate_rx);
 
-        let book = record_opened_book(
+        let (book, _) = record_opened_book(
             &path,
             container,
             app.state::<Arc<dyn BookRepository>>().inner(),
             app.handle(),
-            &ltr_settings(),
+            app.state::<CurrentSettings>().inner(),
+            app.state::<ReadingHistoryEpoch>().inner(),
         )
         .await
         .unwrap();
@@ -1687,8 +2133,7 @@ mod tests {
             .times(1)
             .returning(|_, _| Ok(Some(7)));
 
-        let settings = history_off_settings();
-        manage_for_opening(&app, mock_repo, settings.clone());
+        manage_for_opening(&app, mock_repo, history_off_settings());
         let (events, thumbnail_rx) = record_and_watch_thumbnail(app.handle());
 
         let (gate_tx, gate_rx) = std::sync::mpsc::channel();
@@ -1699,7 +2144,8 @@ mod tests {
             container,
             app.state::<Arc<dyn BookRepository>>().inner(),
             app.handle(),
-            &settings,
+            app.state::<CurrentSettings>().inner(),
+            app.state::<ReadingHistoryEpoch>().inner(),
         )
         .await
         .unwrap();
@@ -1765,7 +2211,8 @@ mod tests {
             Arc::new(container),
             app.state::<Arc<dyn BookRepository>>().inner(),
             app.handle(),
-            &ltr_settings(),
+            app.state::<CurrentSettings>().inner(),
+            app.state::<ReadingHistoryEpoch>().inner(),
         )
         .await
         .unwrap();

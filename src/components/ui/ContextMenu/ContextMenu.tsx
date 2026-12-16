@@ -1,5 +1,9 @@
 import { Menu, type MenuProps, menuItemClasses } from "@mui/material";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  type RightClickTracker,
+  trackRightClicks,
+} from "../../../features/BookReader/input/rightClick";
 import type { ContextMenuAnchor } from "./useContextMenuAnchor";
 
 /** Why a context menu asked to close. */
@@ -35,6 +39,21 @@ export default function ContextMenu({
   const [keyboardAnchor, setKeyboardAnchor] = useState<ContextMenuAnchor | null>(null);
   const keyboardInUse =
     anchor !== null && (anchor.fromKeyboard === true || keyboardAnchor === anchor);
+  const rightClicksRef = useRef<RightClickTracker | null>(null);
+
+  useLayoutEffect(() => {
+    if (anchor === null) {
+      return;
+    }
+    const tracker = trackRightClicks(window);
+    rightClicksRef.current = tracker;
+    return () => {
+      tracker.detach();
+      if (rightClicksRef.current === tracker) {
+        rightClicksRef.current = null;
+      }
+    };
+  }, [anchor]);
 
   return (
     <Menu
@@ -47,8 +66,9 @@ export default function ContextMenu({
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        // The menu key also sends a contextmenu (button 0), which must not close the menu it opened.
-        if (e.button === 2) {
+        // WebKitGTK reports button 2 for Menu/Shift+F10 contextmenu events too, so close only
+        // when the tracker saw an actual right-button press before this event.
+        if (rightClicksRef.current?.isRightClick(e.nativeEvent)) {
           onClose("contextMenu");
         }
       }}

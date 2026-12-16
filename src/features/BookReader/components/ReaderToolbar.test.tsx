@@ -1,6 +1,7 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
@@ -11,8 +12,16 @@ import {
 } from "../../../test/utils";
 import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
+import { useRegisterSidePanel } from "../../SidePane/SidePaneFocusContext";
+import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { bookPathOpened, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
+
+const DummySidePanel = () => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useRegisterSidePanel(() => panelRef.current?.focus(), true);
+  return <div ref={panelRef} tabIndex={-1} data-side-pane="" data-testid="dummy-side-panel" />;
+};
 
 describe("ReaderToolbar", () => {
   const user = userEvent.setup();
@@ -145,27 +154,33 @@ describe("ReaderToolbar", () => {
       expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
 
-    it("a novel's spread and direction buttons show no key", async () => {
+    it("a novel's spread and direction buttons are disabled and show no key", async () => {
       const state = enabledState();
       state.reader.isNovel = true;
       renderWithProviders(<ReaderToolbar />, { preloadedState: state });
 
       for (const name of ["toggle-two-paged", "shift-spread", "toggle-direction"]) {
-        expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-keyshortcuts");
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        expect(button.parentElement).not.toHaveAttribute("aria-label");
       }
-      await user.hover(screen.getByRole("button", { name: "toggle-two-paged" }));
+
+      const toggleSpread = screen.getByRole("button", { name: "toggle-two-paged" });
+      await user.hover(toggleSpread.parentElement as HTMLElement);
       expect((await screen.findByRole("tooltip")).textContent).toBe("Toggle two-page spread");
-      await user.unhover(screen.getByRole("button", { name: "toggle-two-paged" }));
-      await user.hover(screen.getByRole("button", { name: "shift-spread" }));
+      await user.unhover(toggleSpread.parentElement as HTMLElement);
+
+      const shiftSpread = screen.getByRole("button", { name: "shift-spread" });
+      await user.hover(shiftSpread.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
           "Shift the spread pairing by one page",
         ),
       );
-      await user.unhover(screen.getByRole("button", { name: "shift-spread" }));
+      await user.unhover(shiftSpread.parentElement as HTMLElement);
 
       const direction = screen.getByRole("button", { name: "toggle-direction" });
-      expect(direction.parentElement).not.toHaveAttribute("aria-label");
       await user.hover(direction.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
@@ -393,6 +408,82 @@ describe("ReaderToolbar", () => {
     expect(store.getState().reader.history).toContain("/path/blur");
   });
 
+  describe("path box Escape, whitespace, and keyboard leave", () => {
+    const stateAtOldPath = () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.history = ["/path/old"];
+      preloadedState.reader.historyIndex = 0;
+      return preloadedState;
+    };
+
+    it("reverts an edited path on Escape, then blurs on the next Escape", async () => {
+      const { store } = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: stateAtOldPath(),
+      });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      await user.keyboard("{Escape}");
+      expect(input).toHaveValue("/path/old");
+      expect(input).toHaveFocus();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+
+      await user.keyboard("{Escape}");
+      expect(input).not.toHaveFocus();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
+
+    it("keeps an edited path when Escape ends an IME composition", async () => {
+      renderWithProviders(<ReaderToolbar />, { preloadedState: stateAtOldPath() });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveFocus();
+
+      fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveFocus();
+    });
+
+    it("ignores whitespace-only path submission and restores the current path", async () => {
+      const { store } = renderWithProviders(<ReaderToolbar />, {
+        preloadedState: stateAtOldPath(),
+      });
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.clear(input);
+      await user.type(input, "   {Enter}");
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+      expect(input).toHaveValue("/path/old");
+
+      await user.clear(input);
+      await user.type(input, "   ");
+      await user.tab();
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+      expect(input).toHaveValue("/path/old");
+    });
+
+    it("reverts a half-typed path without opening when F6 moves focus to a registered side panel", async () => {
+      const { store } = renderWithProviders(
+        <ReaderInputProvider>
+          <ReaderToolbar />
+          <DummySidePanel />
+        </ReaderInputProvider>,
+        { preloadedState: stateAtOldPath() },
+      );
+      const input = screen.getByLabelText("container-path-input");
+
+      await user.type(input, "/half");
+      await user.keyboard("{F6}");
+
+      expect(screen.getByTestId("dummy-side-panel")).toHaveFocus();
+      expect(input).toHaveValue("/path/old");
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
+  });
+
   it("should prevent context menu propagation on input", () => {
     renderWithProviders(<ReaderToolbar />);
 
@@ -594,6 +685,26 @@ describe("ReaderToolbar", () => {
       });
       expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
     });
+
+    it("is disabled for a novel until a CFI is reported, then enables", () => {
+      const preloadedState = stateWithOpenBook({
+        index: 0,
+        cfi: null,
+        isNovel: true,
+        entries: ["Chapter 1"],
+      });
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+      const button = screen.getByLabelText("toggle-bookmark");
+      expect(button).toBeDisabled();
+      expect(button).not.toHaveAttribute("aria-keyshortcuts");
+
+      act(() => {
+        store.dispatch(setNovelLocation({ index: 0, cfi: "epubcfi(/6/2)" }));
+      });
+      expect(button).toBeEnabled();
+      expect(button).toHaveAttribute("aria-keyshortcuts", "B");
+    });
   });
 
   describe("icons", () => {
@@ -657,6 +768,24 @@ describe("ReaderToolbar", () => {
 
       expect(api.updateReadingDirection).not.toHaveBeenCalled();
       expect(store.getState().reader.readingDirection).toBe("ltr");
+    });
+
+    it("does not toggle spread or shift spread when the disabled novel buttons are clicked", () => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.isNovel = true;
+      preloadedState.reader.book = createMockBookWithState({ id: 7 });
+      preloadedState.reader.isSpreadShifted = false;
+      preloadedState.settings.reader.comic.enableSpread = true;
+
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+
+      fireEvent.click(screen.getByLabelText("toggle-two-paged"));
+      fireEvent.click(screen.getByLabelText("shift-spread"));
+
+      expect(SettingsReducer.updateSettings).not.toHaveBeenCalled();
+      expect(api.updateSpreadShift).not.toHaveBeenCalled();
+      expect(store.getState().settings.reader.comic.enableSpread).toBe(true);
+      expect(store.getState().reader.isSpreadShifted).toBe(false);
     });
   });
 

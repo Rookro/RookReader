@@ -248,6 +248,14 @@ describe("dispatchSettingsWindowKey", () => {
           return tab;
         },
       ],
+      [
+        "a combobox",
+        () => {
+          const combobox = document.createElement("div");
+          combobox.setAttribute("role", "combobox");
+          return combobox;
+        },
+      ],
     ])("leaves them to %s, however it got focus", (_name, make) => {
       const ctx = context({ bindings });
       for (const key of [" ", "Enter"]) {
@@ -256,6 +264,19 @@ describe("dispatchSettingsWindowKey", () => {
         expect(e.defaultPrevented).toBe(false);
       }
       expect(ctx.run.close).not.toHaveBeenCalled();
+    });
+
+    it("leaves Enter (but not Space) to a link with href", () => {
+      const ctx = context({ bindings });
+      const link = document.createElement("a");
+      link.href = "https://example.com";
+      const enter = press(link, "Enter");
+      expect(dispatchSettingsWindowKey(enter, ctx)).toBe(false);
+      expect(enter.defaultPrevented).toBe(false);
+      expect(ctx.run.close).not.toHaveBeenCalled();
+
+      expect(dispatchSettingsWindowKey(press(link, " "), ctx)).toBe(true);
+      expect(ctx.run.close).toHaveBeenCalledOnce();
     });
 
     it("leaves Space to a switch", () => {

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { Bookmark } from "../../domain/entities";
+import { booksDeleted } from "../../store/actions";
 import { createMockBookmark, createMockBookWithState } from "../../test/factories";
 import {
   type AppStore,
   createBasePreloadedState,
   createTestStore,
+  deferred,
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
@@ -14,6 +16,7 @@ import bookmarkReducer, {
   clearBookmarks,
   fetchBookmarks,
   removeBookmark,
+  selectCanToggleBookmark,
   selectCurrentBookmark,
   selectIsBookmarkListReady,
   toggleCurrentBookmark,
@@ -275,6 +278,46 @@ describe("BookmarkReducer", () => {
       ]);
     });
   });
+
+  describe("booksDeleted", () => {
+    it("clears bookmarks only when the loaded bookId is deleted", () => {
+      const loaded = {
+        bookId: 42,
+        bookmarks: [createMockBookmark({ id: 1, bookId: 42 })],
+        status: "succeeded" as const,
+      };
+
+      expect(bookmarkReducer(loaded, booksDeleted([99]))).toEqual(loaded);
+      expect(bookmarkReducer(loaded, booksDeleted([10, 42]))).toEqual(initialState);
+    });
+
+    it("ignores an in-flight fetchBookmarks that resolves after booksDeleted", async () => {
+      const pending = deferred<Bookmark[]>();
+      vi.mocked(api.getBookmarksByBookId).mockReturnValueOnce(pending.promise);
+
+      const fetching = store.dispatch(fetchBookmarks(42));
+      store.dispatch(booksDeleted([42]));
+
+      pending.resolve([createMockBookmark({ id: 1, bookId: 42 })]);
+      await fetching;
+
+      expect(store.getState().bookmark).toEqual(initialState);
+    });
+
+    it("ignores an in-flight fetchBookmarks that rejects after booksDeleted without notifying", async () => {
+      const pending = deferred<Bookmark[]>();
+      vi.mocked(api.getBookmarksByBookId).mockReturnValueOnce(pending.promise);
+
+      const fetching = store.dispatch(fetchBookmarks(42));
+      store.dispatch(booksDeleted([42]));
+
+      pending.reject(new CommandError(ErrorCode.other, "fetch failed"));
+      await fetching;
+
+      expect(store.getState().bookmark).toEqual(initialState);
+      expect(store.getState().errorNotification.pending).toEqual([]);
+    });
+  });
 });
 
 /** Book 42 open at `index`, with `bookmarks` loaded for it. */
@@ -308,6 +351,20 @@ describe("bookmark selectors", () => {
     expect(
       selectCurrentBookmark(openAt(0, bookmarks, { isNovel: true, cfi: "y" })),
     ).toBeUndefined();
+  });
+
+  it("does not match a novel bookmark when the current CFI is empty", () => {
+    const bookmarks = [createMockBookmark({ id: 3, pageIndex: 0, cfi: "" })];
+    expect(selectCurrentBookmark(openAt(0, bookmarks, { isNovel: true, cfi: "" }))).toBeUndefined();
+  });
+
+  it("selectCanToggleBookmark requires a non-empty CFI for novels", () => {
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: false, cfi: null }))).toBe(true);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: null }))).toBe(false);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: "" }))).toBe(false);
+    expect(selectCanToggleBookmark(openAt(0, [], { isNovel: true, cfi: "epubcfi(/6/2)" }))).toBe(
+      true,
+    );
   });
 
   it("is not ready with another book's list", () => {
@@ -345,6 +402,19 @@ describe("toggleCurrentBookmark", () => {
     expect(api.createBookmark).toHaveBeenCalledWith(42, "Ch2", 1, "c");
   });
 
+  it("disables and ignores toggleCurrentBookmark after the open book is deleted", () => {
+    const store = createTestStore(
+      openAt(3, [createMockBookmark({ id: 1, bookId: 42, pageIndex: 1 })]),
+    );
+    expect(selectCanToggleBookmark(store.getState())).toBe(true);
+
+    store.dispatch(booksDeleted([42]));
+
+    expect(selectCanToggleBookmark(store.getState())).toBe(false);
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).not.toHaveBeenCalled();
+  });
+
   it("falls back to the page name for a novel section without a label", () => {
     const store = createTestStore(openAt(1, [], { isNovel: true, cfi: "c", entries: [] }));
     store.dispatch(toggleCurrentBookmark(formatPageName));
@@ -374,5 +444,12 @@ describe("toggleCurrentBookmark", () => {
     store.dispatch(setImageIndex(6));
     store.dispatch(toggleCurrentBookmark(formatPageName));
     expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 7", 6, null);
+  });
+
+  it.each([null, ""] as const)("does nothing for a novel when CFI is %j", (cfi) => {
+    const store = createTestStore(openAt(0, [], { isNovel: true, cfi }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).not.toHaveBeenCalled();
+    expect(api.deleteBookmark).not.toHaveBeenCalled();
   });
 });

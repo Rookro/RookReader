@@ -1,5 +1,5 @@
 import { useTheme } from "@mui/material";
-import { error } from "@tauri-apps/plugin-log";
+import { debug, error } from "@tauri-apps/plugin-log";
 import type { TOCItem } from "foliate-js/epub.js";
 import { Paginator } from "foliate-js/paginator.js";
 import { type Book, makeBook, type View, type ViewLocation } from "foliate-js/view.js";
@@ -9,6 +9,10 @@ import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_w
 import { readNovelFile } from "../../../bindings/binaryApi";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import {
+  notifyFocusVisibleKeyDown,
+  notifyFocusVisiblePointerDown,
+} from "../../../utils/focusVisibleShim";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
@@ -57,6 +61,27 @@ const buildTocMap = (book: Book): Map<number, string> => {
  */
 const sectionIndexOf = (location: ViewLocation | null | undefined): number | undefined =>
   location?.section?.current ?? location?.index;
+
+/**
+ * Closes and detaches a `foliate-view` element.
+ *
+ * `foliate-js@1.0.1`'s `Paginator.destroy()` calls `this.#view.destroy()` without
+ * optional chaining, which throws a `TypeError` when closed before the first section
+ * finishes loading. Catching teardown errors ensures `view.remove()` and subsequent
+ * cleanup (such as `book.destroy()`) still run, at the cost of logging any other
+ * close-time error at debug level only.
+ */
+const disposeView = (view: View | null): void => {
+  if (!view) {
+    return;
+  }
+  try {
+    view.close();
+  } catch (e) {
+    debug(`Ignoring foliate-js close error during teardown: ${e}`);
+  }
+  view.remove();
+};
 
 /** Options for the useNovelReader hook */
 export interface UseNovelReaderOptions {
@@ -120,18 +145,23 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
 
   const applyThemeToView = useCallback(
     (view: View) => {
+      // foliate-js renders sections inside blob: iframes, where a root-relative asset URL
+      // cannot be resolved; turn it into a same-origin absolute URL first.
+      const bundledFontUrl = new URL(BundledNotoSerifJP, window.location.href).href;
+      const resolvedFontFamily = fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily;
+      const fontFamilyCss = JSON.stringify(resolvedFontFamily);
       const css = `
         @font-face {
           font-family: "BundledNotoSerifJP";
-          src: url(${BundledNotoSerifJP}) format('woff2');
+          src: url(${JSON.stringify(bundledFontUrl)}) format('woff2');
           font-weight: normal;
           font-style: normal;
         }
         * {
-          font-family: "${fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily}" !important;
+          font-family: ${fontFamilyCss} !important;
         }
         body {
-          font-family: "${fontFamily === "default-font" ? "BundledNotoSerifJP" : fontFamily}" !important;
+          font-family: ${fontFamilyCss} !important;
           font-size: ${fontSize}px !important;
           color: ${theme.palette.text.primary} !important;
           user-select: none;
@@ -205,8 +235,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       }
 
       // Cleanup previous book instance if it exists.
-      viewRef.current?.close();
-      viewRef.current?.remove();
+      disposeView(viewRef.current);
       viewRef.current = null;
       bookRef.current?.destroy?.();
       bookRef.current = null;
@@ -261,6 +290,10 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       await view.open(book);
 
       if (!isMounted) {
+        disposeView(view);
+        if (viewRef.current === view) {
+          viewRef.current = null;
+        }
         return;
       }
 
@@ -323,6 +356,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
           contextRef.current.handleWheeled(ev);
         });
         doc.addEventListener("keydown", (ev: KeyboardEvent) => {
+          notifyFocusVisibleKeyDown(ev);
           contextRef.current.dispatchInput({ kind: "key", event: ev });
         });
         const releaseGuard = createMouseReleaseGuard();
@@ -344,21 +378,24 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
             windowMouseReleaseGuard.markHandledMiddle();
           }
         });
-        // The book's pointer events do not reach the window, where the side pane listens.
-        doc.addEventListener("pointerdown", () => contextRef.current.releaseKeyboard());
+        // The book's pointer events do not reach the window, where the side pane and shim listen.
+        doc.addEventListener("pointerdown", () => {
+          notifyFocusVisiblePointerDown();
+          contextRef.current.releaseKeyboard();
+        });
         doc.addEventListener("mouseup", releaseGuard.onMouseUp);
         doc.addEventListener("auxclick", releaseGuard.onAuxClick);
       });
 
       if (isMounted) {
-        await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
-
         view.addEventListener("relocate", (e) => {
           if (!isMounted) return;
           const newIndex = sectionIndexOf(e.detail) ?? 0;
           const newCfi = e.detail.cfi ?? "";
           contextRef.current.dispatch(setNovelLocation({ index: newIndex, cfi: newCfi }));
         });
+
+        await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
       }
     };
 
@@ -374,8 +411,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
 
     return () => {
       isMounted = false;
-      viewRef.current?.close();
-      viewRef.current?.remove();
+      disposeView(viewRef.current);
       viewRef.current = null;
       bookRef.current?.destroy?.();
       bookRef.current = null;

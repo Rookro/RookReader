@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
+import { booksDeleted } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import {
   type AppStore,
@@ -10,6 +11,7 @@ import {
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
   bookPathOpened,
   goBackBookHistory,
@@ -41,6 +43,7 @@ const opened = (overrides: Partial<Opened> = {}): Opened => ({
   hasPreviews: false,
   book: null,
   recordError: null,
+  historyEpoch: 0,
   ...overrides,
 });
 
@@ -284,8 +287,8 @@ describe("ReaderReducer", () => {
       expect(state.pendingInitialPosition).toBeNull();
     });
 
-    // Verify that an open sets the pending initial position only when it names one
-    it("should set pendingInitialPosition only when bookPathOpened names one", () => {
+    // Verify that opening a book without initialPosition clears any stale pending override
+    it("sets pendingInitialPosition to the requested value or null on bookPathOpened", () => {
       const initialState = {
         originHistory: [] as OpenOrigin[],
         history: [] as string[],
@@ -299,8 +302,98 @@ describe("ReaderReducer", () => {
       );
       expect(state.pendingInitialPosition).toBe("last");
 
-      const kept = readerReducer(state, bookPathOpened({ path: "b", origin: null }));
-      expect(kept.pendingInitialPosition).toBe("last");
+      const cleared = readerReducer(state, bookPathOpened({ path: "b", origin: null }));
+      expect(cleared.pendingInitialPosition).toBeNull();
+    });
+
+    // Verify that moving through history clears pendingInitialPosition and loadFailed,
+    // while staying at a boundary leaves both untouched
+    it("historyMovedBack and historyMovedForward clear pendingInitialPosition and loadFailed only when moving", () => {
+      const middleState = {
+        originHistory: [null, null, null] as (OpenOrigin | null)[],
+        history: ["p1", "p2", "p3"],
+        historyIndex: 1,
+        pendingInitialPosition: "last",
+        loadFailed: true,
+      } as RootState["reader"];
+
+      const movedBack = readerReducer(middleState, historyMovedBack());
+      expect(movedBack.historyIndex).toBe(0);
+      expect(movedBack.pendingInitialPosition).toBeNull();
+      expect(movedBack.loadFailed).toBe(false);
+
+      const atStart = readerReducer(
+        { ...movedBack, pendingInitialPosition: "last", loadFailed: true },
+        historyMovedBack(),
+      );
+      expect(atStart.historyIndex).toBe(0);
+      expect(atStart.pendingInitialPosition).toBe("last");
+      expect(atStart.loadFailed).toBe(true);
+
+      const movedForward = readerReducer(middleState, historyMovedForward());
+      expect(movedForward.historyIndex).toBe(2);
+      expect(movedForward.pendingInitialPosition).toBeNull();
+      expect(movedForward.loadFailed).toBe(false);
+
+      const atEnd = readerReducer(
+        { ...movedForward, pendingInitialPosition: "first", loadFailed: true },
+        historyMovedForward(),
+      );
+      expect(atEnd.historyIndex).toBe(2);
+      expect(atEnd.pendingInitialPosition).toBe("first");
+      expect(atEnd.loadFailed).toBe(true);
+    });
+
+    // Verify that deleting the open book from the library detaches only `book` and preserves the view
+    it("clears book on booksDeleted only when the open book's id is deleted, keeping view state", () => {
+      const openBookRecord = createMockBookWithState({ id: 42 });
+      const initialState = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        entries: ["p1", "p2", "p3"],
+        index: 2,
+        book: openBookRecord,
+        isSpreadShifted: true,
+        readingDirection: "ltr",
+      } as RootState["reader"];
+
+      const unaffected = readerReducer(initialState, booksDeleted([99]));
+      expect(unaffected.book).toEqual(openBookRecord);
+
+      const detached = readerReducer(initialState, booksDeleted([10, 42]));
+      expect(detached.book).toBeNull();
+      expect(detached.history).toEqual(["/books/a.zip"]);
+      expect(detached.historyIndex).toBe(0);
+      expect(detached.entries).toEqual(["p1", "p2", "p3"]);
+      expect(detached.index).toBe(2);
+      expect(detached.isSpreadShifted).toBe(true);
+      expect(detached.readingDirection).toBe("ltr");
+    });
+
+    // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op
+    it("preserves initialPosition on same-path bookPathOpened when detached (book === null && !isLoading)", () => {
+      const detachedState = {
+        originHistory: [null] as (OpenOrigin | null)[],
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: null,
+        isLoading: false,
+        loadFailed: false,
+        pendingInitialPosition: null,
+      } as RootState["reader"];
+
+      const reopened = readerReducer(
+        detachedState,
+        bookPathOpened({ path: "/books/a.zip", origin: null, initialPosition: "last" }),
+      );
+      expect(reopened.pendingInitialPosition).toBe("last");
+
+      const loadingState = { ...detachedState, isLoading: true };
+      const ignored = readerReducer(
+        loadingState,
+        bookPathOpened({ path: "/books/a.zip", origin: null, initialPosition: "last" }),
+      );
+      expect(ignored.pendingInitialPosition).toBeNull();
     });
   });
 
@@ -351,6 +444,7 @@ describe("ReaderReducer", () => {
             }),
           ),
           discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
         };
         const store = createTestStore(undefined, { readingState });
         vi.mocked(api.openBook).mockImplementationOnce(async () => {
@@ -367,6 +461,21 @@ describe("ReaderReducer", () => {
         flushed.resolve();
         await loading;
         expect(order).toEqual(["flushed", "open"]);
+      });
+
+      it("syncs the reading history epoch from openBook", async () => {
+        const readingState = {
+          flush: vi.fn(() => Promise.resolve()),
+          discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
+        };
+        const testStore = createTestStore(undefined, { readingState });
+        vi.mocked(api.openBook).mockResolvedValueOnce(opened({ historyEpoch: 4 }));
+
+        testStore.dispatch(bookPathOpened({ path: "/books/a.zip", origin: null }));
+        await testStore.dispatch(loadBook("/books/a.zip"));
+
+        expect(readingState.syncHistoryEpoch).toHaveBeenCalledWith(4);
       });
 
       // Verify that container is opened and state is updated on success
@@ -448,7 +557,7 @@ describe("ReaderReducer", () => {
         await store.dispatch(loadBook("path/to/book.zip"));
 
         expect(store.getState().reader.entries).toHaveLength(6);
-        expect(api.requestPreloadAround).not.toHaveBeenCalled();
+        expect(api.requestPreload).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -489,6 +598,19 @@ describe("ReaderReducer", () => {
         // It used to be inferred from whether the restored page happened to be a spread
         // boundary, which made where the reader stopped decide how the book pairs.
         expect(store.getState().reader.isSpreadShifted).toBe(true);
+      });
+
+      it("ignores a stored spread shift when opening a novel", async () => {
+        const mockBook = createMockBookWithState({ id: 7, isSpreadShifted: true });
+
+        vi.mocked(api.openBook).mockResolvedValue(
+          opened({ entries: [], isNovel: true, book: mockBook }),
+        );
+
+        store.dispatch(bookPathOpened({ path: "path/to/novel.epub", origin: null }));
+        await store.dispatch(loadBook("path/to/novel.epub"));
+
+        expect(store.getState().reader.isSpreadShifted).toBe(false);
       });
 
       // Verify the toggle both applies and persists
@@ -964,6 +1086,7 @@ describe("ReaderReducer", () => {
         });
 
       beforeEach(() => {
+        vi.mocked(api.openBook).mockReset();
         vi.mocked(api.openBook).mockResolvedValue(pages(5));
       });
 
@@ -1031,15 +1154,244 @@ describe("ReaderReducer", () => {
         expect(api.openBook).toHaveBeenCalledTimes(1);
       });
 
-      it("an adjacent open overtaken by another open keeps its initial position", async () => {
-        vi.mocked(api.openBook).mockReturnValueOnce(new Promise(() => {}));
+      it("an unrelated open overtaking an in-flight adjacent open restores its own page", async () => {
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(new Promise(() => {}))
+          .mockResolvedValueOnce(
+            opened({
+              entries: ["p1", "p2", "p3", "p4", "p5"],
+              book: createMockBookWithState({ id: 2, lastReadPageIndex: 2 }),
+            }),
+          );
         void store.dispatch(
-          openBook({ path: "/b.zip", origin: { kind: "history" }, initialPosition: "last" }),
+          openBook({
+            path: "/books/b.zip",
+            origin: { kind: "history" },
+            initialPosition: "last",
+          }),
         );
 
-        await store.dispatch(openBook({ path: "/c.zip", origin: { kind: "fileNavigator" } }));
+        await store.dispatch(openBook({ path: "/books/c.zip", origin: { kind: "fileNavigator" } }));
 
-        expect(store.getState().reader.index).toBe(4);
+        const state = store.getState().reader;
+        expect(state.index).toBe(2);
+        expect(state.pendingInitialPosition).toBeNull();
+      });
+
+      it("goBackBookHistory while an adjacent open is pending restores the previous book's saved page", async () => {
+        const savedBook = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: createMockBookWithState({ id: 1, lastReadPageIndex: 2 }),
+        });
+        vi.mocked(api.openBook)
+          .mockResolvedValueOnce(savedBook)
+          .mockReturnValueOnce(new Promise(() => {}))
+          .mockResolvedValueOnce(savedBook);
+
+        await store.dispatch(openBook({ path: "/books/a.zip", origin: { kind: "fileNavigator" } }));
+        void store.dispatch(
+          openBook({
+            path: "/books/b.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        await store.dispatch(goBackBookHistory());
+
+        const state = store.getState().reader;
+        expect(state.history[state.historyIndex]).toBe("/books/a.zip");
+        expect(state.index).toBe(2);
+        expect(state.pendingInitialPosition).toBeNull();
+      });
+
+      it("openBook retries a book whose previous open failed without duplicating history", async () => {
+        vi.mocked(api.openBook)
+          .mockRejectedValueOnce(new CommandError(ErrorCode.io, "I/O error"))
+          .mockResolvedValueOnce(pages(5));
+
+        await store.dispatch(
+          openBook({ path: "/books/broken.zip", origin: { kind: "fileNavigator" } }),
+        );
+        expect(store.getState().reader.loadFailed).toBe(true);
+        expect(store.getState().reader.history).toEqual(["/books/broken.zip"]);
+
+        await store.dispatch(openBook({ path: "/books/broken.zip", origin: { kind: "history" } }));
+
+        expect(api.openBook).toHaveBeenCalledTimes(2);
+        const state = store.getState().reader;
+        expect(state.history).toEqual(["/books/broken.zip"]);
+        expect(state.origin).toEqual({ kind: "history" });
+        expect(state.entries).toHaveLength(5);
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("retrying a failed open honors a requested initialPosition", async () => {
+        vi.mocked(api.openBook)
+          .mockRejectedValueOnce(new CommandError(ErrorCode.io, "I/O error"))
+          .mockResolvedValueOnce(pages(5));
+
+        await store.dispatch(
+          openBook({ path: "/books/broken.zip", origin: { kind: "fileNavigator" } }),
+        );
+        await store.dispatch(
+          openBook({
+            path: "/books/broken.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        const state = store.getState().reader;
+        expect(state.index).toBe(4);
+        expect(state.pendingInitialPosition).toBeNull();
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("openBook does not start a duplicate load while the same book is still loading", async () => {
+        vi.mocked(api.openBook).mockReturnValueOnce(new Promise(() => {}));
+
+        void store.dispatch(openBook({ path: "/books/slow.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/books/slow.zip", origin: null }));
+
+        expect(api.openBook).toHaveBeenCalledTimes(1);
+      });
+
+      it("ignores a late fulfillment from an earlier open of the same path", async () => {
+        const firstOpen = deferred<Opened>();
+        const secondBook = createMockBookWithState({ id: 2, lastReadPageIndex: 0 });
+        const freshResult = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: secondBook,
+        });
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(freshResult);
+
+        const firstDispatch = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+        store.dispatch(setImageIndex(3));
+
+        firstOpen.resolve(
+          opened({
+            entries: ["stale"],
+            book: createMockBookWithState({ id: 99, lastReadPageIndex: 0 }),
+          }),
+        );
+        await firstDispatch;
+
+        const state = store.getState().reader;
+        expect(state.index).toBe(3);
+        expect(state.entries).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+        expect(state.book).toEqual(secondBook);
+        expect(state.loadFailed).toBe(false);
+      });
+
+      it("ignores a late rejection from an earlier open of the same path", async () => {
+        const firstOpen = deferred<Opened>();
+        const secondBook = createMockBookWithState({ id: 2, lastReadPageIndex: 0 });
+        const freshResult = opened({
+          entries: ["p1", "p2", "p3"],
+          book: secondBook,
+        });
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(freshResult);
+
+        const firstDispatch = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+
+        firstOpen.reject(new CommandError(ErrorCode.pathNotFound, "gone"));
+        await firstDispatch;
+
+        const state = store.getState().reader;
+        expect(state.book).toEqual(secondBook);
+        expect(state.entries).toEqual(["p1", "p2", "p3"]);
+        expect(state.loadFailed).toBe(false);
+        expect(store.getState().errorNotification.pending).toEqual([]);
+      });
+
+      it("does not rewind the file navigator when a superseded loadBook finishes", async () => {
+        const firstOpen = deferred<Opened>();
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(opened({ entries: ["b1"] }));
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(new ArrayBuffer(0));
+
+        const first = store.dispatch(openBook({ path: "/folder-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/folder-b/b.zip", origin: null }));
+
+        const navBefore = store.getState().fileNavigator;
+        expect(navBefore.history[navBefore.historyIndex]).toBe("/folder-b");
+
+        firstOpen.resolve(opened({ entries: ["a1"] }));
+        await first;
+
+        const navAfter = store.getState().fileNavigator;
+        expect(navAfter.history[navAfter.historyIndex]).toBe("/folder-b");
+      });
+
+      it("does not rewind the file navigator when an earlier open of the same path finishes after navigating elsewhere", async () => {
+        const firstOpen = deferred<Opened>();
+        vi.mocked(api.openBook)
+          .mockReturnValueOnce(firstOpen.promise)
+          .mockResolvedValueOnce(pages(2))
+          .mockResolvedValueOnce(pages(3));
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(new ArrayBuffer(0));
+
+        const first = store.dispatch(openBook({ path: "/dir-a/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/dir-b/b.zip", origin: null }));
+        await store.dispatch(goBackBookHistory());
+        await store.dispatch(loadDirectory({ dirPath: "/other" }));
+
+        expect(
+          store.getState().fileNavigator.history[store.getState().fileNavigator.historyIndex],
+        ).toBe("/other");
+
+        firstOpen.resolve(opened({ entries: ["stale"] }));
+        await first;
+
+        const navAfter = store.getState().fileNavigator;
+        expect(navAfter.history[navAfter.historyIndex]).toBe("/other");
+      });
+
+      it("openBook reloads and re-registers a book detached by booksDeleted without duplicating history", async () => {
+        const reRegistered = opened({
+          entries: ["p1", "p2", "p3", "p4", "p5"],
+          book: createMockBookWithState({ id: 2, lastReadPageIndex: 0 }),
+        });
+        vi.mocked(api.openBook).mockResolvedValueOnce(pages(5)).mockResolvedValueOnce(reRegistered);
+
+        await store.dispatch(
+          openBook({
+            path: "/books/a.zip",
+            origin: { kind: "bookshelf", collectionId: null, sortOrder: "name_asc" },
+          }),
+        );
+        expect(store.getState().reader.book?.id).toBe(1);
+
+        store.dispatch(booksDeleted([1]));
+        expect(store.getState().reader.book).toBeNull();
+
+        await store.dispatch(
+          openBook({
+            path: "/books/a.zip",
+            origin: { kind: "fileNavigator" },
+            initialPosition: "last",
+          }),
+        );
+
+        expect(api.openBook).toHaveBeenCalledTimes(2);
+        const state = store.getState().reader;
+        expect(state.history).toEqual(["/books/a.zip"]);
+        expect(state.book?.id).toBe(2);
+        expect(state.index).toBe(4);
+        expect(state.loadFailed).toBe(false);
+        expect(state.pendingInitialPosition).toBeNull();
       });
 
       it("a new book starts from a clean view", async () => {

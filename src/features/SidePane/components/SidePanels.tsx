@@ -1,5 +1,6 @@
 import { Box } from "@mui/material";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
+import { TooltipShownContext } from "../../../hooks/useViewShown";
 import { SIDE_PANE_ATTRIBUTE } from "../sidePaneDom";
 import type { SideTab } from "../types";
 
@@ -18,16 +19,18 @@ export default function SidePanels(props: { tabs: SideTab[]; index: number; isHi
         bgcolor: (theme) => theme.palette.background.default,
       }}
     >
-      {props.tabs.map((tab, index) => (
-        <TabPanel
-          value={props.index}
-          index={index}
-          key={tab.label}
-          sx={{ width: "100%", height: "100%" }}
-        >
-          {tab.panel}
-        </TabPanel>
-      ))}
+      <TooltipShownContext value={!props.isHidden}>
+        {props.tabs.map((tab, index) => (
+          <TabPanel
+            value={props.index}
+            index={index}
+            key={tab.label}
+            sx={{ width: "100%", height: "100%" }}
+          >
+            {tab.panel}
+          </TabPanel>
+        ))}
+      </TooltipShownContext>
     </Box>
   );
 }

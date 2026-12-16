@@ -11,6 +11,7 @@ vi.mock("./middleware/readingStateMiddleware", () => ({
     middleware: (() => (next) => (action) => next(action)) as Middleware,
     flush: () => Promise.resolve(),
     discard: () => Promise.resolve(),
+    syncHistoryEpoch: () => {},
   }),
 }));
 
@@ -46,6 +47,10 @@ describe("Store", () => {
 
   it("exposes the reading-state flush for the close handler", () => {
     expect(typeof createStore().flushReadingState).toBe("function");
+  });
+
+  it("exposes the reading-history epoch sync for cross-window clear events", () => {
+    expect(typeof createStore().syncReadingHistoryEpoch).toBe("function");
   });
 
   it("should have thunk middleware applied", async () => {

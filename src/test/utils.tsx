@@ -81,6 +81,8 @@ export function createBasePreloadedState(): RootState {
       hasPreviews: false,
       novelDirection: null,
       isLoading: false,
+      loadRequestId: null,
+      loadFailed: false,
       isDirectory: false,
       book: null,
       cfi: null,
@@ -124,7 +126,11 @@ export function createBasePreloadedState(): RootState {
 
 /** A {@link ThunkExtra} with no reading-state write to wait for. */
 export const idleThunkExtra: ThunkExtra = {
-  readingState: { flush: () => Promise.resolve(), discard: () => Promise.resolve() },
+  readingState: {
+    flush: () => Promise.resolve(),
+    discard: () => Promise.resolve(),
+    syncHistoryEpoch: () => {},
+  },
 };
 
 export function createTestStore(
@@ -137,7 +143,10 @@ export function createTestStore(
     middleware: (getDefaultMiddleware) => getDefaultMiddleware({ thunk: { extraArgument: extra } }),
   });
   // Tests build the store without the reading-state middleware; `extra` stands in for it.
-  return Object.assign(store, { flushReadingState: extra.readingState.flush });
+  return Object.assign(store, {
+    flushReadingState: extra.readingState.flush,
+    syncReadingHistoryEpoch: extra.readingState.syncHistoryEpoch,
+  });
 }
 
 /** A promise whose settling the test controls. */

@@ -1,6 +1,8 @@
 //! The image cache shared by every open book.
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+
+use mini_moka::sync::ConcurrentCacheExt;
 
 use crate::{
     image::types::Image,
@@ -55,6 +57,10 @@ pub type Pages = mini_moka::sync::Cache<CacheKey, Arc<Image>>;
 pub struct Cache {
     pages: Pages,
     shapes: mini_moka::sync::Cache<PageKey, Shape>,
+    /// Monotonic generation bumped by [`Cache::invalidate_all`]. Held as a shared
+    /// `RwLock` across inserts (read) and invalidations (write) so an in-flight worker
+    /// from an older rendering generation can never insert after an invalidation lands.
+    generation: Arc<RwLock<u64>>,
 }
 
 impl Cache {
@@ -63,7 +69,17 @@ impl Cache {
         Self {
             pages,
             shapes: mini_moka::sync::Cache::new(SHAPE_CAPACITY),
+            generation: Arc::new(RwLock::new(0)),
         }
+    }
+
+    /// Returns the cache's current invalidation generation.
+    ///
+    /// # Returns
+    ///
+    /// The monotonic generation counter bumped on every [`Cache::invalidate_all`].
+    pub fn generation(&self) -> u64 {
+        *self.generation.read().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The page as it comes out in `fit`, if it has come out at that size before.
@@ -92,6 +108,40 @@ impl Cache {
     /// * `entry` - The entry name within the book.
     /// * `rendered` - The page and its shape, from [`crate::page::pipeline::Pipeline::page`].
     pub fn put(&self, book_id: &str, entry: &str, rendered: &Rendered) {
+        let _gen = self.generation.read().unwrap_or_else(|e| e.into_inner());
+        self.insert_unlocked(book_id, entry, rendered);
+    }
+
+    /// Stores a page only if the cache has not been invalidated since `expected_generation`.
+    ///
+    /// # Arguments
+    ///
+    /// * `book_id` - The book's identifier.
+    /// * `entry` - The entry name within the book.
+    /// * `rendered` - The page and its shape, from [`crate::page::pipeline::Pipeline::page`].
+    /// * `expected_generation` - The generation returned by [`Cache::generation`] before decoding started.
+    ///
+    /// # Returns
+    ///
+    /// `true` if the entry was inserted, or `false` if [`Cache::invalidate_all`] ran since
+    /// `expected_generation`.
+    pub fn put_if_current(
+        &self,
+        book_id: &str,
+        entry: &str,
+        rendered: &Rendered,
+        expected_generation: u64,
+    ) -> bool {
+        let gen = self.generation.read().unwrap_or_else(|e| e.into_inner());
+        if *gen != expected_generation {
+            return false;
+        }
+        self.insert_unlocked(book_id, entry, rendered);
+        true
+    }
+
+    /// Inserts `rendered`'s image and shape while the caller holds `self.generation` (read).
+    fn insert_unlocked(&self, book_id: &str, entry: &str, rendered: &Rendered) {
         let page = PageKey::new(book_id, entry);
         let size = (rendered.image.width, rendered.image.height);
         self.pages.insert(
@@ -111,10 +161,18 @@ impl Cache {
         self.shapes.insert(page, rendered.shape);
     }
 
-    /// Forgets every page and every shape.
+    /// Forgets every page and every shape, advancing the cache generation so in-flight
+    /// decodes started before this call cannot repopulate the cache.
     pub fn invalidate_all(&self) {
+        let mut gen = self.generation.write().unwrap_or_else(|e| e.into_inner());
+        *gen += 1;
         self.pages.invalidate_all();
         self.shapes.invalidate_all();
+        // Flush pending read/write ops and drop invalidated entries immediately: without
+        // `sync()`, a prior `ReadOp::Hit` can rewind `last_accessed` on a re-inserted key
+        // back below `valid_after`, making the fresh entry appear expired.
+        self.pages.sync();
+        self.shapes.sync();
     }
 }
 
@@ -277,5 +335,55 @@ mod tests {
         );
         // A kept `Fixed` would predict 4x2 here and find the page just stored.
         assert!(cache.get("book", "a.gif", narrow).is_none());
+    }
+
+    #[test]
+    fn put_if_current_stores_when_generation_matches_and_rejects_after_invalidate_all() {
+        let cache = cache();
+        let gen0 = cache.generation();
+        let page = rendered(
+            2,
+            1,
+            Shape::Scalable {
+                width: 4,
+                height: 2,
+            },
+        );
+        let fit = Fit {
+            width: 100,
+            height: 1,
+        };
+
+        assert!(cache.put_if_current("book", "p1.png", &page, gen0));
+        assert!(cache.get("book", "p1.png", fit).is_some());
+
+        cache.invalidate_all();
+        assert!(cache.generation() > gen0);
+        assert!(!cache.put_if_current("book", "p1.png", &page, gen0));
+        assert!(cache.get("book", "p1.png", fit).is_none());
+        assert!(cache.shapes.get(&PageKey::new("book", "p1.png")).is_none());
+
+        assert!(cache.put_if_current("book", "p1.png", &page, cache.generation()));
+        assert!(cache.get("book", "p1.png", fit).is_some());
+    }
+
+    #[test]
+    fn clones_share_the_same_generation() {
+        let cache = cache();
+        let clone = cache.clone();
+        let gen0 = clone.generation();
+        let page = rendered(
+            4,
+            2,
+            Shape::Scalable {
+                width: 4,
+                height: 2,
+            },
+        );
+
+        cache.invalidate_all();
+        assert!(clone.generation() > gen0);
+        assert!(!clone.put_if_current("book", "p1.png", &page, gen0));
+        assert!(cache.get("book", "p1.png", Fit::UNBOUNDED).is_none());
     }
 }

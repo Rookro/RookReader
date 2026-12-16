@@ -40,11 +40,34 @@ pub struct Fit {
 }
 
 impl Fit {
-    /// The box of a viewer that has not said how large it draws a page.
+    /// A box that bounds nothing: the page comes out at its own size.
     pub const UNBOUNDED: Fit = Fit {
         width: u32::MAX,
         height: u32::MAX,
     };
+
+    /// The box the frontend draws a page into, in device pixels.
+    ///
+    /// # Arguments
+    ///
+    /// * `width` - The box's width.
+    /// * `height` - The box's height.
+    ///
+    /// # Returns
+    ///
+    /// The box as a `Fit`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Other` when a side is zero: nothing can be drawn there.
+    pub fn slot(width: u32, height: u32) -> Result<Fit> {
+        if width == 0 || height == 0 {
+            return Err(Error::Other(format!(
+                "A page box needs two non-zero sides, got {width}x{height}"
+            )));
+        }
+        Ok(Fit { width, height })
+    }
 
     /// Whether an image of this size is already inside the box.
     fn holds(self, width: u32, height: u32) -> bool {
@@ -99,32 +122,34 @@ pub struct Rendered {
 /// How a page's bytes or pixels become the image the viewer receives.
 ///
 /// A value rather than a pair of arguments threaded through the scheduler: the scheduler
-/// has no opinion about pixels, and rendering at the display size belongs here rather
-/// than in the queue.
+/// has no opinion about pixels. The box a page is drawn into comes with each request; the
+/// rules every box goes through — the height cap, the loupe's zoom bounds — live here.
 #[derive(Clone, Copy, Debug)]
 pub struct Pipeline {
-    /// The reader's viewport in device pixels, once the frontend has reported one.
-    ///
-    /// A page fitted to it is drawn without scaling, and the browser's own downscale — a
-    /// 2x2 bilinear tap below a 2x reduction — is what puts moiré on a screentoned page.
-    pub display: Option<Fit>,
-    /// The height past which a page is shrunk whatever the viewport is. `0` is no limit.
+    /// The height past which a page is shrunk whatever its box is. `0` is no limit.
     pub max_image_height: u32,
     /// The filter used when a page is shrunk.
     pub resize_method: ResizeFilter,
 }
 
 impl Pipeline {
-    /// The box a page is fitted into for normal display.
-    pub fn fit(&self) -> Fit {
-        let display = self.display.unwrap_or(Fit::UNBOUNDED);
+    /// The box a page asked for at `slot` is fitted to: the slot, under the height cap.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The box the page is drawn into.
+    ///
+    /// # Returns
+    ///
+    /// `slot` with its height capped by `max_image_height`.
+    pub fn fit(&self, slot: Fit) -> Fit {
         Fit {
-            width: display.width,
-            height: self.capped(display.height),
+            width: slot.width,
+            height: self.capped(slot.height),
         }
     }
 
-    /// The box a page is fitted into for the loupe at `zoom`: the display box times the
+    /// The box a page is fitted into for the loupe at `zoom`: the page's box times the
     /// zoom, so the lens draws the page at 1:1 wherever the screen does.
     ///
     /// `zoom` is clamped into the setting's bounds; NaN is taken as the minimum. At 1 this
@@ -132,28 +157,23 @@ impl Pipeline {
     ///
     /// # Arguments
     ///
+    /// * `slot` - The box the page is drawn into.
     /// * `zoom` - The loupe's magnification factor.
     ///
     /// # Returns
     ///
     /// The box to fit the magnified page into, capped by `max_image_height`.
-    pub fn magnified_fit(&self, zoom: f64) -> Fit {
+    pub fn magnified_fit(&self, slot: Fit, zoom: f64) -> Fit {
         let zoom = if zoom.is_nan() {
             LOUPE_ZOOM_MIN
         } else {
             zoom.clamp(LOUPE_ZOOM_MIN, LOUPE_ZOOM_MAX)
         };
-        let Some(display) = self.display else {
-            return Fit {
-                width: u32::MAX,
-                height: self.capped(u32::MAX),
-            };
-        };
-        // `as` saturates, so a huge display at zoom 100 cannot wrap.
+        // `as` saturates, so a huge slot at zoom 100 cannot wrap.
         let scaled = |side: u32| (side as f64 * zoom).round() as u32;
         Fit {
-            width: scaled(display.width),
-            height: self.capped(scaled(display.height)),
+            width: scaled(slot.width),
+            height: self.capped(scaled(slot.height)),
         }
     }
 
@@ -392,21 +412,10 @@ mod tests {
             .unwrap()
     }
 
-    /// A pipeline with a height cap and no viewport, which is what shipped before pages
-    /// were rendered at the display size.
+    /// A pipeline with a height cap (`0` for none).
     fn pipeline(max_image_height: u32) -> Pipeline {
         Pipeline {
-            display: None,
             max_image_height,
-            resize_method: ResizeFilter::Bilinear,
-        }
-    }
-
-    /// A pipeline that renders into `width` x `height`, with no height cap.
-    fn displaying(width: u32, height: u32) -> Pipeline {
-        Pipeline {
-            display: Some(Fit { width, height }),
-            max_image_height: 0,
             resize_method: ResizeFilter::Bilinear,
         }
     }
@@ -434,7 +443,7 @@ mod tests {
     fn a_page_over_the_decode_limit_is_shown_unresized() {
         let bytes = oversized_png();
 
-        let page = displaying(800, 600)
+        let page = pipeline(0)
             .page(
                 PageData::Encoded(bytes.clone()),
                 Fit {
@@ -453,13 +462,14 @@ mod tests {
     fn an_unbounded_fit_passes_bytes_through() {
         let bytes = opaque_png();
         let pipeline = pipeline(0);
-        assert_eq!(pipeline.fit(), Fit::UNBOUNDED);
+        assert_eq!(pipeline.fit(Fit::UNBOUNDED), Fit::UNBOUNDED);
 
-        // The shipped default before this change, and still the path a page takes before
-        // the viewer has reported a viewport: the bytes reach it as the archive stored
-        // them.
+        // Nothing bounds the page: the bytes reach the viewer as the archive stored them.
         let image = pipeline
-            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .page(
+                PageData::Encoded(bytes.clone()),
+                pipeline.fit(Fit::UNBOUNDED),
+            )
             .unwrap()
             .image;
         assert_eq!(image.data, bytes);
@@ -469,9 +479,13 @@ mod tests {
     #[test]
     fn page_passes_bytes_through_when_already_inside_the_box() {
         let bytes = opaque_png();
-        let pipeline = displaying(100, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 100,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!(image.data, bytes);
@@ -480,13 +494,17 @@ mod tests {
     #[test]
     fn an_animated_page_passes_through_even_outside_the_box() {
         let bytes = crate::image::types::tests::animated_gif();
-        let pipeline = displaying(2, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 2,
+            height: 100,
+        };
 
         // The still fixture of the same size is shrunk by this box (see
         // `page_shrinks_to_the_display_box`); the animation is not, or it would lose
         // every frame but the first.
         let image = pipeline
-            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!(image.data, bytes);
@@ -495,11 +513,15 @@ mod tests {
 
     #[test]
     fn an_avif_page_shrinks_like_any_other() {
-        let pipeline = displaying(2, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 2,
+            height: 100,
+        };
         let image = pipeline
             .page(
                 PageData::Encoded(crate::image::avif::tests::avif()),
-                pipeline.fit(),
+                pipeline.fit(slot),
             )
             .unwrap()
             .image;
@@ -509,9 +531,13 @@ mod tests {
 
     #[test]
     fn page_shrinks_to_the_display_box() {
-        let pipeline = displaying(2, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 2,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .page(PageData::Encoded(opaque_png()), pipeline.fit(slot))
             .unwrap()
             .image;
 
@@ -524,51 +550,84 @@ mod tests {
     fn page_shrinks_to_the_height_cap() {
         let pipeline = pipeline(1);
         let image = pipeline
-            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .page(
+                PageData::Encoded(opaque_png()),
+                pipeline.fit(Fit::UNBOUNDED),
+            )
             .unwrap()
             .image;
         assert_eq!((image.width, image.height), (2, 1));
     }
 
     #[test]
+    fn a_slot_with_a_zero_side_is_refused() {
+        assert!(Fit::slot(0, 10).is_err());
+        assert!(Fit::slot(10, 0).is_err());
+        assert_eq!(
+            Fit::slot(4, 2).unwrap(),
+            Fit {
+                width: 4,
+                height: 2
+            }
+        );
+    }
+
+    #[test]
+    fn the_fit_is_the_slot_with_the_height_cap() {
+        let slot = Fit {
+            width: 400,
+            height: 300,
+        };
+        assert_eq!(pipeline(0).fit(slot), slot);
+        assert_eq!(
+            pipeline(200).fit(slot),
+            Fit {
+                width: 400,
+                height: 200
+            }
+        );
+    }
+
+    #[test]
     fn the_height_cap_still_wins_inside_a_larger_box() {
-        let pipeline = Pipeline {
-            display: Some(Fit {
-                width: 100,
-                height: 100,
-            }),
-            max_image_height: 1,
-            resize_method: ResizeFilter::Bilinear,
+        let pipeline = pipeline(1);
+        let slot = Fit {
+            width: 100,
+            height: 100,
         };
 
-        // The viewport would hold the page whole; the setting is what the user asked for.
+        // The slot would hold the page whole; the setting is what the user asked for.
         assert_eq!(
-            pipeline.fit(),
+            pipeline.fit(slot),
             Fit {
                 width: 100,
                 height: 1
             }
         );
         let image = pipeline
-            .page(PageData::Encoded(opaque_png()), pipeline.fit())
+            .page(PageData::Encoded(opaque_png()), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!(image.height, 1);
     }
 
     #[test]
-    fn the_magnified_box_is_the_display_box_times_the_zoom() {
-        let pipeline = displaying(400, 300);
-        assert_eq!(pipeline.magnified_fit(1.0), pipeline.fit());
+    fn the_magnified_box_is_the_slot_times_the_zoom() {
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 400,
+            height: 300,
+        };
+        assert_eq!(pipeline.magnified_fit(slot, 1.0), pipeline.fit(slot));
         assert_eq!(
-            pipeline.magnified_fit(2.0),
+            pipeline.magnified_fit(slot, 2.0),
             Fit {
                 width: 800,
                 height: 600
             }
         );
         assert_eq!(
-            pipeline.magnified_fit(1.5),
+            pipeline.magnified_fit(slot, 1.5),
             Fit {
                 width: 600,
                 height: 450
@@ -576,7 +635,13 @@ mod tests {
         );
         // 401 * 1.5 = 601.5 rounds to 602.
         assert_eq!(
-            displaying(401, 300).magnified_fit(1.5),
+            pipeline.magnified_fit(
+                Fit {
+                    width: 401,
+                    height: 300
+                },
+                1.5
+            ),
             Fit {
                 width: 602,
                 height: 450
@@ -586,50 +651,56 @@ mod tests {
 
     #[test]
     fn the_magnified_box_keeps_the_height_cap_and_the_zoom_bounds() {
-        let capped = Pipeline {
-            display: Some(Fit {
-                width: 400,
-                height: 300,
-            }),
-            max_image_height: 500,
-            resize_method: ResizeFilter::Bilinear,
+        let slot = Fit {
+            width: 400,
+            height: 300,
         };
         assert_eq!(
-            capped.magnified_fit(2.0),
+            pipeline(500).magnified_fit(slot, 2.0),
             Fit {
                 width: 800,
                 height: 500
             }
         );
 
-        let pipeline = displaying(400, 300);
-        assert_eq!(pipeline.magnified_fit(0.5), pipeline.fit());
-        assert_eq!(pipeline.magnified_fit(f64::NAN), pipeline.fit());
-        assert_eq!(pipeline.magnified_fit(f64::NEG_INFINITY), pipeline.fit());
+        let pipeline = pipeline(0);
+        assert_eq!(pipeline.magnified_fit(slot, 0.5), pipeline.fit(slot));
+        assert_eq!(pipeline.magnified_fit(slot, f64::NAN), pipeline.fit(slot));
         assert_eq!(
-            pipeline.magnified_fit(1000.0),
-            pipeline.magnified_fit(100.0)
+            pipeline.magnified_fit(slot, f64::NEG_INFINITY),
+            pipeline.fit(slot)
         );
         assert_eq!(
-            pipeline.magnified_fit(f64::INFINITY),
-            pipeline.magnified_fit(100.0)
+            pipeline.magnified_fit(slot, 1000.0),
+            pipeline.magnified_fit(slot, 100.0)
         );
         assert_eq!(
-            pipeline.magnified_fit(100.0),
+            pipeline.magnified_fit(slot, f64::INFINITY),
+            pipeline.magnified_fit(slot, 100.0)
+        );
+        assert_eq!(
+            pipeline.magnified_fit(slot, 100.0),
             Fit {
                 width: 40_000,
                 height: 30_000
             }
         );
         // Saturates rather than wrapping.
-        assert_eq!(displaying(u32::MAX, 1).magnified_fit(100.0).width, u32::MAX);
+        let wide = Fit {
+            width: u32::MAX,
+            height: 1,
+        };
+        assert_eq!(pipeline.magnified_fit(wide, 100.0).width, u32::MAX);
     }
 
     #[test]
-    fn without_a_display_the_magnified_box_is_bounded_by_the_height_cap_only() {
-        assert_eq!(pipeline(0).magnified_fit(2.0), Fit::UNBOUNDED);
+    fn an_unbounded_slot_stays_unbounded_when_magnified() {
         assert_eq!(
-            pipeline(7).magnified_fit(2.0),
+            pipeline(0).magnified_fit(Fit::UNBOUNDED, 2.0),
+            Fit::UNBOUNDED
+        );
+        assert_eq!(
+            pipeline(7).magnified_fit(Fit::UNBOUNDED, 2.0),
             Fit {
                 width: u32::MAX,
                 height: 7
@@ -640,9 +711,13 @@ mod tests {
     #[test]
     fn a_shrunk_page_is_a_lossless_png() {
         let bytes = opaque_png();
-        let pipeline = displaying(2, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 2,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(bytes.clone()), pipeline.fit())
+            .page(PageData::Encoded(bytes.clone()), pipeline.fit(slot))
             .unwrap()
             .image;
 
@@ -684,9 +759,13 @@ mod tests {
     fn shrinking_applies_the_exif_orientation() {
         // The header says 4x2, so a 1-wide box shrinks it. Upright the page is 2x4, and
         // 2x4 into 1x100 is 1x2; unrotated it would have come out 1x1.
-        let pipeline = displaying(1, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 1,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(rotated_png()), pipeline.fit())
+            .page(PageData::Encoded(rotated_png()), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!((image.width, image.height), (1, 2));
@@ -705,9 +784,13 @@ mod tests {
         // `ispe` says 8x4, so a 1-wide box shrinks it. `irot` 1 turns it upright to 4x8,
         // and 4x8 into 1x100 is 1x2; unrotated it would have come out 1x1.
         let bytes = crate::image::avif::tests::transformed_avif(&[(b"irot", &[1u8][..])]);
-        let pipeline = displaying(1, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 1,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(bytes), pipeline.fit())
+            .page(PageData::Encoded(bytes), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!((image.width, image.height), (1, 2));
@@ -726,9 +809,13 @@ mod tests {
 
     #[test]
     fn shrinking_keeps_the_icc_profile() {
-        let pipeline = displaying(2, 100);
+        let pipeline = pipeline(0);
+        let slot = Fit {
+            width: 2,
+            height: 100,
+        };
         let image = pipeline
-            .page(PageData::Encoded(profiled_png()), pipeline.fit())
+            .page(PageData::Encoded(profiled_png()), pipeline.fit(slot))
             .unwrap()
             .image;
         assert_eq!((image.width, image.height), (2, 1));
@@ -745,7 +832,7 @@ mod tests {
     fn shrinking_keeps_alpha() {
         let pipeline = pipeline(1);
         let image = pipeline
-            .page(PageData::Encoded(alpha_png()), pipeline.fit())
+            .page(PageData::Encoded(alpha_png()), pipeline.fit(Fit::UNBOUNDED))
             .unwrap()
             .image;
 
@@ -843,7 +930,10 @@ mod tests {
     #[test]
     fn a_decoded_page_shrinks_to_the_height_cap() {
         let pipeline = pipeline(1);
-        let image = pipeline.page(decoded_page(), pipeline.fit()).unwrap().image;
+        let image = pipeline
+            .page(decoded_page(), pipeline.fit(Fit::UNBOUNDED))
+            .unwrap()
+            .image;
         assert_eq!((image.width, image.height), (2, 1));
     }
 
@@ -986,7 +1076,7 @@ mod tests {
 
     #[test]
     fn a_page_over_the_decode_limit_is_fixed() {
-        let rendered = displaying(800, 600)
+        let rendered = pipeline(0)
             .page(
                 PageData::Encoded(oversized_png()),
                 Fit {

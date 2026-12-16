@@ -46,9 +46,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::settings_commands::get_settings,
             commands::settings_commands::set_settings::<tauri::Wry>,
             commands::settings_commands::is_settings_unread,
-            commands::container_commands::request_preload_around,
+            commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
-            commands::container_commands::set_display_size,
             commands::font_commands::get_fonts,
             commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,
@@ -93,6 +92,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::events::SeriesChanged,
             commands::events::BooksChanged,
             commands::events::ReadingHistoryChanged,
+            commands::events::ReadingHistoryCleared,
             commands::events::ReadingProgressChanged,
             commands::events::SettingsChanged,
             commands::events::LocaleChanged,
@@ -169,6 +169,7 @@ pub fn run() {
         .manage(RwLock::new(
             state::container_state::ContainerState::default(),
         ))
+        .manage(commands::book_commands::ReadingHistoryEpoch::default())
         .manage(commands::updater_commands::UpdatePromptLock::default())
         .on_window_event(commands::updater_commands::release_update_prompt_on_destroy)
         .on_page_load(commands::updater_commands::release_update_prompt_on_reload)
@@ -265,6 +266,8 @@ mod bindings_export {
             "get_latest_read_book",
             "book-opened",
             "book-thumbnail-updated",
+            "reading-history-cleared",
+            "historyEpoch",
             // Structured settings-validation error shape surfaced to the frontend.
             "SettingsValidationViolation",
             "ViolationKind",

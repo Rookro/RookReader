@@ -8,7 +8,12 @@ import {
   bookThumbnailUpdated,
   readingProgressChanged,
 } from "../../store/actions";
-import { createMockBookWithState, createMockCollection, createMockTag } from "../../test/factories";
+import {
+  createMockBookmark,
+  createMockBookWithState,
+  createMockCollection,
+  createMockTag,
+} from "../../test/factories";
 import {
   type AppStore,
   createBasePreloadedState,
@@ -576,11 +581,111 @@ describe("CollectionReducer", () => {
         expect(api.deleteBooks).toHaveBeenCalledWith([10, 11]);
       });
 
+      it("deleteBooksFromCollection with collectionId: null detaches the open book and clears its bookmarks", async () => {
+        vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
+        const preloaded = createBasePreloadedState();
+        preloaded.reader.history = ["/books/open.zip"];
+        preloaded.reader.historyIndex = 0;
+        preloaded.reader.entries = ["p1", "p2"];
+        preloaded.reader.index = 1;
+        preloaded.reader.book = createMockBookWithState({ id: 10 });
+        preloaded.bookmark = {
+          bookId: 10,
+          bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
+          status: "succeeded",
+        };
+        const testStore = createTestStore(preloaded);
+
+        await testStore.dispatch(
+          deleteBooksFromCollection({ bookIds: [10, 11], collectionId: null }),
+        );
+
+        const { reader, bookmark } = testStore.getState();
+        expect(reader.book).toBeNull();
+        expect(reader.entries).toEqual(["p1", "p2"]);
+        expect(reader.index).toBe(1);
+        expect(reader.history).toEqual(["/books/open.zip"]);
+        expect(bookmark).toEqual({ bookId: null, bookmarks: [], status: "idle" });
+      });
+
+      it("deleteBooksFromCollection with collectionId: null leaves an unrelated open book intact", async () => {
+        vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
+        const preloaded = createBasePreloadedState();
+        preloaded.reader.book = createMockBookWithState({ id: 10 });
+        preloaded.bookmark = {
+          bookId: 10,
+          bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
+          status: "succeeded",
+        };
+        const testStore = createTestStore(preloaded);
+
+        await testStore.dispatch(deleteBooksFromCollection({ bookIds: [99], collectionId: null }));
+
+        expect(testStore.getState().reader.book?.id).toBe(10);
+        expect(testStore.getState().bookmark.bookId).toBe(10);
+        expect(testStore.getState().bookmark.bookmarks).toHaveLength(1);
+      });
+
+      it("deleteBooksFromCollection with empty bookIds leaves the open book intact", async () => {
+        vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
+        const preloaded = createBasePreloadedState();
+        preloaded.reader.book = createMockBookWithState({ id: 10 });
+        preloaded.bookmark = {
+          bookId: 10,
+          bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
+          status: "succeeded",
+        };
+        const testStore = createTestStore(preloaded);
+
+        await testStore.dispatch(deleteBooksFromCollection({ bookIds: [], collectionId: null }));
+
+        expect(testStore.getState().reader.book?.id).toBe(10);
+        expect(testStore.getState().bookmark.bookId).toBe(10);
+      });
+
+      it("deleteBooksFromCollection with a specific collectionId does not detach the open book", async () => {
+        vi.mocked(api.removeBooksFromCollection).mockResolvedValueOnce(null);
+        const preloaded = createBasePreloadedState();
+        preloaded.reader.book = createMockBookWithState({ id: 10 });
+        preloaded.bookmark = {
+          bookId: 10,
+          bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
+          status: "succeeded",
+        };
+        const testStore = createTestStore(preloaded);
+
+        await testStore.dispatch(deleteBooksFromCollection({ bookIds: [10], collectionId: 1 }));
+
+        expect(testStore.getState().reader.book?.id).toBe(10);
+        expect(testStore.getState().bookmark.bookId).toBe(10);
+        expect(testStore.getState().bookmark.bookmarks).toHaveLength(1);
+      });
+
+      it("deleteBooksFromCollection does not detach the open book when api.deleteBooks fails", async () => {
+        vi.mocked(api.deleteBooks).mockRejectedValueOnce(
+          new CommandError(ErrorCode.database, "db error"),
+        );
+        const preloaded = createBasePreloadedState();
+        preloaded.reader.book = createMockBookWithState({ id: 10 });
+        preloaded.bookmark = {
+          bookId: 10,
+          bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
+          status: "succeeded",
+        };
+        const testStore = createTestStore(preloaded);
+
+        await testStore.dispatch(deleteBooksFromCollection({ bookIds: [10], collectionId: null }));
+
+        expect(testStore.getState().reader.book?.id).toBe(10);
+        expect(testStore.getState().bookmark.bookId).toBe(10);
+      });
+
       it("deleting books from the library drops their pending write and waits first", async () => {
         const discarded = deferred();
         const readingState = {
           flush: vi.fn(() => Promise.resolve()),
           discard: vi.fn(() => discarded.promise),
+          syncHistoryEpoch: vi.fn(),
         };
         vi.mocked(api.deleteBooks).mockResolvedValueOnce(null);
 
@@ -601,6 +706,7 @@ describe("CollectionReducer", () => {
         const readingState = {
           flush: vi.fn(() => Promise.resolve()),
           discard: vi.fn(() => Promise.resolve()),
+          syncHistoryEpoch: vi.fn(),
         };
         vi.mocked(api.removeBooksFromCollection).mockResolvedValueOnce(null);
 
