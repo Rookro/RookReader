@@ -9,7 +9,7 @@
 
 ## [Unreleased]
 
-## [2.8.1] - 2026-12-16
+## [2.8.2] - 2026-12-16
 
 ### Fixed
 
@@ -42,6 +42,8 @@
 ### Security
 
 * 依存関係をセキュリティ修正済みのバージョンに更新（同梱の SQLite データベースエンジンを含む）し、PDF ページを描画する PDFium エンジンも更新 (#490)
+
+## [2.8.1] - 2026-12-16 [YANKED]
 
 ## [2.8.0] - 2026-12-11
 
@@ -817,7 +819,8 @@
 * 自動見開き表示機能の追加 (#4)
 * ホイールの上下によるページ送り機能を追加 (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.1...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.2...HEAD
+[2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rookro/RookReader/compare/v2.7.0...v2.7.1
