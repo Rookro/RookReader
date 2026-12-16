@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Changing image rendering settings (such as resampling method, maximum image height, or PDF render resolution) no longer leaves stale cached or preloaded pages from the previous setting behind.
 * Fixed inconsistent wording in the Japanese interface, such as bookmarks being called both "しおり" and "ブックマーク". (#489)
 
+### Security
+
+* Updated the dependencies to versions with security fixes, including the bundled SQLite database engine, and updated the PDFium engine that renders PDF pages. (#490)
+
 ## [2.8.0] - 2026-12-11
 
 ### Added
