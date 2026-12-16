@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-16
+
 ### Fixed
 
 * 見開き表示で、ページの上下に余白があるときにページがぼやけて表示される問題を修正 (#479, #482)
@@ -815,7 +817,8 @@
 * 自動見開き表示機能の追加 (#4)
 * ホイールの上下によるページ送り機能を追加 (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.0...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.1...HEAD
+[2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rookro/RookReader/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rookro/RookReader/compare/v2.6.1...v2.7.0
