@@ -12,7 +12,7 @@ The directory layout is documented in `docs/wiki/Developer-Guide.md`; check it (
 | Purpose | Command |
 | --- | --- |
 | Run the app | `npm run tauri dev` (`npm run dev` starts only the Vite frontend) |
-| Type check | `npx tsc --noEmit` |
+| Type check | `npm run typecheck` |
 | Lint + format TS | `npm run check` (`npm run check:fix` to apply fixes) |
 | Lint Rust | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings` |
 | Format Rust | `cargo fmt --manifest-path src-tauri/Cargo.toml` |
@@ -21,7 +21,7 @@ The directory layout is documented in `docs/wiki/Developer-Guide.md`; check it (
 | Check wiki | `npm run check:wiki` |
 | Database (in `src-tauri/`) | `cargo sqlx database setup` once; `cargo sqlx migrate add -r <name>` for a new migration, then `cargo sqlx migrate run`; `cargo sqlx prepare` after any schema or query change |
 
-Before reporting a change as done, run what CI runs for the parts you touched: clippy (with `-D warnings`), `cargo fmt`, and `test:backend` for Rust; `tsc`, `check`, and `test:frontend` for TypeScript; `gen:bindings` when commands, their types, or error codes changed, keeping the regenerated files in the change (CI's `gen:bindings:check` fails on drift); `check:wiki` when a wiki page changed.
+Before reporting a change as done, run what CI runs for the parts you touched: clippy (with `-D warnings`), `cargo fmt`, and `test:backend` for Rust; `typecheck`, `check`, and `test:frontend` for TypeScript; `gen:bindings` when commands, their types, or error codes changed, keeping the regenerated files in the change (CI's `gen:bindings:check` fails on drift); `check:wiki` when a wiki page changed.
 
 Locally, the `sqlx` macros check queries against `src-tauri/rook-reader.db` (`DATABASE_URL` in `src-tauri/.env`), so apply new migrations (your own or pulled ones) with `migrate run` before building. CI builds with `SQLX_OFFLINE=true` from the `.sqlx/` cache instead, so a query or schema change without `cargo sqlx prepare` and the updated `.sqlx/` in the change compiles locally but fails in CI.
 

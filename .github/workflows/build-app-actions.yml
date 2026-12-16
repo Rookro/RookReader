@@ -96,6 +96,9 @@ jobs:
       - name: Run biome check
         run: npm run check
 
+      - name: Run TypeScript type check
+        run: npm run typecheck
+
       - name: Check wiki pages against the code
         run: npm run check:wiki
 
