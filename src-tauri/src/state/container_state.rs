@@ -282,6 +282,7 @@ impl ContainerState {
             },
             image_cache.clone(),
             settings.page_reader_count as usize,
+            crate::storage::incurs_seek_penalty(path) == Some(true),
         ))
     }
 
@@ -480,6 +481,7 @@ mod tests {
             },
             Cache::new(mini_moka::sync::Cache::new(100)),
             1,
+            false,
         ));
         let service = state.service_for("book").unwrap();
         let image = service
@@ -1053,6 +1055,7 @@ mod tests {
             },
             state.image_cache.clone(),
             1,
+            false,
         ));
         let service = state.service_for("book").unwrap();
         service
@@ -1119,6 +1122,7 @@ mod tests {
             },
             state.image_cache.clone(),
             1,
+            false,
         ));
         let service = state.service_for("book-a").unwrap();
         let req = std::thread::spawn(move || {
@@ -1199,6 +1203,7 @@ mod tests {
             },
             state.image_cache.clone(),
             1,
+            false,
         ));
         let service = state.service_for("book-a").unwrap();
         let req = std::thread::spawn(move || {

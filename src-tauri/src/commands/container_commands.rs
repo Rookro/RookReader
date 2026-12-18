@@ -438,6 +438,7 @@ mod tests {
             },
             Cache::new(mini_moka::sync::Cache::new(100)),
             0,
+            false,
         ));
         let watch = close_if_stuck(&container_state.current_service().expect("a book is open"));
         app.manage(RwLock::new(container_state));

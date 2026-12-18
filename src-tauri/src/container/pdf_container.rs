@@ -50,6 +50,12 @@ impl Container for PdfContainer {
         2
     }
 
+    // A PDF "read" is a pdfium render on the one pdfium worker thread, not a disk read:
+    // serializing it on a hard disk would only stop the resize overlapping the next render.
+    fn reads_are_disk_bound(&self) -> bool {
+        false
+    }
+
     fn has_previews(&self) -> bool {
         true
     }
@@ -439,6 +445,7 @@ trailer << /Size 5 /Root 1 0 R >>
         // pdfium renders on one thread; the readers overlap each page's resize and encode
         // with the next render.
         assert_eq!(container.max_readers(), 2);
+        assert!(!container.reads_are_disk_bound());
     }
 
     #[test]

@@ -634,6 +634,7 @@ fn perfbench_report() {
             },
             cache,
             0,
+            false,
         ))
     };
     // A fresh cache per sample, or the second one measures a hash lookup.
@@ -894,6 +895,7 @@ fn perfbench_report() {
                 FITTED,
                 Cache::new(mini_moka::sync::Cache::new(1_000)),
                 readers,
+                false,
             ))
         };
         bench(
