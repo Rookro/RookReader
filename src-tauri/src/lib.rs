@@ -19,6 +19,7 @@ pub mod perf;
 mod settings;
 mod setup;
 mod state;
+mod storage;
 #[cfg(target_os = "linux")]
 mod window_size;
 

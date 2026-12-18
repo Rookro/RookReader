@@ -1113,9 +1113,8 @@ export type ComicCacheSettings_Deserialize = {
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
 	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
-	 *  EPUB — stays at one however high this goes. Worth lowering where the
-	 *  pages come over a network, since there the readers compete for one link rather
-	 *  than for cores, and each read gets slower as more of them run.
+	 *  EPUB — stays at one however high this goes. On a hard disk the pages are read from
+	 *  the disk one at a time anyway, while these threads still decode them in parallel.
 	 */
 	pageReaderCount?: number,
 };
@@ -1130,9 +1129,8 @@ export type ComicCacheSettings_Serialize = {
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
 	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
-	 *  EPUB — stays at one however high this goes. Worth lowering where the
-	 *  pages come over a network, since there the readers compete for one link rather
-	 *  than for cores, and each read gets slower as more of them run.
+	 *  EPUB — stays at one however high this goes. On a hard disk the pages are read from
+	 *  the disk one at a time anyway, while these threads still decode them in parallel.
 	 */
 	pageReaderCount: number,
 };

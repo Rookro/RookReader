@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+* Books on a hard disk open, turn pages and jump to a page faster: their pages are read from the disk one at a time while still being decoded in parallel. The **Page reader threads** setting no longer suggests fewer threads for network drives, where that slows down page decoding. (#496)
+
 ## [2.8.2] - 2026-12-16
 
 ### Fixed
