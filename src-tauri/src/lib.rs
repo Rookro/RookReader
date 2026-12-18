@@ -19,6 +19,9 @@ pub mod perf;
 mod settings;
 mod setup;
 mod state;
+// Unused until `ContainerState::build_with` asks it; the next commit wires it in.
+#[allow(dead_code)]
+mod storage;
 #[cfg(target_os = "linux")]
 mod window_size;
 
