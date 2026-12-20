@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+* `Ctrl+Page Down` and `Ctrl+Page Up` open the next and previous book, in comics and EPUB novels alike, whatever **Auto-open adjacent book** is set to and without asking. Pressed while a book is still opening, they wait for it. The keys can be changed in **Settings → Shortcuts**. (#499)
+
 ### Changed
 
 * Books on a hard disk open, turn pages and jump to a page faster: their pages are read from the disk one at a time while still being decoded in parallel. The **Page reader threads** setting no longer suggests fewer threads for network drives, where that slows down page decoding. (#496)

@@ -5,6 +5,7 @@ import {
   useDispatch,
   useStore,
 } from "react-redux";
+import { createAdjacentBookListener } from "../features/BookReader/adjacentBook/adjacentBookListener";
 import type { ThunkExtra } from "./createCommandThunk";
 import { loggerMiddleware } from "./middleware/loggerMiddleware";
 import { createReadingStateMiddleware } from "./middleware/readingStateMiddleware";
@@ -14,6 +15,7 @@ export type RootState = ReturnType<typeof rootReducer>;
 
 export const createStore = (preloadedState?: Partial<RootState>) => {
   const readingState = createReadingStateMiddleware();
+  const adjacentBook = createAdjacentBookListener();
   const extraArgument: ThunkExtra = {
     readingState: {
       flush: readingState.flush,
@@ -26,6 +28,7 @@ export const createStore = (preloadedState?: Partial<RootState>) => {
     preloadedState,
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({ thunk: { extraArgument } })
+        .prepend(adjacentBook.middleware)
         .concat(readingState.middleware)
         .concat(loggerMiddleware),
   });

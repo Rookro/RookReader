@@ -21,6 +21,7 @@ import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { openBook, restoreLastBook } from "../slice";
 import { holdWheelGesture } from "../utils/wheelGesture";
+import AdjacentBookHost from "./AdjacentBookHost";
 import BookmarkViewer from "./BookmarkViewer/BookmarkViewer";
 import ComicReader from "./ComicReader";
 import ControlSlider from "./ControlSlider";
@@ -187,6 +188,10 @@ export default function BookReader({ sx }: BookReaderProps) {
           </Stack>
           <ControlSlider />
         </Stack>
+        {/* Outside the reader content: the dialog renders through a portal, but React events
+            bubble along the component tree, so inside it its clicks and wheel would turn the
+            page behind it. */}
+        <AdjacentBookHost />
       </ReaderInputProvider>
     </SidePaneFocusProvider>
   );

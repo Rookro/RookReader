@@ -8,6 +8,8 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
 import { DEFAULT_SHORTCUTS } from "../bindings/bindings";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
+import { createAdjacentBookListener } from "../features/BookReader/adjacentBook/adjacentBookListener";
+import { initialAdjacentBookState } from "../features/BookReader/adjacentBook/adjacentBookSlice";
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
@@ -121,6 +123,7 @@ export function createBasePreloadedState(): RootState {
     bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null, shiftRun: null },
     history: { recentlyReadBooks: [], status: "idle" },
     errorNotification: { pending: [] },
+    adjacentBook: structuredClone(initialAdjacentBookState),
   };
 }
 
@@ -140,7 +143,10 @@ export function createTestStore(
   const store = configureStore({
     reducer: rootReducer,
     preloadedState,
-    middleware: (getDefaultMiddleware) => getDefaultMiddleware({ thunk: { extraArgument: extra } }),
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({ thunk: { extraArgument: extra } }).prepend(
+        createAdjacentBookListener().middleware,
+      ),
   });
   // Tests build the store without the reading-state middleware; `extra` stands in for it.
   return Object.assign(store, {

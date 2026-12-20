@@ -244,7 +244,8 @@ export const readerSlice = createSlice({
      * Loading the book is left to {@link openBook}.
      *
      * @param state - The current Redux state slice.
-     * @param action - Payload containing the path, its origin, and the page to start on.
+     * @param action - Payload containing the path, its origin, the page to start on, and
+     * whether adjacent-book navigation opened it.
      */
     bookPathOpened: (
       state,
@@ -252,6 +253,7 @@ export const readerSlice = createSlice({
         path: string;
         origin: OpenOrigin | null;
         initialPosition?: "first" | "last";
+        fromAdjacentBook?: true;
       }>,
     ) => {
       const { path, origin, initialPosition } = action.payload;
@@ -475,6 +477,8 @@ export default readerSlice.reducer;
  * @param args.origin - Where the book was opened from, or null for a typed path.
  * @param args.initialPosition - "first" or "last" to start on that page instead of the
  * last-read one.
+ * @param args.fromAdjacentBook - Set by adjacent-book navigation, so its own open keeps a
+ * waiting press.
  * @returns A thunk that resolves once the book has loaded, or at once if it was already open.
  */
 export const openBook = createAppAsyncThunk(
@@ -484,13 +488,19 @@ export const openBook = createAppAsyncThunk(
       path,
       origin,
       initialPosition,
-    }: { path: string; origin: OpenOrigin | null; initialPosition?: "first" | "last" },
+      fromAdjacentBook,
+    }: {
+      path: string;
+      origin: OpenOrigin | null;
+      initialPosition?: "first" | "last";
+      fromAdjacentBook?: true;
+    },
     { dispatch, getState },
   ) => {
     const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
     const isAlreadyOpen =
       history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
-    dispatch(bookPathOpened({ path, origin, initialPosition }));
+    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook }));
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
     }

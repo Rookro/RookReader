@@ -5,6 +5,7 @@ import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 import {
   goBackBookHistory,
@@ -16,7 +17,8 @@ import type { CommonActions } from "./dispatch";
 
 /**
  * The reader view's shortcut actions, each doing what its toolbar or side-tab button does.
- * Spread and direction act on comics only.
+ * Spread and direction act on comics only; the next and previous book open at once, whatever
+ * the auto-open setting says.
  *
  * @returns The action for each common binding.
  */
@@ -55,6 +57,12 @@ export const useCommonReaderActions = (): CommonActions => {
     },
     historyForward: () => {
       dispatch(goForwardBookHistory());
+    },
+    nextBook: () => {
+      dispatch(adjacentBookRequested({ direction: "next", source: "command" }));
+    },
+    previousBook: () => {
+      dispatch(adjacentBookRequested({ direction: "previous", source: "command" }));
     },
     enterPane: ({ byKeyboard }) => enterPane(byKeyboard),
     returnToReader: () => returnToReader(),

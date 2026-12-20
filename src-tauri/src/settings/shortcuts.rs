@@ -40,6 +40,10 @@ pub enum ReaderCommand {
     FirstPage,
     /// Goes to the last page.
     LastPage,
+    /// Opens the next book.
+    NextBook,
+    /// Opens the previous book.
+    PreviousBook,
     /// Turns the two-page spread on or off.
     ToggleSpread,
     /// Shifts the spread by one page.
@@ -280,6 +284,8 @@ pub fn default_shortcuts() -> ShortcutSettings {
             ),
             (R::FirstPage, vec!["Home"]),
             (R::LastPage, vec!["End"]),
+            (R::NextBook, vec!["Ctrl+PageDown"]),
+            (R::PreviousBook, vec!["Ctrl+PageUp"]),
             (R::ToggleSpread, vec!["S"]),
             (R::ShiftSpread, vec!["Shift+S"]),
             (R::ToggleDirection, vec!["D"]),
@@ -1074,6 +1080,8 @@ mod tests {
                     "previousPage": ["Shift+Space", "PageUp", "ArrowUp", "MouseRight"],
                     "firstPage": ["Home"],
                     "lastPage": ["End"],
+                    "nextBook": ["Ctrl+PageDown"],
+                    "previousBook": ["Ctrl+PageUp"],
                     "toggleSpread": ["S"],
                     "shiftSpread": ["Shift+S"],
                     "toggleDirection": ["D"],

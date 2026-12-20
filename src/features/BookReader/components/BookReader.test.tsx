@@ -31,10 +31,19 @@ vi.mock("./FileNavigator/FileNavigator", () => ({ default: () => <div /> }));
 vi.mock("./ImageEntriesViewer/ImageEntriesViewer", () => ({ default: () => <div /> }));
 vi.mock("./HistoryViewer/HistoryViewer", () => ({ default: () => <div /> }));
 const comicMoves = createReaderActionSpies();
+// What the real reading area does with a right click or the wheel: turn the page.
+const readingArea = { onContextMenu: vi.fn(), onWheel: vi.fn() };
 // Registers with the reader input like the real one, so routing to it can be checked.
 vi.mock("./ComicReader", async () => {
   const { TestReader } = await import("../../../test/readerInput");
-  return { default: () => <TestReader actions={comicMoves} testId="comic-reader" /> };
+  const { Box } = await import("@mui/material");
+  return {
+    default: () => (
+      <Box onContextMenu={readingArea.onContextMenu} onWheel={readingArea.onWheel}>
+        <TestReader actions={comicMoves} testId="comic-reader" />
+      </Box>
+    ),
+  };
 });
 vi.mock("./NovelReader", () => ({ default: () => <div data-testid="novel-reader" /> }));
 
@@ -60,6 +69,25 @@ describe("BookReader", () => {
     renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
     await waitFor(() => expect(screen.getByTestId("reader-toolbar")).toBeInTheDocument());
     expect(screen.getByTestId("control-slider")).toBeInTheDocument();
+  });
+
+  // The dialog renders through a portal, but React events bubble along the component tree:
+  // inside the reading area, a right click or the wheel on it would turn the page behind it.
+  it("shows the adjacent-book dialog without turning the page behind it", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.adjacentBook.pendingConfirm = {
+      book: { filePath: "/dir/book2.zip", displayName: "Book 2" },
+      direction: "next",
+      fromSeries: false,
+    };
+    renderWithProviders(<BookReader />, { preloadedState });
+
+    const dialog = await screen.findByRole("dialog", { name: "Open next book" });
+    fireEvent.contextMenu(dialog);
+    fireEvent.wheel(dialog, { deltaY: 10 });
+
+    expect(readingArea.onContextMenu).not.toHaveBeenCalled();
+    expect(readingArea.onWheel).not.toHaveBeenCalled();
   });
 
   it("should show CircularProgress when loading", async () => {

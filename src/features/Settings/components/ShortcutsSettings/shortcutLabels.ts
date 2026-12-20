@@ -26,7 +26,16 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     id: "pageTurning",
     scope: "reader",
-    commands: ["pageLeft", "pageRight", "nextPage", "previousPage", "firstPage", "lastPage"],
+    commands: [
+      "pageLeft",
+      "pageRight",
+      "nextPage",
+      "previousPage",
+      "firstPage",
+      "lastPage",
+      "nextBook",
+      "previousBook",
+    ],
   },
   {
     id: "reader",
