@@ -108,17 +108,22 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 /// client-side decorations but restores it as the content size, so every window grows
 /// on each launch (<https://github.com/Rookro/RookReader/issues/140>). The plugin gates
 /// saving and restoring on the same flags, so dropping `SIZE` stops both, and
-/// [`window_size`] saves the size instead. Every other flag is kept, so the position,
-/// the maximized state and full screen still restore.
+/// [`window_size`] saves the size instead.
+///
+/// The visibility is excluded everywhere. The main window starts hidden and `setup` shows it
+/// once it is painted in the theme's background; restoring the visibility would show it
+/// white as soon as it is created. Every other flag is kept, so the position, the maximized
+/// state and full screen still restore.
 ///
 /// # Returns
 ///
-/// `StateFlags::all()` minus `StateFlags::SIZE` on Linux, `StateFlags::all()` elsewhere.
+/// `StateFlags::all()` minus `StateFlags::VISIBLE`, and minus `StateFlags::SIZE` on Linux.
 fn window_state_flags() -> StateFlags {
+    let flags = StateFlags::all().difference(StateFlags::VISIBLE);
     if cfg!(target_os = "linux") {
-        StateFlags::all().difference(StateFlags::SIZE)
+        flags.difference(StateFlags::SIZE)
     } else {
-        StateFlags::all()
+        flags
     }
 }
 
@@ -471,14 +476,19 @@ mod window_state_flags_tests {
         );
     }
 
-    /// Only the size is dropped: full screen in particular must still restore.
+    /// The window starts hidden and `setup` shows it once painted, so the plugin must not.
     #[test]
-    fn every_other_state_is_still_tracked() {
+    fn visibility_is_not_restored() {
+        assert!(!window_state_flags().contains(StateFlags::VISIBLE));
+    }
+
+    /// Only the size and the visibility are dropped: full screen in particular must still restore.
+    #[test]
+    fn every_other_state_but_visibility_is_still_tracked() {
         let flags = window_state_flags();
         for flag in [
             StateFlags::POSITION,
             StateFlags::MAXIMIZED,
-            StateFlags::VISIBLE,
             StateFlags::DECORATIONS,
             StateFlags::FULLSCREEN,
         ] {
