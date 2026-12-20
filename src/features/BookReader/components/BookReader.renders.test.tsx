@@ -107,8 +107,6 @@ const renderSettled = async ({ tabIndex }: { tabIndex: number }) => {
   const result = renderWithProviders(<BookReader />, { preloadedState: comicOpen(tabIndex) });
   const { store } = result;
   await screen.findByRole("img");
-  // `restoreLastBook` ends with one more BookReader render.
-  await waitFor(() => expect(count("bookReader")).toBeGreaterThanOrEqual(2));
   await waitFor(() => {
     expect(store.getState().bookmark.status).toBe("succeeded");
     expect(store.getState().bookmark.bookmarks).toHaveLength(1);

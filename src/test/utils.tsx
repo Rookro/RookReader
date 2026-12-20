@@ -91,6 +91,7 @@ export function createBasePreloadedState(): RootState {
       origin: null,
       originHistory: [],
       pendingInitialPosition: null,
+      isRestoringLastBook: false,
     },
     fileNavigator: {
       history: [],

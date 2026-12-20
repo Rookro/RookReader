@@ -4,7 +4,6 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
-import type { BookWithState } from "../../../domain/entities";
 import * as dragDrop from "../../../hooks/useDragDropEvent";
 import { createReaderActionSpies } from "../../../test/readerInput";
 import {
@@ -139,14 +138,14 @@ describe("BookReader", () => {
     expect(screen.getByTestId("side-panels")).not.toHaveAttribute("inert");
   });
 
-  it("dispatches restoreLastBook on mount", async () => {
+  it("does not look up the last book itself", async () => {
     const state = createBasePreloadedState();
     state.settings.startup.restoreLastBook = true;
-    vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
 
     renderWithProviders(<BookReader />, { preloadedState: state });
+    await act(async () => {});
 
-    await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalledTimes(1));
+    expect(api.getLatestReadBook).not.toHaveBeenCalled();
   });
 
   it("watches the navigator folder even while FileNavigator is not mounted", async () => {
@@ -276,24 +275,21 @@ describe("BookReader", () => {
       preloadedState.reader.historyIndex = 0;
       renderWithProviders(<BookReader />, { preloadedState });
 
-      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
     });
 
     it("waits for the last book to be restored", async () => {
-      let finishLookup: (book: BookWithState | null) => void = () => {};
-      vi.mocked(api.getLatestReadBook).mockReturnValueOnce(
-        new Promise<BookWithState | null>((resolve) => {
-          finishLookup = resolve;
-        }),
-      );
-      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.isRestoringLastBook = true;
+      const { store } = renderWithProviders(<BookReader />, { preloadedState });
 
-      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
+      await act(async () => {});
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
 
-      await act(async () => finishLookup(null));
+      act(() => {
+        store.dispatch(readRed.restoreLastBook.fulfilled(undefined, "restore", undefined));
+      });
       expect(await screen.findByText(howToOpen)).toBeInTheDocument();
     });
   });
