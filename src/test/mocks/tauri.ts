@@ -38,6 +38,11 @@ export const mockLog = {
   trace: vi.fn(() => Promise.resolve()),
 };
 
+/** The current webview window, as `getCurrentWebviewWindow` returns it. */
+export const mockCurrentWebviewWindow = {
+  setBackgroundColor: vi.fn(() => Promise.resolve()),
+};
+
 export const mockApp = {
   getName: vi.fn(() => Promise.resolve("RookReader")),
   getVersion: vi.fn(() => Promise.resolve("1.0.0")),
@@ -95,6 +100,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
     ),
     { getByLabel: vi.fn(() => Promise.resolve(null)) },
   ),
+  getCurrentWebviewWindow: vi.fn(() => mockCurrentWebviewWindow),
 }));
 
 vi.mock("@tauri-apps/plugin-fs", () => mockFs);

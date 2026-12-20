@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
 import { platform } from "@tauri-apps/plugin-os";
 import React from "react";
@@ -7,6 +8,7 @@ import { createHashRouter, RouterProvider } from "react-router";
 import App from "./App";
 import { api } from "./bindings/api";
 import { events } from "./bindings/bindings";
+import { lookUpLastBook, startMainWindow, waitForLastBook } from "./features/MainView/startup";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
@@ -40,7 +42,10 @@ const initializeAndRender = async () => {
       window.__ROOKREADER_E2E__ = { api, events };
     }
 
+    const windowLabel = getCurrentWindow().label;
+    const lastBook = lookUpLastBook(windowLabel);
     const settings = await loadAllSettings();
+    await waitForLastBook(lastBook, settings);
     setPerfLogging(settings.general.log.level);
 
     // WebKitGTK hides the keyboard highlight after a mouse click.
@@ -57,6 +62,7 @@ const initializeAndRender = async () => {
     };
 
     const store = createStore(preloadedState);
+    startMainWindow(store, windowLabel, lastBook);
 
     ReactDOM.createRoot(rootElement).render(
       <React.StrictMode>

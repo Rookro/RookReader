@@ -476,7 +476,7 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
       expect(fireEvent.mouseDown(appendPaneRow(), { button: 3 })).toBe(false);
 
-      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false, "#fff");
     });
 
     it("MouseBack bound to toggleReaderBookshelf switches with byKeyboard false", () => {

@@ -4,9 +4,11 @@ import NotificationProvider from "./components/ui/Notification/NotificationConte
 import MainView from "./features/MainView/components/MainView";
 import SettingsUnreadNotifier from "./features/Settings/components/SettingsUnreadNotifier";
 import { useAppTheme } from "./hooks/useAppTheme";
+import { useWindowBackground } from "./hooks/useWindowBackground";
 
 export default function App() {
   const theme = useAppTheme();
+  useWindowBackground(theme.palette.background.paper);
 
   return (
     <ThemeProvider theme={theme}>

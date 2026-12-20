@@ -6,8 +6,14 @@ import { error } from "@tauri-apps/plugin-log";
  *
  * @param title - Localized title shown in the window's title bar.
  * @param byKeyboard - Whether a keyboard shortcut or key press triggered opening the window.
+ * @param backgroundColor - The theme's background, painted before the window's page draws so
+ * it does not open white.
  */
-export async function openSettingsWindow(title: string, byKeyboard: boolean): Promise<void> {
+export async function openSettingsWindow(
+  title: string,
+  byKeyboard: boolean,
+  backgroundColor: string,
+): Promise<void> {
   try {
     const existing = await WebviewWindow.getByLabel("settings");
     if (existing) {
@@ -28,6 +34,7 @@ export async function openSettingsWindow(title: string, byKeyboard: boolean): Pr
     height: 450,
     resizable: true,
     center: true,
+    backgroundColor,
   });
   // Creation failures arrive as this event; the constructor itself never throws.
   void settingsWindow.once("tauri://error", (event) => {

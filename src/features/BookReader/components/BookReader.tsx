@@ -5,7 +5,7 @@ import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import PhotoLibrary from "@mui/icons-material/PhotoLibrary";
 import { Box, CircularProgress, Stack, type SxProps, type Theme } from "@mui/material";
 import { Allotment } from "allotment";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
@@ -19,7 +19,7 @@ import type { SideTab } from "../../SidePane/types";
 import { useBookmarkSync } from "../hooks/useBookmarkSync";
 import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
-import { openBook, restoreLastBook } from "../slice";
+import { openBook } from "../slice";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import AdjacentBookHost from "./AdjacentBookHost";
 import BookmarkViewer from "./BookmarkViewer/BookmarkViewer";
@@ -116,10 +116,7 @@ export default function BookReader({ sx }: BookReaderProps) {
   }, [recordReadingHistory, t]);
 
   // Blank while the last book is looked up, so the guidance does not flash before it opens.
-  const [isRestoring, setIsRestoring] = useState(true);
-  useEffect(() => {
-    dispatch(restoreLastBook()).finally(() => setIsRestoring(false));
-  }, [dispatch]);
+  const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
 
   return (
     <SidePaneFocusProvider tabCount={tabs.length}>

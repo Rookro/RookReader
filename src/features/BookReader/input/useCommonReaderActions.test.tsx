@@ -165,7 +165,7 @@ describe("useCommonReaderActions", () => {
 
       act(() => actions.openSettings({ byKeyboard }));
 
-      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", byKeyboard);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", byKeyboard, "#fff");
     },
   );
 

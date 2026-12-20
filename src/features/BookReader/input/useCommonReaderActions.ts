@@ -1,3 +1,4 @@
+import { useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
@@ -24,6 +25,7 @@ import type { CommonActions } from "./dispatch";
  */
 export const useCommonReaderActions = (): CommonActions => {
   const { t } = useTranslation();
+  const theme = useTheme();
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
@@ -72,7 +74,7 @@ export const useCommonReaderActions = (): CommonActions => {
       dispatch(setActiveView("bookshelf", byKeyboard));
     },
     openSettings: ({ byKeyboard }) => {
-      void openSettingsWindow(t("common.settings"), byKeyboard);
+      void openSettingsWindow(t("common.settings"), byKeyboard, theme.palette.background.paper);
     },
   };
 };

@@ -14,7 +14,8 @@
       {
         "title": "RookReader",
         "width": 1240,
-        "height": 690
+        "height": 690,
+        "visible": false
       }
     ],
     "security": {

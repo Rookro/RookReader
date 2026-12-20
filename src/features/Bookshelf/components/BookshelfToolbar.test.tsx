@@ -161,10 +161,10 @@ describe("BookshelfToolbar", () => {
     const settingsButton = screen.getByRole("button", { name: /settings/i });
 
     fireEvent.click(settingsButton, { detail: 1 });
-    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", false);
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", false, "#fff");
 
     fireEvent.click(settingsButton, { detail: 0 });
-    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true);
+    expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true, "#fff");
   });
 
   it("settings button aria-keyshortcuts follows openSettings", () => {

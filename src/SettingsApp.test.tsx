@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SettingsApp from "./SettingsApp";
+import { mockCurrentWebviewWindow } from "./test/mocks/tauri";
 import { createBasePreloadedState, renderWithProviders } from "./test/utils";
 import { ErrorCode } from "./types/Error";
 
@@ -16,6 +17,15 @@ vi.mock("./features/Settings/components/SettingsView", () => ({
 }));
 
 describe("SettingsApp", () => {
+  it("keeps the settings window's background in step with the theme", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.general.theme = "light";
+
+    renderWithProviders(<SettingsApp />, { preloadedState });
+
+    expect(mockCurrentWebviewWindow.setBackgroundColor).toHaveBeenLastCalledWith("#f6f6f6");
+  });
+
   it("mounts the settings-change listener so the window stays in sync with other windows", () => {
     renderWithProviders(<SettingsApp />);
 

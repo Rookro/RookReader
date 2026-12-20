@@ -1,3 +1,4 @@
+import { useTheme } from "@mui/material";
 import {
   createContext,
   type ReactNode,
@@ -90,6 +91,7 @@ export interface BookshelfKeyboardProviderProps {
  */
 export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeyboardProviderProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
   const dispatch = useAppDispatch();
   const store = useAppStore();
   const enteredByKeyboard = useAppSelector((state) => state.view.enteredByKeyboard);
@@ -218,7 +220,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       returnToGrid: () => focusArea("grid"),
       goToReadingBook,
       openSettings: ({ byKeyboard }) => {
-        void openSettingsWindow(t("common.settings"), byKeyboard);
+        void openSettingsWindow(t("common.settings"), byKeyboard, theme.palette.background.paper);
       },
     };
     const ctx: BookshelfKeyContext = {
@@ -256,7 +258,17 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       window.removeEventListener("mousedown", onMouseDown, true);
       releaseGuard();
     };
-  }, [isActive, bindings, dispatch, cycleArea, focusArea, goToReadingBook, isKeyboardFocused, t]);
+  }, [
+    isActive,
+    bindings,
+    dispatch,
+    cycleArea,
+    focusArea,
+    goToReadingBook,
+    isKeyboardFocused,
+    t,
+    theme,
+  ]);
 
   const value = useMemo<BookshelfKeyboardApi>(
     () => ({

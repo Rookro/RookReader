@@ -58,6 +58,8 @@ describe("useLibrarySync", () => {
   let mockCollectionStatus = "succeeded";
   let mockIsRefreshing = false;
   let mockHistoryStatus = "succeeded";
+  let mockIsRestoringLastBook = false;
+  let mockReaderBook: BookWithState | null = null;
 
   const getMockState = () =>
     ({
@@ -74,6 +76,10 @@ describe("useLibrarySync", () => {
       history: {
         recentlyReadBooks: mockHistoryIds.map((id) => ({ id })),
         status: mockHistoryStatus,
+      },
+      reader: {
+        isRestoringLastBook: mockIsRestoringLastBook,
+        book: mockReaderBook,
       },
     }) as unknown as RootState;
 
@@ -108,6 +114,8 @@ describe("useLibrarySync", () => {
     mockCollectionStatus = "succeeded";
     mockIsRefreshing = false;
     mockHistoryStatus = "succeeded";
+    mockIsRestoringLastBook = false;
+    mockReaderBook = null;
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
     vi.mocked(useAppStore).mockReturnValue(createMockStore());
     vi.mocked(useAppSelector).mockImplementation((selector) => selector(getMockState()));
@@ -392,6 +400,45 @@ describe("useLibrarySync", () => {
       fire("bookThumbnailUpdated", { payload });
       vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
       expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(1);
+    });
+
+    // The restore starts before the first render, so its `book-opened` event can arrive
+    // before the listener is registered.
+    it("applies the restored book as opened once the restore settles", () => {
+      mockIsRestoringLastBook = true;
+      mockHistoryStatus = "loading";
+      const { rerender } = renderAndCaptureHandlers();
+
+      mockIsRestoringLastBook = false;
+      mockReaderBook = book;
+      rerender();
+
+      expect(mockDispatch).toHaveBeenCalledWith(bookOpened({ book, updateHistory: true }));
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
+
+      mockDispatch.mockClear();
+      rerender();
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it("applies nothing when the restore had settled before mount", () => {
+      mockReaderBook = book;
+      const { rerender } = renderHook(() => useLibrarySync());
+
+      rerender();
+
+      expect(fetchesOf(bookOpened.type)).toBe(0);
+    });
+
+    it("applies nothing when the restore opened no book", () => {
+      mockIsRestoringLastBook = true;
+      const { rerender } = renderAndCaptureHandlers();
+
+      mockIsRestoringLastBook = false;
+      rerender();
+
+      expect(mockDispatch).not.toHaveBeenCalled();
     });
 
     it("keeps pending list refetches when a book opens", () => {

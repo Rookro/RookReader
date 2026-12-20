@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { events } from "../../../bindings/bindings";
+import type { BookWithState } from "../../../domain/entities";
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
@@ -139,19 +140,37 @@ export const useLibrarySync = () => {
     }
   }, [refetchBooks, schedule, store]);
 
+  const applyBookOpened = useCallback(
+    (book: BookWithState, updateHistory: boolean) => {
+      dispatch(bookOpened({ book, updateHistory }));
+      refetchBooksIfInFlight();
+      const { status } = store.getState().history;
+      if (updateHistory && (status === "loading" || status === "failed")) {
+        schedule("readingHistoryChanged", refetchHistory);
+      }
+    },
+    [dispatch, refetchBooksIfInFlight, refetchHistory, schedule, store],
+  );
+
   useTauriEvent(events.bookOpened, (event) => {
-    const state = store.getState();
     const updateHistory =
-      event.payload.recordedHistory && state.settings.history.recordReadingHistory;
-    dispatch(bookOpened({ book: event.payload.book, updateHistory }));
-    refetchBooksIfInFlight();
-    if (
-      updateHistory &&
-      (state.history.status === "loading" || state.history.status === "failed")
-    ) {
-      schedule("readingHistoryChanged", refetchHistory);
-    }
+      event.payload.recordedHistory && store.getState().settings.history.recordReadingHistory;
+    applyBookOpened(event.payload.book, updateHistory);
   });
+
+  // The restore starts before the first render, so its `book-opened` event can arrive before
+  // the listener above is registered. When a restore seen running here settles with a book,
+  // apply it as opened once; applying it twice changes nothing.
+  const isRestoringLastBook = useAppSelector((state) => state.reader.isRestoringLastBook);
+  const wasRestoringRef = useRef(isRestoringLastBook);
+  useEffect(() => {
+    const settled = wasRestoringRef.current && !isRestoringLastBook;
+    wasRestoringRef.current = isRestoringLastBook;
+    const { reader, settings } = store.getState();
+    if (settled && reader.book) {
+      applyBookOpened(reader.book, settings.history.recordReadingHistory);
+    }
+  }, [applyBookOpened, isRestoringLastBook, store]);
   useTauriEvent(events.bookThumbnailUpdated, (event) => {
     dispatch(bookThumbnailUpdated(event.payload));
     refetchBooksIfInFlight();

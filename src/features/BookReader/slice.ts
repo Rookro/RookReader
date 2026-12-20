@@ -209,6 +209,11 @@ const initialState = {
    * (previous book). When null, the last-read position is used.
    */
   pendingInitialPosition: null as "first" | "last" | null,
+  /**
+   * Whether the startup restore of the last book is running. It holds back the empty-state
+   * guidance while the last book is looked up and opened.
+   */
+  isRestoringLastBook: false,
 };
 
 /** The reader's state: the open book, its pages and position, and the book history. */
@@ -372,6 +377,15 @@ export const readerSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(restoreLastBook.pending, (state) => {
+        state.isRestoringLastBook = true;
+      })
+      .addCase(restoreLastBook.fulfilled, (state) => {
+        state.isRestoringLastBook = false;
+      })
+      .addCase(restoreLastBook.rejected, (state) => {
+        state.isRestoringLastBook = false;
+      })
       .addCase(loadBook.pending, (state, action) => {
         // Until the next book's record arrives, progress and bookmarks have no book to
         // go to; keeping the previous one would hand them to it.
@@ -545,18 +559,20 @@ export const goForwardBookHistory = createAppAsyncThunk(
  * Opens the most recently read book, when reading history is recorded and the startup
  * setting asks for it.
  *
+ * @param lookedUp - The most recently read book, when it was looked up in advance; omitted,
+ * it is looked up here.
  * @returns A thunk that resolves once the book has loaded, or at once when there is none
  * to restore.
  */
 export const restoreLastBook = createAppAsyncThunk(
   "reader/restoreLastBook",
-  async (_: undefined, { dispatch, getState }) => {
+  async (lookedUp: Promise<BookWithState | null> | undefined, { dispatch, getState }) => {
     const { history, startup } = getState().settings;
     if (!history.recordReadingHistory || !startup.restoreLastBook) {
       return;
     }
     try {
-      const latest = await api.getLatestReadBook();
+      const latest = await (lookedUp ?? api.getLatestReadBook());
       if (latest) {
         await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
       }
