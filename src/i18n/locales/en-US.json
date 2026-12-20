@@ -87,8 +87,11 @@
       "opening-series-previous": "Opening the previous volume in the series: {{title}}…",
       "error": "Failed to open the adjacent book.",
       "confirm": {
-        "title": "Open adjacent book",
+        "title-next": "Open next book",
+        "title-previous": "Open previous book",
         "message": "Open <bold>{{title}}</bold>?",
+        "message-series-next": "Open the next volume in the series: <bold>{{title}}</bold>?",
+        "message-series-previous": "Open the previous volume in the series: <bold>{{title}}</bold>?",
         "open": "Open",
         "cancel": "Cancel"
       }
