@@ -8,6 +8,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
 import { DEFAULT_SHORTCUTS } from "../bindings/bindings";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
+import { initialAdjacentBookState } from "../features/BookReader/adjacentBook/adjacentBookSlice";
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
@@ -121,6 +122,7 @@ export function createBasePreloadedState(): RootState {
     bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null, shiftRun: null },
     history: { recentlyReadBooks: [], status: "idle" },
     errorNotification: { pending: [] },
+    adjacentBook: structuredClone(initialAdjacentBookState),
   };
 }
 
