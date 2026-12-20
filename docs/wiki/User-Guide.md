@@ -73,6 +73,7 @@ The table shows the default keys, clicks and mouse buttons. Every key, the left 
 | **Next Page** | `Left click` in the reading area (see *Click to turn pages* below the table) or Scroll Down | `Left Arrow` or `Right Arrow` (see the note below), `Down Arrow`, `Space`, `Page Down` |
 | **Previous Page** | `Right click` in the reading area, or Scroll Up | `Right Arrow` or `Left Arrow` (see the note below), `Up Arrow`, `Shift+Space`, `Page Up` |
 | **First / Last Page** of the book | — | `Home` / `End` |
+| **Next / Previous book** (whatever *Auto-open adjacent book* is set to) | — | `Ctrl+Page Down` / `Ctrl+Page Up` |
 | **Toggle two-page spread** (comics) | — | `S` |
 | **Shift the spread pairing** (comics, in two-page view) | — | `Shift+S` |
 | **Direction toggle** (comics) | — | `D` |
@@ -89,7 +90,7 @@ Each notch of the mouse wheel turns one page, even when you spin it quickly. A t
 
 The keys and the mouse side buttons work in the reader view, for comics and EPUB novels alike, except where the table says comics:
 
-- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
+- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
 - Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
@@ -149,13 +150,14 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 | **Auto-open** | Open the adjacent book immediately. |
 
 - Turning the page forward on the **last page** opens the next book on its **first page**; turning back on the **first page** opens the previous book on its **last page**. This works with clicks, the scroll wheel, and the Next / Previous Page keys; a scroll that reaches the first or last page stops there, and scrolling again after a short pause goes on to the adjacent book. A short notification appears while the book is opening.
+- `Ctrl+Page Down` / `Ctrl+Page Up` open the next / previous book at any page, whatever the mode is set to, without asking; the next book opens on its first page and the previous one on its last page, like paging past the end. They work in EPUB novels too. Pressed while a book is still opening, they wait for it and then move on from that book; pressing again during the wait replaces the earlier press.
 - **Which book is opened next?**
   - **A book in a series**: the next/previous **volume** in the series order, however the book was opened (from a bookshelf, the File Navigator, History, drag & drop, the path box, or restored on startup). Every volume of the series in the library counts, even one that is not in the collection, tag filter or folder shown. At the first or last volume the reader stops there with "This is the first volume of the series." (or "This is the last volume of the series.") instead of continuing into the folder or the bookshelf. The confirmation and the notification say when the book is the next or previous volume in the series.
   - **Any other book opened from a Bookshelf**: the next/previous book in the bookshelf's current **sort order**.
   - **Any other book opened from the File Navigator, History, drag & drop, the path box, or restored on startup**: the next/previous item in the **same folder** (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
 
 > [!NOTE]
-> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. This feature applies to the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); the EPUB novel reader is not covered yet.
+> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. Paging past the first or last page opens the adjacent book only in the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); in an EPUB novel, use `Ctrl+Page Down` / `Ctrl+Page Up`.
 
 ## Bookmarks
 
