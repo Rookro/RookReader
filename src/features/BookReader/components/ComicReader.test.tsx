@@ -2,9 +2,13 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
-import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import {
+  createBasePreloadedState,
+  createTestStore,
+  renderWithProviders,
+} from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
-import * as adjacentBookNavigation from "../hooks/useAdjacentBookNavigation";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useDisplaySize } from "../hooks/useDisplaySize";
 import * as loupe from "../hooks/useLoupe";
 import * as magnifiedPages from "../hooks/useMagnifiedPages";
@@ -21,7 +25,6 @@ const { loupeMock } = vi.hoisted(() => ({
 // Mock the hooks and Loupe
 vi.mock("../hooks/useViewerController");
 vi.mock("../hooks/usePageNavigation");
-vi.mock("../hooks/useAdjacentBookNavigation");
 vi.mock("../hooks/useMagnifiedPages");
 vi.mock("../hooks/useLoupe");
 // The real hook, spied on so the loupe's tests can give the reader a measured size.
@@ -54,15 +57,6 @@ describe("ComicReader", () => {
       handleClicked: vi.fn(),
       handleContextMenu: vi.fn(),
       handleWheeled: vi.fn(),
-    });
-
-    // Default mock implementation for useAdjacentBookNavigation
-    vi.mocked(adjacentBookNavigation.useAdjacentBookNavigation).mockReturnValue({
-      onForwardBoundary: vi.fn(),
-      onBackwardBoundary: vi.fn(),
-      pending: null,
-      confirmPending: vi.fn(),
-      cancelPending: vi.fn(),
     });
 
     // The loupe is closed by default, which is how every test but the loupe's own sees it.
@@ -784,33 +778,22 @@ describe("ComicReader", () => {
     expect(handleClicked).toHaveBeenCalled();
   });
 
-  // Right-click or scroll on the "open next book?" dialog must not turn the page behind it
-  it("does not turn pages for clicks and wheel on the adjacent-book dialog", async () => {
-    const handleContextMenu = vi.fn();
-    const handleWheeled = vi.fn();
-    vi.mocked(pageNavigation.usePageNavigation).mockReturnValue({
-      handleClicked: vi.fn(),
-      handleContextMenu,
-      handleWheeled,
-    });
-    vi.mocked(adjacentBookNavigation.useAdjacentBookNavigation).mockReturnValue({
-      onForwardBoundary: vi.fn(),
-      onBackwardBoundary: vi.fn(),
-      pending: {
-        book: { filePath: "/b/next.zip", displayName: "Next" },
-        direction: "next",
-        fromSeries: false,
-      },
-      confirmPending: vi.fn(),
-      cancelPending: vi.fn(),
-    });
-    renderWithProviders(<ProvidedComicReader />, { preloadedState: createBasePreloadedState() });
+  it("passes page-end requests to the viewer's boundaries", () => {
+    const store = createTestStore(createBasePreloadedState());
+    const dispatch = vi.spyOn(store, "dispatch");
+    renderWithProviders(<ProvidedComicReader />, { store });
+    const { onForwardBoundary, onBackwardBoundary } = vi.mocked(
+      viewerController.useViewerController,
+    ).mock.calls[0][0];
 
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.contextMenu(dialog);
-    fireEvent.wheel(dialog, { deltaY: 10 });
+    onForwardBoundary?.();
+    onBackwardBoundary?.();
 
-    expect(handleContextMenu).not.toHaveBeenCalled();
-    expect(handleWheeled).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "next", source: "pageEnd" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "previous", source: "pageEnd" }),
+    );
   });
 });
