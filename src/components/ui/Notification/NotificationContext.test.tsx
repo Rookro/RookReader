@@ -1,7 +1,7 @@
 import type { AlertColor } from "@mui/material";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/utils";
 import NotificationProvider, { useNotification } from "./NotificationContext";
 
@@ -71,6 +71,23 @@ const ShowButton = ({
   return (
     <button type="button" onClick={() => showNotification(message, severity, { persist })}>
       {label}
+    </button>
+  );
+};
+
+// One button requesting every message in the same click.
+const Burst = ({ messages }: { messages: string[] }) => {
+  const { showNotification } = useNotification();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        for (const message of messages) {
+          showNotification(message);
+        }
+      }}
+    >
+      burst
     </button>
   );
 };
@@ -640,5 +657,167 @@ describe("NotificationContext", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("the newest information notification", () => {
+    // A notification that times out inside one step only starts its exit after the step, so
+    // a check that it has gone takes a second step.
+    const advance = (ms: number) => {
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    };
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("replaces an information notification on screen with the newest one", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="a" message="A" />
+          <ShowButton label="b" message="B" />
+          <ShowButton label="c" message="C" />
+        </NotificationProvider>,
+      );
+
+      click("a");
+      advance(1000);
+      click("b");
+      click("c");
+      advance(1000);
+
+      expect(screen.queryByText("A")).not.toBeInTheDocument();
+      expect(screen.queryByText("B")).not.toBeInTheDocument();
+      expect(screen.getByText("C")).toBeInTheDocument();
+
+      // C has its own full auto-hide delay.
+      advance(4000);
+      expect(screen.getByText("C")).toBeInTheDocument();
+      advance(2000);
+      advance(1000);
+      expect(screen.queryByText("C")).not.toBeInTheDocument();
+    });
+
+    it("keeps working after two notifications requested in the same tick", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <Burst messages={["A", "B"]} />
+          <ShowButton label="error" message="Error" severity="error" />
+        </NotificationProvider>,
+      );
+
+      click("burst");
+      advance(1000);
+
+      expect(screen.getByText("B")).toBeInTheDocument();
+      expect(screen.queryByText("A")).not.toBeInTheDocument();
+
+      advance(6000);
+      advance(1000);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      click("error");
+      advance(1000);
+      expect(screen.getByText("Error")).toBeInTheDocument();
+    });
+
+    it("shows a repeat requested together with another information notification", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="a" message="A" />
+          <Burst messages={["B", "A"]} />
+        </NotificationProvider>,
+      );
+
+      click("a");
+      advance(1000);
+      click("burst");
+      advance(1000);
+
+      expect(screen.getByText("A")).toBeInTheDocument();
+      expect(screen.queryByText("B")).not.toBeInTheDocument();
+
+      // 6 s after the first A: the A on screen is the new one, as the first would have
+      // closed at 5 s and let B in. In two steps, so that the first A's close has time to run.
+      advance(3000);
+      advance(1000);
+      expect(screen.getByText("A")).toBeInTheDocument();
+      expect(screen.queryByText("B")).not.toBeInTheDocument();
+    });
+
+    it("shows the same information again when requested while it closes", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="a" message="A" />
+        </NotificationProvider>,
+      );
+
+      click("a");
+      advance(1000);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      click("a");
+      click("a");
+      advance(1000);
+
+      expect(screen.getAllByText("A")).toHaveLength(1);
+
+      // The second request while it closed did not queue another A.
+      advance(6000);
+      advance(1000);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("keeps only the newest information waiting behind an error", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="error" message="Error" severity="error" />
+          <ShowButton label="a" message="A" />
+          <ShowButton label="b" message="B" />
+        </NotificationProvider>,
+      );
+
+      click("error");
+      click("a");
+      click("b");
+      advance(1000);
+      expect(screen.getByText("Error")).toBeInTheDocument();
+
+      advance(5000);
+      advance(1000);
+
+      expect(screen.getByText("B")).toBeInTheDocument();
+      expect(screen.queryByText("A")).not.toBeInTheDocument();
+    });
+
+    it("shows a waiting warning before a newer information notification", () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="a" message="A" />
+          <ShowButton label="w" message="W" severity="warning" />
+          <ShowButton label="b" message="B" />
+        </NotificationProvider>,
+      );
+
+      click("a");
+      advance(1000);
+      click("w");
+      click("b");
+      advance(1000);
+
+      expect(screen.getByText("W")).toBeInTheDocument();
+      expect(screen.queryByText("A")).not.toBeInTheDocument();
+      expect(screen.queryByText("B")).not.toBeInTheDocument();
+
+      advance(5000);
+      advance(1000);
+
+      expect(screen.getByText("B")).toBeInTheDocument();
+    });
   });
 });

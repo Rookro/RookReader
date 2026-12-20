@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Books on a hard disk open, turn pages and jump to a page faster: their pages are read from the disk one at a time while still being decoded in parallel. The **Page reader threads** setting no longer suggests fewer threads for network drives, where that slows down page decoding. (#496)
 * A book in a series opens its next or previous volume in series order however it was opened, including a book restored on startup or opened from the History tab or the File Navigator. At the first or last volume of a series the reader says so, and the confirmation and the notification say when the book to open is the next or previous volume in the series. The confirmation's title now also says whether it opens the next or the previous book. (#497)
 
+### Fixed
+
+* A new notification no longer waits behind an earlier one: when, for example, the next book opens while the previous book's notification is still showing, the newer notification replaces it at once. Error notifications still stay until they close. (#498)
+
 ## [2.8.2] - 2026-12-16
 
 ### Fixed

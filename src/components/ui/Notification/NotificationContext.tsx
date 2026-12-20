@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -39,10 +40,12 @@ export interface NotificationOptions {
 interface NotificationContextType {
   /**
    * Queues a notification. Notifications are shown one at a time at the bottom center, in the
-   * order requested; a request that repeats a queued message and severity is dropped. An error
-   * removes the information notifications requested before it: the one on screen closes and
-   * those waiting are dropped. Persistent notifications are queued the same way but on their
-   * own, at the top center, beside the ordinary ones; an error leaves them alone.
+   * order requested; a request that repeats a queued message and severity is dropped, unless the
+   * queued one is already closing. An information notification or an error replaces the
+   * information notifications requested before it: the one on screen closes and those waiting
+   * are dropped. An information notification never closes an error, warning or success, and
+   * waits behind it, the newest only. Persistent notifications are queued on their own, at the
+   * top center, beside the ordinary ones, in the order requested; nothing else closes them.
    */
   showNotification: (message: string, severity?: AlertColor, options?: NotificationOptions) => void;
 }
@@ -63,6 +66,67 @@ export const useNotification = (): NotificationContextType => {
   }
   return context;
 };
+
+/** The ordinary notifications: the first entry is on screen, the rest wait for it to leave. */
+interface OrdinaryState {
+  queue: QueuedNotification[];
+  /** The notification on screen that was told to close and is still leaving. */
+  closingId: number | null;
+  /** The notification on screen once it has been shown, so that closing it plays its exit. */
+  shownId: number | null;
+}
+
+type OrdinaryAction =
+  | { type: "requested"; notification: QueuedNotification }
+  | { type: "shown"; id: number }
+  | { type: "closeRequested" }
+  | { type: "exited"; id: number };
+
+const initialOrdinaryState: OrdinaryState = { queue: [], closingId: null, shownId: null };
+
+function ordinaryReducer(state: OrdinaryState, action: OrdinaryAction): OrdinaryState {
+  switch (action.type) {
+    case "requested": {
+      const { notification } = action;
+      const { queue, closingId, shownId } = state;
+      const repeated = queue.some(
+        (n) =>
+          n.id !== closingId &&
+          n.message === notification.message &&
+          n.severity === notification.severity,
+      );
+      if (repeated) {
+        return state;
+      }
+      if (notification.severity !== "info" && notification.severity !== "error") {
+        return { ...state, queue: [...queue, notification] };
+      }
+      const [head, ...waiting] = queue;
+      const kept = waiting.filter((n) => n.severity !== "info");
+      if (head?.severity !== "info" || head.id === closingId) {
+        return { ...state, queue: [...(head ? [head] : []), ...kept, notification] };
+      }
+      // A head never shown has no exit to play: MUI's Snackbar mounted closed renders nothing
+      // and never calls onExited, so it would block the queue.
+      if (head.id !== shownId) {
+        return { ...state, queue: [...kept, notification] };
+      }
+      return { ...state, queue: [head, ...kept, notification], closingId: head.id };
+    }
+    case "shown":
+      return state.queue[0]?.id === action.id ? { ...state, shownId: action.id } : state;
+    case "closeRequested": {
+      const head = state.queue[0];
+      return head ? { ...state, closingId: head.id } : state;
+    }
+    case "exited":
+      return {
+        queue: state.queue.filter((n) => n.id !== action.id),
+        closingId: state.closingId === action.id ? null : state.closingId,
+        shownId: state.shownId === action.id ? null : state.shownId,
+      };
+  }
+}
 
 /**
  * Props for the NotificationProvider component.
@@ -120,11 +184,8 @@ function NotificationSnackbar({
  * @returns The provider component with the global Snackbars.
  */
 export default function NotificationProvider({ children }: NotificationProviderProps) {
-  // The first entry is on screen; the rest wait for it to leave.
-  const [queue, setQueue] = useState<QueuedNotification[]>([]);
-  // The notification that was told to close and is still leaving the screen.
-  const [closingId, setClosingId] = useState<number | null>(null);
-  // The same for persistent notifications.
+  const [{ queue, closingId }, dispatch] = useReducer(ordinaryReducer, initialOrdinaryState);
+  // The persistent notifications: the first entry is on screen, the rest wait for it to leave.
   const [persistentQueue, setPersistentQueue] = useState<QueuedNotification[]>([]);
   const [closingPersistentId, setClosingPersistentId] = useState<number | null>(null);
   const nextId = useRef(0);
@@ -143,40 +204,31 @@ export default function NotificationProvider({ children }: NotificationProviderP
         );
         return;
       }
-      setQueue((queued) => {
-        if (queued.some((n) => n.message === message && n.severity === severity)) {
-          return queued;
-        }
-        // The one on screen stays so that it can leave through its exit transition.
-        const kept =
-          severity === "error" ? queued.filter((n, i) => i === 0 || n.severity !== "info") : queued;
-        return [...kept, { id, message, severity }];
-      });
+      dispatch({ type: "requested", notification: { id, message, severity } });
     },
     [],
   );
 
-  // An information notification on screen with an error waiting was requested before it.
+  // Once on screen, closing the notification plays its exit transition.
+  const currentId = current?.id;
   useEffect(() => {
-    if (current?.severity === "info" && queue.some((n) => n.severity === "error")) {
-      setClosingId(current.id);
+    if (currentId !== undefined) {
+      dispatch({ type: "shown", id: currentId });
     }
-  }, [current, queue]);
+  }, [currentId]);
 
-  const handleClose = useCallback(
-    (_e: SyntheticEvent | Event, reason?: SnackbarCloseReason) => {
-      if (reason === "clickaway" || !current) {
-        return;
-      }
-      setClosingId(current.id);
-    },
-    [current],
-  );
+  const handleClose = useCallback((_e: SyntheticEvent | Event, reason?: SnackbarCloseReason) => {
+    if (reason !== "clickaway") {
+      dispatch({ type: "closeRequested" });
+    }
+  }, []);
 
   // The closed notification has left the screen; the next one takes its place.
   const handleExited = useCallback(() => {
-    setQueue((queued) => queued.slice(1));
-  }, []);
+    if (currentId !== undefined) {
+      dispatch({ type: "exited", id: currentId });
+    }
+  }, [currentId]);
 
   const handlePersistentClose = useCallback(() => {
     if (currentPersistent) {
