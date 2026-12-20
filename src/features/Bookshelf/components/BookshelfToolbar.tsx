@@ -21,6 +21,7 @@ import {
   Stack,
   Toolbar,
   Typography,
+  useTheme,
 } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
 import {
@@ -55,6 +56,7 @@ import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialo
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
 const BookshelfToolbar = memo(function BookshelfToolbar() {
   const { t } = useTranslation();
+  const theme = useTheme();
   const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
   const goToReading = useShortcutHint({ scope: "bookshelf", command: "goToReadingBook" });
   const dispatch = useAppDispatch();
@@ -79,9 +81,13 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const handleSettingsClicked = useCallback(
     async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("Settings button clicked in bookshelf.");
-      await openSettingsWindow(t("common.settings"), e.detail === 0);
+      await openSettingsWindow(
+        t("common.settings"),
+        e.detail === 0,
+        theme.palette.background.paper,
+      );
     },
-    [t],
+    [t, theme],
   );
 
   const handleBackToBookshelf = useCallback(

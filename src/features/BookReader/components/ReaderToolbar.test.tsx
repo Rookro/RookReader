@@ -511,10 +511,10 @@ describe("ReaderToolbar", () => {
       const settingsButton = screen.getByLabelText("settings");
 
       fireEvent.click(settingsButton, { detail: 1 });
-      expect(openSpy).toHaveBeenLastCalledWith("Settings", false);
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", false, "#fff");
 
       fireEvent.click(settingsButton, { detail: 0 });
-      expect(openSpy).toHaveBeenLastCalledWith("Settings", true);
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", true, "#fff");
     } finally {
       openSpy.mockRestore();
     }

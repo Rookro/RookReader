@@ -3,6 +3,12 @@ import { useMemo } from "react";
 import { useAppSelector } from "../store/store";
 
 /**
+ * The theme's `background.paper`, which the app paints over each window. The backend paints
+ * the main window in the same colors before the page draws (`src-tauri/src/setup.rs`).
+ */
+export const PAPER_BACKGROUND = { dark: "#2f2f2f", light: "#f6f6f6" } as const;
+
+/**
  * A custom hook that generates and returns a Material UI Theme object.
  *
  * The theme is dynamically created based on the user's system preference for dark/light mode
@@ -39,7 +45,7 @@ export function useAppTheme(): Theme {
         palette: {
           mode: isDarkMode ? "dark" : "light",
           background: {
-            paper: isDarkMode ? "#2f2f2f" : "#f6f6f6",
+            paper: isDarkMode ? PAPER_BACKGROUND.dark : PAPER_BACKGROUND.light,
           },
         },
         components: {
