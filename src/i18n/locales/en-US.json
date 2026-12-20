@@ -81,6 +81,10 @@
       "opening-previous": "Opening previous book: {{title}}…",
       "no-next": "No next book found.",
       "no-previous": "No previous book found.",
+      "series-last": "This is the last volume of the series.",
+      "series-first": "This is the first volume of the series.",
+      "opening-series-next": "Opening the next volume in the series: {{title}}…",
+      "opening-series-previous": "Opening the previous volume in the series: {{title}}…",
       "error": "Failed to open the adjacent book.",
       "confirm": {
         "title": "Open adjacent book",

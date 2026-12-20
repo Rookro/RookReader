@@ -796,7 +796,11 @@ describe("ComicReader", () => {
     vi.mocked(adjacentBookNavigation.useAdjacentBookNavigation).mockReturnValue({
       onForwardBoundary: vi.fn(),
       onBackwardBoundary: vi.fn(),
-      pending: { book: { filePath: "/b/next.zip", displayName: "Next" }, direction: "next" },
+      pending: {
+        book: { filePath: "/b/next.zip", displayName: "Next" },
+        direction: "next",
+        fromSeries: false,
+      },
       confirmPending: vi.fn(),
       cancelPending: vi.fn(),
     });

@@ -81,6 +81,10 @@
       "opening-previous": "前の本を開きます: {{title}}…",
       "no-next": "次の本が見つかりませんでした。",
       "no-previous": "前の本が見つかりませんでした。",
+      "series-last": "シリーズの最後の巻です。",
+      "series-first": "シリーズの最初の巻です。",
+      "opening-series-next": "シリーズの次の巻を開きます: {{title}}…",
+      "opening-series-previous": "シリーズの前の巻を開きます: {{title}}…",
       "error": "隣の本を開けませんでした。",
       "confirm": {
         "title": "隣の本を開く",
