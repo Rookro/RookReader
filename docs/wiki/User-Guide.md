@@ -149,12 +149,13 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 | **Auto-open** | Open the adjacent book immediately. |
 
 - Turning the page forward on the **last page** opens the next book on its **first page**; turning back on the **first page** opens the previous book on its **last page**. This works with clicks, the scroll wheel, and the Next / Previous Page keys; a scroll that reaches the first or last page stops there, and scrolling again after a short pause goes on to the adjacent book. A short notification appears while the book is opening.
-- **Which book is opened next?** It depends on how the current book was opened:
-  - **From a Bookshelf**: If the book belongs to a registered **series**, the next/previous **volume** in the series is opened. Otherwise, the next/previous book in the bookshelf's current **sort order** is used.
-  - **From the File Navigator, History, drag & drop, or restored on startup**: The next/previous item in the **same folder** is opened (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
+- **Which book is opened next?**
+  - **A book in a series**: the next/previous **volume** in the series order, however the book was opened (from a bookshelf, the File Navigator, History, drag & drop, the path box, or restored on startup). Every volume of the series in the library counts, even one that is not in the collection, tag filter or folder shown. At the first or last volume the reader stops there with "This is the first volume of the series." (or "This is the last volume of the series.") instead of continuing into the folder or the bookshelf. The confirmation and the notification say when the book is the next or previous volume in the series.
+  - **Any other book opened from a Bookshelf**: the next/previous book in the bookshelf's current **sort order**.
+  - **Any other book opened from the File Navigator, History, drag & drop, the path box, or restored on startup**: the next/previous item in the **same folder** (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
 
 > [!NOTE]
-> If there is no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. This feature applies to the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); the EPUB novel reader is not covered yet.
+> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. This feature applies to the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); the EPUB novel reader is not covered yet.
 
 ## Bookmarks
 
@@ -222,7 +223,7 @@ In the dialogs:
 
 ### Series
 
-Group the volumes of the same title into a **series** with **Set series** (create a new series or pick an existing one). A series appears as a single stacked cover on the bookshelf; open it to see its volumes, and use **Edit Series Order** (in the top bar while the series is open, or by right-clicking its cover) to drag the volumes into reading order. It lists every volume of the series, including volumes that are not in the collection shown. Opening a series volume from the bookshelf lets *Auto-open Adjacent Book* follow the correct volume order, regardless of file names. Right-click the cover and choose **Ungroup series** (after a confirmation) to show the books individually again without deleting them. Choosing a collection in the left pane, even the one already shown, or deleting the collection you are in closes the open series and returns to the top of the bookshelf. Choosing a tag keeps the series open and shows only its volumes that carry the tag.
+Group the volumes of the same title into a **series** with **Set series** (create a new series or pick an existing one). A series appears as a single stacked cover on the bookshelf; open it to see its volumes, and use **Edit Series Order** (in the top bar while the series is open, or by right-clicking its cover) to drag the volumes into reading order. It lists every volume of the series, including volumes that are not in the collection shown. The series order lets *Auto-open Adjacent Book* follow the correct volume order however a volume was opened, regardless of file names. Right-click the cover and choose **Ungroup series** (after a confirmation) to show the books individually again without deleting them. Choosing a collection in the left pane, even the one already shown, or deleting the collection you are in closes the open series and returns to the top of the bookshelf. Choosing a tag keeps the series open and shows only its volumes that carry the tag.
 
 ## Tagging System
 
@@ -268,7 +269,7 @@ From the keyboard, `Ctrl+,` opens the settings window or brings it to the front.
 - **Home folder**: the folder opened by the Home button.
 - **Watch folders and files for changes**: refresh the list automatically when files change. May cause high load in folders with many files.
 
-The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too.
+The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too, except for a book in a series, which follows the series order.
 
 ### Reader
 - **Click to turn pages**: Anywhere / By side of the page — whether a left click anywhere turns to the next page, or turns towards the side of the page clicked; a right click turns back with either. It sets the left and right clicks of **Settings → Shortcuts**, and shows **Custom** when the clicks set there match neither (see *Keyboard Shortcuts & Controls*).

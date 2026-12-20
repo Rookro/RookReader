@@ -19,6 +19,12 @@ export interface AdjacentBook {
   displayName: string;
 }
 
+/** What resolving the adjacent book found. */
+export type AdjacentResolution =
+  | { kind: "found"; book: AdjacentBook; fromSeries: boolean }
+  | { kind: "seriesBoundary" }
+  | { kind: "none" };
+
 /**
  * Returns the element adjacent to `currentIdx` in the given direction, or null when
  * `currentIdx` is not found or the adjacent index is out of bounds.
@@ -33,19 +39,31 @@ const pickAdjacent = <T>(sorted: T[], currentIdx: number, dir: Direction): T | n
 
 /**
  * Resolves the adjacent book within the current book's series, ordered by seriesOrder.
- * Series order is authoritative: at a series boundary this returns null.
+ * Series order is authoritative: past the first or last volume this is a series boundary.
+ *
+ * @returns The resolution, or null when the book has no series or is not listed in it (it
+ *   was removed from the series, or the series was ungrouped, after the book was loaded).
  */
 const adjacentInSeries = async (
-  book: BookWithState,
+  book: BookWithState | null,
   dir: Direction,
-): Promise<AdjacentBook | null> => {
-  if (book.seriesId == null) {
+): Promise<AdjacentResolution | null> => {
+  if (book?.seriesId == null) {
     return null;
   }
   const books = [...(await api.getBooksBySeries(book.seriesId))].sort(sortBySeriesOrder);
   const idx = books.findIndex((b) => b.id === book.id);
+  if (idx === -1) {
+    return null;
+  }
   const target = pickAdjacent(books, idx, dir);
-  return target ? { filePath: target.filePath, displayName: target.displayName } : null;
+  return target
+    ? {
+        kind: "found",
+        book: { filePath: target.filePath, displayName: target.displayName },
+        fromSeries: true,
+      }
+    : { kind: "seriesBoundary" };
 };
 
 /**
@@ -92,14 +110,13 @@ const adjacentInDirectory = async (
 };
 
 /**
- * Resolves the next/previous book to open for the current book, applying a path-aware
- * priority:
+ * Resolves the next/previous book to open for the current book, applying this priority:
  *
- * - Bookshelf origin: series order when the book belongs to a series (authoritative),
- *   otherwise the active bookshelf sort order.
- * - Any other origin (File Navigator / History / Drag&Drop / Startup): the same
- *   directory order. Series metadata is intentionally ignored here, because opening a
- *   book from the file system should follow the directory, not the series.
+ * - Series (any origin): series order when the book belongs to a series and is listed in
+ *   it (authoritative: the first and last volumes are a series boundary).
+ * - Otherwise, bookshelf origin: the active bookshelf sort order.
+ * - Otherwise, any other origin (File Navigator / History / Drag&Drop / path box /
+ *   Startup): the same directory order.
  *
  * @param book - The currently opened book (with its series metadata), or null.
  * @param currentPath - The absolute path of the currently opened book.
@@ -107,7 +124,7 @@ const adjacentInDirectory = async (
  * @param dir - The navigation direction.
  * @param fileNavigatorSortOrder - The File Navigator's active sort order, used for the
  *   same-directory resolution so it matches what the user sees.
- * @returns The adjacent book to open, or null when none is found.
+ * @returns The adjacent book and whether it comes from the series, a series boundary, or none.
  */
 export const resolveAdjacentBook = async (
   book: BookWithState | null,
@@ -115,19 +132,19 @@ export const resolveAdjacentBook = async (
   origin: OpenOrigin | null,
   dir: Direction,
   fileNavigatorSortOrder: SortOrder,
-): Promise<AdjacentBook | null> => {
+): Promise<AdjacentResolution> => {
   if (!currentPath) {
-    return null;
+    return { kind: "none" };
   }
 
-  // Series is prioritized only when the book was opened from the Bookshelf.
-  if (origin?.kind === "bookshelf") {
-    if (book?.seriesId != null) {
-      return adjacentInSeries(book, dir);
-    }
-    return adjacentInBookshelf(origin, currentPath, dir);
+  const inSeries = await adjacentInSeries(book, dir);
+  if (inSeries) {
+    return inSeries;
   }
 
-  // File Navigator / History / Drag&Drop / Startup -> same directory order.
-  return adjacentInDirectory(currentPath, dir, fileNavigatorSortOrder);
+  const adjacent =
+    origin?.kind === "bookshelf"
+      ? await adjacentInBookshelf(origin, currentPath, dir)
+      : await adjacentInDirectory(currentPath, dir, fileNavigatorSortOrder);
+  return adjacent ? { kind: "found", book: adjacent, fromSeries: false } : { kind: "none" };
 };

@@ -122,16 +122,23 @@ export interface BookAdditionResult {
  */
 export const addBooksToBookshelf = createCommandThunk(
   "collection/addBooksToBookshelf",
-  async ({
-    collectionId,
-    seriesId,
-    paths,
-  }: {
-    collectionId: number | null;
-    seriesId: number | null;
-    paths: string[];
-  }): Promise<BookAdditionResult> => {
+  async (
+    {
+      collectionId,
+      seriesId,
+      paths,
+    }: {
+      collectionId: number | null;
+      seriesId: number | null;
+      paths: string[];
+    },
+    { dispatch },
+  ): Promise<BookAdditionResult> => {
     const result = await api.registerBooks(paths, collectionId, seriesId);
+    // Registering moves books already in the library into the series too.
+    if (seriesId !== null && result.bookIds.length > 0) {
+      dispatch(booksSeriesUpdated({ bookIds: result.bookIds, seriesId }));
+    }
     return {
       added: result.bookIds.length,
       failures: result.failures.map((failure) => createCommandError(failure.error).code),

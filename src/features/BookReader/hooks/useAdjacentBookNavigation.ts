@@ -14,6 +14,8 @@ import {
 interface PendingAdjacentBook {
   book: AdjacentBook;
   direction: Direction;
+  /** Whether the book is the adjacent volume of the open book's series. */
+  fromSeries: boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ export const useAdjacentBookNavigation = () => {
   }, [currentPath]);
 
   const openAdjacentBook = useCallback(
-    (book: AdjacentBook, direction: Direction) => {
+    (book: AdjacentBook, direction: Direction, fromSeries: boolean) => {
       // Land on a natural entry point of the adjacent book: the first page when moving
       // forward, the last page when moving backward. Preserve the current origin so the
       // series/bookshelf/directory chain continues.
@@ -68,15 +70,14 @@ export const useAdjacentBookNavigation = () => {
           initialPosition: direction === "next" ? "first" : "last",
         }),
       );
-      showNotification(
-        t(
-          direction === "next"
-            ? "book-reader.adjacent-book.opening-next"
-            : "book-reader.adjacent-book.opening-previous",
-          { title: book.displayName },
-        ),
-        "info",
-      );
+      const key = fromSeries
+        ? direction === "next"
+          ? "book-reader.adjacent-book.opening-series-next"
+          : "book-reader.adjacent-book.opening-series-previous"
+        : direction === "next"
+          ? "book-reader.adjacent-book.opening-next"
+          : "book-reader.adjacent-book.opening-previous";
+      showNotification(t(key, { title: book.displayName }), "info");
     },
     [dispatch, origin, showNotification, t],
   );
@@ -89,7 +90,7 @@ export const useAdjacentBookNavigation = () => {
       const id = ++lastRequestRef.current;
       activeRequestRef.current = id;
       try {
-        const adjacent = await resolveAdjacentBook(
+        const resolution = await resolveAdjacentBook(
           book,
           currentPath,
           origin,
@@ -99,7 +100,7 @@ export const useAdjacentBookNavigation = () => {
         if (activeRequestRef.current !== id) {
           return;
         }
-        if (!adjacent) {
+        if (resolution.kind === "none") {
           showNotification(
             t(
               direction === "next"
@@ -110,10 +111,21 @@ export const useAdjacentBookNavigation = () => {
           );
           return;
         }
+        if (resolution.kind === "seriesBoundary") {
+          showNotification(
+            t(
+              direction === "next"
+                ? "book-reader.adjacent-book.series-last"
+                : "book-reader.adjacent-book.series-first",
+            ),
+            "info",
+          );
+          return;
+        }
         if (mode === "ask") {
-          setPending({ book: adjacent, direction });
+          setPending({ book: resolution.book, direction, fromSeries: resolution.fromSeries });
         } else {
-          openAdjacentBook(adjacent, direction);
+          openAdjacentBook(resolution.book, direction, resolution.fromSeries);
         }
       } catch (e) {
         if (activeRequestRef.current !== id) {
@@ -150,7 +162,7 @@ export const useAdjacentBookNavigation = () => {
 
   const confirmPending = useCallback(() => {
     if (pending) {
-      openAdjacentBook(pending.book, pending.direction);
+      openAdjacentBook(pending.book, pending.direction, pending.fromSeries);
     }
     setPending(null);
   }, [pending, openAdjacentBook]);

@@ -11,7 +11,7 @@ import {
   testI18n,
 } from "../../../test/utils";
 import { bookPathOpened, openBook } from "../slice";
-import { resolveAdjacentBook } from "../utils/AdjacentBookResolver";
+import { type AdjacentResolution, resolveAdjacentBook } from "../utils/AdjacentBookResolver";
 import { useAdjacentBookNavigation } from "./useAdjacentBookNavigation";
 
 const { showNotification } = vi.hoisted(() => ({ showNotification: vi.fn() }));
@@ -33,6 +33,12 @@ vi.mock("../utils/AdjacentBookResolver", () => ({
 }));
 
 const mockedResolve = vi.mocked(resolveAdjacentBook);
+
+const found = (filePath: string, displayName: string, fromSeries = false): AdjacentResolution => ({
+  kind: "found",
+  book: { filePath, displayName },
+  fromSeries,
+});
 
 const buildState = (mode: "off" | "ask" | "auto"): RootState => {
   const state = createBasePreloadedState();
@@ -73,7 +79,7 @@ describe("useAdjacentBookNavigation", () => {
   });
 
   it("auto-opens the next book and shows a toast", async () => {
-    mockedResolve.mockResolvedValue({ filePath: "/dir/book2.zip", displayName: "Book 2" });
+    mockedResolve.mockResolvedValue(found("/dir/book2.zip", "Book 2"));
     const { result } = renderTrigger(buildState("auto"));
 
     await act(async () => {
@@ -97,7 +103,7 @@ describe("useAdjacentBookNavigation", () => {
   });
 
   it("opens the previous book on its last page", async () => {
-    mockedResolve.mockResolvedValue({ filePath: "/dir/book0.zip", displayName: "Book 0" });
+    mockedResolve.mockResolvedValue(found("/dir/book0.zip", "Book 0"));
     const { result } = renderTrigger(buildState("auto"));
 
     await act(async () => {
@@ -109,11 +115,11 @@ describe("useAdjacentBookNavigation", () => {
       origin: { kind: "fileNavigator" },
       initialPosition: "last",
     });
-    expect(showNotification).toHaveBeenCalledWith(expect.stringContaining("Book 0"), "info");
+    expect(showNotification).toHaveBeenCalledWith("Previous book\nBook 0", "info");
   });
 
   it("shows a 'no next book' toast when none is found", async () => {
-    mockedResolve.mockResolvedValue(null);
+    mockedResolve.mockResolvedValue({ kind: "none" });
     const { result } = renderTrigger(buildState("auto"));
 
     await act(async () => {
@@ -122,6 +128,92 @@ describe("useAdjacentBookNavigation", () => {
 
     expect(showNotification).toHaveBeenCalledWith("No next book found.", "info");
     expect(openBook).not.toHaveBeenCalled();
+  });
+
+  it("shows the series-end message at the last volume", async () => {
+    mockedResolve.mockResolvedValue({ kind: "seriesBoundary" });
+    const { result } = renderTrigger(buildState("auto"));
+
+    await act(async () => {
+      result.current.onForwardBoundary();
+    });
+
+    expect(showNotification).toHaveBeenCalledWith("This is the last volume of the series.", "info");
+    expect(openBook).not.toHaveBeenCalled();
+  });
+
+  it("shows the series-start message at the first volume", async () => {
+    mockedResolve.mockResolvedValue({ kind: "seriesBoundary" });
+    const { result } = renderTrigger(buildState("auto"));
+
+    await act(async () => {
+      result.current.onBackwardBoundary();
+    });
+
+    expect(showNotification).toHaveBeenCalledWith(
+      "This is the first volume of the series.",
+      "info",
+    );
+    expect(openBook).not.toHaveBeenCalled();
+  });
+
+  it("names the next volume in the series when auto-opening", async () => {
+    mockedResolve.mockResolvedValue(found("/s/v2.zip", "Vol 2", true));
+    const { result } = renderTrigger(buildState("auto"));
+
+    await act(async () => {
+      result.current.onForwardBoundary();
+    });
+
+    expect(showNotification).toHaveBeenCalledWith("Next volume in the series\nVol 2", "info");
+  });
+
+  it("names the previous volume in the series when auto-opening", async () => {
+    mockedResolve.mockResolvedValue(found("/s/v0.zip", "Vol 0", true));
+    const { result } = renderTrigger(buildState("auto"));
+
+    await act(async () => {
+      result.current.onBackwardBoundary();
+    });
+
+    expect(showNotification).toHaveBeenCalledWith("Previous volume in the series\nVol 0", "info");
+  });
+
+  it("keeps the plain notification for a book not from a series", async () => {
+    mockedResolve.mockResolvedValue(found("/dir/book2.zip", "Book 2"));
+    const { result } = renderTrigger(buildState("auto"));
+
+    await act(async () => {
+      result.current.onForwardBoundary();
+    });
+
+    expect(showNotification).toHaveBeenCalledWith("Next book\nBook 2", "info");
+  });
+
+  it("carries fromSeries into the pending confirmation", async () => {
+    mockedResolve.mockResolvedValue(found("/s/v2.zip", "Vol 2", true));
+    const { result } = renderTrigger(buildState("ask"));
+
+    await act(async () => {
+      result.current.onForwardBoundary();
+    });
+
+    expect(result.current.pending).toEqual({
+      book: { filePath: "/s/v2.zip", displayName: "Vol 2" },
+      direction: "next",
+      fromSeries: true,
+    });
+
+    act(() => {
+      result.current.confirmPending();
+    });
+
+    expect(openBook).toHaveBeenCalledWith({
+      path: "/s/v2.zip",
+      origin: { kind: "fileNavigator" },
+      initialPosition: "first",
+    });
+    expect(showNotification).toHaveBeenCalledWith("Next volume in the series\nVol 2", "info");
   });
 
   it("shows an error toast when resolution fails", async () => {
@@ -137,7 +229,7 @@ describe("useAdjacentBookNavigation", () => {
   });
 
   it("asks for confirmation in 'ask' mode before opening", async () => {
-    mockedResolve.mockResolvedValue({ filePath: "/dir/book2.zip", displayName: "Book 2" });
+    mockedResolve.mockResolvedValue(found("/dir/book2.zip", "Book 2"));
     const { result } = renderTrigger(buildState("ask"));
 
     await act(async () => {
@@ -148,6 +240,7 @@ describe("useAdjacentBookNavigation", () => {
     expect(result.current.pending).toEqual({
       book: { filePath: "/dir/book2.zip", displayName: "Book 2" },
       direction: "next",
+      fromSeries: false,
     });
     expect(openBook).not.toHaveBeenCalled();
 
@@ -165,7 +258,7 @@ describe("useAdjacentBookNavigation", () => {
   });
 
   it("cancels a pending confirmation without opening", async () => {
-    mockedResolve.mockResolvedValue({ filePath: "/dir/book2.zip", displayName: "Book 2" });
+    mockedResolve.mockResolvedValue(found("/dir/book2.zip", "Book 2"));
     const { result } = renderTrigger(buildState("ask"));
 
     await act(async () => {
@@ -194,17 +287,17 @@ describe("useAdjacentBookNavigation", () => {
 
   /** A resolution the test settles itself. */
   const heldResolve = () => {
-    let settle: (book: { filePath: string; displayName: string } | null) => void = () => {};
+    let settle: (resolution: AdjacentResolution) => void = () => {};
     mockedResolve.mockReturnValueOnce(
       new Promise((resolve) => {
         settle = resolve;
       }),
     );
-    return (book: { filePath: string; displayName: string } | null) => settle(book);
+    return (resolution: AdjacentResolution) => settle(resolution);
   };
 
   it("forgets the confirm dialog when another book opens", async () => {
-    mockedResolve.mockResolvedValue({ filePath: "/dir/book2.zip", displayName: "Book 2" });
+    mockedResolve.mockResolvedValue(found("/dir/book2.zip", "Book 2"));
     const { result, store } = renderTrigger(buildState("ask"));
     await act(async () => {
       result.current.onForwardBoundary();
@@ -218,9 +311,13 @@ describe("useAdjacentBookNavigation", () => {
     expect(result.current.pending).toBeNull();
   });
 
-  it.each([{ found: { filePath: "/dir/book2.zip", displayName: "Book 2" } }, { found: null }])(
-    "ignores a neighbour found for the book it has left ($found)",
-    async ({ found }) => {
+  it.each<{ resolution: AdjacentResolution }>([
+    { resolution: found("/dir/book2.zip", "Book 2") },
+    { resolution: { kind: "none" } },
+    { resolution: { kind: "seriesBoundary" } },
+  ])(
+    "ignores a neighbour found for the book it has left ($resolution.kind)",
+    async ({ resolution }) => {
       const settle = heldResolve();
       const { result, store } = renderTrigger(buildState("auto"));
       act(() => {
@@ -231,7 +328,7 @@ describe("useAdjacentBookNavigation", () => {
         store.dispatch(bookPathOpened({ path: "/dir/other.zip", origin: null }));
       });
       await act(async () => {
-        settle(found);
+        settle(resolution);
       });
 
       expect(openBook).not.toHaveBeenCalled();
@@ -279,7 +376,7 @@ describe("useAdjacentBookNavigation", () => {
     expect(mockedResolve).toHaveBeenCalledTimes(2);
 
     await act(async () => {
-      settleOld(null);
+      settleOld({ kind: "none" });
     });
     act(() => {
       result.current.onForwardBoundary();

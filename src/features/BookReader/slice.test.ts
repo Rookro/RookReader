@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
-import { booksDeleted } from "../../store/actions";
+import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import {
   type AppStore,
@@ -368,6 +368,37 @@ describe("ReaderReducer", () => {
       expect(detached.index).toBe(2);
       expect(detached.isSpreadShifted).toBe(true);
       expect(detached.readingDirection).toBe("ltr");
+    });
+
+    // Verify that a series change made while the book is open reaches the open book
+    it("updates the open book's series on booksSeriesUpdated", () => {
+      const standalone = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: createMockBookWithState({ id: 42, seriesId: null, seriesOrder: null }),
+      } as RootState["reader"];
+
+      const other = readerReducer(standalone, booksSeriesUpdated({ bookIds: [7], seriesId: 3 }));
+      expect(other.book).toEqual(standalone.book);
+
+      const grouped = readerReducer(standalone, booksSeriesUpdated({ bookIds: [42], seriesId: 3 }));
+      expect(grouped.book?.seriesId).toBe(3);
+
+      const inSeries = {
+        ...standalone,
+        book: createMockBookWithState({ id: 42, seriesId: 3, seriesOrder: 2 }),
+      } as RootState["reader"];
+      const removed = readerReducer(
+        inSeries,
+        booksSeriesUpdated({ bookIds: [42], seriesId: null }),
+      );
+      expect(removed.book?.seriesId).toBeNull();
+      expect(removed.book?.seriesOrder).toBeNull();
+
+      const closed = { ...standalone, book: null } as RootState["reader"];
+      expect(
+        readerReducer(closed, booksSeriesUpdated({ bookIds: [42], seriesId: 3 })).book,
+      ).toBeNull();
     });
 
     // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op

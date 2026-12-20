@@ -232,8 +232,15 @@ export default function ComicReader() {
 
   const confirmDialog = (
     <AdjacentBookConfirmDialog
-      open={pending != null}
-      title={pending?.book.displayName}
+      request={
+        pending
+          ? {
+              title: pending.book.displayName,
+              direction: pending.direction,
+              fromSeries: pending.fromSeries,
+            }
+          : null
+      }
       onConfirm={confirmPending}
       onCancel={cancelPending}
     />
