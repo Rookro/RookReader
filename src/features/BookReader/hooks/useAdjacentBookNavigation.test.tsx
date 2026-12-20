@@ -115,7 +115,7 @@ describe("useAdjacentBookNavigation", () => {
       origin: { kind: "fileNavigator" },
       initialPosition: "last",
     });
-    expect(showNotification).toHaveBeenCalledWith(expect.stringContaining("Book 0"), "info");
+    expect(showNotification).toHaveBeenCalledWith("Previous book\nBook 0", "info");
   });
 
   it("shows a 'no next book' toast when none is found", async () => {
@@ -165,10 +165,7 @@ describe("useAdjacentBookNavigation", () => {
       result.current.onForwardBoundary();
     });
 
-    expect(showNotification).toHaveBeenCalledWith(
-      "Opening the next volume in the series: Vol 2…",
-      "info",
-    );
+    expect(showNotification).toHaveBeenCalledWith("Next volume in the series\nVol 2", "info");
   });
 
   it("names the previous volume in the series when auto-opening", async () => {
@@ -179,10 +176,7 @@ describe("useAdjacentBookNavigation", () => {
       result.current.onBackwardBoundary();
     });
 
-    expect(showNotification).toHaveBeenCalledWith(
-      "Opening the previous volume in the series: Vol 0…",
-      "info",
-    );
+    expect(showNotification).toHaveBeenCalledWith("Previous volume in the series\nVol 0", "info");
   });
 
   it("keeps the plain notification for a book not from a series", async () => {
@@ -193,7 +187,7 @@ describe("useAdjacentBookNavigation", () => {
       result.current.onForwardBoundary();
     });
 
-    expect(showNotification).toHaveBeenCalledWith("Opening next book: Book 2…", "info");
+    expect(showNotification).toHaveBeenCalledWith("Next book\nBook 2", "info");
   });
 
   it("carries fromSeries into the pending confirmation", async () => {
@@ -219,10 +213,7 @@ describe("useAdjacentBookNavigation", () => {
       origin: { kind: "fileNavigator" },
       initialPosition: "first",
     });
-    expect(showNotification).toHaveBeenCalledWith(
-      "Opening the next volume in the series: Vol 2…",
-      "info",
-    );
+    expect(showNotification).toHaveBeenCalledWith("Next volume in the series\nVol 2", "info");
   });
 
   it("shows an error toast when resolution fails", async () => {
