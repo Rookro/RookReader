@@ -16,8 +16,9 @@ export const booksTagsUpdated =
   createAction<{ bookId: number; tagIds: number[] }[]>("app/booksTagsUpdated");
 
 /**
- * Dispatched when `updateBooksSeries` succeeds so `collection.books` reflects the
- * new series assignment immediately, before the debounced `books-changed` refetch settles.
+ * Dispatched when `updateBooksSeries` or `addBooksToBookshelf` puts books in (or takes them
+ * out of) a series, so `collection.books` and the open book in `reader` reflect it
+ * immediately, before the debounced `books-changed` refetch settles.
  */
 export const booksSeriesUpdated = createAction<{
   bookIds: number[];

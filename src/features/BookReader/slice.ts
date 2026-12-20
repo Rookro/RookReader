@@ -3,7 +3,7 @@ import { dirname } from "@tauri-apps/api/path";
 import { debug, error, info } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
-import { booksDeleted } from "../../store/actions";
+import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
 import { errorReported } from "../../store/errorNotificationSlice";
 import { handleThunkError } from "../../store/thunkErrorHandler";
@@ -439,6 +439,15 @@ export const readerSlice = createSlice({
         // writes, bookmarks, and "go to reading book" stop targeting a removed row.
         if (state.book !== null && action.payload.includes(state.book.id)) {
           state.book = null;
+        }
+      })
+      .addCase(booksSeriesUpdated, (state, action) => {
+        // The adjacent book follows the open book's series, so keep it current.
+        if (state.book !== null && action.payload.bookIds.includes(state.book.id)) {
+          state.book.seriesId = action.payload.seriesId;
+          if (action.payload.seriesId === null) {
+            state.book.seriesOrder = null;
+          }
         }
       });
   },
