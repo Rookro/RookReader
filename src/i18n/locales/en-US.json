@@ -541,6 +541,8 @@
         "previousPage": "Previous page",
         "firstPage": "First page",
         "lastPage": "Last page",
+        "nextBook": "Next book",
+        "previousBook": "Previous book",
         "toggleSpread": "Toggle two-page spread",
         "shiftSpread": "Shift the spread pairing",
         "toggleDirection": "Toggle page direction",

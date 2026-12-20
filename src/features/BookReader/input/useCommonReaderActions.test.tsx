@@ -12,6 +12,7 @@ import {
 } from "../../../test/utils";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useCommonReaderActions } from "./useCommonReaderActions";
 
 vi.mock("../../../utils/WindowOpener", () => ({
@@ -101,6 +102,20 @@ describe("useCommonReaderActions", () => {
 
     expect(dispatch).not.toHaveBeenCalled();
     expect(store.getState().reader.isSpreadShifted).toBe(false);
+  });
+
+  it("opens the next and previous book on request", () => {
+    const { dispatch, actions } = renderActions(stateWithOpenBook());
+
+    actions.nextBook(KEYBOARD);
+    actions.previousBook(KEYBOARD);
+
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "next", source: "command" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "previous", source: "command" }),
+    );
   });
 
   it("adds a bookmark at the current page", async () => {

@@ -541,6 +541,8 @@
         "previousPage": "前のページ",
         "firstPage": "最初のページ",
         "lastPage": "最後のページ",
+        "nextBook": "次の本",
+        "previousBook": "前の本",
         "toggleSpread": "見開き表示を切り替える",
         "shiftSpread": "見開きを 1 ページずらす",
         "toggleDirection": "ページ送り方向を切り替える",
