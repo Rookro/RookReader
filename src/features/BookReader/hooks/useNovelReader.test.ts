@@ -1637,4 +1637,82 @@ describe("useNovelReader", () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
   });
+
+  /** Renders the hook at `index` (no CFI) and opens `filePath`; returns the views made. */
+  const renderAtIndex = async () => {
+    const views: MockView[] = [];
+    onCreateView = (view) => {
+      views.push(view);
+    };
+    novel.open.mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+    const hook = renderHook(
+      ({ index, filePath }) => {
+        vi.mocked(useAppSelector).mockImplementation(
+          <T>(selector: (state: RootState) => T): T =>
+            selector({
+              ...defaultState,
+              reader: { ...defaultState.reader, index, cfi: null },
+            } as RootState),
+        );
+        return useNovelReader({ filePath });
+      },
+      { initialProps: { index: 0, filePath: "" } },
+    );
+    hook.result.current.viewerRef.current = document.createElement("div");
+    hook.rerender({ index: 0, filePath: "a.epub" });
+    await waitFor(() => expect(views[0]?.init).toHaveBeenCalled());
+    await act(async () => {});
+    return { ...hook, views };
+  };
+
+  it("sends only the latest of the section jumps made while one is in flight", async () => {
+    const { rerender, views } = await renderAtIndex();
+    const first = createDeferred();
+    views[0].goTo.mockReturnValueOnce(first.promise);
+
+    rerender({ index: 1, filePath: "a.epub" });
+    rerender({ index: 2, filePath: "a.epub" });
+    rerender({ index: 3, filePath: "a.epub" });
+
+    expect(views[0].goTo.mock.calls).toEqual([[1]]);
+    await act(async () => {
+      first.resolve();
+    });
+    expect(views[0].goTo.mock.calls).toEqual([[1], [3]]);
+  });
+
+  it("sends a jump after the previous one failed", async () => {
+    const { rerender, views } = await renderAtIndex();
+    let rejectFirst: ((reason: unknown) => void) | undefined;
+    views[0].goTo.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectFirst = reject;
+      }),
+    );
+
+    rerender({ index: 1, filePath: "a.epub" });
+    rerender({ index: 2, filePath: "a.epub" });
+    await act(async () => {
+      rejectFirst?.(new Error("section failed"));
+    });
+
+    expect(views[0].goTo.mock.calls).toEqual([[1], [2]]);
+  });
+
+  it("does not carry a jump over to the next book", async () => {
+    const { rerender, views } = await renderAtIndex();
+    const first = createDeferred();
+    views[0].goTo.mockReturnValueOnce(first.promise);
+    rerender({ index: 1, filePath: "a.epub" });
+    rerender({ index: 2, filePath: "a.epub" });
+
+    rerender({ index: 2, filePath: "b.epub" });
+    await waitFor(() => expect(views[1]?.init).toHaveBeenCalled());
+    await act(async () => {
+      first.resolve();
+    });
+
+    expect(views[0].goTo.mock.calls).toEqual([[1]]);
+    expect(views[1].goTo).not.toHaveBeenCalled();
+  });
 });

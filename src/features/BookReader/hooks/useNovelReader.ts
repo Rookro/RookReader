@@ -86,6 +86,59 @@ const disposeView = (view: View | null): void => {
   view.remove();
 };
 
+/** Sends one view's section jumps one at a time. */
+interface SectionJumper {
+  /** Jumps to a CFI or section index, or keeps it as the next jump while one is in flight. */
+  jump: (target: string | number) => void;
+  /** Drops the pending jump and ignores the one in flight: the view is gone. */
+  cancel: () => void;
+}
+
+/**
+ * Makes the jumper of one view. foliate-js does not cancel a `goTo` in flight, so a slider
+ * drag would otherwise queue a section load per step; only the latest target waiting
+ * while one loads is sent.
+ */
+const createSectionJumper = (view: View): SectionJumper => {
+  let pending: string | number | null = null;
+  let inFlight = false;
+  let cancelled = false;
+  const send = (target: string | number) => {
+    inFlight = true;
+    view
+      .goTo(target)
+      .catch((e) => {
+        const kind = typeof target === "string" ? "CFI" : "index";
+        error(`Failed to navigate to ${kind}(${target}): ${e}`);
+      })
+      .finally(() => {
+        inFlight = false;
+        if (cancelled || pending === null) {
+          return;
+        }
+        const next = pending;
+        pending = null;
+        send(next);
+      });
+  };
+  return {
+    jump: (target) => {
+      if (cancelled) {
+        return;
+      }
+      if (inFlight) {
+        pending = target;
+      } else {
+        send(target);
+      }
+    },
+    cancel: () => {
+      cancelled = true;
+      pending = null;
+    },
+  };
+};
+
 /** Options for the useNovelReader hook */
 export interface UseNovelReaderOptions {
   /** Path to the local EPUB file */
@@ -112,6 +165,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const viewRef = useRef<View | null>(null);
   const bookRef = useRef<Book | null>(null);
   const loaderRef = useRef<NovelEntryLoader | null>(null);
+  const jumperRef = useRef<SectionJumper | null>(null);
   /**
    * Whether the open book's page direction is final. A novel pages one way as a whole, so
    * the declared page progression direction, or the first vertically written section,
@@ -261,6 +315,8 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       // Cleanup previous book instance if it exists.
       disposeView(viewRef.current);
       viewRef.current = null;
+      jumperRef.current?.cancel();
+      jumperRef.current = null;
       loaderRef.current?.dispose();
       bookRef.current?.destroy?.();
       bookRef.current = null;
@@ -316,11 +372,14 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       const view = document.createElement("foliate-view") as View;
       viewerRef.current.appendChild(view);
       viewRef.current = view;
+      const jumper = createSectionJumper(view);
+      jumperRef.current = jumper;
 
       await view.open(book);
 
       if (!isMounted) {
         disposeView(view);
+        jumper.cancel();
         if (viewRef.current === view) {
           viewRef.current = null;
         }
@@ -449,6 +508,8 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       isMounted = false;
       disposeView(viewRef.current);
       viewRef.current = null;
+      jumperRef.current?.cancel();
+      jumperRef.current = null;
       if (loader) {
         loader.dispose();
         if (loaderRef.current === loader) {
@@ -475,13 +536,9 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     const currentIndex = sectionIndexOf(viewRef.current.lastLocation);
 
     if (cfi && cfi !== currentCfi) {
-      viewRef.current.goTo(cfi).catch((e) => {
-        error(`Failed to navigate to CFI(${cfi}): ${e}`);
-      });
+      jumperRef.current?.jump(cfi);
     } else if (index !== undefined && index !== currentIndex) {
-      viewRef.current.goTo(index).catch((e) => {
-        error(`Failed to navigate to index(${index}): ${e}`);
-      });
+      jumperRef.current?.jump(index);
     }
   }, [cfi, index]);
 
