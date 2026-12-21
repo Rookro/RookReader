@@ -7,7 +7,10 @@ use std::{
     collections::HashMap,
     fs::File,
     io::BufReader,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, MutexGuard, TryLockError,
+    },
 };
 
 use zip::ZipArchive;
@@ -29,6 +32,8 @@ const READ_BUFFER_BYTES: usize = 64 * 1024;
 pub struct NovelArchive {
     path: String,
     state: Mutex<State>,
+    /// Set by [`Self::close`] without the lock, which a slow read may hold for long.
+    closed: AtomicBool,
 }
 
 enum State {
@@ -57,6 +62,7 @@ impl NovelArchive {
         Self {
             path,
             state: Mutex::new(State::Unopened),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -109,8 +115,17 @@ impl NovelArchive {
 
     /// Closes the archive: every later call, including one already waiting for the
     /// lock, answers `BookChanged`.
+    ///
+    /// Never waits for a read in progress: a book is closed while the state that opens
+    /// the next one is locked, and a read from a lost network drive can take long. The
+    /// file handle is then dropped with the archive itself.
     pub fn close(&self) {
-        *self.lock() = State::Closed;
+        self.closed.store(true, Ordering::Release);
+        match self.state.try_lock() {
+            Ok(mut state) => *state = State::Closed,
+            Err(TryLockError::Poisoned(poisoned)) => *poisoned.into_inner() = State::Closed,
+            Err(TryLockError::WouldBlock) => {}
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -118,6 +133,9 @@ impl NovelArchive {
     }
 
     fn opened<'a>(&self, state: &'a mut State) -> Result<&'a mut Opened> {
+        if self.closed.load(Ordering::Acquire) {
+            *state = State::Closed;
+        }
         if matches!(state, State::Unopened) {
             *state = State::Open(open(&self.path)?);
         }
@@ -252,6 +270,35 @@ mod tests {
         opened.close();
         assert!(matches!(opened.read("a.txt"), Err(Error::BookChanged(_))));
         assert!(matches!(opened.entry_sizes(), Err(Error::BookChanged(_))));
+    }
+
+    #[test]
+    fn close_does_not_wait_for_a_read_in_progress() {
+        let (_dir, path) = write_zip(&[("a.txt", b"a")], &[]);
+        let novel = std::sync::Arc::new(archive(&path));
+        // A read in progress holds the lock for as long as the disk takes.
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let reading = novel.clone();
+        let reader = std::thread::spawn(move || {
+            let _guard = reading.lock();
+            held_tx.send(()).unwrap();
+            let _ = release_rx.recv();
+        });
+        held_rx.recv().unwrap();
+
+        let (closed_tx, closed_rx) = std::sync::mpsc::channel();
+        let closing = novel.clone();
+        std::thread::spawn(move || {
+            closing.close();
+            let _ = closed_tx.send(());
+        });
+
+        let returned = closed_rx.recv_timeout(std::time::Duration::from_secs(2));
+        release_tx.send(()).unwrap();
+        reader.join().unwrap();
+        assert!(returned.is_ok(), "close waited for the read in progress");
+        assert!(matches!(novel.read("a.txt"), Err(Error::BookChanged(_))));
     }
 
     /// Overwrites the 4-byte little-endian field at `offset` after every `signature`.
