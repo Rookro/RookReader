@@ -177,6 +177,38 @@ describe("BookReader/NovelReader", () => {
     expect(hold).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a spinner over the viewer while the novel loads", async () => {
+    let resolveInit: (() => void) | undefined;
+    mockView.init = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInit = resolve;
+        }),
+    );
+    renderWithProviders(<NovelReader filePath={mockFilePath} />, {
+      preloadedState: defaultPreloadedState,
+    });
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await waitFor(() => expect(mockView.init).toHaveBeenCalled());
+
+    await act(async () => {
+      resolveInit?.();
+    });
+
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  // jsdom does no hit-testing, so only the style says clicks pass through the spinner.
+  it("lets clicks through the spinner", async () => {
+    mockView.init = vi.fn(() => new Promise<void>(() => {}));
+    renderWithProviders(<NovelReader filePath={mockFilePath} />, {
+      preloadedState: defaultPreloadedState,
+    });
+
+    const spinner = screen.getByRole("progressbar");
+    expect(spinner.parentElement).toHaveStyle({ pointerEvents: "none" });
+  });
+
   // The book's margins are outside its iframe; a notch there must not stop the gesture.
   it("leaves wheel events over the book's margins alone once a section is shown", async () => {
     const hold = spyOnHold();

@@ -1580,4 +1580,61 @@ describe("useNovelReader", () => {
     const destroy = vi.mocked(book.destroy as () => void).mock.invocationCallOrder[0];
     expect(dispose).toBeLessThan(destroy);
   });
+
+  it("is loading until the first section is shown", async () => {
+    let resolveInit: (() => void) | undefined;
+    onCreateView = (view) => {
+      view.init.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveInit = resolve;
+        }),
+      );
+    };
+    novel.open.mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
+    const seen: boolean[] = [];
+
+    const { result, rerender } = renderHook(
+      ({ filePath }) => {
+        const reader = useNovelReader({ filePath });
+        seen.push(reader.isLoading);
+        return reader;
+      },
+      { initialProps: { filePath: "" } },
+    );
+
+    expect(seen[0]).toBe(true);
+    result.current.viewerRef.current = document.createElement("div");
+    rerender({ filePath: "test.epub" });
+    await waitFor(() => expect(resolveInit).toBeDefined());
+    expect(result.current.isLoading).toBe(true);
+
+    await act(async () => {
+      resolveInit?.();
+    });
+
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("stops loading when the load fails", async () => {
+    novel.open.mockRejectedValue(new CommandError(ErrorCode.io));
+
+    const { result } = setupHook();
+
+    await waitFor(() => expect(result.current.loadError).toEqual({ code: ErrorCode.io }));
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("stops loading when the book is not a novel", async () => {
+    vi.mocked(useAppSelector).mockImplementation(
+      <T>(selector: (state: RootState) => T): T =>
+        selector({
+          ...defaultState,
+          reader: { ...defaultState.reader, isNovel: false },
+        } as RootState),
+    );
+
+    const { result } = setupHook();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
 });

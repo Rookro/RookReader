@@ -97,14 +97,16 @@ export interface UseNovelReaderOptions {
  * Handles loading EPUB files, setting up the view, applying themes, and handling navigation.
  *
  * @param options - Configuration options including the file path.
- * @returns The viewer reference, the viewer's click, context menu and wheel handlers, and the
- *   load error.
+ * @returns The viewer reference, the viewer's click, context menu and wheel handlers, the
+ *   load error, and whether the first section is still loading.
  */
 export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const theme = useTheme();
   const viewerRef = useRef<HTMLDivElement>(null);
   /** Why the book's text could not be loaded, if it could not. */
   const [loadError, setLoadError] = useState<{ code: ErrorCode } | null>(null);
+  /** Whether the first section is still loading; true from the first render, so no frame is empty. */
+  const [isLoading, setIsLoading] = useState(true);
   /** Bumped to reopen the book after a read error left foliate-js unable to turn pages. */
   const [reopenToken, setReopenToken] = useState(0);
   const viewRef = useRef<View | null>(null);
@@ -243,9 +245,16 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     let isReopening = false;
     setLoadError(null);
     let loader: NovelEntryLoader | null = null;
+    setIsLoading(true);
+    const stopLoading = () => {
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    };
 
     const loadBook = async () => {
       if (!filePath || !viewerRef.current) {
+        stopLoading();
         return;
       }
 
@@ -261,6 +270,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       // so this guard cannot disagree with the slice's routing decision.
       if (!isNovel) {
         error(`Attempted to load non-novel file in NovelReader: ${filePath}`);
+        stopLoading();
         return;
       }
 
@@ -417,6 +427,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
 
         await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
         isShown = true;
+        stopLoading();
       }
     };
 
@@ -425,6 +436,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       if (!isMounted) {
         return;
       }
+      stopLoading();
       error(`Error loading EPUB file: ${ex}`);
       // foliate-js turns a failed read into an unrelated error, so the read's own code
       // comes from the loader; anything else means the book cannot be read.
@@ -488,5 +500,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     handleViewerContextMenu: handleContextMenu,
     handleViewerWheel,
     loadError,
+    isLoading,
   };
 };
