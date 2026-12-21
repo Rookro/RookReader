@@ -63,17 +63,6 @@ describe("binaryApi", () => {
     await expect(binaryApi.getImagePreview("path", "e", 400, 300, 1)).rejects.toThrow(CommandError);
   });
 
-  it("readNovelFile should call invoke", async () => {
-    vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(0));
-    await binaryApi.readNovelFile("novel.epub");
-    expect(invoke).toHaveBeenCalledWith("read_novel_file", { path: "novel.epub" });
-  });
-
-  it("readNovelFile should throw CommandError on failure", async () => {
-    vi.mocked(invoke).mockRejectedValue(new Error("fail"));
-    await expect(binaryApi.readNovelFile("novel.epub")).rejects.toThrow(CommandError);
-  });
-
   it("readNovelEntry should call invoke", async () => {
     vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(0));
     await binaryApi.readNovelEntry("novel.epub", "OEBPS/c1.xhtml");

@@ -1,8 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { makeBook } from "foliate-js/view.js";
 import type { Mock } from "vitest";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { readNovelFile } from "../../../bindings/binaryApi";
 import { mockLog } from "../../../test/mocks/tauri";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { CommandError, ErrorCode } from "../../../types/Error";
@@ -12,10 +10,31 @@ import * as ReadReducer from "../slice";
 import { wheelGesture } from "../utils/wheelGesture";
 import NovelReader from "./NovelReader";
 
-// Mock foliate-js/view.js
-vi.mock("foliate-js/view.js", () => ({
-  makeBook: vi.fn(),
-  View: class View {},
+// Kept: the real module would define <foliate-view> before the tests register their own.
+vi.mock("foliate-js/view.js", () => ({}));
+const novel = vi.hoisted(() => ({
+  open: vi.fn<() => Promise<Book>>(),
+  paths: [] as string[],
+  loaders: [] as Array<{
+    onReadError: (error: CommandError) => void;
+    dispose: ReturnType<typeof vi.fn>;
+    lastError: CommandError | null;
+  }>,
+}));
+vi.mock("../utils/novelLoader", () => ({
+  NovelEntryLoader: class {
+    lastError: CommandError | null = null;
+    dispose = vi.fn();
+    onReadError: (error: CommandError) => void;
+    constructor(path: string, onReadError: (error: CommandError) => void) {
+      novel.paths.push(path);
+      this.onReadError = onReadError;
+      novel.loaders.push(this);
+    }
+    open() {
+      return novel.open();
+    }
+  },
 }));
 
 import type { Book, View } from "foliate-js/view.js";
@@ -86,8 +105,9 @@ describe("BookReader/NovelReader", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(readNovelFile).mockResolvedValue(new ArrayBuffer(3));
-    vi.mocked(makeBook).mockResolvedValue(mockBook);
+    novel.paths.length = 0;
+    novel.loaders.length = 0;
+    novel.open.mockResolvedValue(mockBook);
 
     mockView = {
       style: {} as CSSStyleDeclaration,
@@ -98,8 +118,8 @@ describe("BookReader/NovelReader", () => {
       close: vi.fn(),
       remove: vi.fn(),
       goTo: vi.fn(() => Promise.resolve()),
-      next: vi.fn(),
-      prev: vi.fn(),
+      next: vi.fn(() => Promise.resolve()),
+      prev: vi.fn(() => Promise.resolve()),
       goToFraction: vi.fn(() => Promise.resolve()),
       lastLocation: { index: -1, cfi: "initial" },
       renderer: { setStyles: vi.fn() } as unknown as HTMLElement,
@@ -122,7 +142,7 @@ describe("BookReader/NovelReader", () => {
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
-    expect(readNovelFile).toHaveBeenCalledWith(mockFilePath);
+    expect(novel.paths).toContain(mockFilePath);
     await waitFor(() => expect(mockView.open).toHaveBeenCalledWith(mockBook));
     expect(screen.getByText("Beta")).toBeTruthy();
   });
@@ -176,7 +196,7 @@ describe("BookReader/NovelReader", () => {
     const { rerender } = renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
-    await waitFor(() => expect(makeBook).toHaveBeenCalled());
+    await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     rerender(<NovelReader filePath="/new/path.epub" />);
     expect(mockView.close).toHaveBeenCalled();
@@ -191,7 +211,7 @@ describe("BookReader/NovelReader", () => {
   });
 
   it("should log error when reading the novel fails", async () => {
-    vi.mocked(readNovelFile).mockRejectedValue(new Error("Disk error"));
+    novel.open.mockRejectedValue(new Error("Disk error"));
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
@@ -204,9 +224,7 @@ describe("BookReader/NovelReader", () => {
 
   // Verify the reader is told why the text is missing, instead of facing an empty page
   it("shows why the book's text could not be loaded", async () => {
-    vi.mocked(readNovelFile).mockRejectedValue(
-      new CommandError(ErrorCode.pathNotFound, "File read error"),
-    );
+    novel.open.mockRejectedValue(new CommandError(ErrorCode.pathNotFound, "File read error"));
 
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
@@ -221,7 +239,7 @@ describe("BookReader/NovelReader", () => {
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
-    await waitFor(() => expect(makeBook).toHaveBeenCalled());
+    await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     const relocateCall = (mockView.addEventListener as Mock).mock.calls.find(
       (call: unknown[]) => call[0] === "relocate",
@@ -244,7 +262,7 @@ describe("BookReader/NovelReader", () => {
     };
 
     renderWithProviders(<NovelReader filePath={mockFilePath} />, { preloadedState: cfiState });
-    await waitFor(() => expect(makeBook).toHaveBeenCalled());
+    await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     // Initially init should be called with the cfi
     await waitFor(() =>
@@ -256,7 +274,7 @@ describe("BookReader/NovelReader", () => {
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
-    await waitFor(() => expect(makeBook).toHaveBeenCalled());
+    await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     const loadCall = (mockView.addEventListener as Mock).mock.calls.find(
       (call: unknown[]) => call[0] === "load",
@@ -342,7 +360,7 @@ describe("BookReader/NovelReader", () => {
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
-    await waitFor(() => expect(makeBook).toHaveBeenCalled());
+    await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     const actions = vi.mocked(useRegisterReaderActions).mock.calls[0][0] as ReaderActions;
 

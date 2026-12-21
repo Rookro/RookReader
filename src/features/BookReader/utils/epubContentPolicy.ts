@@ -84,7 +84,7 @@ export function stripSvgScripts(markup: string, type: string): string {
  * turning it into a blob URL. The rule lives in each document, so it holds whether or
  * not the webview applies the app's own policy to blob iframes.
  *
- * @param book - A book from `makeBook`, before it is opened in a view.
+ * @param book - A book from `NovelEntryLoader.open`, before it is opened in a view.
  * @throws If the book's loader cannot be hooked; the book must then not be rendered.
  */
 export function blockSectionScripts(book: Book): void {
