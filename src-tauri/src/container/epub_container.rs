@@ -6,7 +6,7 @@ use std::{
 };
 
 use rbook::Epub;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 
 use crate::{
     container::traits::{Container, PageData, PageReader, MAX_PAGE_BYTES},
@@ -35,16 +35,7 @@ impl Container for EpubContainer {
     }
 
     fn is_novel(&self) -> bool {
-        let Some(layout) = self.epub.metadata().iter().find_map(|meta| {
-            if meta.property().as_str() == "rendition:layout" {
-                Some(meta.value().to_string())
-            } else {
-                None
-            }
-        }) else {
-            return true;
-        };
-        layout != "pre-paginated"
+        is_reflowable(&self.epub)
     }
 
     fn max_readers(&self) -> usize {
@@ -101,7 +92,19 @@ impl EpubContainer {
             .map(|manifest| manifest.id().to_string())
             .collect();
 
-        if let Some(order_map) = create_image_order_map(&epub) {
+        if is_reflowable(&epub) {
+            // A novel's entries serve only its cover and page count, so only the first
+            // image the reader meets is looked for; the rest keep manifest order.
+            match first_image_in_reading_order(&epub)
+                .and_then(|first| entries.iter().position(|id| *id == first))
+            {
+                Some(pos) => {
+                    let first = entries.remove(pos);
+                    entries.insert(0, first);
+                }
+                None => entries.sort_by(|a, b| natord::compare_ignore_case(a, b)),
+            }
+        } else if let Some(order_map) = create_image_order_map(&epub) {
             entries.sort_by_key(|id| *order_map.get(id).unwrap_or(&usize::MAX));
         } else {
             entries.sort_by(|a, b| natord::compare_ignore_case(a, b));
@@ -186,6 +189,60 @@ fn get_image_selector() -> Option<&'static Selector> {
         .as_ref()
 }
 
+/// Whether the EPUB reflows its text (a novel) rather than laying out fixed pages.
+fn is_reflowable(epub: &Epub) -> bool {
+    let Some(layout) = epub.metadata().iter().find_map(|meta| {
+        if meta.property().as_str() == "rendition:layout" {
+            Some(meta.value().to_string())
+        } else {
+            None
+        }
+    }) else {
+        return true;
+    };
+    layout != "pre-paginated"
+}
+
+/// The manifest's images as `(id, decoded href)` pairs.
+///
+/// Collected once per walk: it is consulted for every `<img>` in every chapter, so
+/// rebuilding it per lookup made opening a book quadratic in its image count. Hrefs are
+/// compared decoded: rbook percent-encodes them, while a chapter's `src` may spell a
+/// non-ASCII name either way.
+fn manifest_images(epub: &Epub) -> Vec<(String, String)> {
+    epub.manifest()
+        .images()
+        .map(|image| (image.id().to_string(), image.href().decode().into_owned()))
+        .collect()
+}
+
+/// The folder a chapter's relative references resolve against.
+///
+/// Its href, not its id (an opaque identifier): rbook already resolves manifest hrefs to
+/// absolute paths, so the chapter dir and the image hrefs share one path domain.
+fn chapter_dir(href: &str) -> PathBuf {
+    Path::new(href)
+        .parent()
+        .unwrap_or(Path::new(""))
+        .to_path_buf()
+}
+
+/// Resolves one `<img>` / `<image>` element of a chapter to the manifest id it shows.
+fn resolve_image_id(
+    element: ElementRef<'_>,
+    chapter_dir: &Path,
+    images: &[(String, String)],
+) -> Option<String> {
+    let src = element
+        .value()
+        .attr("src")
+        .or_else(|| element.value().attr("xlink:href"))
+        .or_else(|| element.value().attr("href"))?;
+    let path = src.split(['#', '?']).next().unwrap_or_default();
+    let path = percent_encoding::percent_decode_str(path).decode_utf8_lossy();
+    select_resource_id(images, &normalize_path(&chapter_dir.join(path.as_ref())))
+}
+
 /// Parses the EPUB's spine to determine the order of images as they appear in the content.
 ///
 /// Returns a `HashMap` mapping image resource IDs to their sequential order.
@@ -194,51 +251,19 @@ fn create_image_order_map(epub: &Epub) -> Option<HashMap<String, usize>> {
     let mut current_order = 0;
 
     let selector = get_image_selector()?;
-
-    // Collected once. This is consulted for every `<img>` in every chapter, so rebuilding
-    // it from the manifest per lookup made opening a book quadratic in its image count.
-    // Hrefs are compared decoded: rbook percent-encodes them, while a chapter's `src` may
-    // spell a non-ASCII name either way.
-    let images: Vec<(String, String)> = epub
-        .manifest()
-        .images()
-        .map(|image| (image.id().to_string(), image.href().decode().into_owned()))
-        .collect();
+    let images = manifest_images(epub);
 
     let mut reader = epub.reader();
     while let Some(page) = next_readable_page(|| reader.read_next()) {
-        let entry = page.manifest_entry();
-        // Resolve against the chapter's href (a real path), not its id (an opaque
-        // identifier): rbook already resolves manifest hrefs to absolute paths, so
-        // both the chapter dir and the manifest image hrefs share one path domain.
-        let chapter_href = entry.href().decode();
-        let chapter_dir = Path::new(chapter_href.as_ref())
-            .parent()
-            .unwrap_or(Path::new(""))
-            .to_path_buf();
-
-        let Ok(content) = entry.read_str() else {
-            continue;
-        };
-        let document = Html::parse_document(&content);
+        let dir = chapter_dir(page.manifest_entry().href().decode().as_ref());
+        let document = Html::parse_document(page.content());
         for element in document.select(selector) {
-            let src_attr = element
-                .value()
-                .attr("src")
-                .or_else(|| element.value().attr("xlink:href"))
-                .or_else(|| element.value().attr("href"));
-
-            if let Some(src) = src_attr {
-                let path = src.split(['#', '?']).next().unwrap_or_default();
-                let path = percent_encoding::percent_decode_str(path).decode_utf8_lossy();
-                let resolved_path = normalize_path(&chapter_dir.join(path.as_ref()));
-                if let Some(resource_id) = select_resource_id(&images, &resolved_path) {
-                    map.entry(resource_id).or_insert_with(|| {
-                        let order = current_order;
-                        current_order += 1;
-                        order
-                    });
-                }
+            if let Some(resource_id) = resolve_image_id(element, &dir, &images) {
+                map.entry(resource_id).or_insert_with(|| {
+                    let order = current_order;
+                    current_order += 1;
+                    order
+                });
             }
         }
     }
@@ -247,6 +272,30 @@ fn create_image_order_map(epub: &Epub) -> Option<HashMap<String, usize>> {
     } else {
         Some(map)
     }
+}
+
+/// The first image a reader meets, walking the spine only until it is found.
+///
+/// Returns `None` without reading a chapter when the manifest has no image.
+fn first_image_in_reading_order(epub: &Epub) -> Option<String> {
+    let images = manifest_images(epub);
+    if images.is_empty() {
+        return None;
+    }
+    let selector = get_image_selector()?;
+
+    let mut reader = epub.reader();
+    while let Some(page) = next_readable_page(|| reader.read_next()) {
+        let dir = chapter_dir(page.manifest_entry().href().decode().as_ref());
+        let document = Html::parse_document(page.content());
+        if let Some(id) = document
+            .select(selector)
+            .find_map(|element| resolve_image_id(element, &dir, &images))
+        {
+            return Some(id);
+        }
+    }
+    None
 }
 
 /// Advances `next` until it yields a readable page, skipping (and logging) any read errors.
@@ -462,6 +511,7 @@ mod tests {
                 <dc:title>Test Book</dc:title>
                 <dc:identifier id="bookid">urn:uuid:12345</dc:identifier>
                 <dc:language>ja</dc:language>
+                <meta property="rendition:layout">pre-paginated</meta>
             </metadata>
             <manifest>
                 <item id="c1" href="text/c1.xhtml" media-type="application/xhtml+xml"/>
@@ -513,6 +563,92 @@ mod tests {
                 "src = {src}"
             );
         }
+    }
+
+    /// Opens a novel whose manifest lists `images` (each `images/<id>.png`) in that order
+    /// and whose spine holds one chapter per item of `chapters`, each showing the listed
+    /// image ids in order, and returns its entries.
+    fn novel_entries(images: &[&str], chapters: &[&[&str]]) -> Vec<String> {
+        let dir = tempdir().expect("failed to create tempdir");
+        let mut manifest = String::new();
+        let mut spine = String::new();
+        let mut files: Vec<(String, Vec<u8>)> = vec![
+            ("mimetype".into(), b"application/epub+zip".to_vec()),
+            (
+                "META-INF/container.xml".into(),
+                CONTAINER_XML.as_bytes().to_vec(),
+            ),
+        ];
+        for (i, shown) in chapters.iter().enumerate() {
+            manifest += &format!(
+                r#"<item id="c{i}" href="text/c{i}.xhtml" media-type="application/xhtml+xml"/>"#
+            );
+            spine += &format!(r#"<itemref idref="c{i}"/>"#);
+            let body: String = shown
+                .iter()
+                .map(|id| format!(r#"<img src="../images/{id}.png" />"#))
+                .collect();
+            files.push((
+                format!("OEBPS/text/c{i}.xhtml"),
+                format!(
+                    r#"<?xml version="1.0" encoding="UTF-8"?>
+                    <html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>"#
+                )
+                .into_bytes(),
+            ));
+        }
+        for id in images {
+            manifest +=
+                &format!(r#"<item id="{id}" href="images/{id}.png" media-type="image/png"/>"#);
+            files.push((format!("OEBPS/images/{id}.png"), DUMMY_PNG_DATA.to_vec()));
+        }
+        let opf = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>Novel</dc:title>
+                <dc:identifier id="bookid">urn:uuid:1</dc:identifier>
+                <dc:language>ja</dc:language>
+            </metadata>
+            <manifest>{manifest}</manifest>
+            <spine>{spine}</spine>
+            </package>"#
+        );
+        files.push(("OEBPS/content.opf".into(), opf.into_bytes()));
+        let borrowed: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        let epub_path = create_dummy_epub(dir.path(), "novel.epub", &borrowed);
+        EpubContainer::new(epub_path.to_string_lossy().as_ref())
+            .expect("failed to create EpubContainer")
+            .entries
+    }
+
+    #[test]
+    fn a_novel_puts_its_first_image_in_reading_order_first() {
+        // Reading order would be img_c, img_b, img_a.
+        assert_eq!(
+            novel_entries(&["img_a", "img_b", "img_c"], &[&[], &["img_c", "img_b"]]),
+            vec!["img_c", "img_a", "img_b"]
+        );
+    }
+
+    #[test]
+    fn a_novel_orders_the_other_images_by_manifest() {
+        // Reading order would be img_b, img_a, img_c.
+        assert_eq!(
+            novel_entries(&["img_c", "img_a", "img_b"], &[&["img_b"], &["img_a"]]),
+            vec!["img_b", "img_c", "img_a"]
+        );
+    }
+
+    #[test]
+    fn a_novel_without_referenced_images_keeps_the_natural_sort() {
+        assert_eq!(
+            novel_entries(&["img10", "img2"], &[&[]]),
+            vec!["img2", "img10"]
+        );
     }
 
     #[test]
