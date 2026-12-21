@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Books on a hard disk open, turn pages and jump to a page faster: their pages are read from the disk one at a time while still being decoded in parallel. The **Page reader threads** setting no longer suggests fewer threads for network drives, where that slows down page decoding. (#496)
 * A book in a series opens its next or previous volume in series order however it was opened, including a book restored on startup or opened from the History tab or the File Navigator. At the first or last volume of a series the reader says so, and the confirmation and the notification say when the book to open is the next or previous volume in the series. The confirmation's title now also says whether it opens the next or the previous book. (#497)
 * The window no longer shows white while the app starts: it opens in the theme's background color, and so does the settings window. The book restored on startup also appears sooner. (#500)
+* EPUB novels open faster, especially large ones with many illustrations: only the parts of the book being read are loaded. A spinner shows until the first page appears, and if part of a novel cannot be read while you are reading it, an error message appears and the novel reopens where you were. (#502)
 
 ### Fixed
 

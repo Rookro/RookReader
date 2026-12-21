@@ -245,6 +245,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 - **Two-page spread** controls in the top app bar (**Toggle two-page spread** and **Shift the spread pairing**) are disabled for novels, which handle their own pagination.
 - **Bookmarks** and **reading history** return you to the exact position in the text.
 - If the file has been moved, deleted or cannot be read, the reader says so instead of showing an empty page.
+- If part of the book cannot be read while you are reading (for example, a network drive is disconnected), a message says so and the book reopens where you were; if it still cannot be read, the reader says so.
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.
 
 > [!WARNING]
