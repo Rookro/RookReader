@@ -78,6 +78,20 @@ export async function readNovelFile(path: string): Promise<ArrayBuffer> {
 }
 
 /**
+ * Reads one file of the open novel's EPUB.
+ *
+ * The backend serves only the novel that is open, so the webview needs no permission to
+ * read files itself.
+ *
+ * @param path The path of the open novel.
+ * @param name The file's exact name inside the archive, as `getNovelEntrySizes` lists it.
+ * @returns A promise that resolves to the file's uncompressed bytes.
+ */
+export async function readNovelEntry(path: string, name: string): Promise<ArrayBuffer> {
+  return runBinaryCommand("read_novel_entry", { path, name });
+}
+
+/**
  * Fetches directory entries from the backend.
  *
  * @param dirPath The path of the directory.

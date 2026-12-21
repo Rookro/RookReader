@@ -125,6 +125,28 @@ export const commands = {
 	 */
 	getImageDimensions: (path: string) => typedError<ImageDimensions[], CommandError_Serialize>(__TAURI_INVOKE("get_image_dimensions", { path })),
 	/**
+	 *  Lists the files in the open novel's EPUB, each with its uncompressed size.
+	 * 
+	 *  The reader builds the book from these names and asks for each file as it needs it,
+	 *  so a novel never has to cross to the webview whole.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `path` - The path of the open novel.
+	 *  * `state` - The managed container state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  Every file's exact name inside the archive, with its uncompressed size in bytes.
+	 * 
+	 *  # Errors
+	 * 
+	 *  * [`Error::BookChanged`] if `path` is not the open book, or the open book is not a novel.
+	 *  * [`Error::PathNotFound`] if the file no longer exists.
+	 *  * Any other error opening the file or reading its central directory.
+	 */
+	getNovelEntrySizes: (path: string) => typedError<{ [key in string]: number }, CommandError_Serialize>(__TAURI_INVOKE("get_novel_entry_sizes", { path })),
+	/**
 	 *  Retrieves a list of all font families installed on the system.
 	 * 
 	 *  The system is scanned on a blocking thread the first time, and the list is reused for

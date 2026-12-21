@@ -49,6 +49,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::settings_commands::is_settings_unread,
             commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
+            commands::container_commands::get_novel_entry_sizes,
             commands::font_commands::get_fonts,
             commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,
@@ -147,6 +148,7 @@ binary_commands![
     container_commands::get_image_magnified,
     container_commands::get_image_preview,
     container_commands::read_novel_file,
+    container_commands::read_novel_entry,
     directory_commands::get_entries_in_dir,
 ];
 
@@ -362,6 +364,7 @@ mod tests {
                 "get_image_magnified",
                 "get_image_preview",
                 "read_novel_file",
+                "read_novel_entry",
                 "get_entries_in_dir",
             ]
         );
