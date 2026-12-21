@@ -22,8 +22,11 @@ mod windows;
 /// and `None` when it cannot tell. Every failure lands on `None`, which callers treat as
 /// "not a hard disk".
 pub fn incurs_seek_penalty(path: &str) -> Option<bool> {
-    let target = resolve(path)?;
-    platform(&target)
+    // Logged here as well as by the platform: a `None` with no platform line before it
+    // was decided before any device was asked, or on a platform with no check.
+    let result = resolve(path).and_then(|target| platform(&target));
+    log::debug!("Seek penalty of {path}: {result:?}");
+    result
 }
 
 /// The file the answer is asked for: the path itself, or the archive a folder path points

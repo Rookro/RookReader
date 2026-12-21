@@ -1354,13 +1354,15 @@ fn run(
             let pipeline = shared.pipeline();
             let read = reader.read_page(&job.entry);
             disk.release();
+            // Bound first: a guard in the `if let` would be held while the hook runs.
             #[cfg(test)]
-            if let Some(hook) = shared
+            let hook = shared
                 .before_decode
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .clone()
-            {
+                .clone();
+            #[cfg(test)]
+            if let Some(hook) = hook {
                 hook(&job.entry);
             }
             let page = read
@@ -3796,6 +3798,52 @@ mod tests {
         latch.open();
         assert!(first.join().unwrap().is_ok());
         assert!(second.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn two_workers_run_the_decode_hook_at_once() {
+        let names = entries(2);
+        let container = recording_container(names.clone(), 2, Arc::new(Mutex::new(Vec::new())));
+        let service = Arc::new(PageService::new(
+            "book".to_string(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+            2,
+            false,
+        ));
+
+        // Each worker waits in the hook for the other; a hook run under its lock would
+        // let only one in at a time.
+        let arrived = Arc::new(AtomicUsize::new(0));
+        let met = Arc::new(AtomicUsize::new(0));
+        {
+            let (arrived, met) = (arrived.clone(), met.clone());
+            *service.shared.before_decode.lock().unwrap() = Some(Arc::new(move |_: &str| {
+                arrived.fetch_add(1, Ordering::SeqCst);
+                for _ in 0..200 {
+                    if arrived.load(Ordering::SeqCst) == 2 {
+                        met.fetch_add(1, Ordering::SeqCst);
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }));
+        }
+
+        let pages: Vec<_> = names
+            .iter()
+            .map(|entry| {
+                let (service, entry) = (service.clone(), entry.clone());
+                thread::spawn(move || {
+                    service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+                })
+            })
+            .collect();
+        for page in pages {
+            assert!(page.join().unwrap().is_ok());
+        }
+        assert_eq!(met.load(Ordering::SeqCst), 2);
     }
 
     #[test]
