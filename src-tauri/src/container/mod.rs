@@ -4,6 +4,7 @@ pub mod describe;
 pub mod directory_container;
 pub mod epub_container;
 pub mod factory;
+pub mod novel_archive;
 pub mod pdf_container;
 pub mod pdf_worker;
 pub mod rar_container;
