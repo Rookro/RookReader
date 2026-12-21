@@ -273,16 +273,29 @@ impl ContainerState {
         image_cache: &Cache,
         path: &str,
     ) -> Result<PageService> {
+        let container = create_container(path, Self::container_config(settings))?;
+        let pipeline = Pipeline {
+            max_image_height: settings.max_image_height,
+            resize_method: settings.image_resampling_method,
+        };
+        if container.is_novel() {
+            return Ok(PageService::for_novel(
+                path.to_string(),
+                container,
+                pipeline,
+                image_cache.clone(),
+            ));
+        }
+        // Only a book read by more than one reader at once can contend for a hard disk.
+        let serialize_disk_reads =
+            container.max_readers() > 1 && crate::storage::incurs_seek_penalty(path) == Some(true);
         Ok(PageService::new(
             path.to_string(),
-            create_container(path, Self::container_config(settings))?,
-            Pipeline {
-                max_image_height: settings.max_image_height,
-                resize_method: settings.image_resampling_method,
-            },
+            container,
+            pipeline,
             image_cache.clone(),
             settings.page_reader_count as usize,
-            crate::storage::incurs_seek_penalty(path) == Some(true),
+            serialize_disk_reads,
         ))
     }
 
@@ -574,6 +587,39 @@ mod tests {
         state.clear();
         assert!(!state.is_open());
         assert!(state.service_for(&path).is_none());
+    }
+
+    #[test]
+    fn a_novel_is_built_with_its_archive_and_no_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::container::epub_container::tests::write_test_epub(dir.path(), true);
+        let state = ContainerState::default();
+
+        let service = ContainerState::build_with(
+            &state.settings,
+            &state.image_cache,
+            &path.to_string_lossy(),
+        )
+        .unwrap();
+
+        assert_eq!(service.workers(), 0);
+        assert!(service.novel_archive().is_some());
+    }
+
+    #[test]
+    fn a_comic_epub_is_built_without_a_novel_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::container::epub_container::tests::write_test_epub(dir.path(), false);
+        let state = ContainerState::default();
+
+        let service = ContainerState::build_with(
+            &state.settings,
+            &state.image_cache,
+            &path.to_string_lossy(),
+        )
+        .unwrap();
+
+        assert!(service.novel_archive().is_none());
     }
 
     #[test]

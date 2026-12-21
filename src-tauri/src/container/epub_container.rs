@@ -356,7 +356,7 @@ fn select_resource_id<S: AsRef<str>>(images: &[(S, S)], target_path: &Path) -> O
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::{fs::File, path};
 
     use tempfile::tempdir;
@@ -444,6 +444,25 @@ mod tests {
             </body>
             </html>"#,
             images
+        )
+    }
+
+    /// Writes a one-chapter EPUB with two images into `dir`: a novel, or a comic
+    /// (`pre-paginated`) when `novel` is false.
+    pub(crate) fn write_test_epub(dir: &path::Path, novel: bool) -> path::PathBuf {
+        let opf = content_opf(true, !novel);
+        let chapter = chapter1_xhtml(true);
+        create_dummy_epub(
+            dir,
+            "test.epub",
+            &[
+                ("mimetype", b"application/epub+zip"),
+                ("META-INF/container.xml", CONTAINER_XML.as_bytes()),
+                ("OEBPS/content.opf", opf.as_bytes()),
+                ("OEBPS/text/chapter1.xhtml", chapter.as_bytes()),
+                ("OEBPS/images/image1.png", DUMMY_PNG_DATA),
+                ("OEBPS/images/cover.png", DUMMY_PNG_DATA),
+            ],
         )
     }
 
