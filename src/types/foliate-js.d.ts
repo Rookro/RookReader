@@ -121,23 +121,26 @@ declare module "foliate-js/epub.js" {
      * @param options - Loading and hashing options.
      */
     constructor(options: {
-      loadText: (uri: string) => Promise<string>;
-      loadBlob: (uri: string) => Promise<Blob>;
-      getSize: (uri: string) => Promise<number>;
-      sha1: (buffer: ArrayBuffer) => Promise<string>;
+      loadText: (uri: string) => Promise<string | null> | string | null;
+      loadBlob: (uri: string, type?: string) => Promise<Blob | null> | Blob | null;
+      getSize: (uri: string) => number;
+      sha1?: (str: string) => Promise<Uint8Array>;
     });
+
+    /** Additional properties set while parsing. */
+    [key: string]: unknown;
 
     /** The DOM parser used internally to parse XML documents. */
     parser: DOMParser;
 
-    /** Function to load text resources by URI. */
-    loadText: (uri: string) => Promise<string>;
+    /** Function to load text resources by URI; null for a missing file. */
+    loadText: (uri: string) => Promise<string | null> | string | null;
 
-    /** Function to load blob resources by URI. */
-    loadBlob: (uri: string) => Promise<Blob>;
+    /** Function to load blob resources by URI; null for a missing file. */
+    loadBlob: (uri: string, type?: string) => Promise<Blob | null> | Blob | null;
 
-    /** Function to get resource size by URI. */
-    getSize: (uri: string) => Promise<number>;
+    /** Function to get a resource's size by URI; 0 for a missing file. */
+    getSize: (uri: string) => number;
 
     /**
      * Initializes the EPUB parsing process.
@@ -201,8 +204,8 @@ declare module "foliate-js/epub.js" {
         }
       | undefined;
 
-    /** The page progression direction declared by the EPUB spine. */
-    dir: string;
+    /** The page progression direction declared by the EPUB spine, or null if none. */
+    dir: string | null;
 
     /**
      * Loads the DOM Document for the given spine item.

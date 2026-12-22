@@ -15,7 +15,10 @@ use std::{
 use tokio::sync::oneshot;
 
 use crate::{
-    container::traits::{Container, PageReader},
+    container::{
+        novel_archive::NovelArchive,
+        traits::{Container, PageReader},
+    },
     error::{Error, Result},
     image::{
         resizer::ResizeFilter,
@@ -382,6 +385,8 @@ pub struct PageService {
     /// How many reader threads were started for this book.
     workers: usize,
     shared: Arc<Shared>,
+    /// A novel's archive, which the reader reads file by file; `None` for any other book.
+    novel: Option<NovelArchive>,
 }
 
 impl PageService {
@@ -389,9 +394,10 @@ impl PageService {
     ///
     /// Each worker opens its reader lazily, on its first job, so a book that is closed
     /// immediately never pays for archive handles it will not use. A book with no entries
-    /// (an EPUB novel) starts no workers at all; every request then fails on the entry
-    /// lookup instead of queuing a job nothing would ever pop — the same invariant
-    /// [`PageService::close`] upholds, that a blocking call always gets an answer.
+    /// starts no workers at all; every request then fails on the entry lookup instead of
+    /// queuing a job nothing would ever pop — the same invariant [`PageService::close`]
+    /// upholds, that a blocking call always gets an answer. A novel is started with
+    /// [`PageService::for_novel`] instead.
     ///
     /// # Arguments
     ///
@@ -432,7 +438,70 @@ impl PageService {
             };
             container.max_readers().min(wanted)
         };
+        // In this order: a `MockContainer` with no expectation for
+        // `reads_are_disk_bound` panics, so a book that is not on a hard disk never asks.
+        let serialize_disk_reads =
+            serialize_disk_reads && workers > 1 && container.reads_are_disk_bound();
+        Self::assemble(
+            book_id,
+            container,
+            pipeline,
+            cache,
+            order,
+            workers,
+            serialize_disk_reads,
+            None,
+        )
+    }
 
+    /// Starts the service of an EPUB novel: no reader thread and no page order, since the
+    /// reader reads a novel's files through its [`NovelArchive`], never its pages.
+    ///
+    /// Calls nothing on `container`. The queue starts closed: an illustrated novel still
+    /// lists images, and a scan of them would otherwise wait for a worker that does not
+    /// exist.
+    ///
+    /// # Arguments
+    ///
+    /// * `book_id` - The novel's path, which its archive is read from.
+    /// * `container` - The novel's structure.
+    /// * `pipeline` - How a page's bytes become an image.
+    /// * `cache` - The global image cache.
+    ///
+    /// # Returns
+    ///
+    /// The novel's service.
+    pub fn for_novel(
+        book_id: String,
+        container: Arc<dyn Container>,
+        pipeline: Pipeline,
+        cache: Cache,
+    ) -> Self {
+        let novel = NovelArchive::new(book_id.clone());
+        Self::assemble(
+            book_id,
+            container,
+            pipeline,
+            cache,
+            HashMap::new(),
+            0,
+            false,
+            Some(novel),
+        )
+    }
+
+    /// Builds the shared state and starts `workers` reader threads.
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        book_id: String,
+        container: Arc<dyn Container>,
+        pipeline: Pipeline,
+        cache: Cache,
+        order: HashMap<String, usize>,
+        workers: usize,
+        serialize_disk_reads: bool,
+        novel: Option<NovelArchive>,
+    ) -> Self {
         let shared = Arc::new(Shared {
             book_id,
             queue: Mutex::new(Queue {
@@ -453,11 +522,7 @@ impl PageService {
             pipeline: RwLock::new(pipeline),
             workers,
             reserve: min(2, workers.saturating_sub(1)),
-            // In this order: a `MockContainer` with no expectation for
-            // `reads_are_disk_bound` panics, so a book that is not on a hard disk never asks.
-            serialize_disk_reads: serialize_disk_reads
-                && workers > 1
-                && container.reads_are_disk_bound(),
+            serialize_disk_reads,
             #[cfg(test)]
             before_decode: Mutex::new(None),
         });
@@ -478,10 +543,10 @@ impl PageService {
             }
         }
 
-        // A book with pages and no reader at all: `max_readers` of 0, or every spawn
-        // failing. Closing now is what turns a request into an error rather than a wait
-        // for a worker that does not exist.
-        if workers == 0 && !order.is_empty() {
+        // A book with pages and no reader at all: `max_readers` of 0, every spawn
+        // failing, or a novel. Closing now is what turns a request into an error rather
+        // than a wait for a worker that does not exist.
+        if workers == 0 && (!order.is_empty() || novel.is_some()) {
             shared.lock().closed = true;
         }
 
@@ -490,7 +555,13 @@ impl PageService {
             order,
             workers,
             shared,
+            novel,
         }
+    }
+
+    /// The novel's archive, for a service started with [`PageService::for_novel`].
+    pub fn novel_archive(&self) -> Option<&NovelArchive> {
+        self.novel.as_ref()
     }
 
     /// How many reader threads this book was given.
@@ -1034,6 +1105,9 @@ impl PageService {
         let span = Span::start();
         let (queued, inflight) = shutdown(&mut self.shared.lock());
         self.shared.wake.notify_all();
+        if let Some(novel) = &self.novel {
+            novel.close();
+        }
         perf!(span, "close", "queued={queued} inflight={inflight}");
     }
 
@@ -1477,6 +1551,70 @@ mod tests {
     ///
     /// `readers` caps how many may be opened, which is how a test pins the whole book to
     /// one worker and makes the queue order observable.
+    /// A novel's service over a one-file archive at `dir/book.epub` holding `a.txt`.
+    fn novel_service(dir: &std::path::Path, container: MockContainer) -> PageService {
+        let path = dir.join("book.epub");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file("a.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut zip, b"a").unwrap();
+        zip.finish().unwrap();
+        PageService::for_novel(
+            path.to_string_lossy().into_owned(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+        )
+    }
+
+    #[test]
+    fn a_novel_service_starts_no_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        // No expectations: any call on the container panics.
+        let service = novel_service(dir.path(), MockContainer::new());
+
+        assert_eq!(service.workers(), 0);
+        assert!(matches!(
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED),
+            Err(Error::EntryNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_novel_service_answers_a_dimension_scan_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        let service = Arc::new(novel_service(dir.path(), container));
+
+        let (tx, rx) = mpsc::channel();
+        let scanning = service.clone();
+        thread::spawn(move || {
+            let _ = tx.send(scanning.dimensions().is_err());
+        });
+
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(true));
+    }
+
+    #[test]
+    fn closing_a_novel_service_closes_its_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = novel_service(dir.path(), MockContainer::new());
+        assert_eq!(
+            service.novel_archive().unwrap().read("a.txt").unwrap(),
+            b"a"
+        );
+
+        service.close();
+
+        assert!(matches!(
+            service.novel_archive().unwrap().read("a.txt"),
+            Err(Error::BookChanged(_))
+        ));
+    }
+
     fn recording_container(
         names: Vec<String>,
         readers: usize,

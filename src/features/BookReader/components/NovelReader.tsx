@@ -1,4 +1,4 @@
-import { Badge, Box } from "@mui/material";
+import { Badge, Box, CircularProgress } from "@mui/material";
 import { useNovelReader } from "../hooks/useNovelReader";
 import ReaderErrorOverlay from "./ReaderErrorOverlay";
 
@@ -18,8 +18,14 @@ export interface NovelReaderProps {
  * in future releases.
  */
 export default function NovelReader({ filePath }: NovelReaderProps) {
-  const { viewerRef, handleViewerClick, handleViewerContextMenu, handleViewerWheel, loadError } =
-    useNovelReader({ filePath });
+  const {
+    viewerRef,
+    handleViewerClick,
+    handleViewerContextMenu,
+    handleViewerWheel,
+    loadError,
+    isLoading,
+  } = useNovelReader({ filePath });
 
   return (
     <Badge
@@ -47,6 +53,22 @@ export default function NovelReader({ filePath }: NovelReaderProps) {
         onWheel={handleViewerWheel}
         sx={{ width: "100%", height: "100%" }}
       />
+      {isLoading && !loadError ? (
+        // Shown at once: it takes over from the reader's own spinner as this one mounts.
+        <Box
+          sx={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+            zIndex: 1,
+          }}
+        >
+          <CircularProgress />
+        </Box>
+      ) : null}
       {loadError ? <ReaderErrorOverlay context="load-novel" code={loadError.code} /> : null}
     </Badge>
   );

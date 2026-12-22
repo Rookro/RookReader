@@ -1,14 +1,36 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { type Book, makeBook, type View } from "foliate-js/view.js";
+import type { Book, View } from "foliate-js/view.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readNovelFile } from "../../../bindings/binaryApi";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import type { CommandError } from "../../../types/Error";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
 import NovelReader from "./NovelReader";
 
-vi.mock("foliate-js/view.js", () => ({
-  makeBook: vi.fn(),
-  View: class View {},
+// Kept: the real module would define <foliate-view> before the tests register their own.
+vi.mock("foliate-js/view.js", () => ({}));
+const novel = vi.hoisted(() => ({
+  open: vi.fn<() => Promise<Book>>(),
+  paths: [] as string[],
+  loaders: [] as Array<{
+    onReadError: (error: CommandError) => void;
+    dispose: ReturnType<typeof vi.fn>;
+    lastError: CommandError | null;
+  }>,
+}));
+vi.mock("../utils/novelLoader", () => ({
+  NovelEntryLoader: class {
+    lastError: CommandError | null = null;
+    dispose = vi.fn();
+    onReadError: (error: CommandError) => void;
+    constructor(path: string, onReadError: (error: CommandError) => void) {
+      novel.paths.push(path);
+      this.onReadError = onReadError;
+      novel.loaders.push(this);
+    }
+    open() {
+      return novel.open();
+    }
+  },
 }));
 
 const filePath = "/path/to/novel.epub";
@@ -39,8 +61,9 @@ describe("BookReader/NovelReader margins", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(readNovelFile).mockResolvedValue(new ArrayBuffer(3));
-    vi.mocked(makeBook).mockResolvedValue({
+    novel.paths.length = 0;
+    novel.loaders.length = 0;
+    novel.open.mockResolvedValue({
       sections: [],
       toc: [],
       destroy: vi.fn(),
@@ -52,8 +75,8 @@ describe("BookReader/NovelReader margins", () => {
       init: vi.fn(() => Promise.resolve()),
       close: vi.fn(),
       remove: vi.fn(),
-      next: vi.fn(),
-      prev: vi.fn(),
+      next: vi.fn(() => Promise.resolve()),
+      prev: vi.fn(() => Promise.resolve()),
       lastLocation: { cfi: "initial", section: { current: 0, total: 1 } },
     };
 
