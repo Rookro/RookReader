@@ -52,7 +52,7 @@ const stateWithOpenBook = () => {
   preloadedState.reader.book = createMockBookWithState({ id: 42 });
   preloadedState.reader.index = 3;
   preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-  preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+  preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
   return preloadedState;
 };
 
@@ -137,6 +137,7 @@ describe("useCommonReaderActions", () => {
     const preloadedState = stateWithOpenBook();
     preloadedState.bookmark = {
       ...list,
+      pendingAdds: [],
       bookmarks: [createMockBookmark({ id: 1, bookId: list.bookId, pageIndex: 3, cfi: null })],
     };
     const { store, actions } = renderActions(preloadedState);

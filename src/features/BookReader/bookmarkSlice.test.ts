@@ -22,7 +22,7 @@ import bookmarkReducer, {
   toggleCurrentBookmark,
   updateBookmarkName,
 } from "./bookmarkSlice";
-import { setImageIndex } from "./slice";
+import { setImageIndex, setNovelLocation } from "./slice";
 
 describe("BookmarkReducer", () => {
   let store: AppStore;
@@ -31,6 +31,7 @@ describe("BookmarkReducer", () => {
     bookId: null as number | null,
     bookmarks: [] as Bookmark[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
+    pendingAdds: [],
   };
 
   beforeEach(() => {
@@ -285,6 +286,7 @@ describe("BookmarkReducer", () => {
         bookId: 42,
         bookmarks: [createMockBookmark({ id: 1, bookId: 42 })],
         status: "succeeded" as const,
+        pendingAdds: [],
       };
 
       expect(bookmarkReducer(loaded, booksDeleted([99]))).toEqual(loaded);
@@ -330,7 +332,7 @@ const openAt = (
   state.reader.book = createMockBookWithState({ id: 42 });
   state.reader.index = index;
   Object.assign(state.reader, reader);
-  state.bookmark = { bookId: 42, bookmarks, status: "succeeded" };
+  state.bookmark = { bookId: 42, bookmarks, status: "succeeded", pendingAdds: [] };
   return state;
 };
 
@@ -444,6 +446,82 @@ describe("toggleCurrentBookmark", () => {
     store.dispatch(setImageIndex(6));
     store.dispatch(toggleCurrentBookmark(formatPageName));
     expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 7", 6, null);
+  });
+
+  it.each([
+    { kind: "comic", reader: {}, cfi: null },
+    { kind: "novel", reader: { isNovel: true, cfi: "c" }, cfi: "c" },
+  ])("adds one $kind bookmark when toggled again before the first is saved", async (book) => {
+    const saving = deferred<Bookmark>();
+    vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+    const store = createTestStore(openAt(3, [], book.reader));
+
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledTimes(1);
+
+    saving.resolve(createMockBookmark({ id: 9, bookId: 42, pageIndex: 3, cfi: book.cfi }));
+    await vi.waitFor(() => expect(store.getState().bookmark.bookmarks).toHaveLength(1));
+
+    vi.mocked(api.deleteBookmark).mockResolvedValueOnce(null);
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.deleteBookmark).toHaveBeenCalledWith(9);
+    expect(api.createBookmark).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(store.getState().bookmark.bookmarks).toHaveLength(0));
+
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledTimes(2);
+  });
+
+  // A reopened novel has its CFI before the viewer reports which section it is in
+  it("adds one novel bookmark when the section index arrives while it is saved", () => {
+    vi.mocked(api.createBookmark).mockReturnValueOnce(deferred<Bookmark>().promise);
+    const store = createTestStore(openAt(0, [], { isNovel: true, cfi: "c" }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    store.dispatch(setNovelLocation({ index: 5, cfi: "c" }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a novel bookmark elsewhere in the section while one is still being saved", () => {
+    vi.mocked(api.createBookmark).mockReturnValue(deferred<Bookmark>().promise);
+    const store = createTestStore(openAt(1, [], { isNovel: true, cfi: "c" }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    store.dispatch(setNovelLocation({ index: 1, cfi: "d" }));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets a saved bookmark's position even when its book was closed meanwhile", async () => {
+    const saving = deferred<Bookmark>();
+    vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+    const store = createTestStore(openAt(3, []));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    store.dispatch(clearBookmarks());
+    expect(store.getState().bookmark.pendingAdds).toHaveLength(1);
+
+    saving.resolve(createMockBookmark({ id: 9, bookId: 42, pageIndex: 3, cfi: null }));
+    await vi.waitFor(() => expect(store.getState().bookmark.pendingAdds).toEqual([]));
+  });
+
+  it("adds a bookmark on another page while one is still being saved", () => {
+    vi.mocked(api.createBookmark).mockReturnValue(deferred<Bookmark>().promise);
+    const store = createTestStore(openAt(3, []));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    store.dispatch(setImageIndex(6));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenLastCalledWith(42, "Page 7", 6, null);
+  });
+
+  it("can add the bookmark again after saving it failed", async () => {
+    vi.mocked(api.createBookmark).mockRejectedValueOnce(
+      new CommandError(ErrorCode.other, "add failed"),
+    );
+    const store = createTestStore(openAt(3, []));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    await vi.waitFor(() => expect(store.getState().errorNotification.pending).toHaveLength(1));
+    store.dispatch(toggleCurrentBookmark(formatPageName));
+    expect(api.createBookmark).toHaveBeenCalledTimes(2);
   });
 
   it.each([null, ""] as const)("does nothing for a novel when CFI is %j", (cfi) => {

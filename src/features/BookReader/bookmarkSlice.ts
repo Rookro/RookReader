@@ -78,6 +78,13 @@ const bookmarkSlice = createSlice({
     bookId: null as number | null,
     bookmarks: [] as Bookmark[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
+    /** Bookmarks being saved, so that a second toggle does not add another one. */
+    pendingAdds: [] as {
+      requestId: string;
+      bookId: number;
+      pageIndex: number;
+      cfi: string | null;
+    }[],
   },
   reducers: {
     /**
@@ -115,6 +122,10 @@ const bookmarkSlice = createSlice({
         state.status = "failed";
         state.bookmarks = [];
       })
+      .addCase(addBookmark.pending, (state, action) => {
+        const { bookId, pageIndex, cfi } = action.meta.arg;
+        state.pendingAdds.push({ requestId: action.meta.requestId, bookId, pageIndex, cfi });
+      })
       .addCase(addBookmark.fulfilled, (state, action) => {
         if (action.payload.bookId !== state.bookId) {
           return;
@@ -136,6 +147,11 @@ const bookmarkSlice = createSlice({
           state.bookmarks = [];
           state.status = "idle";
         }
+      })
+      .addMatcher(addBookmark.settled, (state, action) => {
+        state.pendingAdds = state.pendingAdds.filter(
+          ({ requestId }) => requestId !== action.meta.requestId,
+        );
       });
   },
 });
@@ -168,6 +184,16 @@ export const selectIsBookmarkListReady = (state: RootState): boolean =>
 export const selectCanToggleBookmark = (state: RootState): boolean =>
   selectIsBookmarkListReady(state) && (!state.reader.isNovel || Boolean(state.reader.cfi));
 
+/** Whether a bookmark, saved or being saved, is at the reader's current position. */
+const isAtCurrentPosition = (
+  { isNovel, cfi, index }: RootState["reader"],
+  bookmark: Pick<Bookmark, "cfi" | "pageIndex">,
+): boolean =>
+  // A novel position is identified by its CFI, a comic position by its page index.
+  isNovel
+    ? Boolean(cfi) && bookmark.cfi === cfi
+    : bookmark.cfi === null && bookmark.pageIndex === index;
+
 /**
  * The bookmark at the reader's current position.
  *
@@ -181,19 +207,13 @@ export const selectCurrentBookmark = (state: RootState): Bookmark | undefined =>
   if (!selectIsBookmarkListReady(state)) {
     return undefined;
   }
-  const { isNovel, cfi, index } = state.reader;
-  // A novel position is identified by its CFI, a comic position by its page index.
-  return state.bookmark.bookmarks.find((bookmark) =>
-    isNovel
-      ? Boolean(cfi) && bookmark.cfi === cfi
-      : bookmark.cfi === null && bookmark.pageIndex === index,
-  );
+  return state.bookmark.bookmarks.find((bookmark) => isAtCurrentPosition(state.reader, bookmark));
 };
 
 /**
  * Adds a bookmark at the reader's current position, or removes the one already there. Does
  * nothing until the open book's list is ready, or — for a novel — until a non-empty CFI is
- * resolved.
+ * resolved, nor while a bookmark at the position is still being saved.
  *
  * The position is read when the thunk runs, so a toggle right after a page turn acts on the
  * new page.
@@ -212,6 +232,12 @@ export const toggleCurrentBookmark =
     const current = selectCurrentBookmark(state);
     if (current) {
       dispatch(removeBookmark(current.id));
+      return;
+    }
+    const isBeingAdded = state.bookmark.pendingAdds.some(
+      (add) => add.bookId === book.id && isAtCurrentPosition(state.reader, add),
+    );
+    if (isBeingAdded) {
       return;
     }
     // Name the bookmark after the novel's section label when there is one, so the
