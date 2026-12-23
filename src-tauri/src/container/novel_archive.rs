@@ -24,7 +24,8 @@ use crate::{
 /// local headers are many small reads, each a round trip on a network drive.
 const READ_BUFFER_BYTES: usize = 64 * 1024;
 
-/// One open novel's archive, opened on first use and read under one lock.
+/// One open novel's archive, opened on first use, opened again after a failed read, and
+/// read under one lock.
 ///
 /// Opening waits for the first command, so building the novel's container (to open it,
 /// to register it, to make its cover) never opens a second archive. Reads are serialised:
@@ -110,7 +111,16 @@ impl NovelArchive {
                 self.path
             )));
         };
-        read_entry_checked(&mut opened.archive, index, name)
+        let bytes = read_entry_checked(&mut opened.archive, index, name);
+        if matches!(
+            bytes,
+            Err(Error::Io(_) | Error::PathNotFound(_) | Error::Zip(_))
+        ) {
+            // A handle on a network share that was lost stays broken once the share is
+            // back, so the next call opens the file again.
+            *state = State::Unopened;
+        }
+        bytes
     }
 
     /// Closes the archive: every later call, including one already waiting for the
@@ -270,6 +280,24 @@ mod tests {
         opened.close();
         assert!(matches!(opened.read("a.txt"), Err(Error::BookChanged(_))));
         assert!(matches!(opened.entry_sizes(), Err(Error::BookChanged(_))));
+    }
+
+    #[test]
+    fn a_failed_read_does_not_break_the_reads_after_it() {
+        let (dir, path) = write_zip(&[("a.txt", b"a")], &[]);
+        let restored = dir.path().join("restored.epub");
+        std::fs::copy(&path, &restored).unwrap();
+        let novel = archive(&path);
+        novel.entry_sizes().unwrap();
+
+        // The open handle now reads an empty file, and keeps doing so once a good file is
+        // back at the path, as a handle does after its network share was lost.
+        std::fs::write(&path, b"").unwrap();
+        assert!(novel.read("a.txt").is_err());
+        assert!(novel.entry_sizes().is_err());
+        std::fs::rename(&restored, &path).unwrap();
+
+        assert_eq!(novel.read("a.txt").unwrap(), b"a");
     }
 
     #[test]

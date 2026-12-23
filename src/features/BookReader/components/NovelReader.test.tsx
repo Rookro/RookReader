@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Mock } from "vitest";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { api } from "../../../bindings/api";
+import { createMockBookWithState } from "../../../test/factories";
 import { mockLog } from "../../../test/mocks/tauri";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { CommandError, ErrorCode } from "../../../types/Error";
@@ -265,6 +267,23 @@ describe("BookReader/NovelReader", () => {
     expect(
       await screen.findByText("Failed to load the book's text. The file or folder was not found."),
     ).toBeInTheDocument();
+  });
+
+  it("lets the same book be opened again after its text could not be loaded", async () => {
+    novel.open.mockRejectedValue(new CommandError(ErrorCode.io, "Network share lost"));
+    const { store } = renderWithProviders(<NovelReader filePath={mockFilePath} />, {
+      preloadedState: {
+        ...defaultPreloadedState,
+        reader: { ...defaultPreloadedState.reader, book: createMockBookWithState({ id: 1 }) },
+      },
+    });
+    await screen.findByText(/Failed to load the book's text/);
+
+    await act(async () => {
+      await store.dispatch(ReadReducer.openBook({ path: mockFilePath, origin: null }));
+    });
+
+    expect(api.openBook).toHaveBeenCalledExactlyOnceWith(mockFilePath);
   });
 
   it("should handle relocate events", async () => {
