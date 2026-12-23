@@ -559,7 +559,11 @@ impl PageService {
         }
     }
 
-    /// The novel's archive, for a service started with [`PageService::for_novel`].
+    /// The novel's archive.
+    ///
+    /// # Returns
+    ///
+    /// The archive, or `None` unless [`PageService::for_novel`] started the service.
     pub fn novel_archive(&self) -> Option<&NovelArchive> {
         self.novel.as_ref()
     }
@@ -1547,10 +1551,6 @@ mod tests {
         )
     }
 
-    /// A container whose readers record the order in which pages are read.
-    ///
-    /// `readers` caps how many may be opened, which is how a test pins the whole book to
-    /// one worker and makes the queue order observable.
     /// A novel's service over a one-file archive at `dir/book.epub` holding `a.txt`.
     fn novel_service(dir: &std::path::Path, container: MockContainer) -> PageService {
         let path = dir.join("book.epub");
@@ -1615,6 +1615,10 @@ mod tests {
         ));
     }
 
+    /// A container whose readers record the order in which pages are read.
+    ///
+    /// `readers` caps how many may be opened, which is how a test pins the whole book to
+    /// one worker and makes the queue order observable.
     fn recording_container(
         names: Vec<String>,
         readers: usize,

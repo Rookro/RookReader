@@ -164,7 +164,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const [reopenToken, setReopenToken] = useState(0);
   const viewRef = useRef<View | null>(null);
   const bookRef = useRef<Book | null>(null);
-  const loaderRef = useRef<NovelEntryLoader | null>(null);
   const jumperRef = useRef<SectionJumper | null>(null);
   /**
    * Whether the open book's page direction is final. A novel pages one way as a whole, so
@@ -317,7 +316,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       viewRef.current = null;
       jumperRef.current?.cancel();
       jumperRef.current = null;
-      loaderRef.current?.dispose();
       bookRef.current?.destroy?.();
       bookRef.current = null;
       isDirectionSettledRef.current = false;
@@ -340,7 +338,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         contextRef.current.dispatch(errorReported({ context: "load-novel", code: readError.code }));
         setReopenToken((token) => token + 1);
       });
-      loaderRef.current = loader;
       // The backend reports a missing file as pathNotFound and any other failure as io.
       const book = await loader.open();
       // Unmounted while parsing: this book's direction belongs to no reader any more.
@@ -511,12 +508,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       viewRef.current = null;
       jumperRef.current?.cancel();
       jumperRef.current = null;
-      if (loader) {
-        loader.dispose();
-        if (loaderRef.current === loader) {
-          loaderRef.current = null;
-        }
-      }
+      loader?.dispose();
       bookRef.current?.destroy?.();
       bookRef.current = null;
     };

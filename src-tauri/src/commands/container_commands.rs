@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 use serde::Deserialize;
 use tokio::sync::RwLock;
@@ -7,6 +7,7 @@ use tauri::ipc::Response;
 
 use crate::{
     blocking::run_blocking,
+    container::novel_archive::NovelArchive,
     error::{Error, Result},
     image::types::{Image, ImageDimensions},
     page::{
@@ -319,16 +320,20 @@ pub async fn get_image_preview(
     Ok(image_response(&image))
 }
 
-/// The open novel's service, or `BookChanged` when `path` is not the open book or the
-/// open book is not a novel.
-async fn open_novel(
+/// Runs `read` on the open novel's archive on a blocking thread, or answers `BookChanged`
+/// when `path` is not the open book or the open book is not a novel.
+async fn with_open_novel<T: Send + 'static>(
     path: &str,
     state: &tauri::State<'_, RwLock<ContainerState>>,
-) -> Result<Arc<PageService>> {
+    read: impl FnOnce(&NovelArchive) -> Result<T> + Send + 'static,
+) -> Result<T> {
     let service = state.read().await.service_for(path);
-    service
-        .filter(|service| service.novel_archive().is_some())
-        .ok_or_else(|| stale(path, "the novel's files"))
+    let path = path.to_string();
+    run_blocking(move || {
+        let novel = service.as_deref().and_then(PageService::novel_archive);
+        read(novel.ok_or_else(|| stale(&path, "the novel's files"))?)
+    })
+    .await
 }
 
 /// Lists the files in the open novel's EPUB, each with its uncompressed size.
@@ -356,12 +361,7 @@ pub async fn get_novel_entry_sizes(
     path: &str,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<HashMap<String, u64>> {
-    let service = open_novel(path, &state).await?;
-    run_blocking(move || match service.novel_archive() {
-        Some(novel) => novel.entry_sizes(),
-        None => Err(stale(service.book_id(), "the novel's files")),
-    })
-    .await
+    with_open_novel(path, &state, NovelArchive::entry_sizes).await
 }
 
 /// Reads one file of the open novel's EPUB, found by its exact name.
@@ -389,13 +389,8 @@ pub async fn read_novel_entry(
     name: &str,
     state: tauri::State<'_, RwLock<ContainerState>>,
 ) -> Result<Response> {
-    let service = open_novel(path, &state).await?;
     let name = name.to_string();
-    let bytes = run_blocking(move || match service.novel_archive() {
-        Some(novel) => novel.read(&name),
-        None => Err(stale(service.book_id(), "the novel's files")),
-    })
-    .await?;
+    let bytes = with_open_novel(path, &state, move |novel| novel.read(&name)).await?;
     Ok(Response::new(bytes))
 }
 
