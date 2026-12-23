@@ -73,6 +73,7 @@ vi.mock("foliate-js/paginator.js", () => {
   return { Paginator };
 });
 vi.mock("../slice", () => ({
+  novelLoadFailed: vi.fn((path: string) => ({ type: "novelLoadFailed", payload: path })),
   setEntries: vi.fn((entries: string[]) => ({ type: "setEntries", payload: entries })),
   setNovelDirection: vi.fn((direction: string) => ({
     type: "setNovelDirection",

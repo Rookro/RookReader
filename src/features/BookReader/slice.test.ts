@@ -20,6 +20,7 @@ import readerReducer, {
   historyMovedBack,
   historyMovedForward,
   loadBook,
+  novelLoadFailed,
   openBook,
   restoreLastBook,
   setEntries,
@@ -305,6 +306,17 @@ describe("ReaderReducer", () => {
 
       const cleared = readerReducer(state, bookPathOpened({ path: "b", origin: null }));
       expect(cleared.pendingInitialPosition).toBeNull();
+    });
+
+    // Verify that a failure arriving after the reader moved on is not put on the next book
+    it("novelLoadFailed marks only the book it names", () => {
+      const state = {
+        history: ["/a.epub", "/b.zip"],
+        historyIndex: 1,
+        loadFailed: false,
+      } as RootState["reader"];
+      expect(readerReducer(state, novelLoadFailed("/a.epub")).loadFailed).toBe(false);
+      expect(readerReducer(state, novelLoadFailed("/b.zip")).loadFailed).toBe(true);
     });
 
     // Verify that moving through history clears pendingInitialPosition and loadFailed,

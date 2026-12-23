@@ -20,7 +20,7 @@ import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { trackRightClicks } from "../input/rightClick";
-import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
+import { novelLoadFailed, setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { NovelEntryLoader } from "../utils/novelLoader";
 import { holdWheelGesture } from "../utils/wheelGesture";
@@ -502,6 +502,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       setLoadError({
         code: ex instanceof CommandError ? ex.code : (loader?.lastError?.code ?? ErrorCode.epub),
       });
+      contextRef.current.dispatch(novelLoadFailed(filePath));
     });
 
     return () => {

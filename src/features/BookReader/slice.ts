@@ -195,8 +195,9 @@ const initialState = {
    */
   loadRequestId: null as string | null,
   /**
-   * True when the current history entry's latest load failed, so re-opening the same path
-   * retries instead of being treated as an already-open no-op.
+   * True when the current history entry's latest load failed, or its novel's text could not
+   * be loaded, so re-opening the same path retries instead of being treated as an
+   * already-open no-op.
    */
   loadFailed: false,
   /** Where the current book was opened from (used to resolve the adjacent book). */
@@ -374,6 +375,18 @@ export const readerSlice = createSlice({
     setNovelDirection: (state, action: PayloadAction<Direction>) => {
       state.novelDirection = action.payload;
     },
+    /**
+     * Records that the open novel's text could not be loaded, so opening it again retries.
+     * A failure that arrives after the reader moved to another book is ignored.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the novel's path.
+     */
+    novelLoadFailed: (state, action: PayloadAction<string>) => {
+      if (state.history[state.historyIndex] === action.payload) {
+        state.loadFailed = true;
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -480,6 +493,7 @@ export const {
   setEntries,
   setNovelLocation,
   setNovelDirection,
+  novelLoadFailed,
 } = readerSlice.actions;
 export default readerSlice.reducer;
 
