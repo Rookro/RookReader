@@ -649,6 +649,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -661,7 +662,7 @@ describe("CollectionReducer", () => {
         expect(reader.entries).toEqual(["p1", "p2"]);
         expect(reader.index).toBe(1);
         expect(reader.history).toEqual(["/books/open.zip"]);
-        expect(bookmark).toEqual({ bookId: null, bookmarks: [], status: "idle" });
+        expect(bookmark).toEqual({ bookId: null, bookmarks: [], status: "idle", pendingAdds: [] });
       });
 
       it("deleteBooksFromCollection with collectionId: null leaves an unrelated open book intact", async () => {
@@ -672,6 +673,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -690,6 +692,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -707,6 +710,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -727,6 +731,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 

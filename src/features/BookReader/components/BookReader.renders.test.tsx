@@ -89,7 +89,12 @@ const comicOpen = (tabIndex: number) => {
   state.reader.book = createMockBookWithState({ id: 42, landscapeBits: "0".repeat(PAGES) });
   state.settings.reader.comic.enableSpread = false;
   state.settings.layout.sidePane.tabIndex = tabIndex;
-  state.bookmark = { bookId: 42, bookmarks: [bookmarkOnPage5()], status: "succeeded" };
+  state.bookmark = {
+    bookId: 42,
+    bookmarks: [bookmarkOnPage5()],
+    status: "succeeded",
+    pendingAdds: [],
+  };
   return state;
 };
 
