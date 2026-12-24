@@ -85,13 +85,15 @@ export default function BookReader({ sx }: BookReaderProps) {
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.
   const tabs: SideTab[] = useMemo(() => {
-    const tabs = [
+    const tabs: SideTab[] = [
       {
+        id: 0,
         label: t("book-reader.file-navigator.title"),
         icon: <Folder />,
         panel: <FileNavigator />,
       },
       {
+        id: 1,
         label: t("book-reader.pages-viewer.title"),
         icon: <PhotoLibrary />,
         panel: <ImageEntriesViewer />,
@@ -100,26 +102,29 @@ export default function BookReader({ sx }: BookReaderProps) {
 
     if (recordReadingHistory) {
       tabs.push({
+        id: 2,
         label: t("book-reader.history-viewer.title"),
         icon: <History />,
         panel: <HistoryViewer />,
       });
     }
-    // Appended last so the persisted tabIndex of the existing tabs keeps pointing
-    // at the same panel.
     tabs.push({
+      id: 3,
       label: t("book-reader.bookmark-viewer.title"),
       icon: <Bookmarks />,
       panel: <BookmarkViewer />,
     });
     return tabs;
   }, [recordReadingHistory, t]);
+  const tabIds = useMemo(() => tabs.map((tab) => tab.id), [tabs]);
+  // The first tab stands in for a saved one that is not shown (History while it is off).
+  const shownTab = Math.max(0, tabIds.indexOf(tabIndex));
 
   // Blank while the last book is looked up, so the guidance does not flash before it opens.
   const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
 
   return (
-    <SidePaneFocusProvider tabCount={tabs.length}>
+    <SidePaneFocusProvider tabIds={tabIds}>
       <ReaderInputProvider>
         <Stack
           direction="column"
@@ -128,7 +133,7 @@ export default function BookReader({ sx }: BookReaderProps) {
         >
           <ReaderToolbar />
           <Stack direction="row" sx={{ width: "100%", height: "100%" }}>
-            <SideTabs tabs={tabs} index={tabIndex} isHidden={isHidden} />
+            <SideTabs tabs={tabs} index={shownTab} isHidden={isHidden} />
             <Box sx={{ flex: 1 }}>
               <Allotment
                 defaultSizes={paneSizes}
@@ -136,7 +141,7 @@ export default function BookReader({ sx }: BookReaderProps) {
                 onChange={handlePaneSizeChanged}
               >
                 <Allotment.Pane preferredSize={320} minSize={210} visible={!isHidden}>
-                  <SidePanels tabs={tabs} index={tabIndex} isHidden={isHidden} />
+                  <SidePanels tabs={tabs} index={shownTab} isHidden={isHidden} />
                 </Allotment.Pane>
                 <Allotment.Pane>
                   <Box

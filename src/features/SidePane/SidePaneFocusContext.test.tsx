@@ -47,15 +47,19 @@ function Probe({ apiRef, focus, ready, commands }: ProbeProps) {
   );
 }
 
+const TAB_IDS = [0, 1, 2, 3];
+
 const setup = ({
   ready = true,
   isHidden = false,
   tabIndex = 0,
+  tabIds = TAB_IDS,
   commands,
 }: {
   ready?: boolean;
   isHidden?: boolean;
   tabIndex?: number;
+  tabIds?: readonly number[];
   commands?: ProbeProps["commands"];
 } = {}) => {
   const preloadedState = createBasePreloadedState();
@@ -68,7 +72,7 @@ const setup = ({
     key = "a",
     panelCommands = commands,
   ) => (
-    <SidePaneFocusProvider tabCount={4}>
+    <SidePaneFocusProvider tabIds={tabIds}>
       <Probe
         key={key}
         apiRef={apiRef}
@@ -174,6 +178,25 @@ describe("SidePaneFocusProvider", () => {
     act(() => api().switchPanel(-1));
 
     expect(store.getState().settings.layout.sidePane.tabIndex).toBe(3);
+  });
+
+  it.each([
+    { from: 1, delta: 1, to: 3, what: "forwards over a tab that is not shown" },
+    { from: 3, delta: -1, to: 1, what: "backwards over a tab that is not shown" },
+    { from: 0, delta: -1, to: 3, what: "backwards from the first tab" },
+    { from: 2, delta: 1, to: 1, what: "forwards from a tab that is not shown, as from the first" },
+    {
+      from: 2,
+      delta: -1,
+      to: 3,
+      what: "backwards from a tab that is not shown, as from the first",
+    },
+  ] as const)("switches $what", ({ from, delta, to }) => {
+    const { api, store } = setup({ tabIndex: from, tabIds: [0, 1, 3] });
+
+    act(() => api().switchPanel(delta));
+
+    expect(store.getState().settings.layout.sidePane.tabIndex).toBe(to);
   });
 
   it("recovers on the active row", () => {

@@ -5,7 +5,7 @@ import { SIDE_PANE_ATTRIBUTE } from "../sidePaneDom";
 import type { SideTab } from "../types";
 
 /**
- * Side panels component.
+ * Side panels component. `index` is the selected tab's position in `tabs`.
  */
 export default function SidePanels(props: { tabs: SideTab[]; index: number; isHidden: boolean }) {
   return (
@@ -24,7 +24,7 @@ export default function SidePanels(props: { tabs: SideTab[]; index: number; isHi
           <TabPanel
             value={props.index}
             index={index}
-            key={tab.label}
+            key={tab.id}
             sx={{ width: "100%", height: "100%" }}
           >
             {tab.panel}

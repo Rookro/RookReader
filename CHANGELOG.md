@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * A new notification no longer waits behind an earlier one: when, for example, the next book opens while the previous book's notification is still showing, the newer notification replaces it at once. Error notifications still stay until they close. (#498)
 * An EPUB novel that could not be read because its network drive was disconnected can be opened again once the drive is back, by choosing the same novel. Before, nothing happened until another book had been opened. (#505)
 * Pressing the bookmark key or button twice in quick succession no longer adds a duplicate bookmark. (#504)
+* Fixed the side pane changing to another tab, for example from **Bookmarks** to **History**, when **Reading history** is turned on or off in **Settings → Reader**. (#507)
 
 ## [2.8.2] - 2026-12-16
 
