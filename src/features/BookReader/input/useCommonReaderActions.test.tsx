@@ -30,6 +30,8 @@ const renderActions = (preloadedState: RootState) => {
   return { store, dispatch, actions: result.current };
 };
 
+const PANE_TAB_IDS = [0, 1, 2];
+
 /** Renders the actions under a side pane of three panels, starting at `sidePane`. */
 const renderPaneActions = (sidePane: RootState["settings"]["layout"]["sidePane"]) => {
   const preloadedState = createBasePreloadedState();
@@ -39,7 +41,7 @@ const renderPaneActions = (sidePane: RootState["settings"]["layout"]["sidePane"]
   const { result } = renderHook(() => useCommonReaderActions(), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <Wrapper>
-        <SidePaneFocusProvider tabCount={3}>{children}</SidePaneFocusProvider>
+        <SidePaneFocusProvider tabIds={PANE_TAB_IDS}>{children}</SidePaneFocusProvider>
       </Wrapper>
     ),
   });

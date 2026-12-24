@@ -67,8 +67,8 @@ const SidePaneFocusContext = createContext<SidePaneFocusApi | null>(null);
 
 /** Props for {@link SidePaneFocusProvider}. */
 export interface SidePaneFocusProviderProps {
-  /** The number of panels, in the order of the side pane's tabs. */
-  tabCount: number;
+  /** The ids of the tabs shown, in their order; a new array rebuilds the API. */
+  tabIds: readonly number[];
   /** The reader view, including the side pane's panels. */
   children: React.ReactNode;
 }
@@ -78,7 +78,7 @@ export interface SidePaneFocusProviderProps {
  * request. Its window listeners are attached only while the reader view is active.
  */
 export function SidePaneFocusProvider({
-  tabCount,
+  tabIds,
   children,
 }: SidePaneFocusProviderProps): React.JSX.Element {
   const isReaderShown = useViewShown();
@@ -144,10 +144,15 @@ export function SidePaneFocusProvider({
     (delta: 1 | -1) => {
       // The old panel is still mounted until the switch commits.
       panelRef.current = null;
-      applySidePane({ isHidden: false, tabIndex: (tabIndex + delta + tabCount) % tabCount });
+      // A saved tab that is not shown falls back to the first, as the panels do.
+      const position = Math.max(0, tabIds.indexOf(tabIndex));
+      applySidePane({
+        isHidden: false,
+        tabIndex: tabIds[(position + delta + tabIds.length) % tabIds.length],
+      });
       requestPanelFocus("current");
     },
-    [tabIndex, tabCount, applySidePane, requestPanelFocus],
+    [tabIndex, tabIds, applySidePane, requestPanelFocus],
   );
 
   const recoverFocus = useCallback(() => requestPanelFocus("active"), [requestPanelFocus]);

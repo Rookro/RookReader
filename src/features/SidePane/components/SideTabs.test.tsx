@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockTauri } from "../../../test/mocks/tauri";
@@ -16,8 +16,8 @@ describe("SideTabs", () => {
   });
 
   const mockTabs = [
-    { label: "Tab 1", icon: <span data-testid="icon-1" />, panel: <div /> },
-    { label: "Tab 2", icon: <span data-testid="icon-2" />, panel: <div /> },
+    { id: 0, label: "Tab 1", icon: <span data-testid="icon-1" />, panel: <div /> },
+    { id: 5, label: "Tab 2", icon: <span data-testid="icon-2" />, panel: <div /> },
   ];
 
   it("should render tabs correctly", () => {
@@ -26,13 +26,13 @@ describe("SideTabs", () => {
     expect(screen.getByLabelText("Tab 2")).toBeInTheDocument();
   });
 
-  it("should update layout settings when a different tab is clicked", async () => {
+  it("saves the id of a different tab when it is clicked", async () => {
     const { store } = renderWithProviders(<SideTabs tabs={mockTabs} index={0} isHidden={true} />);
 
     const tab2 = screen.getByLabelText("Tab 2");
     await user.click(tab2);
 
-    expect(store.getState().settings.layout.sidePane.tabIndex).toBe(1);
+    expect(store.getState().settings.layout.sidePane.tabIndex).toBe(5);
     expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
   });
 
@@ -46,6 +46,19 @@ describe("SideTabs", () => {
     const { store } = renderWithProviders(<SideTabs tabs={mockTabs} index={0} isHidden={true} />);
     await user.click(screen.getByLabelText("Tab 1"));
     expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
+  });
+
+  it.each([
+    { from: "shown", isHidden: false },
+    { from: "hidden", isHidden: true },
+  ])("keeps the tab's id when the active tab toggles a $from pane", async ({ isHidden }) => {
+    const { store } = renderWithProviders(
+      <SideTabs tabs={mockTabs} index={1} isHidden={isHidden} />,
+    );
+
+    await user.click(screen.getByLabelText("Tab 2"));
+
+    expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: !isHidden, tabIndex: 5 });
   });
 
   it("returns the arrow keys to the reader after a tab is clicked", async () => {
@@ -79,22 +92,6 @@ describe("SideTabs", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("should reset tabIndex if current index is out of bounds", async () => {
-    const { store } = renderWithProviders(<SideTabs tabs={mockTabs} index={5} isHidden={false} />);
-    await waitFor(() => {
-      expect(store.getState().settings.layout.sidePane.tabIndex).toBe(0);
-    });
-
-    // The reset runs in an effect, so it dispatches exactly once instead of
-    // re-firing on every render until the async settings round-trip resolves.
-    const resetCalls = mockTauri.invoke.mock.calls.filter(
-      ([command, args]) =>
-        command === "set_settings" &&
-        (args as { patch?: { layout?: { sidePane?: { tabIndex?: number } } } })?.patch?.layout
-          ?.sidePane?.tabIndex === 0,
-    );
-    expect(resetCalls).toHaveLength(1);
-  });
   it("should move the pane on the click, before the settings round-trip resolves", async () => {
     // A backend that never answers: only the optimistic update can change the store.
     mockTauri.invoke.mockImplementation((command: string) =>
@@ -104,10 +101,10 @@ describe("SideTabs", () => {
 
     await user.click(screen.getByLabelText("Tab 2"));
 
-    expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: false, tabIndex: 1 });
+    expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: false, tabIndex: 5 });
     // The change is still persisted.
     expect(mockTauri.invoke).toHaveBeenCalledWith("set_settings", {
-      patch: { layout: { sidePane: { isHidden: false, tabIndex: 1 } } },
+      patch: { layout: { sidePane: { isHidden: false, tabIndex: 5 } } },
     });
   });
 
