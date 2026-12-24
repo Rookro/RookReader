@@ -100,6 +100,10 @@
   "overrides": {
     "pacote": {
       "tar": "^8.0.2"
-    }
+    },
+    "css-what": "^8.1.0",
+    "parse5": "^8.1.1",
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.12"
   }
 }
