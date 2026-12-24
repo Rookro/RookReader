@@ -1,6 +1,6 @@
 import path from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { pressKey, rightClick } from "../input";
+import { openPath, pressKey, rightClick } from "../input";
 
 describe("RookReader E2E Tests - Page Navigation", () => {
   it("should load a directory and navigate pages", async () => {
@@ -18,19 +18,7 @@ describe("RookReader E2E Tests - Page Navigation", () => {
     await bookReader.waitForDisplayed();
     await expect(bookReader).toBeDisplayed();
 
-    const pathInput = $('input[aria-label="container-path-input"]');
-    await pathInput.waitForDisplayed();
-
-    const dummyPath = path.join(process.cwd(), "e2e", "fixtures", "dummy_book");
-
-    // Submit the container-path form directly: the embedded WebDriver provider cannot
-    // reliably submit via the Enter key, so drive the same submit the input's onBlur uses.
-    await pathInput.setValue(dummyPath);
-    await browser.execute(() => {
-      document
-        .querySelector<HTMLInputElement>('input[aria-label="container-path-input"]')
-        ?.form?.requestSubmit();
-    });
+    await openPath(path.join(process.cwd(), "e2e", "fixtures", "dummy_book"));
 
     const pageIndicator = $('[aria-label="page-indicator"]');
     await pageIndicator.waitForDisplayed();

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { $, browser } from "@wdio/globals";
+import { openPath } from "../../e2e/input";
 import { type BookshelfLayoutSnapshot, isBookshelfGridLaidOut } from "./layout";
 import { LIBRARY_SPECS, resolveCaptureLang } from "./manifest";
 
@@ -79,23 +80,6 @@ const meta: ScreenshotMeta =
         outReader: path.join(repoRoot, "docs", "images", "ja_JP", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "ja_JP", "bookshelf_screenshot.png"),
       };
-
-/**
- * Opens a book path in the reader via the top toolbar's container path form.
- *
- * @param filePath - Absolute path to the book archive.
- */
-async function openPathInReader(filePath: string): Promise<void> {
-  const input = await $('input[aria-label="container-path-input"]');
-  await input.waitForDisplayed({ timeout: 15000 });
-  await input.setValue(filePath);
-  await browser.execute(() => {
-    const el = document.querySelector('input[aria-label="container-path-input"]');
-    if (el instanceof HTMLInputElement) {
-      el.form?.requestSubmit();
-    }
-  });
-}
 
 describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
   it("seeds sample library and captures reader & bookshelf views", async () => {
@@ -208,7 +192,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     );
 
     // 1. Capture Reader screenshot (two-page RTL spread + File Navigator).
-    await openPathInReader(bookPaths[0]);
+    await openPath(bookPaths[0]);
     const pageIndicator = await $('[aria-label="page-indicator"]');
     await pageIndicator.waitForDisplayed({ timeout: 15000 });
     await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/10"), {
@@ -273,7 +257,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     // 2. Open a standalone book and wait for its saved page (6/10, pageIndex: 5) to load so
     // Bookshelf stays at top-level All Books with both the stacked Series and Reading chip.
-    await openPathInReader(bookPaths[3]);
+    await openPath(bookPaths[3]);
     await browser.waitUntil(
       async () => {
         const indicator = await pageIndicator.getText();

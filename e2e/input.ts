@@ -58,3 +58,24 @@ export async function pressKey(key: NavigationKey): Promise<void> {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
   }, key);
 }
+
+/**
+ * Opens a book through the path field of the reader's toolbar.
+ *
+ * Sets the path and submits the form in one step instead of typing with `setValue`: that clears
+ * the field first, which also takes the focus away, and the app then puts the open book's path
+ * back, so the new path would be typed after the old one.
+ */
+export async function openPath(bookPath: string): Promise<void> {
+  await $('input[aria-label="container-path-input"]').waitForDisplayed();
+  await browser.execute((value: string) => {
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-label="container-path-input"]',
+    );
+    if (!input?.form) {
+      throw new Error("The path field or its form was not found");
+    }
+    input.value = value;
+    input.form.requestSubmit();
+  }, bookPath);
+}
