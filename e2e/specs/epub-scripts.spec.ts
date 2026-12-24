@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { $, browser, expect } from "@wdio/globals";
 import { packEpub } from "../fixtures/packEpub";
+import { openPath } from "../input";
 
 describe("RookReader E2E Tests - EPUB scripts", () => {
   const epubPath = path.join(
@@ -46,16 +47,7 @@ describe("RookReader E2E Tests - EPUB scripts", () => {
       });
     });
 
-    const pathInput = $('input[aria-label="container-path-input"]');
-    await pathInput.waitForDisplayed();
-    // Submit the form directly, as page-navigation.spec.ts does: the embedded WebDriver
-    // provider cannot reliably submit through the Enter key.
-    await pathInput.setValue(epubPath);
-    await browser.execute(() => {
-      document
-        .querySelector<HTMLInputElement>('input[aria-label="container-path-input"]')
-        ?.form?.requestSubmit();
-    });
+    await openPath(epubPath);
 
     await browser.waitUntil(
       () =>
