@@ -3,9 +3,10 @@
 //! WebView2 handles browser accelerator keys itself: `F5` / `Ctrl+R` reload the page,
 //! `Shift+Esc` opens the browser task manager, `Ctrl+P` prints, `Ctrl+F` opens the find bar.
 //! Some of them never reach the page, so the app cannot block them, and they are not app
-//! features. wry can turn them off (`with_browser_accelerator_keys`), but Tauri does not expose
-//! it, so this sets the same WebView2 setting on each webview. Keys still reach the page's
-//! `keydown`, and editing keys keep working.
+//! features. Tauri can turn them off for a window from its config or built in Rust
+//! (`browser_accelerator_keys`), but `@tauri-apps/api` has no such option for the settings
+//! window, which is opened from JavaScript. So this sets the same WebView2 setting on each
+//! webview. Keys still reach the page's `keydown`, and editing keys keep working.
 
 use tauri::{
     plugin::{Builder, TauriPlugin},
