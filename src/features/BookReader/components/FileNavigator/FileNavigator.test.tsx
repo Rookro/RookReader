@@ -161,6 +161,34 @@ describe("FileNavigator", () => {
     expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
+  it("does not select a file of the open book's name in another folder", () => {
+    renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/other/f41.zip"),
+    });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "0");
+    expect(mockScrollToRow).not.toHaveBeenCalled();
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).not.toHaveClass("Mui-selected");
+    }
+  });
+
+  it("selects the open book again when its folder is shown again", () => {
+    const { store } = renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/other/f41.zip"),
+    });
+
+    expect(screen.getByRole("option", { name: "f41.zip" })).not.toHaveClass("Mui-selected");
+
+    act(() => {
+      store.dispatch(FileNavigatorSlice.directoryPathOpened("/other"));
+    });
+    finishLoad(store, "/other", fiftyFiles());
+
+    expect(screen.getByRole("option", { name: "f41.zip" })).toHaveClass("Mui-selected");
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
   it("measures the list's box by its height only, even while loading", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.isLoading = true;
@@ -498,6 +526,9 @@ describe("FileNavigator", () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
 
     const preloadedState = createBasePreloadedState();
+    preloadedState.fileNavigator.history = ["/"];
+    preloadedState.fileNavigator.historyIndex = 0;
+    preloadedState.fileNavigator.loadedPath = "/";
     preloadedState.fileNavigator.entries = entries;
     preloadedState.reader.history = ["/book.zip"];
     preloadedState.reader.historyIndex = 0;
@@ -515,6 +546,9 @@ describe("FileNavigator", () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
 
     const preloadedState = createBasePreloadedState();
+    preloadedState.fileNavigator.history = ["/"];
+    preloadedState.fileNavigator.historyIndex = 0;
+    preloadedState.fileNavigator.loadedPath = "/";
     preloadedState.fileNavigator.entries = entries;
     preloadedState.reader.history = ["/book.zip"];
     preloadedState.reader.historyIndex = 0;
