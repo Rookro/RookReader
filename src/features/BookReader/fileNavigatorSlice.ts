@@ -139,20 +139,24 @@ export const fileNavigatorSlice = createSlice({
       state.searchText = action.payload;
     },
     /**
-     * Navigates backwards in the File Navigator history.
+     * Navigates backwards in the File Navigator history and, on a move, clears the search.
      *
      * @param state - The current Redux state slice.
      */
     goBackNavigatorHistory: (state) => {
-      goBackHistory(state);
+      if (goBackHistory(state)) {
+        state.searchText = "";
+      }
     },
     /**
-     * Navigates forwards in the File Navigator history.
+     * Navigates forwards in the File Navigator history and, on a move, clears the search.
      *
      * @param state - The current Redux state slice.
      */
     goForwardNavigatorHistory: (state) => {
-      goForwardHistory(state);
+      if (goForwardHistory(state)) {
+        state.searchText = "";
+      }
     },
     /**
      * Sets the loading state for directory entries.

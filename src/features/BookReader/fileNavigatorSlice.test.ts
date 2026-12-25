@@ -72,6 +72,31 @@ describe("FileNavigatorReducer", () => {
       expect(state.historyIndex).toBe(2);
     });
 
+    it.each([
+      ["back", goBackNavigatorHistory, 1],
+      ["forward", goForwardNavigatorHistory, 0],
+    ])("clears the search on a move %s", (_name, move, historyIndex) => {
+      const initialState = {
+        history: ["/d1", "/d2"],
+        historyIndex,
+        searchText: "query",
+      } as RootState["fileNavigator"];
+      expect(fileNavigatorReducer(initialState, move()).searchText).toBe("");
+    });
+
+    it.each([
+      ["back at the start", goBackNavigatorHistory(), 0],
+      ["forward at the end", goForwardNavigatorHistory(), 1],
+      ["on a refresh", directoryPathOpened("/d2"), 1],
+    ])("keeps the search %s", (_name, action, historyIndex) => {
+      const initialState = {
+        history: ["/d1", "/d2"],
+        historyIndex,
+        searchText: "query",
+      } as RootState["fileNavigator"];
+      expect(fileNavigatorReducer(initialState, action).searchText).toBe("query");
+    });
+
     // Verify that File Navigator state (search text, loading flag) is updated correctly
     it("should handle File Navigator state (searchText, loading)", () => {
       const initialState = {
