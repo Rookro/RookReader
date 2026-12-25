@@ -125,6 +125,28 @@ export const commands = {
 	 */
 	getImageDimensions: (path: string) => typedError<ImageDimensions[], CommandError_Serialize>(__TAURI_INVOKE("get_image_dimensions", { path })),
 	/**
+	 *  Lists the files in the open novel's EPUB, each with its uncompressed size.
+	 * 
+	 *  The reader builds the book from these names and asks for each file as it needs it,
+	 *  so a novel never has to cross to the webview whole.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `path` - The path of the open novel.
+	 *  * `state` - The managed container state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  Every file's exact name inside the archive, with its uncompressed size in bytes.
+	 * 
+	 *  # Errors
+	 * 
+	 *  * [`Error::BookChanged`] if `path` is not the open book, or the open book is not a novel.
+	 *  * [`Error::PathNotFound`] if the file no longer exists.
+	 *  * Any other error opening the file or reading its central directory.
+	 */
+	getNovelEntrySizes: (path: string) => typedError<{ [key in string]: number }, CommandError_Serialize>(__TAURI_INVOKE("get_novel_entry_sizes", { path })),
+	/**
 	 *  Retrieves a list of all font families installed on the system.
 	 * 
 	 *  The system is scanned on a blocking thread the first time, and the list is reused for
@@ -747,7 +769,7 @@ export const events = {
 /* Constants */
 export const DEFAULT_SETTINGS = {"bookshelf":{"enableAutoScroll":true,"gridSize":1,"sortOrder":"name_asc"},"fileNavigator":{"homeDirectory":"","sortOrder":"name_asc","watchDirectoryChanges":false},"general":{"appFontFamily":"Inter, Avenir, Helvetica, Arial, sans-serif","experimentalFeatures":{},"log":{"level":"info"},"theme":"system"},"history":{"recordReadingHistory":true},"layout":{"sidePane":{"isHidden":false,"tabIndex":0}},"reader":{"autoDescendSingleFolder":true,"autoOpenAdjacentBook":"ask","comic":{"cache":{"imageCacheSizeMib":1024,"pageReaderCount":0,"preloadPageCount":10},"enableSpread":true,"loupe":{"radius":200.0,"zoom":2.0},"readingDirection":"rtl","showCoverAsSinglePage":true},"novel":{"fontFamily":"default-font","fontSize":16.0},"rendering":{"enableThumbnailPreview":true,"imageResamplingMethod":"lanczos3","maxImageHeight":0,"pdfRenderResolutionHeight":2000}},"shortcuts":{"bookshelf":{},"global":{},"reader":{},"settingsWindow":{},"sidePane":{}},"startup":{"checkUpdateOnStartup":true,"initialView":"reader","restoreLastBook":true}} as const;
 
-export const DEFAULT_SHORTCUTS = {"bookshelf":{"focusSearch":["Ctrl+F"],"goToReadingBook":["R"]},"global":{"nextArea":["F6"],"openSettings":["Ctrl+,"],"previousArea":["Shift+F6"],"toggleReaderBookshelf":["L"]},"reader":{"firstPage":["Home"],"historyBack":["MouseBack"],"historyForward":["MouseForward"],"lastPage":["End"],"nextPage":["Space","PageDown","ArrowDown","MouseLeft"],"pageLeft":["ArrowLeft"],"pageRight":["ArrowRight"],"previousPage":["Shift+Space","PageUp","ArrowUp","MouseRight"],"shiftSpread":["Shift+S"],"toggleBookmark":["B"],"toggleDirection":["D"],"toggleLoupe":["MouseMiddle"],"toggleSidePane":["P"],"toggleSpread":["S"]},"settingsWindow":{"close":["Escape"],"closeNow":["Ctrl+W"],"nextTab":["Ctrl+Tab"],"previousTab":["Ctrl+Shift+Tab"]},"sidePane":{"fileNavigatorBack":[],"fileNavigatorFocusPath":[],"fileNavigatorForward":[],"fileNavigatorHome":[],"fileNavigatorParentFolder":[],"fileNavigatorRefresh":[],"nextSidePanel":["Ctrl+Tab"],"previousSidePanel":["Ctrl+Shift+Tab"],"returnToReader":["Escape"]}} as const;
+export const DEFAULT_SHORTCUTS = {"bookshelf":{"focusSearch":["Ctrl+F"],"goToReadingBook":["R"]},"global":{"nextArea":["F6"],"openSettings":["Ctrl+,"],"previousArea":["Shift+F6"],"toggleReaderBookshelf":["L"]},"reader":{"firstPage":["Home"],"historyBack":["MouseBack"],"historyForward":["MouseForward"],"lastPage":["End"],"nextBook":["Ctrl+PageDown"],"nextPage":["Space","PageDown","ArrowDown","MouseLeft"],"pageLeft":["ArrowLeft"],"pageRight":["ArrowRight"],"previousBook":["Ctrl+PageUp"],"previousPage":["Shift+Space","PageUp","ArrowUp","MouseRight"],"shiftSpread":["Shift+S"],"toggleBookmark":["B"],"toggleDirection":["D"],"toggleLoupe":["MouseMiddle"],"toggleSidePane":["P"],"toggleSpread":["S"]},"settingsWindow":{"close":["Escape"],"closeNow":["Ctrl+W"],"nextTab":["Ctrl+Tab"],"previousTab":["Ctrl+Shift+Tab"]},"sidePane":{"fileNavigatorBack":[],"fileNavigatorFocusPath":[],"fileNavigatorForward":[],"fileNavigatorHome":[],"fileNavigatorParentFolder":[],"fileNavigatorRefresh":[],"nextSidePanel":["Ctrl+Tab"],"previousSidePanel":["Ctrl+Shift+Tab"],"returnToReader":["Escape"]}} as const;
 
 export const SETTINGS_BOUNDS = {"bookshelf.gridSize":{"integer":true,"max":2.0,"min":0.0},"layout.sidePane.tabIndex":{"integer":true,"max":100.0,"min":0.0},"reader.comic.cache.imageCacheSizeMib":{"integer":true,"max":65536.0,"min":1.0},"reader.comic.cache.pageReaderCount":{"integer":true,"max":64.0,"min":0.0},"reader.comic.cache.preloadPageCount":{"integer":true,"max":10000.0,"min":0.0},"reader.comic.loupe.radius":{"integer":false,"max":5000.0,"min":50.0},"reader.comic.loupe.zoom":{"integer":false,"max":100.0,"min":1.0},"reader.novel.fontSize":{"integer":false,"max":200.0,"min":1.0},"reader.rendering.maxImageHeight":{"integer":true,"max":65535.0,"min":0.0},"reader.rendering.pdfRenderResolutionHeight":{"integer":true,"max":20000.0,"min":1.0}} as const;
 
@@ -1113,9 +1135,8 @@ export type ComicCacheSettings_Deserialize = {
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
 	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
-	 *  EPUB — stays at one however high this goes. Worth lowering where the
-	 *  pages come over a network, since there the readers compete for one link rather
-	 *  than for cores, and each read gets slower as more of them run.
+	 *  EPUB — stays at one however high this goes. On a hard disk the pages are read from
+	 *  the disk one at a time anyway, while these threads still decode them in parallel.
 	 */
 	pageReaderCount?: number,
 };
@@ -1130,9 +1151,8 @@ export type ComicCacheSettings_Serialize = {
 	 *  How many threads may read pages at once (`0` = pick one from the machine).
 	 * 
 	 *  A ceiling, not a demand: a format that admits only one reader — a solid RAR or an
-	 *  EPUB — stays at one however high this goes. Worth lowering where the
-	 *  pages come over a network, since there the readers compete for one link rather
-	 *  than for cores, and each read gets slower as more of them run.
+	 *  EPUB — stays at one however high this goes. On a hard disk the pages are read from
+	 *  the disk one at a time anyway, while these threads still decode them in parallel.
 	 */
 	pageReaderCount: number,
 };
@@ -1521,6 +1541,10 @@ export type ReaderCommand =
 "firstPage" | 
 /**  Goes to the last page. */
 "lastPage" | 
+/**  Opens the next book. */
+"nextBook" | 
+/**  Opens the previous book. */
+"previousBook" | 
 /**  Turns the two-page spread on or off. */
 "toggleSpread" | 
 /**  Shifts the spread by one page. */

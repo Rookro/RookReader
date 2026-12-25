@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
-import { booksDeleted } from "../../store/actions";
+import type { BookWithState } from "../../domain/entities";
+import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import {
   type AppStore,
@@ -19,6 +20,7 @@ import readerReducer, {
   historyMovedBack,
   historyMovedForward,
   loadBook,
+  novelLoadFailed,
   openBook,
   restoreLastBook,
   setEntries,
@@ -306,6 +308,17 @@ describe("ReaderReducer", () => {
       expect(cleared.pendingInitialPosition).toBeNull();
     });
 
+    // Verify that a failure arriving after the reader moved on is not put on the next book
+    it("novelLoadFailed marks only the book it names", () => {
+      const state = {
+        history: ["/a.epub", "/b.zip"],
+        historyIndex: 1,
+        loadFailed: false,
+      } as RootState["reader"];
+      expect(readerReducer(state, novelLoadFailed("/a.epub")).loadFailed).toBe(false);
+      expect(readerReducer(state, novelLoadFailed("/b.zip")).loadFailed).toBe(true);
+    });
+
     // Verify that moving through history clears pendingInitialPosition and loadFailed,
     // while staying at a boundary leaves both untouched
     it("historyMovedBack and historyMovedForward clear pendingInitialPosition and loadFailed only when moving", () => {
@@ -368,6 +381,37 @@ describe("ReaderReducer", () => {
       expect(detached.index).toBe(2);
       expect(detached.isSpreadShifted).toBe(true);
       expect(detached.readingDirection).toBe("ltr");
+    });
+
+    // Verify that a series change made while the book is open reaches the open book
+    it("updates the open book's series on booksSeriesUpdated", () => {
+      const standalone = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: createMockBookWithState({ id: 42, seriesId: null, seriesOrder: null }),
+      } as RootState["reader"];
+
+      const other = readerReducer(standalone, booksSeriesUpdated({ bookIds: [7], seriesId: 3 }));
+      expect(other.book).toEqual(standalone.book);
+
+      const grouped = readerReducer(standalone, booksSeriesUpdated({ bookIds: [42], seriesId: 3 }));
+      expect(grouped.book?.seriesId).toBe(3);
+
+      const inSeries = {
+        ...standalone,
+        book: createMockBookWithState({ id: 42, seriesId: 3, seriesOrder: 2 }),
+      } as RootState["reader"];
+      const removed = readerReducer(
+        inSeries,
+        booksSeriesUpdated({ bookIds: [42], seriesId: null }),
+      );
+      expect(removed.book?.seriesId).toBeNull();
+      expect(removed.book?.seriesOrder).toBeNull();
+
+      const closed = { ...standalone, book: null } as RootState["reader"];
+      expect(
+        readerReducer(closed, booksSeriesUpdated({ bookIds: [42], seriesId: 3 })).book,
+      ).toBeNull();
     });
 
     // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op
@@ -1461,6 +1505,45 @@ describe("ReaderReducer", () => {
           expect(api.getLatestReadBook).not.toHaveBeenCalled();
           expect(store.getState().reader.history).toEqual([]);
         }
+      });
+
+      it("restoreLastBook opens a book looked up in advance without looking it up again", async () => {
+        store = storeWith(true, true);
+
+        await store.dispatch(
+          restoreLastBook(
+            Promise.resolve(createMockBookWithState({ filePath: "/early/book.zip" })),
+          ),
+        );
+
+        expect(api.getLatestReadBook).not.toHaveBeenCalled();
+        expect(store.getState().reader.history).toEqual(["/early/book.zip"]);
+      });
+
+      it("marks the last book as restoring until the restore settles", async () => {
+        let finish: (book: BookWithState | null) => void = () => {};
+        vi.mocked(api.getLatestReadBook).mockReturnValueOnce(
+          new Promise<BookWithState | null>((resolve) => {
+            finish = resolve;
+          }),
+        );
+        store = storeWith(true, true);
+
+        const done = store.dispatch(restoreLastBook());
+        expect(store.getState().reader.isRestoringLastBook).toBe(true);
+
+        finish(null);
+        await done;
+        expect(store.getState().reader.isRestoringLastBook).toBe(false);
+      });
+
+      it("clears the restoring flag when the lookup fails", async () => {
+        vi.mocked(api.getLatestReadBook).mockRejectedValueOnce(new Error("db"));
+        store = storeWith(true, true);
+
+        await store.dispatch(restoreLastBook());
+
+        expect(store.getState().reader.isRestoringLastBook).toBe(false);
       });
 
       it("restoreLastBook opens nothing when no book was read", async () => {

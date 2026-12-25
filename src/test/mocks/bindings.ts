@@ -27,6 +27,7 @@ vi.mock("../../bindings/api", async () => {
     isUpdaterSupported: () => true,
     claimUpdatePrompt: () => true,
     isSettingsUnread: () => false,
+    getNovelEntrySizes: () => ({}),
   } satisfies { [K in keyof Api]?: () => Awaited<ReturnType<Api[K]>> };
   const defaults: Partial<Record<string, () => unknown>> = defaultResults;
   const api = Object.fromEntries(
@@ -44,6 +45,6 @@ vi.mock("../../bindings/binaryApi", () => ({
   getImage: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImageMagnified: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImagePreview: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
-  readNovelFile: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
+  readNovelEntry: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getEntriesInDir: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
 }));

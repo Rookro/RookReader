@@ -46,6 +46,8 @@ const commonActions = (): CommonActions => ({
   toggleSidePane: vi.fn(),
   historyBack: vi.fn(),
   historyForward: vi.fn(),
+  nextBook: vi.fn(),
+  previousBook: vi.fn(),
   toggleReaderBookshelf: vi.fn(),
   openSettings: vi.fn(),
   returnToReader: vi.fn(),
@@ -127,6 +129,21 @@ describe("dispatchReaderInput: L", () => {
     expect(repeat.event.defaultPrevented).toBe(true);
     expect(common.toggleReaderBookshelf).toHaveBeenCalledOnce();
     expect(common.toggleReaderBookshelf).toHaveBeenCalledWith(KEYBOARD);
+  });
+});
+
+describe("dispatchReaderInput: Ctrl+PageDown and Ctrl+PageUp", () => {
+  it("opens the next and previous book while a book loads, once per press", () => {
+    const common = commonActions();
+    expect(dispatchReaderInput(key("PageDown", { ctrlKey: true }), { ...ctx, common })).toBe(true);
+    expect(
+      dispatchReaderInput(key("PageDown", { ctrlKey: true, repeat: true }), { ...ctx, common }),
+    ).toBe(true);
+    expect(dispatchReaderInput(key("PageUp", { ctrlKey: true }), { ...ctx, common })).toBe(true);
+
+    expect(common.nextBook).toHaveBeenCalledOnce();
+    expect(common.nextBook).toHaveBeenCalledWith(KEYBOARD);
+    expect(common.previousBook).toHaveBeenCalledOnce();
   });
 });
 

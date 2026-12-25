@@ -82,6 +82,13 @@ pub trait Container: Send + Sync + 'static {
         usize::MAX
     }
 
+    /// Whether a reader's calls are disk reads, which a hard disk serves best one at a time.
+    ///
+    /// `false` for a format whose "read" is CPU work, such as a PDF page rendered by pdfium.
+    fn reads_are_disk_bound(&self) -> bool {
+        true
+    }
+
     /// Opens an independent reader over this container's pages.
     ///
     /// Called on the thread that will use the reader, so the returned value never crosses

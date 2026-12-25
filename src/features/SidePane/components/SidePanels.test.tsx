@@ -21,8 +21,18 @@ function VisibilityProbe() {
 describe("SidePanels", () => {
   const user = userEvent.setup();
   const mockTabs = [
-    { label: "Tab 1", icon: <span />, panel: <div data-testid="panel-1">Panel 1 Content</div> },
-    { label: "Tab 2", icon: <span />, panel: <div data-testid="panel-2">Panel 2 Content</div> },
+    {
+      id: 0,
+      label: "Tab 1",
+      icon: <span />,
+      panel: <div data-testid="panel-1">Panel 1 Content</div>,
+    },
+    {
+      id: 1,
+      label: "Tab 2",
+      icon: <span />,
+      panel: <div data-testid="panel-2">Panel 2 Content</div>,
+    },
   ];
 
   it("should render active panel correctly", () => {
@@ -34,6 +44,18 @@ describe("SidePanels", () => {
     // Show second panel
     renderWithProviders(<SidePanels tabs={mockTabs} index={1} isHidden={false} />);
     expect(screen.getByTestId("panel-2")).toBeInTheDocument();
+  });
+
+  it("keeps the open panel when a language change renames its tab", () => {
+    const { rerender } = renderWithProviders(
+      <SidePanels tabs={mockTabs} index={0} isHidden={false} />,
+    );
+    const panel = screen.getByTestId("panel-1");
+
+    const renamedTabs = mockTabs.map((tab) => ({ ...tab, label: `Renamed ${tab.id}` }));
+    rerender(<SidePanels tabs={renamedTabs} index={0} isHidden={false} />);
+
+    expect(screen.getByTestId("panel-1")).toBe(panel);
   });
 
   it("marks its container as the side pane, inert while the pane is hidden", () => {
@@ -49,7 +71,7 @@ describe("SidePanels", () => {
   });
 
   it("hides tooltips when the side pane hides without marking the view hidden for layout hooks", async () => {
-    const probeTabs = [{ label: "Tab 1", icon: <span />, panel: <VisibilityProbe /> }];
+    const probeTabs = [{ id: 0, label: "Tab 1", icon: <span />, panel: <VisibilityProbe /> }];
     const { rerender } = renderWithProviders(
       <ViewShownContext value={true}>
         <SidePanels tabs={probeTabs} index={0} isHidden={false} />

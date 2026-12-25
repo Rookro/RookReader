@@ -3,7 +3,7 @@ import { dirname } from "@tauri-apps/api/path";
 import { debug, error, info } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
-import { booksDeleted } from "../../store/actions";
+import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
 import { errorReported } from "../../store/errorNotificationSlice";
 import { handleThunkError } from "../../store/thunkErrorHandler";
@@ -195,8 +195,9 @@ const initialState = {
    */
   loadRequestId: null as string | null,
   /**
-   * True when the current history entry's latest load failed, so re-opening the same path
-   * retries instead of being treated as an already-open no-op.
+   * True when the current history entry's latest load failed, or its novel's text could not
+   * be loaded, so re-opening the same path retries instead of being treated as an
+   * already-open no-op.
    */
   loadFailed: false,
   /** Where the current book was opened from (used to resolve the adjacent book). */
@@ -209,6 +210,11 @@ const initialState = {
    * (previous book). When null, the last-read position is used.
    */
   pendingInitialPosition: null as "first" | "last" | null,
+  /**
+   * Whether the startup restore of the last book is running. It holds back the empty-state
+   * guidance while the last book is looked up and opened.
+   */
+  isRestoringLastBook: false,
 };
 
 /** The reader's state: the open book, its pages and position, and the book history. */
@@ -244,7 +250,8 @@ export const readerSlice = createSlice({
      * Loading the book is left to {@link openBook}.
      *
      * @param state - The current Redux state slice.
-     * @param action - Payload containing the path, its origin, and the page to start on.
+     * @param action - Payload containing the path, its origin, the page to start on, and
+     * whether adjacent-book navigation opened it.
      */
     bookPathOpened: (
       state,
@@ -252,6 +259,7 @@ export const readerSlice = createSlice({
         path: string;
         origin: OpenOrigin | null;
         initialPosition?: "first" | "last";
+        fromAdjacentBook?: true;
       }>,
     ) => {
       const { path, origin, initialPosition } = action.payload;
@@ -367,9 +375,30 @@ export const readerSlice = createSlice({
     setNovelDirection: (state, action: PayloadAction<Direction>) => {
       state.novelDirection = action.payload;
     },
+    /**
+     * Records that the open novel's text could not be loaded, so opening it again retries.
+     * A failure that arrives after the reader moved to another book is ignored.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the novel's path.
+     */
+    novelLoadFailed: (state, action: PayloadAction<string>) => {
+      if (state.history[state.historyIndex] === action.payload) {
+        state.loadFailed = true;
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
+      .addCase(restoreLastBook.pending, (state) => {
+        state.isRestoringLastBook = true;
+      })
+      .addCase(restoreLastBook.fulfilled, (state) => {
+        state.isRestoringLastBook = false;
+      })
+      .addCase(restoreLastBook.rejected, (state) => {
+        state.isRestoringLastBook = false;
+      })
       .addCase(loadBook.pending, (state, action) => {
         // Until the next book's record arrives, progress and bookmarks have no book to
         // go to; keeping the previous one would hand them to it.
@@ -440,6 +469,15 @@ export const readerSlice = createSlice({
         if (state.book !== null && action.payload.includes(state.book.id)) {
           state.book = null;
         }
+      })
+      .addCase(booksSeriesUpdated, (state, action) => {
+        // The adjacent book follows the open book's series, so keep it current.
+        if (state.book !== null && action.payload.bookIds.includes(state.book.id)) {
+          state.book.seriesId = action.payload.seriesId;
+          if (action.payload.seriesId === null) {
+            state.book.seriesOrder = null;
+          }
+        }
       });
   },
 });
@@ -455,6 +493,7 @@ export const {
   setEntries,
   setNovelLocation,
   setNovelDirection,
+  novelLoadFailed,
 } = readerSlice.actions;
 export default readerSlice.reducer;
 
@@ -466,6 +505,8 @@ export default readerSlice.reducer;
  * @param args.origin - Where the book was opened from, or null for a typed path.
  * @param args.initialPosition - "first" or "last" to start on that page instead of the
  * last-read one.
+ * @param args.fromAdjacentBook - Set by adjacent-book navigation, so its own open keeps a
+ * waiting press.
  * @returns A thunk that resolves once the book has loaded, or at once if it was already open.
  */
 export const openBook = createAppAsyncThunk(
@@ -475,13 +516,19 @@ export const openBook = createAppAsyncThunk(
       path,
       origin,
       initialPosition,
-    }: { path: string; origin: OpenOrigin | null; initialPosition?: "first" | "last" },
+      fromAdjacentBook,
+    }: {
+      path: string;
+      origin: OpenOrigin | null;
+      initialPosition?: "first" | "last";
+      fromAdjacentBook?: true;
+    },
     { dispatch, getState },
   ) => {
     const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
     const isAlreadyOpen =
       history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
-    dispatch(bookPathOpened({ path, origin, initialPosition }));
+    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook }));
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
     }
@@ -526,18 +573,20 @@ export const goForwardBookHistory = createAppAsyncThunk(
  * Opens the most recently read book, when reading history is recorded and the startup
  * setting asks for it.
  *
+ * @param lookedUp - The most recently read book, when it was looked up in advance; omitted,
+ * it is looked up here.
  * @returns A thunk that resolves once the book has loaded, or at once when there is none
  * to restore.
  */
 export const restoreLastBook = createAppAsyncThunk(
   "reader/restoreLastBook",
-  async (_: undefined, { dispatch, getState }) => {
+  async (lookedUp: Promise<BookWithState | null> | undefined, { dispatch, getState }) => {
     const { history, startup } = getState().settings;
     if (!history.recordReadingHistory || !startup.restoreLastBook) {
       return;
     }
     try {
-      const latest = await api.getLatestReadBook();
+      const latest = await (lookedUp ?? api.getLatestReadBook());
       if (latest) {
         await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
       }

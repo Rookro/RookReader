@@ -77,14 +77,21 @@
       }
     },
     "adjacent-book": {
-      "opening-next": "次の本を開きます: {{title}}…",
-      "opening-previous": "前の本を開きます: {{title}}…",
+      "opening-next": "次の本\n{{title}}",
+      "opening-previous": "前の本\n{{title}}",
       "no-next": "次の本が見つかりませんでした。",
       "no-previous": "前の本が見つかりませんでした。",
+      "series-last": "シリーズの最後の巻です。",
+      "series-first": "シリーズの最初の巻です。",
+      "opening-series-next": "シリーズの次の巻\n{{title}}",
+      "opening-series-previous": "シリーズの前の巻\n{{title}}",
       "error": "隣の本を開けませんでした。",
       "confirm": {
-        "title": "隣の本を開く",
+        "title-next": "次の本を開く",
+        "title-previous": "前の本を開く",
         "message": "<bold>{{title}}</bold> を開きますか？",
+        "message-series-next": "シリーズの次の巻「<bold>{{title}}</bold>」を開きますか？",
+        "message-series-previous": "シリーズの前の巻「<bold>{{title}}</bold>」を開きますか？",
         "open": "開く",
         "cancel": "キャンセル"
       }
@@ -458,7 +465,7 @@
         },
         "page-reader-count": {
           "title": "ページ読み込みスレッド数",
-          "description": "同時にページを読み込むスレッド数です。0 を指定すると自動で決定します。\n上限値のため、ソリッド RAR や EPUB など 1 つしか読み込めない形式は 1 のままです。\nネットワーク上の本では、読み込みが CPU よりも回線を奪い合うため小さくすると速くなります。\n次に本を開いたときから有効になります。"
+          "description": "同時にページを読み込むスレッド数です。0 を指定すると自動で決定し、ほとんどのドライブではこれが適しています。\n上限値のため、ソリッド RAR や EPUB など 1 つしか読み込めない形式は 1 のままです。\nHDD 上の本は、ディスクからの読み込みを自動的に 1 件ずつにし、画像の展開はスレッドで並列に行います。\n次に本を開いたときから有効になります。"
         },
         "image-cache-size": {
           "title": "画像キャッシュサイズ (MiB)",
@@ -534,6 +541,8 @@
         "previousPage": "前のページ",
         "firstPage": "最初のページ",
         "lastPage": "最後のページ",
+        "nextBook": "次の本",
+        "previousBook": "前の本",
         "toggleSpread": "見開き表示を切り替える",
         "shiftSpread": "見開きを 1 ページずらす",
         "toggleDirection": "ページ送り方向を切り替える",

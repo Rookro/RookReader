@@ -73,6 +73,7 @@ The table shows the default keys, clicks and mouse buttons. Every key, the left 
 | **Next Page** | `Left click` in the reading area (see *Click to turn pages* below the table) or Scroll Down | `Left Arrow` or `Right Arrow` (see the note below), `Down Arrow`, `Space`, `Page Down` |
 | **Previous Page** | `Right click` in the reading area, or Scroll Up | `Right Arrow` or `Left Arrow` (see the note below), `Up Arrow`, `Shift+Space`, `Page Up` |
 | **First / Last Page** of the book | — | `Home` / `End` |
+| **Next / Previous book** (whatever *Auto-open adjacent book* is set to) | — | `Ctrl+Page Down` / `Ctrl+Page Up` |
 | **Toggle two-page spread** (comics) | — | `S` |
 | **Shift the spread pairing** (comics, in two-page view) | — | `Shift+S` |
 | **Direction toggle** (comics) | — | `D` |
@@ -89,7 +90,7 @@ Each notch of the mouse wheel turns one page, even when you spin it quickly. A t
 
 The keys and the mouse side buttons work in the reader view, for comics and EPUB novels alike, except where the table says comics:
 
-- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
+- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
 - Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's path box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
@@ -149,12 +150,14 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 | **Auto-open** | Open the adjacent book immediately. |
 
 - Turning the page forward on the **last page** opens the next book on its **first page**; turning back on the **first page** opens the previous book on its **last page**. This works with clicks, the scroll wheel, and the Next / Previous Page keys; a scroll that reaches the first or last page stops there, and scrolling again after a short pause goes on to the adjacent book. A short notification appears while the book is opening.
-- **Which book is opened next?** It depends on how the current book was opened:
-  - **From a Bookshelf**: If the book belongs to a registered **series**, the next/previous **volume** in the series is opened. Otherwise, the next/previous book in the bookshelf's current **sort order** is used.
-  - **From the File Navigator, History, drag & drop, or restored on startup**: The next/previous item in the **same folder** is opened (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
+- `Ctrl+Page Down` / `Ctrl+Page Up` open the next / previous book at any page, whatever the mode is set to, without asking; the next book opens on its first page and the previous one on its last page, like paging past the end. They work in EPUB novels too. Pressed while a book is still opening, they wait for it and then move on from that book; pressing again during the wait replaces the earlier press.
+- **Which book is opened next?**
+  - **A book in a series**: the next/previous **volume** in the series order, however the book was opened (from a bookshelf, the File Navigator, History, drag & drop, the path box, or restored on startup). Every volume of the series in the library counts, even one that is not in the collection, tag filter or folder shown. At the first or last volume the reader stops there with "This is the first volume of the series." (or "This is the last volume of the series.") instead of continuing into the folder or the bookshelf. The confirmation and the notification say when the book is the next or previous volume in the series.
+  - **Any other book opened from a Bookshelf**: the next/previous book in the bookshelf's current **sort order**.
+  - **Any other book opened from the File Navigator, History, drag & drop, the path box, or restored on startup**: the next/previous item in the **same folder** (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
 
 > [!NOTE]
-> If there is no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. This feature applies to the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); the EPUB novel reader is not covered yet.
+> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. Paging past the first or last page opens the adjacent book only in the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); in an EPUB novel, use `Ctrl+Page Down` / `Ctrl+Page Up`.
 
 ## Bookmarks
 
@@ -222,7 +225,7 @@ In the dialogs:
 
 ### Series
 
-Group the volumes of the same title into a **series** with **Set series** (create a new series or pick an existing one). A series appears as a single stacked cover on the bookshelf; open it to see its volumes, and use **Edit Series Order** (in the top bar while the series is open, or by right-clicking its cover) to drag the volumes into reading order. It lists every volume of the series, including volumes that are not in the collection shown. Opening a series volume from the bookshelf lets *Auto-open Adjacent Book* follow the correct volume order, regardless of file names. Right-click the cover and choose **Ungroup series** (after a confirmation) to show the books individually again without deleting them. Choosing a collection in the left pane, even the one already shown, or deleting the collection you are in closes the open series and returns to the top of the bookshelf. Choosing a tag keeps the series open and shows only its volumes that carry the tag.
+Group the volumes of the same title into a **series** with **Set series** (create a new series or pick an existing one). A series appears as a single stacked cover on the bookshelf; open it to see its volumes, and use **Edit Series Order** (in the top bar while the series is open, or by right-clicking its cover) to drag the volumes into reading order. It lists every volume of the series, including volumes that are not in the collection shown. The series order lets *Auto-open Adjacent Book* follow the correct volume order however a volume was opened, regardless of file names. Right-click the cover and choose **Ungroup series** (after a confirmation) to show the books individually again without deleting them. Choosing a collection in the left pane, even the one already shown, or deleting the collection you are in closes the open series and returns to the top of the bookshelf. Choosing a tag keeps the series open and shows only its volumes that carry the tag.
 
 ## Tagging System
 
@@ -242,6 +245,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 - **Two-page spread** controls in the top app bar (**Toggle two-page spread** and **Shift the spread pairing**) are disabled for novels, which handle their own pagination.
 - **Bookmarks** and **reading history** return you to the exact position in the text.
 - If the file has been moved, deleted or cannot be read, the reader says so instead of showing an empty page.
+- If part of the book cannot be read while you are reading (for example, a network drive is disconnected), a message says so and the book reopens where you were; if it still cannot be read, the reader says so.
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.
 
 > [!WARNING]
@@ -268,7 +272,7 @@ From the keyboard, `Ctrl+,` opens the settings window or brings it to the front.
 - **Home folder**: the folder opened by the Home button.
 - **Watch folders and files for changes**: refresh the list automatically when files change. May cause high load in folders with many files.
 
-The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too.
+The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too, except for a book in a series, which follows the series order.
 
 ### Reader
 - **Click to turn pages**: Anywhere / By side of the page — whether a left click anywhere turns to the next page, or turns towards the side of the page clicked; a right click turns back with either. It sets the left and right clicks of **Settings → Shortcuts**, and shows **Custom** when the clicks set there match neither (see *Keyboard Shortcuts & Controls*).
@@ -301,7 +305,7 @@ Pages may be PNG, JPEG, GIF, APNG, WebP or AVIF (still images; AVIF image sequen
 - **Resizing method**: the resampling algorithm, from Nearest Neighbor (fastest) to Lanczos 3 (best quality, the default).
 - **PDF rendering height (px)**: the height PDF pages are rasterized at before being fitted to the reader area (default 2000). Raise it for large or high-resolution displays; lower it to open PDFs faster. Takes effect the next time a book is opened.
 - **Preload page count**: pages loaded ahead in each direction (default 10).
-- **Page reader threads**: how many threads may read pages at once; `0` lets the app choose. Formats that allow only one reader (solid RAR, EPUB) stay at one regardless. Lower it for books on a network drive. Takes effect the next time a book is opened.
+- **Page reader threads**: how many threads may read pages at once; `0` lets the app choose. Formats that allow only one reader (solid RAR, EPUB) stay at one regardless. On a hard disk, pages are read from the disk one at a time automatically, while the threads still decode them in parallel. Takes effect the next time a book is opened.
 - **Image cache size (MiB)**: the in-memory page cache (default 1024). Resized pages are kept uncompressed, so lower this if memory use is a concern; changing it clears the cache.
 
 ### Developer

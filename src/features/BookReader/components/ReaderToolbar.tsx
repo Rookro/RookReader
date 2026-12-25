@@ -5,7 +5,7 @@ import LooksOne from "@mui/icons-material/LooksOne";
 import LooksTwo from "@mui/icons-material/LooksTwo";
 import Settings from "@mui/icons-material/Settings";
 import ViewColumn from "@mui/icons-material/ViewColumn";
-import { Box, IconButton, OutlinedInput, Toolbar } from "@mui/material";
+import { Box, IconButton, OutlinedInput, Toolbar, useTheme } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback } from "react";
@@ -33,6 +33,7 @@ import BookmarkToggleButton from "./BookmarkToggleButton";
  */
 export default function ReaderToolbar() {
   const { t } = useTranslation();
+  const theme = useTheme();
   const toggleShelf = useShortcutHint({ scope: "global", command: "toggleReaderBookshelf" });
   const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
   const historyBack = useShortcutHint({ scope: "reader", command: "historyBack" });
@@ -132,9 +133,13 @@ export default function ReaderToolbar() {
   const handleSettingsClicked = useCallback(
     async (e: React.MouseEvent<HTMLButtonElement>) => {
       debug("handleSettingsClicked");
-      await openSettingsWindow(t("common.settings"), e.detail === 0);
+      await openSettingsWindow(
+        t("common.settings"),
+        e.detail === 0,
+        theme.palette.background.paper,
+      );
     },
-    [t],
+    [t, theme],
   );
 
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {

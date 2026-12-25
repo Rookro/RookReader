@@ -214,7 +214,7 @@ describe("BookshelfKeyboardProvider", () => {
     renderAreas(["grid"]);
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });
     expect(openSettingsWindow).toHaveBeenCalledOnce();
-    expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true);
+    expect(openSettingsWindow).toHaveBeenCalledWith("Settings", true, "#fff");
   });
 
   describe("mouse buttons", () => {
@@ -292,7 +292,7 @@ describe("BookshelfKeyboardProvider", () => {
         },
       });
       fireEvent(document.body, mouseEvent("mousedown", 4));
-      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false, "#fff");
     });
   });
 

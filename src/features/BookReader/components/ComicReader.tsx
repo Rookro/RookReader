@@ -1,7 +1,7 @@
 import { Box, CircularProgress } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
-import { useAdjacentBookNavigation } from "../hooks/useAdjacentBookNavigation";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useDisplaySize } from "../hooks/useDisplaySize";
 import { useLoupe } from "../hooks/useLoupe";
 import { useMagnifiedPages } from "../hooks/useMagnifiedPages";
@@ -23,7 +23,6 @@ import {
   WHOLE_SLOT_WIDTH_VAR,
   WHOLE_WIDTH,
 } from "../utils/pageSlots";
-import AdjacentBookConfirmDialog from "./AdjacentBookConfirmDialog";
 import Loupe, { type LensPage } from "./Loupe";
 import PageErrorMessage from "./PageErrorMessage";
 
@@ -131,8 +130,15 @@ export default function ComicReader() {
     ],
   );
 
-  const { onForwardBoundary, onBackwardBoundary, pending, confirmPending, cancelPending } =
-    useAdjacentBookNavigation();
+  // Stable, so the viewer's page moves are not rebuilt on every render.
+  const onForwardBoundary = useCallback(
+    () => dispatch(adjacentBookRequested({ direction: "next", source: "pageEnd" })),
+    [dispatch],
+  );
+  const onBackwardBoundary = useCallback(
+    () => dispatch(adjacentBookRequested({ direction: "previous", source: "pageEnd" })),
+    [dispatch],
+  );
 
   const { isLoupeEnabled, containerRef, handleMouseMove, toggleLoupe, lens } =
     useLoupe(containerPath);
@@ -230,15 +236,6 @@ export default function ComicReader() {
     onWheel: handleWheeled,
   };
 
-  const confirmDialog = (
-    <AdjacentBookConfirmDialog
-      open={pending != null}
-      title={pending?.book.displayName}
-      onConfirm={confirmPending}
-      onCancel={cancelPending}
-    />
-  );
-
   const lensPages = useMemo<LensPage[]>(
     () =>
       slots
@@ -274,25 +271,20 @@ export default function ComicReader() {
 
   // One root whether or not a page is on screen: the reader area has to be measured
   // before the first page is asked for, and a second root would leave the size observer
-  // watching the node React swapped out. The dialog sits beside that root: it renders
-  // through a portal, but React events bubble along the component tree, so inside the
-  // root its clicks and wheel would turn the page behind it.
+  // watching the node React swapped out.
   return (
-    <>
-      <Box
-        tabIndex={0}
-        {...navigationHandlers}
-        onMouseMove={handleMouseMove}
-        ref={containerRef}
-        data-testid="comic-reader-area"
-        sx={{
-          width: "100%",
-          height: "100%",
-        }}
-      >
-        {pages()}
-      </Box>
-      {confirmDialog}
-    </>
+    <Box
+      tabIndex={0}
+      {...navigationHandlers}
+      onMouseMove={handleMouseMove}
+      ref={containerRef}
+      data-testid="comic-reader-area"
+      sx={{
+        width: "100%",
+        height: "100%",
+      }}
+    >
+      {pages()}
+    </Box>
   );
 }

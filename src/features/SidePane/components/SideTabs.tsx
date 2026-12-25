@@ -1,6 +1,6 @@
 import { Tab, Tabs } from "@mui/material";
 import type React from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import Tooltip from "../../../components/ui/Tooltip";
 import { releaseMouseFocus } from "../../../utils/releaseMouseFocus";
 import { useApplySidePane } from "../hooks/useApplySidePane";
@@ -9,7 +9,7 @@ import { isInSidePane, SIDE_PANE_ATTRIBUTE } from "../sidePaneDom";
 import type { SideTab } from "../types";
 
 /**
- * Side tabs component.
+ * Side tabs component. `index` is the selected tab's position in `tabs`.
  */
 export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidden: boolean }) {
   const applySidePane = useApplySidePane();
@@ -19,29 +19,21 @@ export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidd
     (event: React.MouseEvent, index: number) => {
       releaseMouseFocus(event);
       if (props.index === index) {
-        applySidePane({ isHidden: !props.isHidden, tabIndex: props.index });
+        applySidePane({ isHidden: !props.isHidden, tabIndex: props.tabs[index].id });
         if (!props.isHidden && isInSidePane(document.activeElement)) {
           returnToReader();
         }
       }
     },
-    [applySidePane, returnToReader, props.index, props.isHidden],
+    [applySidePane, returnToReader, props.tabs, props.index, props.isHidden],
   );
 
   const handleChange = useCallback(
     (_event: React.SyntheticEvent, newValue: number) => {
-      applySidePane({ isHidden: false, tabIndex: newValue });
+      applySidePane({ isHidden: false, tabIndex: props.tabs[newValue].id });
     },
-    [applySidePane],
+    [applySidePane, props.tabs],
   );
-
-  // Reset a persisted tabIndex that no longer maps to a tab. Done in an effect so
-  // we don't dispatch during render.
-  useEffect(() => {
-    if (props.tabs.length - 1 < props.index) {
-      applySidePane({ isHidden: props.isHidden, tabIndex: 0 });
-    }
-  }, [props.tabs.length, props.index, props.isHidden, applySidePane]);
 
   return (
     <Tabs
@@ -60,7 +52,7 @@ export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidd
       }}
     >
       {props.tabs.map((tab, index) => (
-        <Tooltip key={tab.label} title={tab.label} placement="right">
+        <Tooltip key={tab.id} title={tab.label} placement="right">
           <Tab icon={tab.icon} aria-label={tab.label} onClick={(e) => handleTabClick(e, index)} />
         </Tooltip>
       ))}

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { api } from "./bindings/api";
 import { errorReported } from "./store/errorNotificationSlice";
+import { mockCurrentWebviewWindow } from "./test/mocks/tauri";
 import { createBasePreloadedState, renderWithProviders } from "./test/utils";
 import { ErrorCode } from "./types/Error";
 
@@ -10,6 +11,15 @@ import { ErrorCode } from "./types/Error";
 vi.mock("./features/MainView/components/MainView", () => ({ default: () => null }));
 
 describe("App", () => {
+  it("keeps the main window's background in step with the theme", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.general.theme = "dark";
+
+    renderWithProviders(<App />, { preloadedState });
+
+    expect(mockCurrentWebviewWindow.setBackgroundColor).toHaveBeenLastCalledWith("#2f2f2f");
+  });
+
   it("shows a settings save error raised in the main window", async () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.errorNotification.pending = [

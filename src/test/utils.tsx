@@ -8,6 +8,8 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { Provider } from "react-redux";
 import { DEFAULT_SHORTCUTS } from "../bindings/bindings";
 import NotificationProvider from "../components/ui/Notification/NotificationContext";
+import { createAdjacentBookListener } from "../features/BookReader/adjacentBook/adjacentBookListener";
+import { initialAdjacentBookState } from "../features/BookReader/adjacentBook/adjacentBookSlice";
 import { BookshelfKeyboardProvider } from "../features/Bookshelf/BookshelfKeyboardContext";
 import { defaultSettings } from "../features/Settings/settingsStore";
 import { SidePaneFocusProvider } from "../features/SidePane/SidePaneFocusContext";
@@ -89,6 +91,7 @@ export function createBasePreloadedState(): RootState {
       origin: null,
       originHistory: [],
       pendingInitialPosition: null,
+      isRestoringLastBook: false,
     },
     fileNavigator: {
       history: [],
@@ -110,7 +113,7 @@ export function createBasePreloadedState(): RootState {
       status: "idle",
       searchText: "",
     },
-    bookmark: { bookId: null, bookmarks: [], status: "idle" },
+    bookmark: { bookId: null, bookmarks: [], status: "idle", pendingAdds: [] },
     tag: { tags: [], selectedId: null, status: "idle" },
     series: {
       series: [],
@@ -121,6 +124,7 @@ export function createBasePreloadedState(): RootState {
     bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null, shiftRun: null },
     history: { recentlyReadBooks: [], status: "idle" },
     errorNotification: { pending: [] },
+    adjacentBook: structuredClone(initialAdjacentBookState),
   };
 }
 
@@ -140,7 +144,10 @@ export function createTestStore(
   const store = configureStore({
     reducer: rootReducer,
     preloadedState,
-    middleware: (getDefaultMiddleware) => getDefaultMiddleware({ thunk: { extraArgument: extra } }),
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({ thunk: { extraArgument: extra } }).prepend(
+        createAdjacentBookListener().middleware,
+      ),
   });
   // Tests build the store without the reading-state middleware; `extra` stands in for it.
   return Object.assign(store, {
@@ -242,6 +249,9 @@ export function mockSettingsCommands(
   });
 }
 
+/** The reader's four side-pane tabs. */
+const TEST_TAB_IDS = [0, 1, 2, 3];
+
 /** The providers every component test renders under, for `render` and `renderHook` alike. */
 export function createTestWrapper({
   preloadedState = {},
@@ -251,7 +261,7 @@ export function createTestWrapper({
   // biome-ignore lint/correctness/noComponentHookFactories: the wrapper closes over the per-test store
   return function Wrapper({ children }: { children: React.ReactNode }): ReactElement {
     const providers = (
-      <SidePaneFocusProvider tabCount={4}>
+      <SidePaneFocusProvider tabIds={TEST_TAB_IDS}>
         <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
       </SidePaneFocusProvider>
     );

@@ -2,11 +2,13 @@ import { useTheme } from "@mui/material";
 import { debug, error } from "@tauri-apps/plugin-log";
 import type { TOCItem } from "foliate-js/epub.js";
 import { Paginator } from "foliate-js/paginator.js";
-import { type Book, makeBook, type View, type ViewLocation } from "foliate-js/view.js";
+import type { Book, View, ViewLocation } from "foliate-js/view.js";
+// Defines <foliate-view>; nothing else here imports the module for its values.
+import "foliate-js/view.js";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_wght.woff2";
-import { readNovelFile } from "../../../bindings/binaryApi";
+import { errorReported } from "../../../store/errorNotificationSlice";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import {
@@ -18,8 +20,9 @@ import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { trackRightClicks } from "../input/rightClick";
-import { setEntries, setNovelDirection, setNovelLocation } from "../slice";
+import { novelLoadFailed, setEntries, setNovelDirection, setNovelLocation } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
+import { NovelEntryLoader } from "../utils/novelLoader";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import { usePageNavigation } from "./usePageNavigation";
 
@@ -83,6 +86,59 @@ const disposeView = (view: View | null): void => {
   view.remove();
 };
 
+/** Sends one view's section jumps one at a time. */
+interface SectionJumper {
+  /** Jumps to a CFI or section index, or keeps it as the next jump while one is in flight. */
+  jump: (target: string | number) => void;
+  /** Drops the pending jump and ignores the one in flight: the view is gone. */
+  cancel: () => void;
+}
+
+/**
+ * Makes the jumper of one view. foliate-js does not cancel a `goTo` in flight, so a slider
+ * drag would otherwise queue a section load per step; only the latest target waiting
+ * while one loads is sent.
+ */
+const createSectionJumper = (view: View): SectionJumper => {
+  let pending: string | number | null = null;
+  let inFlight = false;
+  let cancelled = false;
+  const send = (target: string | number) => {
+    inFlight = true;
+    view
+      .goTo(target)
+      .catch((e) => {
+        const kind = typeof target === "string" ? "CFI" : "index";
+        error(`Failed to navigate to ${kind}(${target}): ${e}`);
+      })
+      .finally(() => {
+        inFlight = false;
+        if (cancelled || pending === null) {
+          return;
+        }
+        const next = pending;
+        pending = null;
+        send(next);
+      });
+  };
+  return {
+    jump: (target) => {
+      if (cancelled) {
+        return;
+      }
+      if (inFlight) {
+        pending = target;
+      } else {
+        send(target);
+      }
+    },
+    cancel: () => {
+      cancelled = true;
+      pending = null;
+    },
+  };
+};
+
 /** Options for the useNovelReader hook */
 export interface UseNovelReaderOptions {
   /** Path to the local EPUB file */
@@ -94,16 +150,21 @@ export interface UseNovelReaderOptions {
  * Handles loading EPUB files, setting up the view, applying themes, and handling navigation.
  *
  * @param options - Configuration options including the file path.
- * @returns The viewer reference, the viewer's click, context menu and wheel handlers, and the
- *   load error.
+ * @returns The viewer reference, the viewer's click, context menu and wheel handlers, the
+ *   load error, and whether the first section is still loading.
  */
 export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const theme = useTheme();
   const viewerRef = useRef<HTMLDivElement>(null);
   /** Why the book's text could not be loaded, if it could not. */
   const [loadError, setLoadError] = useState<{ code: ErrorCode } | null>(null);
+  /** Whether the first section is still loading; true from the first render, so no frame is empty. */
+  const [isLoading, setIsLoading] = useState(true);
+  /** Bumped to reopen the book after a read error left foliate-js unable to turn pages. */
+  const [reopenToken, setReopenToken] = useState(0);
   const viewRef = useRef<View | null>(null);
   const bookRef = useRef<Book | null>(null);
+  const jumperRef = useRef<SectionJumper | null>(null);
   /**
    * Whether the open book's page direction is final. A novel pages one way as a whole, so
    * the declared page progression direction, or the first vertically written section,
@@ -122,13 +183,17 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   // as moved. Before that foliate-js has no renderer, and its next() and prev() reject.
   const onMoveForward = useCallback((): boolean => {
     if (!viewRef.current?.lastLocation) return false;
-    viewRef.current.next();
+    viewRef.current.next().catch((e) => {
+      error(`Failed to turn to the next page: ${e}`);
+    });
     return true;
   }, []);
 
   const onMoveBack = useCallback((): boolean => {
     if (!viewRef.current?.lastLocation) return false;
-    viewRef.current.prev();
+    viewRef.current.prev().catch((e) => {
+      error(`Failed to turn to the previous page: ${e}`);
+    });
     return true;
   }, []);
 
@@ -225,18 +290,32 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     };
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reopenToken` reopens the same book.
   useEffect(() => {
     let isMounted = true;
+    /** Whether the first section is on screen; read errors before it go to `loadError`. */
+    let isShown = false;
+    let isReopening = false;
     setLoadError(null);
+    let loader: NovelEntryLoader | null = null;
+    setIsLoading(true);
+    const stopLoading = () => {
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    };
 
     const loadBook = async () => {
       if (!filePath || !viewerRef.current) {
+        stopLoading();
         return;
       }
 
       // Cleanup previous book instance if it exists.
       disposeView(viewRef.current);
       viewRef.current = null;
+      jumperRef.current?.cancel();
+      jumperRef.current = null;
       bookRef.current?.destroy?.();
       bookRef.current = null;
       isDirectionSettledRef.current = false;
@@ -245,18 +324,22 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       // so this guard cannot disagree with the slice's routing decision.
       if (!isNovel) {
         error(`Attempted to load non-novel file in NovelReader: ${filePath}`);
+        stopLoading();
         return;
       }
 
+      // foliate-js swallows a section that fails to load and stops turning pages, so the
+      // first read error after the book is shown is reported and the book reopened.
+      loader = new NovelEntryLoader(filePath, (readError) => {
+        if (!isMounted || !isShown || isReopening) {
+          return;
+        }
+        isReopening = true;
+        contextRef.current.dispatch(errorReported({ context: "load-novel", code: readError.code }));
+        setReopenToken((token) => token + 1);
+      });
       // The backend reports a missing file as pathNotFound and any other failure as io.
-      const binaryData = await readNovelFile(filePath);
-
-      if (!isMounted) {
-        return;
-      }
-
-      const file = new File([binaryData], filePath, { type: "application/epub+zip" });
-      const book = await makeBook(file);
+      const book = await loader.open();
       // Unmounted while parsing: this book's direction belongs to no reader any more.
       if (!isMounted) {
         book.destroy?.();
@@ -286,11 +369,14 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       const view = document.createElement("foliate-view") as View;
       viewerRef.current.appendChild(view);
       viewRef.current = view;
+      const jumper = createSectionJumper(view);
+      jumperRef.current = jumper;
 
       await view.open(book);
 
       if (!isMounted) {
         disposeView(view);
+        jumper.cancel();
         if (viewRef.current === view) {
           viewRef.current = null;
         }
@@ -396,27 +482,37 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         });
 
         await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
+        isShown = true;
+        stopLoading();
       }
     };
 
     loadBook().catch((ex) => {
-      error(`Error loading EPUB file: ${ex}`);
+      // A load this effect abandoned fails on purpose: its loader was disposed.
       if (!isMounted) {
         return;
       }
-      // Everything past the file read is foliate-js parsing or rendering the EPUB, which
-      // fails for one reason the reader cares about: the book cannot be read.
-      setLoadError({ code: ex instanceof CommandError ? ex.code : ErrorCode.epub });
+      stopLoading();
+      error(`Error loading EPUB file: ${ex}`);
+      // foliate-js turns a failed read into an unrelated error, so the read's own code
+      // comes from the loader; anything else means the book cannot be read.
+      setLoadError({
+        code: ex instanceof CommandError ? ex.code : (loader?.lastError?.code ?? ErrorCode.epub),
+      });
+      contextRef.current.dispatch(novelLoadFailed(filePath));
     });
 
     return () => {
       isMounted = false;
       disposeView(viewRef.current);
       viewRef.current = null;
+      jumperRef.current?.cancel();
+      jumperRef.current = null;
+      loader?.dispose();
       bookRef.current?.destroy?.();
       bookRef.current = null;
     };
-  }, [filePath, isNovel]);
+  }, [filePath, isNovel, reopenToken]);
 
   useEffect(() => {
     if (viewRef.current) {
@@ -433,13 +529,9 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     const currentIndex = sectionIndexOf(viewRef.current.lastLocation);
 
     if (cfi && cfi !== currentCfi) {
-      viewRef.current.goTo(cfi).catch((e) => {
-        error(`Failed to navigate to CFI(${cfi}): ${e}`);
-      });
+      jumperRef.current?.jump(cfi);
     } else if (index !== undefined && index !== currentIndex) {
-      viewRef.current.goTo(index).catch((e) => {
-        error(`Failed to navigate to index(${index}): ${e}`);
-      });
+      jumperRef.current?.jump(index);
     }
   }, [cfi, index]);
 
@@ -458,5 +550,6 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     handleViewerContextMenu: handleContextMenu,
     handleViewerWheel,
     loadError,
+    isLoading,
   };
 };

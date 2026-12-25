@@ -89,7 +89,12 @@ const comicOpen = (tabIndex: number) => {
   state.reader.book = createMockBookWithState({ id: 42, landscapeBits: "0".repeat(PAGES) });
   state.settings.reader.comic.enableSpread = false;
   state.settings.layout.sidePane.tabIndex = tabIndex;
-  state.bookmark = { bookId: 42, bookmarks: [bookmarkOnPage5()], status: "succeeded" };
+  state.bookmark = {
+    bookId: 42,
+    bookmarks: [bookmarkOnPage5()],
+    status: "succeeded",
+    pendingAdds: [],
+  };
   return state;
 };
 
@@ -107,8 +112,6 @@ const renderSettled = async ({ tabIndex }: { tabIndex: number }) => {
   const result = renderWithProviders(<BookReader />, { preloadedState: comicOpen(tabIndex) });
   const { store } = result;
   await screen.findByRole("img");
-  // `restoreLastBook` ends with one more BookReader render.
-  await waitFor(() => expect(count("bookReader")).toBeGreaterThanOrEqual(2));
   await waitFor(() => {
     expect(store.getState().bookmark.status).toBe("succeeded");
     expect(store.getState().bookmark.bookmarks).toHaveLength(1);

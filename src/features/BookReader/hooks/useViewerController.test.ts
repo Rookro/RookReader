@@ -3561,6 +3561,8 @@ describe("useViewerController", () => {
     // Verify the next book's open is not shown as a page still loading
     it("clears the loading state while the next book opens", async () => {
       mockedFetchImageBlob.mockReturnValue(new Promise(() => {}));
+      // A's measurement would load its page again, at a moment the test does not control.
+      vi.mocked(api.getImageDimensions).mockReturnValue(new Promise(() => {}));
       const { result, rerender } = renderBook();
       // A's page is in flight: the viewport has been reported and the fetch made.
       await waitFor(() => expect(mockedFetchImageBlob).toHaveBeenCalledTimes(1));

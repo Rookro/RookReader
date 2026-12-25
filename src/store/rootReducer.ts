@@ -1,4 +1,5 @@
 import { combineReducers } from "@reduxjs/toolkit";
+import AdjacentBookReducer from "../features/BookReader/adjacentBook/adjacentBookSlice";
 import BookmarkReducer from "../features/BookReader/bookmarkSlice";
 import FileNavigatorReducer from "../features/BookReader/fileNavigatorSlice";
 import ReaderReducer from "../features/BookReader/slice";
@@ -13,6 +14,7 @@ import ErrorNotificationReducer from "./errorNotificationSlice";
 
 export const rootReducer = combineReducers({
   reader: ReaderReducer,
+  adjacentBook: AdjacentBookReducer,
   fileNavigator: FileNavigatorReducer,
   bookmark: BookmarkReducer,
   view: ViewReducer,

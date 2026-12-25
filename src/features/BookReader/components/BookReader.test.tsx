@@ -4,7 +4,6 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
-import type { BookWithState } from "../../../domain/entities";
 import * as dragDrop from "../../../hooks/useDragDropEvent";
 import { createReaderActionSpies } from "../../../test/readerInput";
 import {
@@ -31,10 +30,19 @@ vi.mock("./FileNavigator/FileNavigator", () => ({ default: () => <div /> }));
 vi.mock("./ImageEntriesViewer/ImageEntriesViewer", () => ({ default: () => <div /> }));
 vi.mock("./HistoryViewer/HistoryViewer", () => ({ default: () => <div /> }));
 const comicMoves = createReaderActionSpies();
+// What the real reading area does with a right click or the wheel: turn the page.
+const readingArea = { onContextMenu: vi.fn(), onWheel: vi.fn() };
 // Registers with the reader input like the real one, so routing to it can be checked.
 vi.mock("./ComicReader", async () => {
   const { TestReader } = await import("../../../test/readerInput");
-  return { default: () => <TestReader actions={comicMoves} testId="comic-reader" /> };
+  const { Box } = await import("@mui/material");
+  return {
+    default: () => (
+      <Box onContextMenu={readingArea.onContextMenu} onWheel={readingArea.onWheel}>
+        <TestReader actions={comicMoves} testId="comic-reader" />
+      </Box>
+    ),
+  };
 });
 vi.mock("./NovelReader", () => ({ default: () => <div data-testid="novel-reader" /> }));
 
@@ -60,6 +68,25 @@ describe("BookReader", () => {
     renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
     await waitFor(() => expect(screen.getByTestId("reader-toolbar")).toBeInTheDocument());
     expect(screen.getByTestId("control-slider")).toBeInTheDocument();
+  });
+
+  // The dialog renders through a portal, but React events bubble along the component tree:
+  // inside the reading area, a right click or the wheel on it would turn the page behind it.
+  it("shows the adjacent-book dialog without turning the page behind it", async () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.adjacentBook.pendingConfirm = {
+      book: { filePath: "/dir/book2.zip", displayName: "Book 2" },
+      direction: "next",
+      fromSeries: false,
+    };
+    renderWithProviders(<BookReader />, { preloadedState });
+
+    const dialog = await screen.findByRole("dialog", { name: "Open next book" });
+    fireEvent.contextMenu(dialog);
+    fireEvent.wheel(dialog, { deltaY: 10 });
+
+    expect(readingArea.onContextMenu).not.toHaveBeenCalled();
+    expect(readingArea.onWheel).not.toHaveBeenCalled();
   });
 
   it("should show CircularProgress when loading", async () => {
@@ -111,14 +138,14 @@ describe("BookReader", () => {
     expect(screen.getByTestId("side-panels")).not.toHaveAttribute("inert");
   });
 
-  it("dispatches restoreLastBook on mount", async () => {
+  it("does not look up the last book itself", async () => {
     const state = createBasePreloadedState();
     state.settings.startup.restoreLastBook = true;
-    vi.mocked(api.getLatestReadBook).mockResolvedValue(null);
 
     renderWithProviders(<BookReader />, { preloadedState: state });
+    await act(async () => {});
 
-    await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalledTimes(1));
+    expect(api.getLatestReadBook).not.toHaveBeenCalled();
   });
 
   it("watches the navigator folder even while FileNavigator is not mounted", async () => {
@@ -248,24 +275,21 @@ describe("BookReader", () => {
       preloadedState.reader.historyIndex = 0;
       renderWithProviders(<BookReader />, { preloadedState });
 
-      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
     });
 
     it("waits for the last book to be restored", async () => {
-      let finishLookup: (book: BookWithState | null) => void = () => {};
-      vi.mocked(api.getLatestReadBook).mockReturnValueOnce(
-        new Promise<BookWithState | null>((resolve) => {
-          finishLookup = resolve;
-        }),
-      );
-      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.isRestoringLastBook = true;
+      const { store } = renderWithProviders(<BookReader />, { preloadedState });
 
-      await waitFor(() => expect(api.getLatestReadBook).toHaveBeenCalled());
+      await act(async () => {});
       expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
 
-      await act(async () => finishLookup(null));
+      act(() => {
+        store.dispatch(readRed.restoreLastBook.fulfilled(undefined, "restore", undefined));
+      });
       expect(await screen.findByText(howToOpen)).toBeInTheDocument();
     });
   });

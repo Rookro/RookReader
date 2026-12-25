@@ -1,3 +1,4 @@
+import { useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
@@ -5,6 +6,7 @@ import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 import {
   goBackBookHistory,
@@ -16,12 +18,14 @@ import type { CommonActions } from "./dispatch";
 
 /**
  * The reader view's shortcut actions, each doing what its toolbar or side-tab button does.
- * Spread and direction act on comics only.
+ * Spread and direction act on comics only; the next and previous book open at once, whatever
+ * the auto-open setting says.
  *
  * @returns The action for each common binding.
  */
 export const useCommonReaderActions = (): CommonActions => {
   const { t } = useTranslation();
+  const theme = useTheme();
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
@@ -56,6 +60,12 @@ export const useCommonReaderActions = (): CommonActions => {
     historyForward: () => {
       dispatch(goForwardBookHistory());
     },
+    nextBook: () => {
+      dispatch(adjacentBookRequested({ direction: "next", source: "command" }));
+    },
+    previousBook: () => {
+      dispatch(adjacentBookRequested({ direction: "previous", source: "command" }));
+    },
     enterPane: ({ byKeyboard }) => enterPane(byKeyboard),
     returnToReader: () => returnToReader(),
     nextSidePanel: () => switchPanel(1),
@@ -64,7 +74,7 @@ export const useCommonReaderActions = (): CommonActions => {
       dispatch(setActiveView("bookshelf", byKeyboard));
     },
     openSettings: ({ byKeyboard }) => {
-      void openSettingsWindow(t("common.settings"), byKeyboard);
+      void openSettingsWindow(t("common.settings"), byKeyboard, theme.palette.background.paper);
     },
   };
 };

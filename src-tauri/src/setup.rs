@@ -6,7 +6,7 @@ use sqlx::{
     SqlitePool,
 };
 use std::{fs, path::Path, str::FromStr, sync::Arc};
-use tauri::{App, AppHandle, Manager, Runtime, Theme};
+use tauri::{window::Color, App, AppHandle, Manager, Runtime, Theme};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tokio::sync::RwLock;
 
@@ -95,6 +95,7 @@ pub fn setup(app: &App) -> error::Result<()> {
     let (settings, unread) = AppSettings::load_and_persist_normalized(&provider)?;
 
     set_theme(app, &settings.general.theme);
+    paint_main_window(app, &settings.general.theme);
     setup_database(app)?;
 
     setup_container_settings(app, &settings)?;
@@ -107,6 +108,7 @@ pub fn setup(app: &App) -> error::Result<()> {
     app.manage(provider);
 
     debug!("Application setup completed. Settings: {}", settings);
+    show_main_window(app);
     Ok(())
 }
 
@@ -204,6 +206,70 @@ fn set_theme(app: &App, app_theme: &AppTheme) {
     app.set_theme(theme);
 }
 
+/// The main window's background in the dark theme: `background.paper` in
+/// `src/hooks/useAppTheme.ts`, which the frontend paints over the whole window.
+const DARK_BACKGROUND: Color = Color(0x2f, 0x2f, 0x2f, 0xff);
+
+/// The main window's background in the light theme: `background.paper` in
+/// `src/hooks/useAppTheme.ts`.
+const LIGHT_BACKGROUND: Color = Color(0xf6, 0xf6, 0xf6, 0xff);
+
+/// Picks the window background for the theme setting.
+///
+/// # Arguments
+///
+/// * `theme` - The theme setting.
+/// * `os_theme` - Reads the OS theme; called only for [`AppTheme::System`], because on Linux
+///   it is a blocking call to the desktop portal.
+///
+/// # Returns
+///
+/// The dark or light background color.
+fn window_background(theme: &AppTheme, os_theme: impl FnOnce() -> Theme) -> Color {
+    let dark = match theme {
+        AppTheme::Dark => true,
+        AppTheme::Light => false,
+        AppTheme::System => matches!(os_theme(), Theme::Dark),
+    };
+    if dark {
+        DARK_BACKGROUND
+    } else {
+        LIGHT_BACKGROUND
+    }
+}
+
+/// Paints the hidden main window (window and webview layers) in the theme's background, so
+/// it never shows white before the frontend draws.
+fn paint_main_window(app: &App, theme: &AppTheme) {
+    let Some(window) = app.get_webview_window("main") else {
+        log::warn!("No main window to paint");
+        return;
+    };
+    let color = window_background(theme, || window.theme().unwrap_or(Theme::Light));
+    if let Err(e) = window.set_background_color(Some(color)) {
+        log::warn!("Could not set the main window's background color: {e}");
+    }
+}
+
+/// Shows and focuses the main window, which starts hidden.
+///
+/// It runs at the end of `setup`, after [`paint_main_window`], because WebView2 applies the
+/// default background out of process: the time in between lets it take effect before the
+/// window appears. Focusing replaces what the window-state plugin did when it showed the
+/// window.
+fn show_main_window(app: &App) {
+    let Some(window) = app.get_webview_window("main") else {
+        log::warn!("No main window to show");
+        return;
+    };
+    if let Err(e) = window.show() {
+        log::warn!("Could not show the main window: {e}");
+    }
+    if let Err(e) = window.set_focus() {
+        log::warn!("Could not focus the main window: {e}");
+    }
+}
+
 /// Helper function to initialize the database for the application.
 fn setup_database(app: &App) -> error::Result<()> {
     let app_data_dir_path = app_data_dir(app)?;
@@ -290,6 +356,32 @@ fn get_libs_dir(app: &App) -> error::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_themes_paint_their_own_color_without_asking_the_os() {
+        let ask = || -> Theme { panic!("the OS theme must not be read") };
+        assert_eq!(window_background(&AppTheme::Dark, ask), DARK_BACKGROUND);
+        assert_eq!(window_background(&AppTheme::Light, ask), LIGHT_BACKGROUND);
+    }
+
+    #[test]
+    fn the_system_theme_paints_the_os_color() {
+        assert_eq!(
+            window_background(&AppTheme::System, || Theme::Dark),
+            DARK_BACKGROUND
+        );
+        assert_eq!(
+            window_background(&AppTheme::System, || Theme::Light),
+            LIGHT_BACKGROUND
+        );
+    }
+
+    #[test]
+    fn background_colors_match_the_frontend_theme() {
+        // `background.paper` in src/hooks/useAppTheme.ts
+        assert_eq!(DARK_BACKGROUND, Color(0x2f, 0x2f, 0x2f, 0xff));
+        assert_eq!(LIGHT_BACKGROUND, Color(0xf6, 0xf6, 0xf6, 0xff));
+    }
 
     // A plain #[test]: `teardown` blocks on Tauri's runtime, which panics inside another one.
     #[test]

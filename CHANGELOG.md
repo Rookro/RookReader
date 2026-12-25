@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-25
+
+### Added
+
+* `Ctrl+Page Down` and `Ctrl+Page Up` open the next and previous book, in comics and EPUB novels alike, whatever **Auto-open adjacent book** is set to and without asking. Pressed while a book is still opening, they wait for it. The keys can be changed in **Settings → Shortcuts**. (#499)
+
+### Changed
+
+* Books on a hard disk open, turn pages and jump to a page faster: their pages are read from the disk one at a time while still being decoded in parallel. The **Page reader threads** setting no longer suggests fewer threads for network drives, where that slows down page decoding. (#496)
+* A book in a series opens its next or previous volume in series order however it was opened, including a book restored on startup or opened from the History tab or the File Navigator. At the first or last volume of a series the reader says so, and the confirmation and the notification say when the book to open is the next or previous volume in the series. The confirmation's title now also says whether it opens the next or the previous book. (#497)
+* The window no longer shows white while the app starts: it opens in the theme's background color, and so does the settings window. The book restored on startup also appears sooner. (#500)
+* EPUB novels open faster, especially large ones with many illustrations: only the parts of the book being read are loaded. A spinner shows until the first page appears, and if part of a novel cannot be read while you are reading it, an error message appears and the novel reopens where you were. (#502)
+* Updated the framework the app is built on. (#508)
+
+### Fixed
+
+* A new notification no longer waits behind an earlier one: when, for example, the next book opens while the previous book's notification is still showing, the newer notification replaces it at once. Error notifications still stay until they close. (#498)
+* An EPUB novel that could not be read because its network drive was disconnected can be opened again once the drive is back, by choosing the same novel. Before, nothing happened until another book had been opened. (#505)
+* Pressing the bookmark key or button twice in quick succession no longer adds a duplicate bookmark. (#504)
+* Fixed the side pane changing to another tab, for example from **Bookmarks** to **History**, when **Reading history** is turned on or off in **Settings → Reader**. (#507)
+* A window closed while maximized no longer opens off-screen when the monitor it was on before it was maximized is no longer connected. (#508)
+
 ## [2.8.2] - 2026-12-16
 
 ### Fixed
@@ -819,7 +841,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Add an automatic two-page spread display feature (#4)
 * Add a page navigation feature using the mouse wheel up/down (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.2...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/Rookro/RookReader/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0

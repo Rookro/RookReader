@@ -82,7 +82,7 @@ describe("ReaderToolbar", () => {
       state.reader.book = createMockBookWithState({ id: 42 });
       state.reader.entries = ["p1", "p2"];
       state.reader.readingDirection = "rtl";
-      state.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+      state.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
       state.settings.reader.comic.enableSpread = true;
       return state;
     };
@@ -511,10 +511,10 @@ describe("ReaderToolbar", () => {
       const settingsButton = screen.getByLabelText("settings");
 
       fireEvent.click(settingsButton, { detail: 1 });
-      expect(openSpy).toHaveBeenLastCalledWith("Settings", false);
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", false, "#fff");
 
       fireEvent.click(settingsButton, { detail: 0 });
-      expect(openSpy).toHaveBeenLastCalledWith("Settings", true);
+      expect(openSpy).toHaveBeenLastCalledWith("Settings", true, "#fff");
     } finally {
       openSpy.mockRestore();
     }
@@ -537,7 +537,7 @@ describe("ReaderToolbar", () => {
       preloadedState.reader.isNovel = options?.isNovel ?? false;
       preloadedState.reader.entries = options?.entries ?? ["p1", "p2", "p3", "p4"];
       // The open book's (empty) list, as useBookmarkSync leaves it once loaded.
-      preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+      preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
       return preloadedState;
     };
 
@@ -554,6 +554,7 @@ describe("ReaderToolbar", () => {
         bookId: 7,
         bookmarks: [createMockBookmark({ id: 1, bookId: 7, pageIndex: 3 })],
         status: "succeeded",
+        pendingAdds: [],
       };
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
@@ -569,6 +570,7 @@ describe("ReaderToolbar", () => {
         bookId: 42,
         bookmarks: [],
         status: "failed",
+        pendingAdds: [],
       };
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
@@ -578,7 +580,7 @@ describe("ReaderToolbar", () => {
 
     it("is disabled while the open book's bookmarks are loading", () => {
       const preloadedState = stateWithOpenBook();
-      preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "loading" };
+      preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "loading", pendingAdds: [] };
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
 

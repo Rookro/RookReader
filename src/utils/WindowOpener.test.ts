@@ -23,7 +23,7 @@ describe("WindowOpener", () => {
   });
 
   it("should create a new WebviewWindow for settings", async () => {
-    await openSettingsWindow("Settings", false);
+    await openSettingsWindow("Settings", false, "#f6f6f6");
     expect(WebviewWindow).toHaveBeenCalledWith(
       "settings",
       expect.objectContaining({
@@ -33,8 +33,16 @@ describe("WindowOpener", () => {
     );
   });
 
+  it("opens the settings window in the given background color", async () => {
+    await openSettingsWindow("Settings", false, "#2f2f2f");
+    expect(WebviewWindow).toHaveBeenCalledWith(
+      "settings",
+      expect.objectContaining({ backgroundColor: "#2f2f2f" }),
+    );
+  });
+
   it("marks the settings URL when opened from the keyboard", async () => {
-    await openSettingsWindow("Settings", true);
+    await openSettingsWindow("Settings", true, "#f6f6f6");
     expect(WebviewWindow).toHaveBeenCalledWith(
       "settings",
       expect.objectContaining({
@@ -48,7 +56,7 @@ describe("WindowOpener", () => {
     const existing = { unminimize: vi.fn(), setFocus: vi.fn() };
     vi.mocked(WebviewWindow.getByLabel).mockResolvedValue(existing as unknown as WebviewWindow);
 
-    await openSettingsWindow("Settings", true);
+    await openSettingsWindow("Settings", true, "#f6f6f6");
 
     expect(WebviewWindow.getByLabel).toHaveBeenCalledWith("settings");
     expect(existing.unminimize).toHaveBeenCalled();
@@ -57,7 +65,7 @@ describe("WindowOpener", () => {
   });
 
   it("logs a failure to create the window", async () => {
-    await openSettingsWindow("Settings", false);
+    await openSettingsWindow("Settings", false, "#f6f6f6");
 
     expect(once).toHaveBeenCalledWith("tauri://error", expect.any(Function));
     const onError = once.mock.calls[0][1] as (event: { payload: unknown }) => void;
@@ -74,7 +82,7 @@ describe("WindowOpener", () => {
     };
     vi.mocked(WebviewWindow.getByLabel).mockResolvedValue(existing as unknown as WebviewWindow);
 
-    await openSettingsWindow("Settings", false);
+    await openSettingsWindow("Settings", false, "#f6f6f6");
 
     expect(error).toHaveBeenCalledWith(expect.stringContaining("window closed"));
   });

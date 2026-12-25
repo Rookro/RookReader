@@ -521,6 +521,62 @@ describe("CollectionReducer", () => {
         expect(api.openBook).not.toHaveBeenCalled();
       });
 
+      it("addBooksToBookshelf moves the added books into the series it adds to", async () => {
+        const preloadedState = createBasePreloadedState();
+        preloadedState.reader.book = createMockBookWithState({ id: 10, seriesId: null });
+        preloadedState.collection.books = [
+          createMockBookWithState({ id: 10, seriesId: null }),
+          createMockBookWithState({ id: 11, seriesId: null }),
+        ];
+        store = createTestStore(preloadedState);
+        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
+
+        await store.dispatch(
+          addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: ["/a.zip", "/b.zip"] }),
+        );
+
+        expect(store.getState().reader.book?.seriesId).toBe(7);
+        expect(store.getState().collection.books.map((b) => b.seriesId)).toEqual([7, 7]);
+      });
+
+      describe("leaves the open book's series alone", () => {
+        const inSeries = () => createMockBookWithState({ id: 10, seriesId: 2, seriesOrder: 1 });
+
+        beforeEach(() => {
+          const preloadedState = createBasePreloadedState();
+          preloadedState.reader.book = inSeries();
+          store = createTestStore(preloadedState);
+        });
+
+        it("addBooksToBookshelf does not update the series without one", async () => {
+          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10], failures: [] });
+
+          await store.dispatch(
+            addBooksToBookshelf({ collectionId: 1, seriesId: null, paths: ["/a.zip"] }),
+          );
+
+          expect(store.getState().reader.book).toEqual(inSeries());
+        });
+
+        it("addBooksToBookshelf does not update the series when nothing was added", async () => {
+          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [], failures: [] });
+
+          await store.dispatch(addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: [] }));
+
+          expect(store.getState().reader.book).toEqual(inSeries());
+        });
+
+        it("addBooksToBookshelf does not update the series when registering fails", async () => {
+          vi.mocked(api.registerBooks).mockRejectedValue(new CommandError(ErrorCode.io, "failed"));
+
+          await store.dispatch(
+            addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: ["/a.zip"] }),
+          );
+
+          expect(store.getState().reader.book).toEqual(inSeries());
+        });
+      });
+
       it("addBooksToBookshelf maps per-path failures from registerBooks without error notifications", async () => {
         vi.mocked(api.registerBooks).mockResolvedValue({
           bookIds: [10],
@@ -593,6 +649,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -605,7 +662,7 @@ describe("CollectionReducer", () => {
         expect(reader.entries).toEqual(["p1", "p2"]);
         expect(reader.index).toBe(1);
         expect(reader.history).toEqual(["/books/open.zip"]);
-        expect(bookmark).toEqual({ bookId: null, bookmarks: [], status: "idle" });
+        expect(bookmark).toEqual({ bookId: null, bookmarks: [], status: "idle", pendingAdds: [] });
       });
 
       it("deleteBooksFromCollection with collectionId: null leaves an unrelated open book intact", async () => {
@@ -616,6 +673,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -634,6 +692,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -651,6 +710,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 
@@ -671,6 +731,7 @@ describe("CollectionReducer", () => {
           bookId: 10,
           bookmarks: [createMockBookmark({ id: 1, bookId: 10 })],
           status: "succeeded",
+          pendingAdds: [],
         };
         const testStore = createTestStore(preloaded);
 

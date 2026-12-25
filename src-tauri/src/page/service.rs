@@ -15,7 +15,10 @@ use std::{
 use tokio::sync::oneshot;
 
 use crate::{
-    container::traits::{Container, PageReader},
+    container::{
+        novel_archive::NovelArchive,
+        traits::{Container, PageReader},
+    },
     error::{Error, Result},
     image::{
         resizer::ResizeFilter,
@@ -60,6 +63,13 @@ type ReadKey = (String, Fit, u64);
 
 /// Everyone waiting on a single page read.
 type Waiters = Vec<oneshot::Sender<Result<Arc<Image>>>>;
+
+/// A popped job, the cache snapshot its page is stored under, and its turn on the disk.
+type Taken<'a> = (Job, Option<(Cache, u64)>, DiskSlot<'a>);
+
+/// What a test runs before a page is decoded, given the entry.
+#[cfg(test)]
+type DecodeHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// The answer to one preview request, and the caller's end of it.
 type PreviewReply = oneshot::Sender<Result<Option<Arc<Image>>>>;
@@ -189,6 +199,13 @@ struct Queue {
     /// coalesce onto in-flight workers started under earlier rendering settings.
     rendering_generation: u64,
     closed: bool,
+    /// Whether a hard-disk book has its one disk job out of the queue.
+    ///
+    /// Only ever set when [`Shared::serialize_disk_reads`] holds; [`DiskSlot`] clears it.
+    disk_busy: bool,
+    /// How many times a worker found the disk busy and waited, for the tests to wait on.
+    #[cfg(test)]
+    disk_waits: usize,
 }
 
 impl Queue {
@@ -251,6 +268,15 @@ struct Shared {
     /// setting is plumbed in here and nothing has to be updated when the reader toggles
     /// spreads. A book with one reader reserves nothing and still preloads.
     reserve: usize,
+    /// Whether only one disk job may be out of the queue at a time: the book is on a hard
+    /// disk, has more than one reader, and its reads are disk reads.
+    ///
+    /// Concurrent reads make a hard disk seek back and forth, so each gets slower as more
+    /// of them run. Decoding stays parallel: the slot is given back before the decode.
+    serialize_disk_reads: bool,
+    /// Runs before a page is decoded, so a test can hold a worker there.
+    #[cfg(test)]
+    before_decode: Mutex<Option<DecodeHook>>,
 }
 
 impl Shared {
@@ -359,6 +385,8 @@ pub struct PageService {
     /// How many reader threads were started for this book.
     workers: usize,
     shared: Arc<Shared>,
+    /// A novel's archive, which the reader reads file by file; `None` for any other book.
+    novel: Option<NovelArchive>,
 }
 
 impl PageService {
@@ -366,9 +394,10 @@ impl PageService {
     ///
     /// Each worker opens its reader lazily, on its first job, so a book that is closed
     /// immediately never pays for archive handles it will not use. A book with no entries
-    /// (an EPUB novel) starts no workers at all; every request then fails on the entry
-    /// lookup instead of queuing a job nothing would ever pop — the same invariant
-    /// [`PageService::close`] upholds, that a blocking call always gets an answer.
+    /// starts no workers at all; every request then fails on the entry lookup instead of
+    /// queuing a job nothing would ever pop — the same invariant [`PageService::close`]
+    /// upholds, that a blocking call always gets an answer. A novel is started with
+    /// [`PageService::for_novel`] instead.
     ///
     /// # Arguments
     ///
@@ -378,12 +407,16 @@ impl PageService {
     /// * `cache` - The global image cache.
     /// * `max_workers` - The reader's ceiling on reader threads; `0` picks one from the
     ///   machine's parallelism. `Container::max_readers` caps it either way.
+    /// * `serialize_disk_reads` - Whether the book is on a hard disk, so only one disk job
+    ///   may be out of the queue at a time. Ignored with one reader, or for a container
+    ///   whose reads are not disk reads ([`Container::reads_are_disk_bound`]).
     pub fn new(
         book_id: String,
         container: Arc<dyn Container>,
         pipeline: Pipeline,
         cache: Cache,
         max_workers: usize,
+        serialize_disk_reads: bool,
     ) -> Self {
         let order: HashMap<String, usize> = container
             .get_entries()
@@ -405,7 +438,70 @@ impl PageService {
             };
             container.max_readers().min(wanted)
         };
+        // In this order: a `MockContainer` with no expectation for
+        // `reads_are_disk_bound` panics, so a book that is not on a hard disk never asks.
+        let serialize_disk_reads =
+            serialize_disk_reads && workers > 1 && container.reads_are_disk_bound();
+        Self::assemble(
+            book_id,
+            container,
+            pipeline,
+            cache,
+            order,
+            workers,
+            serialize_disk_reads,
+            None,
+        )
+    }
 
+    /// Starts the service of an EPUB novel: no reader thread and no page order, since the
+    /// reader reads a novel's files through its [`NovelArchive`], never its pages.
+    ///
+    /// Calls nothing on `container`. The queue starts closed: an illustrated novel still
+    /// lists images, and a scan of them would otherwise wait for a worker that does not
+    /// exist.
+    ///
+    /// # Arguments
+    ///
+    /// * `book_id` - The novel's path, which its archive is read from.
+    /// * `container` - The novel's structure.
+    /// * `pipeline` - How a page's bytes become an image.
+    /// * `cache` - The global image cache.
+    ///
+    /// # Returns
+    ///
+    /// The novel's service.
+    pub fn for_novel(
+        book_id: String,
+        container: Arc<dyn Container>,
+        pipeline: Pipeline,
+        cache: Cache,
+    ) -> Self {
+        let novel = NovelArchive::new(book_id.clone());
+        Self::assemble(
+            book_id,
+            container,
+            pipeline,
+            cache,
+            HashMap::new(),
+            0,
+            false,
+            Some(novel),
+        )
+    }
+
+    /// Builds the shared state and starts `workers` reader threads.
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        book_id: String,
+        container: Arc<dyn Container>,
+        pipeline: Pipeline,
+        cache: Cache,
+        order: HashMap<String, usize>,
+        workers: usize,
+        serialize_disk_reads: bool,
+        novel: Option<NovelArchive>,
+    ) -> Self {
         let shared = Arc::new(Shared {
             book_id,
             queue: Mutex::new(Queue {
@@ -417,12 +513,18 @@ impl PageService {
                 latest_generation: 0,
                 rendering_generation: 0,
                 closed: false,
+                disk_busy: false,
+                #[cfg(test)]
+                disk_waits: 0,
             }),
             wake: Condvar::new(),
             cache: RwLock::new(cache),
             pipeline: RwLock::new(pipeline),
             workers,
             reserve: min(2, workers.saturating_sub(1)),
+            serialize_disk_reads,
+            #[cfg(test)]
+            before_decode: Mutex::new(None),
         });
 
         for index in 0..workers {
@@ -441,10 +543,10 @@ impl PageService {
             }
         }
 
-        // A book with pages and no reader at all: `max_readers` of 0, or every spawn
-        // failing. Closing now is what turns a request into an error rather than a wait
-        // for a worker that does not exist.
-        if workers == 0 && !order.is_empty() {
+        // A book with pages and no reader at all: `max_readers` of 0, every spawn
+        // failing, or a novel. Closing now is what turns a request into an error rather
+        // than a wait for a worker that does not exist.
+        if workers == 0 && (!order.is_empty() || novel.is_some()) {
             shared.lock().closed = true;
         }
 
@@ -453,7 +555,17 @@ impl PageService {
             order,
             workers,
             shared,
+            novel,
         }
+    }
+
+    /// The novel's archive.
+    ///
+    /// # Returns
+    ///
+    /// The archive, or `None` unless [`PageService::for_novel`] started the service.
+    pub fn novel_archive(&self) -> Option<&NovelArchive> {
+        self.novel.as_ref()
     }
 
     /// How many reader threads this book was given.
@@ -997,6 +1109,9 @@ impl PageService {
         let span = Span::start();
         let (queued, inflight) = shutdown(&mut self.shared.lock());
         self.shared.wake.notify_all();
+        if let Some(novel) = &self.novel {
+            novel.close();
+        }
         perf!(span, "close", "queued={queued} inflight={inflight}");
     }
 
@@ -1089,7 +1204,7 @@ fn worker(shared: Arc<Shared>, container: Arc<dyn Container>) {
     let mut reader: Option<Box<dyn PageReader>> = None;
 
     loop {
-        let Some((mut job, cache_snapshot)) = next_job(&shared) else {
+        let Some((mut job, cache_snapshot, mut disk)) = next_job(&shared) else {
             return;
         };
         let _slot = PreloadSlot(job.priority.is_preload().then_some(&*shared));
@@ -1139,7 +1254,13 @@ fn worker(shared: Arc<Shared>, container: Arc<dyn Container>) {
             return;
         };
 
-        run(&shared, reader.as_mut(), &mut job, cache_snapshot);
+        run(
+            &shared,
+            reader.as_mut(),
+            &mut job,
+            cache_snapshot,
+            &mut disk,
+        );
         delivery.done();
     }
 }
@@ -1153,7 +1274,11 @@ fn worker(shared: Arc<Shared>, container: Arc<dyn Container>) {
 /// closes the window where a detached worker from a closed book opens its reader across a
 /// settings change and would otherwise observe the new cache generation with its old
 /// pipeline. Returns `None` once the book is closed.
-fn next_job(shared: &Shared) -> Option<(Job, Option<(Cache, u64)>)> {
+///
+/// A hard-disk book lets one disk job out at a time: while one is out, the others stay
+/// queued, where cancellation, preload replacement, priority and `close` still reach
+/// them. The returned [`DiskSlot`] is that job's turn on the disk.
+fn next_job(shared: &Shared) -> Option<Taken<'_>> {
     let mut guard = shared.lock();
     loop {
         {
@@ -1162,19 +1287,28 @@ fn next_job(shared: &Shared) -> Option<(Job, Option<(Cache, u64)>)> {
                 return None;
             }
 
+            let disk_free = !(shared.serialize_disk_reads && queue.disk_busy);
+            #[cfg(test)]
+            if !disk_free {
+                queue.disk_waits += 1;
+            }
+
             // Preload is taken only while it would leave the reader a worker to be
             // served by; the rest of the queue is taken as before, so the reserve costs
             // preload throughput and never correctness.
             let may_preload = queue.preloading + shared.reserve < shared.workers;
-            let take_preload = match (queue.jobs.peek(), queue.preload.peek()) {
-                (_, None) => false,
-                (None, Some(_)) => may_preload,
-                // `Ord` is reversed for the heap, so the greater job is the higher
-                // priority one. Preload before the scan, after the foreground.
-                (Some(next), Some(ahead)) => may_preload && ahead > next,
-            };
+            let take_preload = disk_free
+                && match (queue.jobs.peek(), queue.preload.peek()) {
+                    (_, None) => false,
+                    (None, Some(_)) => may_preload,
+                    // `Ord` is reversed for the heap, so the greater job is the higher
+                    // priority one. Preload before the scan, after the foreground.
+                    (Some(next), Some(ahead)) => may_preload && ahead > next,
+                };
 
-            let next = if take_preload {
+            let next = if !disk_free {
+                None
+            } else if take_preload {
                 queue.preload.pop()
             } else {
                 queue.jobs.pop()
@@ -1207,13 +1341,40 @@ fn next_job(shared: &Shared) -> Option<(Job, Option<(Cache, u64)>)> {
                 if take_preload {
                     queue.preloading += 1;
                 }
-                return Some((job, cache_snapshot));
+                queue.disk_busy = shared.serialize_disk_reads;
+                let disk = DiskSlot(shared.serialize_disk_reads.then_some(shared));
+                return Some((job, cache_snapshot, disk));
             }
         }
         guard = shared
             .wake
             .wait(guard)
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+}
+
+/// The one disk job a hard-disk book has out of the queue, given back when its reader
+/// call returns.
+///
+/// Handed out by [`next_job`] with the job and released by [`run`] before the decode, so
+/// the decode overlaps the next read. A `Drop` covers every other way out of the job: a
+/// cache hit, a reader that failed to open, an unwind.
+struct DiskSlot<'a>(Option<&'a Shared>);
+
+impl DiskSlot<'_> {
+    fn release(&mut self) {
+        if let Some(shared) = self.0.take() {
+            shared.lock().disk_busy = false;
+            // Every idle worker re-checks: the one the reserve keeps out of preload must
+            // not be the only one woken.
+            shared.wake.notify_all();
+        }
+    }
+}
+
+impl Drop for DiskSlot<'_> {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 
@@ -1244,15 +1405,21 @@ fn run(
     reader: &mut dyn PageReader,
     job: &mut Job,
     cache_snapshot: Option<(Cache, u64)>,
+    disk: &mut DiskSlot<'_>,
 ) {
+    // Each branch gives the disk back as soon as its reader call returns, so the next
+    // job's read overlaps this one's decode.
     match &job.reply {
         Reply::Dimensions(index, tx) => {
-            let _ = tx.send((*index, reader.page_dimensions(&job.entry)));
+            let measured = reader.page_dimensions(&job.entry);
+            disk.release();
+            let _ = tx.send((*index, measured));
         }
         Reply::Preview(_) => {
-            let preview = reader
-                .read_preview(&job.entry)
-                .and_then(|page| page.map(|page| Pipeline::preview(&page)).transpose());
+            let read = reader.read_preview(&job.entry);
+            disk.release();
+            let preview =
+                read.and_then(|page| page.map(|page| Pipeline::preview(&page)).transpose());
             if let Reply::Preview(tx) = job.take_reply() {
                 let _ = tx.send(preview);
             }
@@ -1263,8 +1430,20 @@ fn run(
             // updates `pipeline` before invalidating the cache), so an old-pipeline decode can
             // never store into the post-invalidation cache.
             let pipeline = shared.pipeline();
-            let page = reader
-                .read_page(&job.entry)
+            let read = reader.read_page(&job.entry);
+            disk.release();
+            // Bound first: a guard in the `if let` would be held while the hook runs.
+            #[cfg(test)]
+            let hook = shared
+                .before_decode
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            #[cfg(test)]
+            if let Some(hook) = hook {
+                hook(&job.entry);
+            }
+            let page = read
                 .and_then(|page| pipeline.page(page, job.fit))
                 .map(|rendered| {
                     if let Some((cache, cache_gen)) = cache_snapshot {
@@ -1368,7 +1547,72 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             0,
+            false,
         )
+    }
+
+    /// A novel's service over a one-file archive at `dir/book.epub` holding `a.txt`.
+    fn novel_service(dir: &std::path::Path, container: MockContainer) -> PageService {
+        let path = dir.join("book.epub");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file("a.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut zip, b"a").unwrap();
+        zip.finish().unwrap();
+        PageService::for_novel(
+            path.to_string_lossy().into_owned(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+        )
+    }
+
+    #[test]
+    fn a_novel_service_starts_no_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        // No expectations: any call on the container panics.
+        let service = novel_service(dir.path(), MockContainer::new());
+
+        assert_eq!(service.workers(), 0);
+        assert!(matches!(
+            service.page_blocking("p1.png", Priority::Foreground, Fit::UNBOUNDED),
+            Err(Error::EntryNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_novel_service_answers_a_dimension_scan_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["p1.png".to_string()]);
+        let service = Arc::new(novel_service(dir.path(), container));
+
+        let (tx, rx) = mpsc::channel();
+        let scanning = service.clone();
+        thread::spawn(move || {
+            let _ = tx.send(scanning.dimensions().is_err());
+        });
+
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(true));
+    }
+
+    #[test]
+    fn closing_a_novel_service_closes_its_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = novel_service(dir.path(), MockContainer::new());
+        assert_eq!(
+            service.novel_archive().unwrap().read("a.txt").unwrap(),
+            b"a"
+        );
+
+        service.close();
+
+        assert!(matches!(
+            service.novel_archive().unwrap().read("a.txt"),
+            Err(Error::BookChanged(_))
+        ));
     }
 
     /// A container whose readers record the order in which pages are read.
@@ -1624,6 +1868,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             4,
+            false,
         ));
         assert_eq!((service.shared.workers, service.shared.reserve), (4, 2));
 
@@ -1713,6 +1958,7 @@ mod tests {
                 pipeline(),
                 Cache::new(mini_moka::sync::Cache::new(1000)),
                 max_workers,
+                false,
             )
         };
 
@@ -1798,6 +2044,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             2,
+            false,
         ));
 
         assert!(
@@ -1875,6 +2122,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             0,
+            false,
         );
 
         service.request_preload(&window(&names, 0..4), &[]).unwrap();
@@ -1932,6 +2180,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             0,
+            false,
         ));
 
         let wanted = names[0].clone();
@@ -1987,6 +2236,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             0,
+            false,
         ));
 
         let wanted = names[0].clone();
@@ -2121,6 +2371,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(1000)),
             0,
+            false,
         ));
 
         let scanner = {
@@ -2554,6 +2805,7 @@ mod tests {
                 pipeline(),
                 cache.clone(),
                 0,
+                false,
             )
         };
 
@@ -2851,6 +3103,7 @@ mod tests {
             pipeline(),
             Cache::new(mini_moka::sync::Cache::new(100)),
             0,
+            false,
         );
 
         assert_eq!(service.dimensions().unwrap(), Vec::new());
@@ -3460,6 +3713,7 @@ mod tests {
             },
             cache.clone(),
             1,
+            false,
         ));
         let slot = Fit {
             width: 8,
@@ -3526,6 +3780,7 @@ mod tests {
             },
             cache,
             2,
+            false,
         ));
         let slot = Fit {
             width: 2,
@@ -3550,5 +3805,445 @@ mod tests {
 
         gate.wait();
         assert!(first_req.join().unwrap().is_ok());
+    }
+
+    // ---------------------------------------------------------------- hard disks
+
+    /// A hard-disk book: `workers` readers, the gate on.
+    fn hdd_service(mut container: MockContainer, workers: usize) -> Arc<PageService> {
+        container.expect_reads_are_disk_bound().return_const(true);
+        Arc::new(PageService::new(
+            "book".to_string(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+            workers,
+            true,
+        ))
+    }
+
+    /// A container whose first page read, across all its readers, waits on `latch`; every
+    /// read is logged.
+    fn first_read_latched(
+        names: Vec<String>,
+        latch: Arc<Latch>,
+        log: Arc<Mutex<Vec<String>>>,
+    ) -> MockContainer {
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names);
+        container.expect_max_readers().return_const(8usize);
+        let first = Arc::new(AtomicBool::new(true));
+        container.expect_open_reader().returning(move || {
+            let latch = latch.clone();
+            let log = log.clone();
+            let first = first.clone();
+            let mut reader = MockPageReader::new();
+            reader.expect_read_page().returning(move |entry| {
+                log.lock().unwrap().push(entry.to_string());
+                if first.swap(false, Ordering::SeqCst) {
+                    latch.wait();
+                }
+                Ok(PageData::Encoded(page_bytes()))
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        container
+    }
+
+    fn logged(log: &Mutex<Vec<String>>) -> Vec<String> {
+        log.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_hard_disk_book_lets_one_disk_job_out_at_a_time() {
+        let names = entries(6);
+        let latch = Arc::new(Latch::default());
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names.clone());
+        container.expect_max_readers().return_const(8usize);
+        {
+            let (latch, active, max_active) = (latch.clone(), active.clone(), max_active.clone());
+            container.expect_open_reader().returning(move || {
+                let (latch, active, max_active) =
+                    (latch.clone(), active.clone(), max_active.clone());
+                let mut reader = MockPageReader::new();
+                reader.expect_page_dimensions().returning(move |_| {
+                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_active.fetch_max(now, Ordering::SeqCst);
+                    latch.wait();
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Ok(ImageDimensions {
+                        width: 4,
+                        height: 2,
+                    })
+                });
+                Ok(Box::new(reader) as Box<dyn PageReader>)
+            });
+        }
+        let service = hdd_service(container, 4);
+
+        let scan = {
+            let service = service.clone();
+            thread::spawn(move || service.dimensions())
+        };
+        eventually("one read and three waiting workers", || {
+            active.load(Ordering::SeqCst) >= 1 && service.shared.lock().disk_waits >= 3
+        });
+        assert_eq!(active.load(Ordering::SeqCst), 1);
+        assert_eq!(queued(&service), 5);
+
+        latch.open();
+        assert_eq!(scan.join().unwrap().unwrap().len(), 6);
+        assert_eq!(max_active.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_hard_disk_book_decodes_while_the_next_page_is_read() {
+        let names = entries(2);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = hdd_service(recording_container(names.clone(), 8, log.clone()), 2);
+
+        let latch = Arc::new(Latch::default());
+        let in_decode = Arc::new(AtomicBool::new(false));
+        {
+            let (latch, in_decode, held) = (latch.clone(), in_decode.clone(), names[0].clone());
+            *service.shared.before_decode.lock().unwrap() = Some(Arc::new(move |entry: &str| {
+                if entry == held {
+                    in_decode.store(true, Ordering::SeqCst);
+                    latch.wait();
+                }
+            }));
+        }
+        let slot = Fit {
+            width: 2,
+            height: 1,
+        };
+
+        let first = {
+            let (service, entry) = (service.clone(), names[0].clone());
+            thread::spawn(move || service.page_blocking(&entry, Priority::Foreground, slot))
+        };
+        eventually("p000 to be held in decode", || {
+            in_decode.load(Ordering::SeqCst)
+        });
+        let second = {
+            let (service, entry) = (service.clone(), names[1].clone());
+            thread::spawn(move || service.page_blocking(&entry, Priority::Foreground, slot))
+        };
+        eventually("p001 to be read while p000 is held in decode", || {
+            logged(&log).contains(&names[1])
+        });
+
+        latch.open();
+        assert!(first.join().unwrap().is_ok());
+        assert!(second.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn two_workers_run_the_decode_hook_at_once() {
+        let names = entries(2);
+        let container = recording_container(names.clone(), 2, Arc::new(Mutex::new(Vec::new())));
+        let service = Arc::new(PageService::new(
+            "book".to_string(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+            2,
+            false,
+        ));
+
+        // Each worker waits in the hook for the other; a hook run under its lock would
+        // let only one in at a time.
+        let arrived = Arc::new(AtomicUsize::new(0));
+        let met = Arc::new(AtomicUsize::new(0));
+        {
+            let (arrived, met) = (arrived.clone(), met.clone());
+            *service.shared.before_decode.lock().unwrap() = Some(Arc::new(move |_: &str| {
+                arrived.fetch_add(1, Ordering::SeqCst);
+                for _ in 0..200 {
+                    if arrived.load(Ordering::SeqCst) == 2 {
+                        met.fetch_add(1, Ordering::SeqCst);
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }));
+        }
+
+        let pages: Vec<_> = names
+            .iter()
+            .map(|entry| {
+                let (service, entry) = (service.clone(), entry.clone());
+                thread::spawn(move || {
+                    service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+                })
+            })
+            .collect();
+        for page in pages {
+            assert!(page.join().unwrap().is_ok());
+        }
+        assert_eq!(met.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_foreground_page_overtakes_queued_preload_on_a_hard_disk() {
+        let names = entries(10);
+        let latch = Arc::new(Latch::default());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = hdd_service(
+            first_read_latched(names.clone(), latch.clone(), log.clone()),
+            4,
+        );
+
+        service.request_preload(&window(&names, 0..6), &[]).unwrap();
+        eventually("p000 to be read", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
+        let foreground = {
+            let (service, entry) = (service.clone(), names[9].clone());
+            thread::spawn(move || {
+                service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+            })
+        };
+        eventually("five preload and one foreground job to queue", || {
+            queued(&service) == 6
+        });
+
+        latch.open();
+        assert!(foreground.join().unwrap().is_ok());
+        assert_eq!(logged(&log)[..2], [names[0].clone(), names[9].clone()]);
+    }
+
+    #[test]
+    fn closing_a_hard_disk_book_starts_no_more_reads() {
+        let names = entries(6);
+        let latch = Arc::new(Latch::default());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = hdd_service(
+            first_read_latched(names.clone(), latch.clone(), log.clone()),
+            4,
+        );
+
+        service.request_preload(&window(&names, 0..6), &[]).unwrap();
+        eventually("p000 to be read", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
+        service.close();
+        latch.open();
+
+        eventually("the workers to leave", || service.shared.lock().live == 0);
+        assert_eq!(logged(&log), [names[0].clone()]);
+    }
+
+    #[test]
+    fn superseded_pages_never_reach_a_hard_disk() {
+        let names = entries(6);
+        let latch = Arc::new(Latch::default());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = hdd_service(
+            first_read_latched(names.clone(), latch.clone(), log.clone()),
+            4,
+        );
+        let request = |entry: &String, generation: u64| {
+            let (service, entry) = (service.clone(), entry.clone());
+            thread::spawn(move || service.page_blocking_in(&entry, generation, Fit::UNBOUNDED))
+        };
+
+        let first = request(&names[0], 1);
+        eventually("p000 to be read", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
+        let superseded = request(&names[1], 1);
+        eventually("p001 to queue", || queued(&service) == 1);
+        let newer = request(&names[5], 2);
+        eventually("generation 2 to cancel p001", || {
+            latest(&service) == 2 && queued(&service) == 1
+        });
+
+        latch.open();
+        assert!(first.join().unwrap().is_ok());
+        assert!(matches!(
+            superseded.join().unwrap(),
+            Err(Error::RequestCancelled(_))
+        ));
+        assert!(newer.join().unwrap().is_ok());
+        assert_eq!(logged(&log), [names[0].clone(), names[5].clone()]);
+    }
+
+    #[test]
+    fn a_replaced_preload_never_reaches_a_hard_disk() {
+        let names = entries(10);
+        let latch = Arc::new(Latch::default());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let service = hdd_service(
+            first_read_latched(names.clone(), latch.clone(), log.clone()),
+            4,
+        );
+
+        service.request_preload(&window(&names, 0..6), &[]).unwrap();
+        eventually("p000 to be read", || {
+            reading(&service, &names[0], Fit::UNBOUNDED)
+        });
+        service
+            .request_preload(&window(&names, 6..10), &[])
+            .unwrap();
+        latch.open();
+
+        eventually("the preload to drain", || service.pending() == 0);
+        assert_eq!(logged(&log), [0, 6, 7, 8, 9].map(|i| names[i].clone()));
+    }
+
+    #[test]
+    fn a_cache_hit_in_the_worker_gives_the_disk_back() {
+        let names = entries(3);
+        let latch = Arc::new(Latch::default());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let cache = Cache::new(mini_moka::sync::Cache::new(1000));
+
+        let mut container = first_read_latched(names.clone(), latch.clone(), log.clone());
+        container.expect_reads_are_disk_bound().return_const(true);
+        let hdd = Arc::new(PageService::new(
+            "book".to_string(),
+            Arc::new(container),
+            pipeline(),
+            cache.clone(),
+            2,
+            true,
+        ));
+        // The same book through a service without the gate, filling the shared cache.
+        let other = PageService::new(
+            "book".to_string(),
+            Arc::new(recording_container(
+                names.clone(),
+                8,
+                Arc::new(Mutex::new(Vec::new())),
+            )),
+            pipeline(),
+            cache,
+            2,
+            false,
+        );
+
+        let first = {
+            let (service, entry) = (hdd.clone(), names[0].clone());
+            thread::spawn(move || {
+                service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+            })
+        };
+        eventually("p000 to be read", || {
+            reading(&hdd, &names[0], Fit::UNBOUNDED)
+        });
+        let queued_behind = {
+            let (service, entry) = (hdd.clone(), names[1].clone());
+            thread::spawn(move || {
+                service.page_blocking(&entry, Priority::Foreground, Fit::UNBOUNDED)
+            })
+        };
+        eventually("p001 to queue", || queued(&hdd) == 1);
+        other
+            .page_blocking(&names[1], Priority::Foreground, Fit::UNBOUNDED)
+            .unwrap();
+
+        latch.open();
+        assert!(first.join().unwrap().is_ok());
+        assert!(queued_behind.join().unwrap().is_ok());
+        assert!(hdd
+            .page_blocking(&names[2], Priority::Foreground, Fit::UNBOUNDED)
+            .is_ok());
+        assert!(
+            !logged(&log).contains(&names[1]),
+            "p001 came from the cache"
+        );
+    }
+
+    #[test]
+    fn a_reader_that_fails_to_open_gives_the_disk_back() {
+        let names = entries(2);
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names.clone());
+        container.expect_max_readers().return_const(8usize);
+        let failed_once = Arc::new(AtomicBool::new(false));
+        container.expect_open_reader().returning(move || {
+            if !failed_once.swap(true, Ordering::SeqCst) {
+                return Err(Error::Other("broken".into()));
+            }
+            let mut reader = MockPageReader::new();
+            reader
+                .expect_read_page()
+                .returning(|_| Ok(PageData::Encoded(page_bytes())));
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        let service = hdd_service(container, 2);
+
+        assert!(service
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
+            .is_err());
+        assert!(service
+            .page_blocking(&names[1], Priority::Foreground, Fit::UNBOUNDED)
+            .is_ok());
+        assert!(!service.shared.lock().disk_busy);
+    }
+
+    #[test]
+    fn a_failed_read_still_lets_the_next_page_through() {
+        let names = entries(2);
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names.clone());
+        container.expect_max_readers().return_const(8usize);
+        let broken = names[0].clone();
+        container.expect_open_reader().returning(move || {
+            let broken = broken.clone();
+            let mut reader = MockPageReader::new();
+            reader.expect_read_page().returning(move |entry| {
+                if entry == broken {
+                    Err(Error::Other("broken".into()))
+                } else {
+                    Ok(PageData::Encoded(page_bytes()))
+                }
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        let service = hdd_service(container, 2);
+
+        assert!(service
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
+            .is_err());
+        assert!(service
+            .page_blocking(&names[1], Priority::Foreground, Fit::UNBOUNDED)
+            .is_ok());
+    }
+
+    #[rstest::rstest]
+    #[case(false, 8, None, false)]
+    #[case(true, 1, None, false)]
+    #[case(true, 8, Some(false), false)]
+    #[case(true, 8, Some(true), true)]
+    fn only_a_hard_disk_book_with_several_disk_readers_is_gated(
+        #[case] flag: bool,
+        #[case] max_readers: usize,
+        #[case] disk_bound: Option<bool>,
+        #[case] expected: bool,
+    ) {
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(entries(4));
+        container.expect_max_readers().return_const(max_readers);
+        // Without an expectation the mock panics if asked: the short-circuit must not ask.
+        if let Some(disk_bound) = disk_bound {
+            container
+                .expect_reads_are_disk_bound()
+                .return_const(disk_bound);
+        }
+        let service = PageService::new(
+            "book".to_string(),
+            Arc::new(container),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+            4,
+            flag,
+        );
+        assert_eq!(service.shared.serialize_disk_reads, expected);
     }
 }

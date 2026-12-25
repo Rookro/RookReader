@@ -2,6 +2,7 @@ use std::env;
 use std::io::Cursor;
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
 use tauri_build::WindowsAttributes;
 
 fn main() {
@@ -95,31 +96,50 @@ fn copy_dav1d_license() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-// The PDFium version.
+// The PDFium version. A new version needs new checksums in `get_pdfium_archive`.
 // https://github.com/bblanchon/pdfium-binaries/releases
 const PDFIUM_VERSION: &str = "chromium/8206";
 
-/// Gets the PDFium filename to download based on the build target OS and architecture.
-fn get_pdfium_filename() -> Result<String, Box<dyn std::error::Error>> {
+/// Gets the PDFium archive to download for the build target OS and architecture: its filename
+/// and its SHA-256, which the release page lists beside the file.
+fn get_pdfium_archive() -> Result<(&'static str, &'static str), Box<dyn std::error::Error>> {
     let target_os = env::var("CARGO_CFG_TARGET_OS")?;
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH")?;
 
-    let platform = match (target_os.as_str(), target_arch.as_str()) {
-        ("windows", "x86_64") => "win-x64",
-        ("linux", "x86_64") => "linux-x64",
+    let archive = match (target_os.as_str(), target_arch.as_str()) {
+        ("windows", "x86_64") => (
+            "pdfium-win-x64.tgz",
+            "6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489",
+        ),
+        ("linux", "x86_64") => (
+            "pdfium-linux-x64.tgz",
+            "d9a0530e58ba813240eb699ad47c1c699e4dd6f967941b4a76ca1e9e61f38d89",
+        ),
         // Unsupported
-        //("linux", "aarch64") => "linux-arm64",
-        //("macos", "x86_64") => "mac-x64",
-        //("macos", "aarch64") => "mac-arm64",
+        //("linux", "aarch64") => ("pdfium-linux-arm64.tgz", "<sha256>"),
+        //("macos", "x86_64") => ("pdfium-mac-x64.tgz", "<sha256>"),
+        //("macos", "aarch64") => ("pdfium-mac-arm64.tgz", "<sha256>"),
         _ => return Err(format!("Unsupported platform: {}-{}", target_os, target_arch).into()),
     };
 
-    Ok(format!("pdfium-{}.tgz", platform))
+    Ok(archive)
 }
 
-/// Downloads and extracts the PDFium binaries.
+/// Checks a downloaded file against its expected SHA-256, given in lowercase hex.
+fn verify_sha256(content: &[u8], expected: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let actual: String = Sha256::digest(content)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if actual != expected {
+        return Err(format!("checksum mismatch: expected {expected}, got {actual}").into());
+    }
+    Ok(())
+}
+
+/// Downloads the PDFium binaries, verifies them and extracts them.
 fn download_and_extract_pdfium() -> Result<(), Box<dyn std::error::Error>> {
-    let filename = get_pdfium_filename()?;
+    let (filename, sha256) = get_pdfium_archive()?;
     let version_encoded = PDFIUM_VERSION.replace("/", "%2F");
     let download_url = format!(
         "https://github.com/bblanchon/pdfium-binaries/releases/download/{}/{}",
@@ -130,14 +150,15 @@ fn download_and_extract_pdfium() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:info=Downloading PDFium from {}", download_url);
 
     let response = reqwest::blocking::get(&download_url)?.error_for_status()?;
-    let content = Cursor::new(response.bytes()?);
+    let content = response.bytes()?;
+    verify_sha256(&content, sha256)?;
 
     let out_dir = Path::new(&env::var("CARGO_MANIFEST_DIR")?)
         .join("target")
         .join("dependencies")
         .join("pdfium");
 
-    let tar = flate2::read::GzDecoder::new(content);
+    let tar = flate2::read::GzDecoder::new(Cursor::new(content));
     let mut archive = tar::Archive::new(tar);
     archive.unpack(&out_dir)?;
 

@@ -77,14 +77,21 @@
       }
     },
     "adjacent-book": {
-      "opening-next": "Opening next book: {{title}}…",
-      "opening-previous": "Opening previous book: {{title}}…",
+      "opening-next": "Next book\n{{title}}",
+      "opening-previous": "Previous book\n{{title}}",
       "no-next": "No next book found.",
       "no-previous": "No previous book found.",
+      "series-last": "This is the last volume of the series.",
+      "series-first": "This is the first volume of the series.",
+      "opening-series-next": "Next volume in the series\n{{title}}",
+      "opening-series-previous": "Previous volume in the series\n{{title}}",
       "error": "Failed to open the adjacent book.",
       "confirm": {
-        "title": "Open adjacent book",
+        "title-next": "Open next book",
+        "title-previous": "Open previous book",
         "message": "Open <bold>{{title}}</bold>?",
+        "message-series-next": "Open the next volume in the series: <bold>{{title}}</bold>?",
+        "message-series-previous": "Open the previous volume in the series: <bold>{{title}}</bold>?",
         "open": "Open",
         "cancel": "Cancel"
       }
@@ -458,7 +465,7 @@
         },
         "page-reader-count": {
           "title": "Page reader threads",
-          "description": "How many threads may read pages at once. 0 lets the app choose.\nA ceiling, not a demand: formats that allow only one reader, such as solid RAR and EPUB, stay at one.\nLower this for books on a network drive, where the readers compete for one link rather than for cores.\nTakes effect the next time a book is opened."
+          "description": "How many threads may read pages at once. 0 lets the app choose, which suits most drives.\nA ceiling, not a demand: formats that allow only one reader, such as solid RAR and EPUB, stay at one.\nOn a hard disk, pages are read from the disk one at a time automatically, while the threads still decode them in parallel.\nTakes effect the next time a book is opened."
         },
         "image-cache-size": {
           "title": "Image cache size (MiB)",
@@ -534,6 +541,8 @@
         "previousPage": "Previous page",
         "firstPage": "First page",
         "lastPage": "Last page",
+        "nextBook": "Next book",
+        "previousBook": "Previous book",
         "toggleSpread": "Toggle two-page spread",
         "shiftSpread": "Shift the spread pairing",
         "toggleDirection": "Toggle page direction",

@@ -255,7 +255,7 @@ describe("ReaderInputProvider: common actions", () => {
     preloadedState.reader.book = createMockBookWithState({ id: 42 });
     preloadedState.reader.index = 3;
     preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-    preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+    preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
     vi.mocked(api.createBookmark).mockResolvedValue(
       createMockBookmark({ id: 1, bookId: 42, pageIndex: 3, cfi: null }),
     );
@@ -476,7 +476,7 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
       expect(fireEvent.mouseDown(appendPaneRow(), { button: 3 })).toBe(false);
 
-      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", false, "#fff");
     });
 
     it("MouseBack bound to toggleReaderBookshelf switches with byKeyboard false", () => {

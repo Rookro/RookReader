@@ -19,6 +19,7 @@ pub mod perf;
 mod settings;
 mod setup;
 mod state;
+mod storage;
 #[cfg(target_os = "linux")]
 mod window_size;
 
@@ -48,6 +49,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::settings_commands::is_settings_unread,
             commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
+            commands::container_commands::get_novel_entry_sizes,
             commands::font_commands::get_fonts,
             commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,
@@ -107,17 +109,22 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 /// client-side decorations but restores it as the content size, so every window grows
 /// on each launch (<https://github.com/Rookro/RookReader/issues/140>). The plugin gates
 /// saving and restoring on the same flags, so dropping `SIZE` stops both, and
-/// [`window_size`] saves the size instead. Every other flag is kept, so the position,
-/// the maximized state and full screen still restore.
+/// [`window_size`] saves the size instead.
+///
+/// The visibility is excluded everywhere. The main window starts hidden and `setup` shows it
+/// once it is painted in the theme's background; restoring the visibility would show it
+/// white as soon as it is created. Every other flag is kept, so the position, the maximized
+/// state and full screen still restore.
 ///
 /// # Returns
 ///
-/// `StateFlags::all()` minus `StateFlags::SIZE` on Linux, `StateFlags::all()` elsewhere.
+/// `StateFlags::all()` minus `StateFlags::VISIBLE`, and minus `StateFlags::SIZE` on Linux.
 fn window_state_flags() -> StateFlags {
+    let flags = StateFlags::all().difference(StateFlags::VISIBLE);
     if cfg!(target_os = "linux") {
-        StateFlags::all().difference(StateFlags::SIZE)
+        flags.difference(StateFlags::SIZE)
     } else {
-        StateFlags::all()
+        flags
     }
 }
 
@@ -140,7 +147,7 @@ binary_commands![
     container_commands::get_image,
     container_commands::get_image_magnified,
     container_commands::get_image_preview,
-    container_commands::read_novel_file,
+    container_commands::read_novel_entry,
     directory_commands::get_entries_in_dir,
 ];
 
@@ -355,7 +362,7 @@ mod tests {
                 "get_image",
                 "get_image_magnified",
                 "get_image_preview",
-                "read_novel_file",
+                "read_novel_entry",
                 "get_entries_in_dir",
             ]
         );
@@ -470,14 +477,19 @@ mod window_state_flags_tests {
         );
     }
 
-    /// Only the size is dropped: full screen in particular must still restore.
+    /// The window starts hidden and `setup` shows it once painted, so the plugin must not.
     #[test]
-    fn every_other_state_is_still_tracked() {
+    fn visibility_is_not_restored() {
+        assert!(!window_state_flags().contains(StateFlags::VISIBLE));
+    }
+
+    /// Only the size and the visibility are dropped: full screen in particular must still restore.
+    #[test]
+    fn every_other_state_but_visibility_is_still_tracked() {
         let flags = window_state_flags();
         for flag in [
             StateFlags::POSITION,
             StateFlags::MAXIMIZED,
-            StateFlags::VISIBLE,
             StateFlags::DECORATIONS,
             StateFlags::FULLSCREEN,
         ] {

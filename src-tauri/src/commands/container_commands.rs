@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Deserialize;
 use tokio::sync::RwLock;
 
@@ -5,9 +7,13 @@ use tauri::ipc::Response;
 
 use crate::{
     blocking::run_blocking,
+    container::novel_archive::NovelArchive,
     error::{Error, Result},
     image::types::{Image, ImageDimensions},
-    page::{pipeline::Fit, service::Priority},
+    page::{
+        pipeline::Fit,
+        service::{PageService, Priority},
+    },
     state::container_state::ContainerState,
 };
 
@@ -314,43 +320,77 @@ pub async fn get_image_preview(
     Ok(image_response(&image))
 }
 
-/// Reads the EPUB file of the novel that is open, for the novel reader to render.
+/// Runs `read` on the open novel's archive on a blocking thread, or answers `BookChanged`
+/// when `path` is not the open book or the open book is not a novel.
+async fn with_open_novel<T: Send + 'static>(
+    path: &str,
+    state: &tauri::State<'_, RwLock<ContainerState>>,
+    read: impl FnOnce(&NovelArchive) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let service = state.read().await.service_for(path);
+    let path = path.to_string();
+    run_blocking(move || {
+        let novel = service.as_deref().and_then(PageService::novel_archive);
+        read(novel.ok_or_else(|| stale(&path, "the novel's files"))?)
+    })
+    .await
+}
+
+/// Lists the files in the open novel's EPUB, each with its uncompressed size.
 ///
-/// Serves only the open novel, so the webview needs no file system read permission and
-/// a page cannot use this to read anything else.
+/// The reader builds the book from these names and asks for each file as it needs it,
+/// so a novel never has to cross to the webview whole.
 ///
 /// # Arguments
 ///
-/// * `path` - The path of the novel the caller believes is open.
+/// * `path` - The path of the open novel.
 /// * `state` - The managed container state.
 ///
 /// # Returns
 ///
-/// A `tauri::ipc::Response` whose body is the file's bytes, unframed.
+/// Every file's exact name inside the archive, with its uncompressed size in bytes.
 ///
 /// # Errors
 ///
-/// * [`Error::BookChanged`] if `path` is not the open book or the open book is not a novel.
+/// * [`Error::BookChanged`] if `path` is not the open book, or the open book is not a novel.
 /// * [`Error::PathNotFound`] if the file no longer exists.
-/// * [`Error::Io`] if it cannot be read.
-#[tauri::command()]
-pub async fn read_novel_file(
+/// * Any other error opening the file or reading its central directory.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_novel_entry_sizes(
     path: &str,
     state: tauri::State<'_, RwLock<ContainerState>>,
-) -> Result<Response> {
-    log::debug!("Read the novel file {}", path);
-    let is_open_novel = {
-        let state_lock = state.read().await;
-        state_lock.service_for(path)
-    }
-    .is_some_and(|service| service.container().is_novel());
-    if !is_open_novel {
-        return Err(stale(path, "the novel file"));
-    }
+) -> Result<HashMap<String, u64>> {
+    with_open_novel(path, &state, NovelArchive::entry_sizes).await
+}
 
-    let path_owned = path.to_string();
-    // On a blocking thread: an EPUB can be large, and other IPC calls must not wait on it.
-    let bytes = run_blocking(move || std::fs::read(path_owned)).await?;
+/// Reads one file of the open novel's EPUB, found by its exact name.
+///
+/// # Arguments
+///
+/// * `path` - The path of the open novel.
+/// * `name` - The file's name inside the archive, as [`get_novel_entry_sizes`] lists it.
+/// * `state` - The managed container state.
+///
+/// # Returns
+///
+/// A `tauri::ipc::Response` whose body is the file's uncompressed bytes, unframed.
+///
+/// # Errors
+///
+/// * [`Error::BookChanged`] if `path` is not the open book, the open book is not a
+///   novel, or it closed while the read waited.
+/// * [`Error::EntryNotFound`] if no file has that name.
+/// * [`Error::PageTooLarge`] or [`Error::ZipBomb`] if the size guards refuse the file.
+/// * Any other error reading the file.
+#[tauri::command()]
+pub async fn read_novel_entry(
+    path: &str,
+    name: &str,
+    state: tauri::State<'_, RwLock<ContainerState>>,
+) -> Result<Response> {
+    let name = name.to_string();
+    let bytes = with_open_novel(path, &state, move |novel| novel.read(&name)).await?;
     Ok(Response::new(bytes))
 }
 
@@ -438,6 +478,7 @@ mod tests {
             },
             Cache::new(mini_moka::sync::Cache::new(100)),
             0,
+            false,
         ));
         let watch = close_if_stuck(&container_state.current_service().expect("a book is open"));
         app.manage(RwLock::new(container_state));
@@ -859,6 +900,119 @@ mod tests {
         assert_eq!(body, expected);
     }
 
+    /// Opens a novel over `dir/novel.epub`, a ZIP holding `files`, as the open book.
+    fn manage_novel(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        dir: &std::path::Path,
+        files: &[(&str, &[u8])],
+    ) -> String {
+        let path = dir.join("novel.epub");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for (name, bytes) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        let path = path.to_string_lossy().to_string();
+        let mut container_state = ContainerState::default();
+        container_state.install(PageService::for_novel(
+            path.clone(),
+            Arc::new(MockContainer::new()),
+            Pipeline {
+                max_image_height: 2000,
+                resize_method: ResizeFilter::Bilinear,
+            },
+            Cache::new(mini_moka::sync::Cache::new(100)),
+        ));
+        app.manage(RwLock::new(container_state));
+        path
+    }
+
+    #[tokio::test]
+    async fn get_novel_entry_sizes_lists_the_open_novel() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let path = manage_novel(
+            &app,
+            dir.path(),
+            &[
+                ("META-INF/container.xml", b"<c/>"),
+                ("OEBPS/c1.xhtml", b"12345"),
+            ],
+        );
+
+        let sizes = get_novel_entry_sizes(&path, app.state()).await.unwrap();
+
+        assert_eq!(
+            sizes,
+            std::collections::HashMap::from([
+                ("META-INF/container.xml".to_string(), 4),
+                ("OEBPS/c1.xhtml".to_string(), 5),
+            ])
+        );
+    }
+
+    #[tokio::test]
+    async fn read_novel_entry_returns_the_entry_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let path = manage_novel(&app, dir.path(), &[("OEBPS/c1.xhtml", b"<html/>")]);
+
+        let response = read_novel_entry(&path, "OEBPS/c1.xhtml", app.state())
+            .await
+            .unwrap();
+
+        let body = match response.body().unwrap() {
+            Raw(bytes) => bytes,
+            _ => panic!("Unexpected response body type"),
+        };
+        assert_eq!(body.as_slice(), b"<html/>");
+    }
+
+    #[tokio::test]
+    async fn novel_commands_refuse_a_book_that_is_not_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        manage_novel(&app, dir.path(), &[("a.txt", b"a")]);
+
+        assert!(matches!(
+            get_novel_entry_sizes("other.epub", app.state()).await,
+            Err(Error::BookChanged(_))
+        ));
+        assert!(matches!(
+            read_novel_entry("other.epub", "a.txt", app.state()).await,
+            Err(Error::BookChanged(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn novel_commands_refuse_a_comic() {
+        let app = tauri::test::mock_app();
+        let _watch = manage_service(&app, "comic.cbz", novel_container(false));
+
+        assert!(matches!(
+            get_novel_entry_sizes("comic.cbz", app.state()).await,
+            Err(Error::BookChanged(_))
+        ));
+        assert!(matches!(
+            read_novel_entry("comic.cbz", "a.txt", app.state()).await,
+            Err(Error::BookChanged(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn read_novel_entry_reports_an_unknown_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let path = manage_novel(&app, dir.path(), &[("a.txt", b"a")]);
+
+        assert!(matches!(
+            read_novel_entry(&path, "b.txt", app.state()).await,
+            Err(Error::EntryNotFound(_))
+        ));
+    }
+
     /// A novel container as `manage_service` needs it: no pages, one reader at most.
     fn novel_container(is_novel: bool) -> MockContainer {
         let mut container = MockContainer::new();
@@ -868,53 +1022,5 @@ mod tests {
         container.expect_max_readers().return_const(usize::MAX);
         container.expect_is_novel().return_const(is_novel);
         container
-    }
-
-    #[tokio::test]
-    async fn test_read_novel_file_returns_the_open_novel() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("novel.epub");
-        std::fs::write(&path, b"epub-bytes").unwrap();
-        let path = path.to_string_lossy().to_string();
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, &path, novel_container(true));
-
-        let response = read_novel_file(&path, app.state()).await.unwrap();
-
-        let body = match response.body().unwrap() {
-            Raw(bytes) => bytes,
-            _ => panic!("Unexpected response body type"),
-        };
-        assert_eq!(body.as_slice(), b"epub-bytes");
-    }
-
-    #[tokio::test]
-    async fn test_read_novel_file_refuses_a_book_that_is_not_open() {
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, "open.epub", novel_container(true));
-
-        let result = read_novel_file("other.epub", app.state()).await;
-
-        assert!(matches!(result, Err(Error::BookChanged(_))));
-    }
-
-    #[tokio::test]
-    async fn test_read_novel_file_refuses_a_comic() {
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, "comic.cbz", novel_container(false));
-
-        let result = read_novel_file("comic.cbz", app.state()).await;
-
-        assert!(matches!(result, Err(Error::BookChanged(_))));
-    }
-
-    #[tokio::test]
-    async fn test_read_novel_file_reports_a_deleted_file_as_not_found() {
-        let app = tauri::test::mock_app();
-        let _watch = manage_service(&app, "/no/such/novel.epub", novel_container(true));
-
-        let result = read_novel_file("/no/such/novel.epub", app.state()).await;
-
-        assert!(matches!(result, Err(Error::PathNotFound(_))));
     }
 }

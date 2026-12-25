@@ -12,6 +12,7 @@ import {
 } from "../../../test/utils";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useCommonReaderActions } from "./useCommonReaderActions";
 
 vi.mock("../../../utils/WindowOpener", () => ({
@@ -29,6 +30,8 @@ const renderActions = (preloadedState: RootState) => {
   return { store, dispatch, actions: result.current };
 };
 
+const PANE_TAB_IDS = [0, 1, 2];
+
 /** Renders the actions under a side pane of three panels, starting at `sidePane`. */
 const renderPaneActions = (sidePane: RootState["settings"]["layout"]["sidePane"]) => {
   const preloadedState = createBasePreloadedState();
@@ -38,7 +41,7 @@ const renderPaneActions = (sidePane: RootState["settings"]["layout"]["sidePane"]
   const { result } = renderHook(() => useCommonReaderActions(), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <Wrapper>
-        <SidePaneFocusProvider tabCount={3}>{children}</SidePaneFocusProvider>
+        <SidePaneFocusProvider tabIds={PANE_TAB_IDS}>{children}</SidePaneFocusProvider>
       </Wrapper>
     ),
   });
@@ -51,7 +54,7 @@ const stateWithOpenBook = () => {
   preloadedState.reader.book = createMockBookWithState({ id: 42 });
   preloadedState.reader.index = 3;
   preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-  preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded" };
+  preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
   return preloadedState;
 };
 
@@ -103,6 +106,20 @@ describe("useCommonReaderActions", () => {
     expect(store.getState().reader.isSpreadShifted).toBe(false);
   });
 
+  it("opens the next and previous book on request", () => {
+    const { dispatch, actions } = renderActions(stateWithOpenBook());
+
+    actions.nextBook(KEYBOARD);
+    actions.previousBook(KEYBOARD);
+
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "next", source: "command" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      adjacentBookRequested({ direction: "previous", source: "command" }),
+    );
+  });
+
   it("adds a bookmark at the current page", async () => {
     vi.mocked(api.createBookmark).mockResolvedValue(
       createMockBookmark({ id: 1, bookId: 42, pageIndex: 3 }),
@@ -122,6 +139,7 @@ describe("useCommonReaderActions", () => {
     const preloadedState = stateWithOpenBook();
     preloadedState.bookmark = {
       ...list,
+      pendingAdds: [],
       bookmarks: [createMockBookmark({ id: 1, bookId: list.bookId, pageIndex: 3, cfi: null })],
     };
     const { store, actions } = renderActions(preloadedState);
@@ -150,7 +168,7 @@ describe("useCommonReaderActions", () => {
 
       act(() => actions.openSettings({ byKeyboard }));
 
-      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", byKeyboard);
+      expect(openSettingsWindow).toHaveBeenCalledWith("Settings", byKeyboard, "#fff");
     },
   );
 

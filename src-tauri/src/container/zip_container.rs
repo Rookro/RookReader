@@ -111,7 +111,7 @@ fn read_within_declared<R: Read>(
 ///
 /// Returns an error if the entry declares more than [`MAX_PAGE_BYTES`], exceeds its
 /// declared size while reading, or cannot be read.
-fn read_entry_checked<R: Read + Seek>(
+pub(crate) fn read_entry_checked<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     index: usize,
     entry: &str,

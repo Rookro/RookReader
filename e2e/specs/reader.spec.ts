@@ -29,8 +29,9 @@ describe("RookReader E2E Tests - Reading Feature", () => {
 
   it("should display reader navigation and control elements", async () => {
     const libraryButton = $('button[aria-label="library"]');
-    const backButton = $('button[aria-label="back"]');
-    const forwardButton = $('button[aria-label="forward"]');
+    // The File Navigator has back and forward buttons with the same labels.
+    const backButton = $('.MuiToolbar-root button[aria-label="back"]');
+    const forwardButton = $('.MuiToolbar-root button[aria-label="forward"]');
     const toggleTwoPagedButton = $('button[aria-label="toggle-two-paged"]');
     const toggleDirectionButton = $('button[aria-label="toggle-direction"]');
     const settingsButton = $('button[aria-label="settings"]');
