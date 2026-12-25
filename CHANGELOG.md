@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-25
+
 ### Added
 
 * `Ctrl+Page Down` and `Ctrl+Page Up` open the next and previous book, in comics and EPUB novels alike, whatever **Auto-open adjacent book** is set to and without asking. Pressed while a book is still opening, they wait for it. The keys can be changed in **Settings → Shortcuts**. (#499)
@@ -839,7 +841,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Add an automatic two-page spread display feature (#4)
 * Add a page navigation feature using the mouse wheel up/down (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.2...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/Rookro/RookReader/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0

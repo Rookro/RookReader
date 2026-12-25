@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-25
+
 ### Added
 
 * `Ctrl+Page Down` / `Ctrl+Page Up` で次・前の本を開けるように。漫画でも EPUB 小説でも使え、「隣の本を自動で開く」の設定にかかわらず確認なしで開く。本を開いている途中に押した場合は、開き終わるのを待ってから移る。キーは「設定 → ショートカット」で変更可能 (#499)
@@ -839,7 +841,8 @@
 * 自動見開き表示機能の追加 (#4)
 * ホイールの上下によるページ送り機能を追加 (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.8.2...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/Rookro/RookReader/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/Rookro/RookReader/compare/v2.7.1...v2.8.0
