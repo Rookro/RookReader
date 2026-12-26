@@ -50,47 +50,51 @@ export default function ShortcutRow({
   const label = commandLabel(t, shortcut.command);
 
   return (
-    <ListItem sx={{ gap: 2 }}>
-      <ListItemText primary={label} sx={{ flex: "0 0 40%" }} />
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, flex: 1 }}>
-        {bindings.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            {t("settings.shortcuts.not-set")}
-          </Typography>
-        ) : (
-          bindings.map((notation, index) => (
-            <Chip
-              key={notation}
-              id={shortcutControlId(shortcut, index)}
-              label={displayCombo(notation, t)}
-              disabled={disabled}
-              aria-disabled={disabled || undefined}
-              aria-description={t("settings.shortcuts.remove-hint")}
-              onDelete={() => {
-                // A disabled chip without onClick still takes the Delete key.
-                if (!disabled) {
-                  onRemove(index);
-                }
-              }}
-            />
-          ))
-        )}
+    <ListItem sx={{ flexWrap: "wrap", columnGap: 2 }}>
+      <ListItemText primary={label} sx={{ flex: "1 1 35%" }} />
+      <Box
+        sx={{ display: "flex", alignItems: "center", gap: 2, flex: "1 1 60%", minWidth: "260px" }}
+      >
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, flex: 1 }}>
+          {bindings.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              {t("settings.shortcuts.not-set")}
+            </Typography>
+          ) : (
+            bindings.map((notation, index) => (
+              <Chip
+                key={notation}
+                id={shortcutControlId(shortcut, index)}
+                label={displayCombo(notation, t)}
+                disabled={disabled}
+                aria-disabled={disabled || undefined}
+                aria-description={t("settings.shortcuts.remove-hint")}
+                onDelete={() => {
+                  // A disabled chip without onClick still takes the Delete key.
+                  if (!disabled) {
+                    onRemove(index);
+                  }
+                }}
+              />
+            ))
+          )}
+        </Box>
+        <IconButton
+          id={shortcutControlId(shortcut)}
+          aria-label={t("settings.shortcuts.add", { command: label })}
+          disabled={disabled}
+          onClick={onAdd}
+        >
+          <AddOutlined />
+        </IconButton>
+        <IconButton
+          aria-label={t("settings.shortcuts.reset", { command: label })}
+          disabled={disabled || isDefault}
+          onClick={onReset}
+        >
+          <RestartAltOutlined />
+        </IconButton>
       </Box>
-      <IconButton
-        id={shortcutControlId(shortcut)}
-        aria-label={t("settings.shortcuts.add", { command: label })}
-        disabled={disabled}
-        onClick={onAdd}
-      >
-        <AddOutlined />
-      </IconButton>
-      <IconButton
-        aria-label={t("settings.shortcuts.reset", { command: label })}
-        disabled={disabled || isDefault}
-        onClick={onReset}
-      >
-        <RestartAltOutlined />
-      </IconButton>
     </ListItem>
   );
 }

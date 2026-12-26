@@ -1,13 +1,7 @@
-import {
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  Select,
-  type SelectChangeEvent,
-  type SelectProps,
-} from "@mui/material";
+import { Select, type SelectChangeEvent, type SelectProps } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import type { ReactNode } from "react";
+import SettingRow from "./SettingRow";
 
 export interface SelectSettingItemProps<T = unknown> extends Omit<SelectProps<T>, "onChange"> {
   icon?: ReactNode;
@@ -30,16 +24,28 @@ export default function SelectSettingItem<T>({
   ...selectProps
 }: SelectSettingItemProps<T>) {
   return (
-    <ListItem sx={sx}>
-      {icon && <ListItemIcon>{icon}</ListItemIcon>}
-      <ListItemText
-        primary={primaryText}
-        secondary={secondaryText}
-        slotProps={{ secondary: { sx: secondaryTextSx } }}
-      />
-      <Select variant="standard" onChange={onChange} size="small" autoWidth {...selectProps}>
-        {children}
-      </Select>
-    </ListItem>
+    <SettingRow
+      icon={icon}
+      primaryText={primaryText}
+      secondaryText={secondaryText}
+      secondaryTextSx={secondaryTextSx}
+      sx={sx}
+    >
+      {({ labelId, descriptionId }) => (
+        <Select
+          variant="standard"
+          onChange={onChange}
+          size="small"
+          autoWidth
+          labelId={labelId}
+          aria-describedby={descriptionId}
+          // Lets a value wider than the row be shortened.
+          sx={{ minWidth: 0 }}
+          {...selectProps}
+        >
+          {children}
+        </Select>
+      )}
+    </SettingRow>
   );
 }

@@ -49,7 +49,7 @@ describe("App", () => {
   });
 
   it("tells the reader in the main window that the settings file could not be read", async () => {
-    vi.mocked(api.isSettingsUnread).mockResolvedValueOnce(true);
+    vi.mocked(api.settingsFileProblem).mockResolvedValueOnce({ kind: "unread" });
 
     renderWithProviders(<App />);
 

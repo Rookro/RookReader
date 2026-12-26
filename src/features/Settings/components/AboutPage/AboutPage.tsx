@@ -10,7 +10,7 @@ export default function AboutPage() {
   const { t } = useTranslation();
 
   return (
-    <SettingsPanel title={t("settings.about.title")} sx={{ minWidth: "650px" }}>
+    <SettingsPanel title={t("settings.about.title")}>
       <About />
       <ThirdParty />
     </SettingsPanel>

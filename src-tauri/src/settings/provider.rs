@@ -5,28 +5,63 @@ use tauri::{AppHandle, Manager};
 
 use crate::{error::Result, infrastructure::atomic_file::write_atomically};
 
+/// What a [`SettingsStoreProvider`] found in its store.
+pub enum StoredSettings {
+    /// The stored settings; an empty object when nothing is stored yet.
+    Document(Value),
+    /// The store does not hold a valid JSON object.
+    Damaged {
+        /// The name of the file the next save keeps the damaged one as.
+        kept_as: String,
+    },
+}
+
+impl StoredSettings {
+    /// Returns the stored settings.
+    ///
+    /// # Returns
+    ///
+    /// The document, or an empty object, which stands for the defaults, when it is damaged.
+    pub fn into_document(self) -> Value {
+        match self {
+            Self::Document(document) => document,
+            Self::Damaged { .. } => serde_json::json!({}),
+        }
+    }
+}
+
 /// Trait for settings storage to enable testing and abstract the storage mechanism.
 pub trait SettingsStoreProvider {
-    /// Retrieves all settings from the store as a single JSON `Value`.
+    /// Retrieves all settings from the store.
     ///
     /// A missing store reads as an empty object (defaults); any other read failure is an
     /// `Err` so callers can distinguish "no settings yet" from "could not read settings".
-    fn get_all_settings(&self) -> Result<Value>;
-    /// Saves all settings to the store, which may first move an unparsable store aside.
+    fn get_all_settings(&self) -> Result<StoredSettings>;
+    /// Saves all settings to the store, which may first move a damaged store aside.
     fn save_all_settings(&self, settings: Value) -> Result<()>;
     /// Retrieves the default home directory dynamically based on the OS.
     fn default_home_dir(&self) -> String;
 }
 
-/// Appended to the settings file's name to keep a copy that is not valid JSON.
+/// Appended to the settings file's name to keep a copy that is not a valid JSON object.
 const BROKEN_SUFFIX: &str = ".broken";
 
-/// Returns where an unparsable settings file at `path` is kept (`settings.json` →
+/// Returns where a damaged settings file at `path` is kept (`settings.json` →
 /// `settings.json.broken`).
 fn broken_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(BROKEN_SUFFIX);
     path.with_file_name(name)
+}
+
+/// Parses the contents of a settings file, or says why they are not a valid JSON
+/// object. `null` or a list is valid JSON, but cannot hold a setting.
+fn parse_document(contents: &[u8]) -> std::result::Result<Value, String> {
+    match serde_json::from_slice::<Value>(contents) {
+        Ok(document) if document.is_object() => Ok(document),
+        Ok(_) => Err("not a JSON object".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// `SettingsStoreProvider` backed by a plain JSON file in the app data directory.
@@ -81,26 +116,26 @@ impl SettingsFileProvider {
         }
     }
 
-    /// Renames the settings file to its `.broken` name when it exists but is not valid
-    /// JSON, so the save that follows does not destroy it.
+    /// Renames the settings file to its `.broken` name when it exists but is not a
+    /// valid JSON object, so the save that follows does not destroy it.
     ///
     /// # Errors
     ///
     /// Returns an `Err` if the file cannot be read (other than not existing) or renamed;
     /// the save must then not overwrite it.
-    fn set_aside_if_unparsable(&self) -> Result<()> {
+    fn set_aside_if_damaged(&self) -> Result<()> {
         let contents = match fs::read(&self.path) {
             Ok(contents) => contents,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.into()),
         };
-        if serde_json::from_slice::<Value>(&contents).is_ok() {
+        if parse_document(&contents).is_ok() {
             return Ok(());
         }
         let backup = broken_path(&self.path);
         fs::rename(&self.path, &backup)?;
         log::warn!(
-            "Settings file was not valid JSON; kept it as {} and wrote a fresh one",
+            "The settings file was damaged; kept it as {} and wrote a fresh one",
             backup.display()
         );
         Ok(())
@@ -108,28 +143,40 @@ impl SettingsFileProvider {
 }
 
 impl SettingsStoreProvider for SettingsFileProvider {
-    fn get_all_settings(&self) -> Result<Value> {
+    fn get_all_settings(&self) -> Result<StoredSettings> {
         let contents = match fs::read(&self.path) {
             Ok(contents) => contents,
             // Missing file (e.g. first launch) → start from defaults.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::json!({})),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(StoredSettings::Document(serde_json::json!({})))
+            }
             // Any other failure (share lock, permissions) must not look like an empty
             // file: a later save would overwrite the user's real settings with defaults.
             Err(e) => return Err(e.into()),
         };
-        Ok(serde_json::from_slice(&contents).unwrap_or_else(|e| {
-            log::warn!(
-                "Failed to parse settings file, using defaults; it is kept as {} on the next save. Error: {}",
-                broken_path(&self.path).display(),
-                e
-            );
-            serde_json::json!({})
-        }))
+        Ok(match parse_document(&contents) {
+            Ok(document) => StoredSettings::Document(document),
+            Err(reason) => {
+                let backup = broken_path(&self.path);
+                log::warn!(
+                    "The settings file is damaged, using defaults; it is kept as {} on the next save. Error: {}",
+                    backup.display(),
+                    reason
+                );
+                StoredSettings::Damaged {
+                    kept_as: backup
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                }
+            }
+        })
     }
 
     fn save_all_settings(&self, settings: Value) -> Result<()> {
         let json = serde_json::to_string_pretty(&settings)?;
-        self.set_aside_if_unparsable()?;
+        self.set_aside_if_damaged()?;
         Ok(write_atomically(&self.path, json.as_bytes())?)
     }
 
@@ -141,7 +188,7 @@ impl SettingsStoreProvider for SettingsFileProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{AppSettings, AppTheme, InitialView};
+    use crate::settings::{AppSettings, AppTheme, InitialView, SettingsFileProblem};
 
     fn provider_at(path: PathBuf) -> SettingsFileProvider {
         SettingsFileProvider::at_path(path)
@@ -292,6 +339,49 @@ mod tests {
         let _: AppSettings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     }
 
+    #[rstest::rstest]
+    #[case::unparsable(b"{ \"general\": ")]
+    #[case::empty(b"")]
+    #[case::not_utf8(b"\xff{}")]
+    #[case::null(b"null")]
+    #[case::list(b"[]")]
+    fn a_file_without_settings_is_kept_and_reported(#[case] contents: &[u8]) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, contents).unwrap();
+
+        let (settings, status) =
+            AppSettings::load_and_persist_normalized(&provider_at(path)).unwrap();
+
+        assert_eq!(
+            status.problem(),
+            Some(SettingsFileProblem::Damaged {
+                kept_as: Some("settings.json.broken".to_string())
+            })
+        );
+        assert_eq!(
+            fs::read(dir.path().join("settings.json.broken")).unwrap(),
+            contents
+        );
+        assert!(settings.history.record_reading_history);
+    }
+
+    #[rstest::rstest]
+    #[case::missing(None)]
+    #[case::valid(Some(r#"{"general":{"theme":"dark"}}"#))]
+    #[case::one_wrong_value(Some(r#"{"general":{"theme":"purple"}}"#))]
+    fn a_file_with_settings_is_no_problem(#[case] contents: Option<&str>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        if let Some(contents) = contents {
+            fs::write(&path, contents).unwrap();
+        }
+
+        let (_, status) = AppSettings::load_and_persist_normalized(&provider_at(path)).unwrap();
+
+        assert_eq!(status.problem(), None);
+    }
+
     #[test]
     fn an_empty_file_is_kept_too() {
         let dir = tempfile::tempdir().unwrap();
@@ -372,10 +462,14 @@ mod tests {
         fs::create_dir(&blocker).unwrap();
         fs::write(blocker.join("child"), b"").unwrap();
 
-        let (loaded, _) =
+        let (loaded, status) =
             AppSettings::load_and_persist_normalized(&provider_at(path.clone())).unwrap();
 
         assert!(matches!(loaded.general.theme, AppTheme::System));
+        assert_eq!(
+            status.problem(),
+            Some(SettingsFileProblem::Damaged { kept_as: None })
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), "bad{");
     }
 }

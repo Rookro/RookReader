@@ -31,7 +31,11 @@ export async function openSettingsWindow(
     title,
     parent: "main",
     width: 940,
-    height: 450,
+    height: 640,
+    minWidth: 640,
+    minHeight: 480,
+    // Fits the window into the working area of a small screen.
+    preventOverflow: true,
     resizable: true,
     center: true,
     backgroundColor,

@@ -28,7 +28,7 @@ export default function ThirdParty() {
       <Typography variant="body2" sx={{ marginTop: 1, marginBottom: 1, color: "text.secondary" }}>
         {t("settings.about.third-party-licenses.body")}
       </Typography>
-      <Box sx={{ display: "flex", gap: "10px", marginTop: 2 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: 2 }}>
         <Button variant="outlined" onClick={() => openLicense("frontend-licenses.txt")}>
           {t("settings.about.third-party-licenses.frontend")}
         </Button>
@@ -40,7 +40,7 @@ export default function ThirdParty() {
         <Typography variant="subtitle2" sx={{ marginBottom: 1, fontWeight: "bold" }}>
           {t("settings.about.third-party-licenses.bundled")}
         </Typography>
-        <Box sx={{ display: "flex", gap: "10px" }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
           <Button variant="outlined" onClick={() => openLicense("pdfium/")}>
             {t("settings.about.third-party-licenses.pdfium")}
           </Button>

@@ -26,7 +26,7 @@ vi.mock("../../bindings/api", async () => {
     getLatestReadBook: () => null,
     isUpdaterSupported: () => true,
     claimUpdatePrompt: () => true,
-    isSettingsUnread: () => false,
+    settingsFileProblem: () => null,
     getNovelEntrySizes: () => ({}),
   } satisfies { [K in keyof Api]?: () => Awaited<ReturnType<Api[K]>> };
   const defaults: Partial<Record<string, () => unknown>> = defaultResults;

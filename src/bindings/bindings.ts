@@ -46,7 +46,7 @@ export const commands = {
 	 *  * `patch` - The single-category partial change to apply.
 	 *  * `state` - The application's runtime state.
 	 *  * `settings` - The current settings, replaced by the merged ones once they are saved.
-	 *  * `unread` - Set while the session runs on the fallback from an unreadable settings file.
+	 *  * `status` - The state of the settings file.
 	 *  * `provider` - The managed settings file provider backing the settings store.
 	 * 
 	 *  # Returns
@@ -61,19 +61,18 @@ export const commands = {
 	 */
 	setSettings: (patch: SettingsPatch) => typedError<AppSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("set_settings", { patch })),
 	/**
-	 *  Tells whether the session runs on the fallback settings because start-up could not read
-	 *  the settings file.
+	 *  Tells what start-up found wrong with the settings file.
 	 * 
 	 *  # Arguments
 	 * 
-	 *  * `unread` - Set while the session runs on the fallback.
+	 *  * `status` - The state of the settings file.
 	 * 
 	 *  # Returns
 	 * 
-	 *  `true` from a start-up that could not read the settings file until a change has been
-	 *  saved over the re-read file; `false` otherwise.
+	 *  `Unread` until a change has been saved over the re-read file, `Damaged` for the whole
+	 *  session, `None` when nothing was wrong.
 	 */
-	isSettingsUnread: () => __TAURI_INVOKE<boolean>("is_settings_unread"),
+	settingsFileProblem: () => __TAURI_INVOKE<SettingsFileProblem_Serialize | null>("settings_file_problem"),
 	/**
 	 *  Replaces the queued preload with these pages, each fitted to its own box.
 	 * 
@@ -1768,6 +1767,33 @@ export type SettingsChanged_Deserialize = AppSettings_Deserialize;
  *  from it without a fetch.
  */
 export type SettingsChanged_Serialize = AppSettings_Serialize;
+
+/**  What start-up found wrong with the settings file. */
+export type SettingsFileProblem = SettingsFileProblem_Serialize | SettingsFileProblem_Deserialize;
+
+/**  What start-up found wrong with the settings file. */
+export type SettingsFileProblem_Deserialize = 
+/**
+ *  The file could not be read. The session runs on the fallback, and the next change
+ *  reads the file again instead of saving over it.
+ */
+{ kind: "unread" } | 
+/**  The file was not a valid JSON object, and the defaults took its place. */
+{ kind: "damaged"; 
+/**  The name of the file it was kept as; `None` when it could not be kept. */
+keptAs?: string | null };
+
+/**  What start-up found wrong with the settings file. */
+export type SettingsFileProblem_Serialize = 
+/**
+ *  The file could not be read. The session runs on the fallback, and the next change
+ *  reads the file again instead of saving over it.
+ */
+{ kind: "unread" } | 
+/**  The file was not a valid JSON object, and the defaults took its place. */
+{ kind: "damaged"; 
+/**  The name of the file it was kept as; `None` when it could not be kept. */
+keptAs: string | null };
 
 /**
  *  A single-category settings change.

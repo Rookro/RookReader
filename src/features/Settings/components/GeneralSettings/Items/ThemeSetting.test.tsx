@@ -48,4 +48,10 @@ describe("ThemeSetting", () => {
       expect(lightButton).toHaveAttribute("aria-pressed", "true");
     });
   });
+
+  it("names the group of buttons", () => {
+    renderWithProviders(<ThemeSetting />);
+
+    expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
+  });
 });

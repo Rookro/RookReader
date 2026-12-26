@@ -1,11 +1,12 @@
 import DeleteSweepOutlined from "@mui/icons-material/DeleteSweepOutlined";
-import { Button, ListItem, ListItemIcon, ListItemText } from "@mui/material";
+import { Button } from "@mui/material";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import { useNotification } from "../../../../../components/ui/Notification/NotificationContext";
 import { useAppDispatch } from "../../../../../store/store";
 import { clearAllHistory } from "../../../../History/slice";
+import SettingRow from "../../ui/SettingRow";
 
 /**
  * Clears all reading history after a confirmation; usable while recording is off.
@@ -26,22 +27,22 @@ export default function ClearHistorySetting() {
 
   return (
     <>
-      <ListItem
-        secondaryAction={
-          <Button variant="outlined" color="error" onClick={() => setIsDialogOpen(true)}>
+      <SettingRow
+        icon={<DeleteSweepOutlined />}
+        primaryText={t("settings.reader.clear-history.title")}
+        secondaryText={t("settings.reader.clear-history.description")}
+      >
+        {({ descriptionId }) => (
+          <Button
+            variant="outlined"
+            color="error"
+            aria-describedby={descriptionId}
+            onClick={() => setIsDialogOpen(true)}
+          >
             {t("settings.reader.clear-history.button")}
           </Button>
-        }
-      >
-        <ListItemIcon>
-          <DeleteSweepOutlined />
-        </ListItemIcon>
-        <ListItemText
-          primary={t("settings.reader.clear-history.title")}
-          secondary={t("settings.reader.clear-history.description")}
-          sx={{ marginRight: 12 }}
-        />
-      </ListItem>
+        )}
+      </SettingRow>
       <ConfirmDialog
         open={isDialogOpen}
         title={t("book-reader.history-viewer.clear-all-dialog.title")}

@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * In **Set collections** and **Set tags**, a click anywhere on a row now checks or unchecks it, not only a click on the checkbox.
   * The **Bookmarks** tab now shows a bookmark's full name in a tooltip, when you point at it or select it from the keyboard.
   * **Set collections** and **Edit Series Order** now say so when their contents could not be loaded. Before, every collection looked unchecked, or the list was empty, without a reason.
+* Improved the settings window and the handling of a damaged settings file. (#533)
+  * The settings window now opens taller, and its rows wrap when it is narrow. Before, a narrow window had to be scrolled sideways. If you have opened it before, it keeps its last size.
+  * Screen readers now announce every setting with its name and description, and a refused number with the reason.
+  * When the settings file is damaged and the default settings take its place, a notice now says so, and under which name the damaged file was kept.
 
 ### Fixed
 

@@ -63,11 +63,11 @@ export default function About() {
   }, [checkForUpdates]);
 
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+    <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
       <Box component="img" src={appIcon} sx={{ width: "100px" }} />
       <Stack direction="column" spacing={1}>
         <Typography variant="h3">{appName}</Typography>
-        <Stack direction="row" spacing={2}>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Typography variant="h5">
             {t("settings.about.version", { version: appVersion })}
           </Typography>

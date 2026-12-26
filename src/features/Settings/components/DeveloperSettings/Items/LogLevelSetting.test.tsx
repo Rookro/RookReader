@@ -63,4 +63,11 @@ describe("LogLevelSetting", () => {
       });
     });
   });
+
+  it("names the log directory and its button", () => {
+    renderWithProviders(<LogLevelSetting />);
+
+    expect(screen.getByRole("textbox", { name: "Log directory" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open log folder" })).toBeInTheDocument();
+  });
 });
