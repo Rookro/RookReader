@@ -497,6 +497,29 @@ pub(crate) mod tests {
         assert_eq!(is_animated(&data).unwrap(), expected);
     }
 
+    // `reading_enabled` always says no for DDS, and answers for the encoder of AVIF; other tests
+    // decode both.
+    #[rstest]
+    #[case(ImageFormat::Png, true)]
+    #[case(ImageFormat::Jpeg, true)]
+    #[case(ImageFormat::Gif, true)]
+    #[case(ImageFormat::WebP, true)]
+    #[case(ImageFormat::Bmp, true)]
+    #[case(ImageFormat::Tiff, true)]
+    #[case(ImageFormat::Pnm, true)]
+    #[case(ImageFormat::Qoi, true)]
+    #[case(ImageFormat::Farbfeld, true)]
+    #[case(ImageFormat::Ico, false)]
+    #[case(ImageFormat::Tga, false)]
+    #[case(ImageFormat::Hdr, false)]
+    #[case(ImageFormat::OpenExr, false)]
+    fn image_is_built_with_the_supported_formats_only(
+        #[case] format: ImageFormat,
+        #[case] built: bool,
+    ) {
+        assert_eq!(format.reading_enabled(), built);
+    }
+
     #[test]
     fn test_is_animated_with_truncated_header() {
         assert!(is_animated(b"GIF89a").is_err());
