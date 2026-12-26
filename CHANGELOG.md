@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 * When a part of the app cannot be shown because of an error, only that part is now replaced by a message, with buttons to try again and to open the log folder. The rest stays usable. Before, an English error page took the place of the whole window, and the app had to be restarted. (#530)
+* Improved the bookshelf dialogs and the bookmark list. (#532)
+  * In **Set collections** and **Set tags**, a click anywhere on a row now checks or unchecks it, not only a click on the checkbox.
+  * The **Bookmarks** tab now shows a bookmark's full name in a tooltip, when you point at it or select it from the keyboard.
+  * **Set collections** and **Edit Series Order** now say so when their contents could not be loaded. Before, every collection looked unchecked, or the list was empty, without a reason.
 
 ### Fixed
 
