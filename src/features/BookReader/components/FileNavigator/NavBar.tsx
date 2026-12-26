@@ -26,6 +26,7 @@ import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
 import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
 import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
+import { usePathBox } from "../../hooks/usePathBox";
 import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../../input/guards";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
@@ -79,21 +80,14 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     };
   }, [historyIndex, fileNavigatorSettings.homeDirectory, dispatch, store]);
 
-  const formAction = useCallback(
-    (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-
-      if (inputPath?.trim() && inputPath !== currentPath) {
-        dispatch(setSearchText(""));
-        dispatch(loadDirectory({ dirPath: inputPath }));
-      }
+  const { handleSubmit, handleBlur } = usePathBox({
+    currentPath,
+    errorContext: "explorer",
+    onPath: (path) => {
+      dispatch(setSearchText(""));
+      dispatch(loadDirectory({ dirPath: path }));
     },
-    [dispatch, currentPath],
-  );
-
-  const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.form?.requestSubmit();
-  }, []);
+  });
 
   // With no edit to revert, Esc is left to the side pane's keys, which return to the reader.
   const handlePathKeyDown = useCallback(
@@ -206,7 +200,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
 
   return (
     <Stack>
-      <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
+      <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
         <OutlinedInput
           // Force DOM recreation to update the initial value on external state changes.
           key={currentPath}

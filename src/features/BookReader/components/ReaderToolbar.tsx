@@ -17,6 +17,7 @@ import { openSettingsWindow } from "../../../utils/WindowOpener";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
+import { usePathBox } from "../hooks/usePathBox";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../input/guards";
 import {
@@ -45,6 +46,8 @@ export default function ReaderToolbar() {
   const currentPath = useAppSelector(
     (state) => state.reader.history[state.reader.historyIndex] ?? "",
   );
+  const loadFailed = useAppSelector((state) => state.reader.loadFailed);
+  const origin = useAppSelector((state) => state.reader.origin);
   const canGoBack = useAppSelector((state) => state.reader.historyIndex > 0);
   const canGoForward = useAppSelector(
     (state) => state.reader.history.length - state.reader.historyIndex > 1,
@@ -56,20 +59,18 @@ export default function ReaderToolbar() {
   // A novel reports its own direction and cannot be switched; comics follow the setting.
   const isRtl = useReadingDirection() === "rtl";
 
-  const formAction = useCallback(
-    (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-
-      if (inputPath?.trim() && inputPath !== currentPath) {
-        dispatch(openBook({ path: inputPath, origin: null }));
+  const { handleSubmit, handleBlur } = usePathBox({
+    currentPath,
+    errorContext: "open-container",
+    onPath: (path) => dispatch(openBook({ path, origin: null })),
+    onCurrentPath: (input) => {
+      if (loadFailed) {
+        dispatch(openBook({ path: currentPath, origin }));
+        // Another path remounts the box, which drops its focus; the page keys need that here too.
+        input.blur();
       }
     },
-    [dispatch, currentPath],
-  );
-
-  const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.form?.requestSubmit();
-  }, []);
+  });
 
   const handlePathKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -185,7 +186,7 @@ export default function ReaderToolbar() {
           </IconButton>
         </span>
       </Tooltip>
-      <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
+      <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
         <OutlinedInput
           // Force DOM recreation to update the initial value on external state changes.
           key={currentPath}

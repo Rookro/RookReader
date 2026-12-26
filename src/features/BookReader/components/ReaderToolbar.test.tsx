@@ -1,3 +1,4 @@
+import { isAbsolute, join } from "@tauri-apps/api/path";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,11 +11,12 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../test/utils";
+import { ErrorCode } from "../../../types/Error";
 import * as WindowOpener from "../../../utils/WindowOpener";
 import * as SettingsReducer from "../../Settings/slice";
 import { useRegisterSidePanel } from "../../SidePane/SidePaneFocusContext";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
-import { bookPathOpened, setNovelLocation } from "../slice";
+import { bookPathOpened, type ReaderState, setNovelLocation } from "../slice";
 import ReaderToolbar from "./ReaderToolbar";
 
 const DummySidePanel = () => {
@@ -481,6 +483,159 @@ describe("ReaderToolbar", () => {
       expect(screen.getByTestId("dummy-side-panel")).toHaveFocus();
       expect(input).toHaveValue("/path/old");
       expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
+  });
+
+  describe("path box: retrying and full paths", () => {
+    const refusal = { context: "open-container", code: ErrorCode.path };
+    const origin = { kind: "bookshelf", collectionId: 5 } as const;
+
+    /** The reader at `path`, whose last open failed unless `reader` says otherwise. */
+    const renderAt = (path: string, reader: Partial<ReaderState> = {}) => {
+      const preloadedState = createBasePreloadedState();
+      Object.assign(preloadedState.reader, {
+        history: [path],
+        historyIndex: 0,
+        loadFailed: true,
+        origin,
+        originHistory: [origin],
+        ...reader,
+      });
+      const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
+      return { store, input: screen.getByLabelText("container-path-input") };
+    };
+
+    const type = async (input: HTMLElement, text: string) => {
+      await user.clear(input);
+      await user.type(input, text);
+    };
+
+    /** Holds the next check of a typed path until the test answers it. */
+    const holdCheck = () => {
+      let answer: (isFull: boolean) => void = () => {};
+      vi.mocked(isAbsolute).mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      return (isFull: boolean) => act(async () => answer(isFull));
+    };
+
+    it.each(["/path/old", "books/a.zip"])(
+      "retries %s, which failed to open, on Enter and keeps its origin",
+      async (path) => {
+        const { store, input } = renderAt(path);
+
+        await user.click(input);
+        await user.keyboard("{Enter}");
+
+        await waitFor(() => expect(api.openBook).toHaveBeenCalledExactlyOnceWith(path));
+        // The page keys do nothing while the box has focus.
+        expect(input).not.toHaveFocus();
+        expect(store.getState().reader.history).toEqual([path]);
+        expect(store.getState().reader.origin).toEqual(origin);
+        expect(store.getState().errorNotification.pending).toEqual([]);
+      },
+    );
+
+    it.each(["{Tab}", "{Escape}"])("does not retry when %s leaves the box", async (key) => {
+      const { input } = renderAt("/path/old");
+
+      await user.click(input);
+      await user.keyboard(key);
+
+      expect(input).not.toHaveFocus();
+      expect(api.openBook).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["open", { loadFailed: false, book: createMockBookWithState({ id: 1 }) }],
+      ["loading", { loadFailed: false, isLoading: true }],
+    ])("does nothing on Enter while the book is %s", async (_, reader) => {
+      const { store, input } = renderAt("/path/old", reader);
+
+      await user.click(input);
+      await user.keyboard("{Enter}");
+
+      expect(api.openBook).not.toHaveBeenCalled();
+      expect(store.getState().reader.origin).toEqual(origin);
+    });
+
+    it("refuses a path that is not full and keeps the text after Enter", async () => {
+      const { store, input } = renderAt("/path/old");
+
+      await type(input, "books/a.zip{Enter}");
+
+      await waitFor(() => expect(store.getState().errorNotification.pending).toEqual([refusal]));
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+      expect(input).toHaveValue("books/a.zip");
+      expect(input).toHaveFocus();
+    });
+
+    it("puts the current path back after leaving with a refused path", async () => {
+      const { store, input } = renderAt("/path/old");
+
+      await type(input, "books/a.zip");
+      await user.tab();
+
+      await waitFor(() => expect(input).toHaveValue("/path/old"));
+      expect(store.getState().errorNotification.pending).toEqual([refusal]);
+      expect(store.getState().reader.history).toEqual(["/path/old"]);
+    });
+
+    it("opens the tidied path", async () => {
+      const { store, input } = renderAt("/path/old");
+      vi.mocked(join).mockResolvedValueOnce("/path/new");
+
+      await type(input, "/path/x/../new{Enter}");
+
+      await waitFor(() =>
+        expect(store.getState().reader.history).toEqual(["/path/old", "/path/new"]),
+      );
+      expect(store.getState().reader.origin).toBeNull();
+    });
+
+    it("puts the current path back when the text tidies to it", async () => {
+      const { input } = renderAt("/path/old", { loadFailed: false });
+      vi.mocked(join).mockResolvedValueOnce("/path/old");
+
+      await type(input, "/path/./old{Enter}");
+
+      await waitFor(() => expect(input).toHaveValue("/path/old"));
+      expect(api.openBook).not.toHaveBeenCalled();
+    });
+
+    it("opens a book once when the box is left while its path is checked", async () => {
+      const { store, input } = renderAt("/path/old");
+      const answer = holdCheck();
+      vi.mocked(api.openBook).mockResolvedValueOnce({
+        entries: ["p1"],
+        isDirectory: false,
+        isNovel: false,
+        hasPreviews: false,
+        book: createMockBookWithState({ id: 1, filePath: "/path/new" }),
+        recordError: null,
+        historyEpoch: 0,
+      });
+
+      await type(input, "/path/new{Enter}");
+      await user.tab();
+      await answer(true);
+
+      await waitFor(() => expect(api.openBook).toHaveBeenCalledExactlyOnceWith("/path/new"));
+      expect(store.getState().reader.history).toEqual(["/path/old", "/path/new"]);
+    });
+
+    it("keeps what is typed while a refused path is checked", async () => {
+      const { input } = renderAt("/path/old");
+      const answer = holdCheck();
+
+      await type(input, "books");
+      await user.tab();
+      await user.type(input, "/more");
+      await answer(false);
+
+      expect(input).toHaveValue("books/more");
     });
   });
 
