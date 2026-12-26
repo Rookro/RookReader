@@ -1,8 +1,11 @@
-import { Box, type SxProps, type Theme } from "@mui/material";
+import { Box, Button, type SxProps, type Theme } from "@mui/material";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import ErrorBoundary from "../../../components/ui/ErrorBoundary/ErrorBoundary";
+import ErrorScreen from "../../../components/ui/ErrorBoundary/ErrorScreen";
 import { useFlushReadingStateOnClose } from "../../../hooks/useFlushReadingStateOnClose";
 import { ViewShownContext } from "../../../hooks/useViewShown";
-import { useAppSelector } from "../../../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/store";
 import BookReader from "../../BookReader/components/BookReader";
 import Bookshelf from "../../Bookshelf/components/Bookshelf";
 import { useSettingsChange } from "../../Settings/hooks/useSettingsChange";
@@ -12,6 +15,7 @@ import UpdaterProgressDialog from "../../Updater/components/UpdaterProgressDialo
 import { useUpdater } from "../../Updater/hooks/useUpdater";
 import { useLibrarySync } from "../hooks/useLibrarySync";
 import { useWindowTitle } from "../hooks/useWindowTitle";
+import { setActiveView } from "../slice";
 
 /**
  * Props for the main content component
@@ -29,6 +33,8 @@ export default function MainContent({ sx }: MainContentProps) {
   useLibrarySync();
   useFlushReadingStateOnClose();
   useWindowTitle();
+  const { t } = useTranslation();
+  const dispatch = useAppDispatch();
   const activeView = useAppSelector((state) => state.view.activeView);
   const checkUpdateOnStartup = useAppSelector(
     (state) => state.settings.startup.checkUpdateOnStartup,
@@ -59,10 +65,43 @@ export default function MainContent({ sx }: MainContentProps) {
   return (
     <Box sx={sx} data-testid="main-content">
       <ViewShownContext value={activeView === "reader"}>
-        <BookReader sx={{ display: activeView === "reader" ? undefined : "none" }} />
+        <ErrorBoundary
+          name="reader"
+          resetKey={activeView === "reader"}
+          fallback={(retry) => (
+            <ErrorScreen message={t("error-screen.reader")} onRetry={retry}>
+              <Button
+                size="small"
+                variant="outlined"
+                // A button pressed with Enter or Space clicks with detail 0.
+                onClick={(e) => dispatch(setActiveView("bookshelf", e.detail === 0))}
+              >
+                {t("error-screen.show-bookshelf")}
+              </Button>
+            </ErrorScreen>
+          )}
+        >
+          <BookReader sx={{ display: activeView === "reader" ? undefined : "none" }} />
+        </ErrorBoundary>
       </ViewShownContext>
       <ViewShownContext value={activeView === "bookshelf"}>
-        <Bookshelf sx={{ display: activeView === "bookshelf" ? undefined : "none" }} />
+        <ErrorBoundary
+          name="bookshelf"
+          resetKey={activeView === "bookshelf"}
+          fallback={(retry) => (
+            <ErrorScreen message={t("error-screen.bookshelf")} onRetry={retry}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={(e) => dispatch(setActiveView("reader", e.detail === 0))}
+              >
+                {t("error-screen.show-reader")}
+              </Button>
+            </ErrorScreen>
+          )}
+        >
+          <Bookshelf sx={{ display: activeView === "bookshelf" ? undefined : "none" }} />
+        </ErrorBoundary>
       </ViewShownContext>
       <UpdaterProgressDialog
         isUpdating={isUpdating}
