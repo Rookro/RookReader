@@ -123,6 +123,7 @@
       "all-books": "すべての本",
       "set-title": "コレクションを設定",
       "no-collections-available": "利用可能なコレクションがありません。",
+      "load-failed": "本のコレクションを読み込めませんでした。閉じてから、もう一度開いてください。",
       "ok-button": "決定",
       "cancel-button": "キャンセル",
       "deletion": {
@@ -246,6 +247,7 @@
       },
       "edit-order": {
         "title": "シリーズの並べ替え",
+        "load-failed": "シリーズの本を読み込めませんでした。閉じてから、もう一度開いてください。",
         "drag-handle": "{{name}} を移動",
         "role-description": "並べ替えできる本",
         "instructions": "本を持ち上げるにはスペースか Enter を押します。矢印キーで動かし、もう一度スペースか Enter で置きます。Esc で取り消します。",

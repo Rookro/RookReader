@@ -1,6 +1,7 @@
 import Add from "@mui/icons-material/Add";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -52,7 +53,7 @@ export default function SetCollectionsDialog({
 }: SetCollectionsDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const { stateOf, toggle, changes } = useBookCheckStates({
+  const { stateOf, toggle, changes, loadFailed } = useBookCheckStates({
     open,
     bookIds,
     ids: availableCollections.map((collection) => collection.id),
@@ -103,35 +104,41 @@ export default function SetCollectionsDialog({
     >
       <DialogTitle>{t("bookshelf.collection.set-title")}</DialogTitle>
       <DialogContent>
-        <Box
-          sx={{
-            maxHeight: 300,
-            overflowY: "auto",
-            overflowX: "hidden",
-          }}
-        >
-          <List disablePadding>
-            {availableCollections.map((collection) => {
-              const icon = CollectionIcons.find((i) => i.key === collection.iconId)?.icon ?? (
-                <LibraryBooks color="action" />
-              );
-              return (
-                <CheckStateRow
-                  key={collection.id}
-                  icon={icon}
-                  name={collection.name}
-                  state={stateOf(collection.id)}
-                  onToggle={() => toggle(collection.id)}
-                />
-              );
-            })}
-            {availableCollections.length === 0 && (
-              <ListItem>
-                <ListItemText primary={t("bookshelf.collection.no-collections-available")} />
-              </ListItem>
-            )}
-          </List>
-        </Box>
+        {loadFailed ? (
+          <Alert severity="error" variant="outlined">
+            {t("bookshelf.collection.load-failed")}
+          </Alert>
+        ) : (
+          <Box
+            sx={{
+              maxHeight: 300,
+              overflowY: "auto",
+              overflowX: "hidden",
+            }}
+          >
+            <List disablePadding>
+              {availableCollections.map((collection) => {
+                const icon = CollectionIcons.find((i) => i.key === collection.iconId)?.icon ?? (
+                  <LibraryBooks color="action" />
+                );
+                return (
+                  <CheckStateRow
+                    key={collection.id}
+                    icon={icon}
+                    name={collection.name}
+                    state={stateOf(collection.id)}
+                    onToggle={() => toggle(collection.id)}
+                  />
+                );
+              })}
+              {availableCollections.length === 0 && (
+                <ListItem>
+                  <ListItemText primary={t("bookshelf.collection.no-collections-available")} />
+                </ListItem>
+              )}
+            </List>
+          </Box>
+        )}
         <Button
           startIcon={<Add />}
           fullWidth

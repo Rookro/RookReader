@@ -174,25 +174,35 @@ describe("SetCollectionsDialog", () => {
   });
 
   // Saving after a failed read would remove the books from collections the dialog never saw
-  it("disables OK when the books' collections could not be read", async () => {
-    vi.mocked(api.getCollectionsForBooks).mockRejectedValue(new Error("boom"));
+  it.each([
+    ["some collections", mockCollections],
+    ["no collections", []],
+  ])(
+    "says that the books' collections could not be read and disables OK, with %s",
+    async (_name, availableCollections) => {
+      vi.mocked(api.getCollectionsForBooks).mockRejectedValue(new Error("boom"));
 
-    renderWithProviders(
-      <SetCollectionsDialog
-        open={true}
-        bookIds={[10]}
-        availableCollections={mockCollections}
-        onClose={vi.fn()}
-      />,
-    );
+      renderWithProviders(
+        <SetCollectionsDialog
+          open={true}
+          bookIds={[10]}
+          availableCollections={availableCollections}
+          onClose={vi.fn()}
+        />,
+      );
 
-    await waitFor(() =>
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The books' collections could not be loaded. Close this dialog and open it again.",
+      );
       expect(logError).toHaveBeenCalledWith(
         expect.stringContaining("Failed to fetch collections for books"),
-      ),
-    );
-    expect(screen.getByRole("button", { name: /ok|決定/i })).toBeDisabled();
-  });
+      );
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByText("No collections available.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "New collection" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /ok|決定/i })).toBeDisabled();
+    },
+  );
 
   it("should show 'no collections available' message when availableCollections is empty", () => {
     renderWithProviders(
