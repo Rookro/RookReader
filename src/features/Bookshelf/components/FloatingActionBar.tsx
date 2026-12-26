@@ -51,6 +51,8 @@ export default function FloatingActionBar({
         justifyContent: "center",
         paddingX: 2,
         zIndex: 10,
+        // As wide as the grid, this box lies over the grid size slider.
+        pointerEvents: "none",
       }}
     >
       <Paper
@@ -65,6 +67,7 @@ export default function FloatingActionBar({
           gap: 2,
           bgcolor: "primary.main",
           color: "primary.contrastText",
+          pointerEvents: "auto",
         }}
       >
         <Typography variant="body2" sx={{ fontWeight: "bold" }}>

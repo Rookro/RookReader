@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/utils";
 import FloatingActionBar from "./FloatingActionBar";
@@ -23,6 +24,14 @@ describe("FloatingActionBar", () => {
     expect(screen.getByRole("button", { name: /Set series/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Set tags/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Remove book/i })).toBeInTheDocument();
+  });
+
+  it("lets the pointer through beside the bar", () => {
+    const ref = createRef<HTMLDivElement>();
+    renderWithProviders(<FloatingActionBar {...defaultProps} ref={ref} />);
+
+    expect(ref.current).toHaveStyle({ pointerEvents: "auto" });
+    expect(ref.current?.parentElement).toHaveStyle({ pointerEvents: "none" });
   });
 
   it("should call callbacks when buttons are clicked", async () => {
