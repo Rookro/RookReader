@@ -2,7 +2,7 @@ import type { Dispatch, MiddlewareAPI, UnknownAction } from "@reduxjs/toolkit";
 import { error } from "@tauri-apps/plugin-log";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
-import { setImageIndex, setNovelLocation } from "../../features/BookReader/slice";
+import { novelRelocated, setImageIndex, setNovelLocation } from "../../features/BookReader/slice";
 import { setActiveView } from "../../features/MainView/slice";
 import { deferred } from "../../test/utils";
 import { createReadingStateMiddleware } from "./readingStateMiddleware";
@@ -69,7 +69,7 @@ describe("readingStateMiddleware", () => {
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   // Verify that two rapid same-book writes coalesce into a single write with the last args.
@@ -84,7 +84,7 @@ describe("readingStateMiddleware", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, null, 0);
   });
 
   // Verify that switching books flushes the previous book's pending write immediately
@@ -100,12 +100,12 @@ describe("readingStateMiddleware", () => {
 
     await Promise.resolve();
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
 
     // Book 2 still fires later on its own debounce.
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, null, 0);
   });
 
   it("flush writes the pending update before the timer fires, and only once", async () => {
@@ -113,7 +113,7 @@ describe("readingStateMiddleware", () => {
 
     await flush();
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
 
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
@@ -180,24 +180,49 @@ describe("readingStateMiddleware", () => {
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
   });
 
-  // Verify that reading state is saved to the DB when setNovelLocation action (for novels) is dispatched
-  it("should call updateReadingProgress with the CFI when setNovelLocation is dispatched", async () => {
-    store.getState.mockReturnValue(stateFor({ id: 1 }, true, 5, "epubcfi(/6/8!/4/2/1:0)"));
+  describe("for a novel", () => {
+    const cfi = "epubcfi(/6/8!/4/2/1:0)";
+    const novelStateFor = (at: string) => {
+      const state = stateFor({ id: 1 }, true, 5, at);
+      return { ...state, reader: { ...state.reader, isNovel: true } };
+    };
 
-    run(store, next, setNovelLocation({ index: 5, cfi: "epubcfi(/6/8!/4/2/1:0)" }));
-    await vi.advanceTimersByTimeAsync(500);
+    it("writes a saved report with its CFI and progress", async () => {
+      store.getState.mockReturnValue(novelStateFor(cfi));
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, "epubcfi(/6/8!/4/2/1:0)", 0);
-  });
+      run(store, next, novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: true }));
+      await vi.advanceTimersByTimeAsync(500);
 
-  // Verify that an empty CFI (occasionally emitted by foliate-js) is stored as null, never "".
-  it("should normalize an empty-string CFI to null before persisting", async () => {
-    store.getState.mockReturnValue(stateFor({ id: 1 }, true, 5, ""));
+      expect(api.updateReadingProgress).toHaveBeenCalledExactlyOnceWith(1, 5, cfi, 0.4, 0);
+    });
 
-    run(store, next, setNovelLocation({ index: 5, cfi: "" }));
-    await vi.advanceTimersByTimeAsync(500);
+    // foliate-js occasionally emits an empty CFI.
+    it("stores an empty CFI as null", async () => {
+      store.getState.mockReturnValue(novelStateFor(""));
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, null, 0);
+      run(store, next, novelRelocated({ index: 5, cfi: "", progress: null, isSaved: true }));
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(api.updateReadingProgress).toHaveBeenCalledExactlyOnceWith(1, 5, null, null, 0);
+    });
+
+    // The last two ask for a move; the report that follows it is what counts.
+    it.each([
+      [
+        "a report that is not saved",
+        novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: false }),
+      ],
+      ["a jump to a section", setImageIndex(5)],
+      ["a jump to a bookmark", setNovelLocation({ index: 5, cfi })],
+    ])("does not write %s", async (_, action) => {
+      store.getState.mockReturnValue(novelStateFor(cfi));
+
+      const { flush } = runWith(createReadingStateMiddleware(), store, next, action);
+      await flush();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(api.updateReadingProgress).not.toHaveBeenCalled();
+    });
   });
 
   // Verify that an error log is output if saving the reading state fails
@@ -217,7 +242,7 @@ describe("readingStateMiddleware", () => {
     runWith(instance, store, next, setImageIndex(10));
     runWith(instance, store, next, setActiveView("bookshelf"));
     await Promise.resolve();
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   // Passes on the old code too: it pins that only leaving the reader flushes.
@@ -270,7 +295,7 @@ describe("readingStateMiddleware", () => {
     first.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, null, 0);
     expect(done).toBe(false);
     second.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
@@ -291,7 +316,7 @@ describe("readingStateMiddleware", () => {
     await instance.discard([2]);
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   it("discard() drops any pending write", async () => {
@@ -314,7 +339,7 @@ describe("readingStateMiddleware", () => {
     runWith(instance, store, next, setImageIndex(11));
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 11, null, 1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 11, null, null, 1);
   });
 
   it("syncHistoryEpoch ignores a lower or equal epoch and keeps a pending write at the current epoch", async () => {
@@ -327,7 +352,7 @@ describe("readingStateMiddleware", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 2);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 2);
   });
 
   it("syncHistoryEpoch skips a stale write already chained behind an in-flight write", async () => {
@@ -383,7 +408,7 @@ describe("readingStateMiddleware", () => {
     store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
     runWith(instance, store, next, setImageIndex(11));
     await expect(instance.flush()).resolves.toBeUndefined();
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, null, 0);
   });
 
   it("a write that throws synchronously still lets the next write through", async () => {
@@ -400,7 +425,7 @@ describe("readingStateMiddleware", () => {
     store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
     runWith(instance, store, next, setImageIndex(11));
     await expect(instance.flush()).resolves.toBeUndefined();
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, null, 0);
   });
 
   // Verify that the middleware ignores non-object actions (e.g., strings) and passes them to the next handler

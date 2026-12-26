@@ -101,6 +101,7 @@ describe("CollectionReducer", () => {
         bookId: 2,
         lastReadPageIndex: 9,
         cfi: null,
+        progress: null,
         lastOpenedAt: "2026-07-04T10:00:00Z",
       }),
     );
@@ -127,6 +128,7 @@ describe("CollectionReducer", () => {
         bookId: 1,
         lastReadPageIndex: 4,
         cfi: null,
+        progress: null,
         lastOpenedAt: null,
       }),
     );
@@ -145,10 +147,12 @@ describe("CollectionReducer", () => {
         bookId: 2,
         lastReadPageIndex: 3,
         cfi: "epubcfi(/6/8!/4/2/1:0)",
+        progress: 0.5,
         lastOpenedAt: null,
       }),
     );
     expect(nextState.books[0].cfi).toBe("epubcfi(/6/8!/4/2/1:0)");
+    expect(nextState.books[0].progress).toBe(0.5);
   });
 
   // Verify that readingProgressChanged for an unknown book id is a no-op.
@@ -163,6 +167,7 @@ describe("CollectionReducer", () => {
         bookId: 999,
         lastReadPageIndex: 42,
         cfi: null,
+        progress: null,
         lastOpenedAt: "2026-07-04T10:00:00Z",
       }),
     );

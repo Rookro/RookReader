@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            INSERT INTO reading_state (book_id, last_read_page_index, cfi, last_opened_at)\n            VALUES (?, ?, ?, CURRENT_TIMESTAMP)\n            ON CONFLICT(book_id) DO UPDATE SET\n                last_read_page_index = excluded.last_read_page_index,\n                cfi = excluded.cfi\n            RETURNING book_id, last_read_page_index, cfi, last_opened_at as \"last_opened_at: chrono::DateTime<chrono::Utc>\"\n            ",
+  "query": "\n            INSERT INTO reading_state (book_id, last_read_page_index, cfi, progress, last_opened_at)\n            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)\n            ON CONFLICT(book_id) DO UPDATE SET\n                last_read_page_index = excluded.last_read_page_index,\n                cfi = excluded.cfi,\n                progress = excluded.progress\n            RETURNING book_id, last_read_page_index, cfi, progress, last_opened_at as \"last_opened_at: chrono::DateTime<chrono::Utc>\"\n            ",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "last_opened_at: chrono::DateTime<chrono::Utc>",
+        "name": "progress",
         "ordinal": 3,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "reading_state",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "last_opened_at: chrono::DateTime<chrono::Utc>",
+        "ordinal": 4,
         "type_info": "Datetime",
         "origin": {
           "Table": {
@@ -49,14 +60,15 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "deb5368dabc451dc62d6c7e46716344ecd1c531c6c0f6ff6bde7b452a4316350"
+  "hash": "8452f0518e923f14d0eb627ecdae8fb12836e0dd40486cf361bc951745a05760"
 }

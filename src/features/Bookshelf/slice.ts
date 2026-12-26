@@ -270,6 +270,7 @@ const collectionSlice = createSlice({
         if (book) {
           book.lastReadPageIndex = action.payload.lastReadPageIndex;
           book.cfi = action.payload.cfi;
+          book.progress = action.payload.progress;
           book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
         }
       })

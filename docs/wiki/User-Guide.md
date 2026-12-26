@@ -151,6 +151,7 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 
 - Turning the page forward on the **last page** opens the next book on its **first page**; turning back on the **first page** opens the previous book on its **last page**. This works with clicks, the scroll wheel, and the Next / Previous Page keys; a scroll that reaches the first or last page stops there, and scrolling again after a short pause goes on to the adjacent book. A short notification appears while the book is opening.
 - `Ctrl+Page Down` / `Ctrl+Page Up` open the next / previous book at any page, whatever the mode is set to, without asking; the next book opens on its first page and the previous one on its last page, like paging past the end. They work in EPUB novels too. Pressed while a book is still opening, they wait for it and then move on from that book; pressing again during the wait replaces the earlier press.
+- A book you only pass through keeps the position you had stopped at; it changes once you turn a page or jump inside the book.
 - **Which book is opened next?**
   - **A book in a series**: the next/previous **volume** in the series order, however the book was opened (from a bookshelf, the File Navigator, History, drag & drop, the path box, or restored on startup). Every volume of the series in the library counts, even one that is not in the collection, tag filter or folder shown. At the first or last volume the reader stops there with "This is the first volume of the series." (or "This is the last volume of the series.") instead of continuing into the folder or the bookshelf. The confirmation and the notification say when the book is the next or previous volume in the series.
   - **Any other book opened from a Bookshelf**: the next/previous book in the bookshelf's current **sort order**.
@@ -244,6 +245,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 - **Page direction** is taken from the book itself: the page progression direction it declares, or — when it declares none — the writing mode of its body text (vertically written books turn right-to-left, horizontally written ones left-to-right). The direction toggle in the top app bar is disabled for novels and only shows the detected direction; the page slider follows it too.
 - **Two-page spread** controls in the top app bar (**Toggle two-page spread** and **Shift the spread pairing**) are disabled for novels, which handle their own pagination.
 - **Bookmarks** and **reading history** return you to the exact position in the text.
+- **Links** to web pages and mail addresses open in your browser or mail app. Links inside the book go to their place in it.
 - If the file has been moved, deleted or cannot be read, the reader says so instead of showing an empty page.
 - If part of the book cannot be read while you are reading (for example, a network drive is disconnected), a message says so and the book reopens where you were; if it still cannot be read, the reader says so.
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.

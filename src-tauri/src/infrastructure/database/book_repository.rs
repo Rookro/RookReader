@@ -98,6 +98,7 @@ impl BookRepository for SqliteBookRepository {
                 thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE id = ?
@@ -281,20 +282,23 @@ impl BookRepository for SqliteBookRepository {
         book_id: i64,
         page_index: i64,
         cfi: Option<String>,
+        progress: Option<f64>,
     ) -> Result<ReadingState> {
         let state = sqlx::query_as!(
             ReadingState,
             r#"
-            INSERT INTO reading_state (book_id, last_read_page_index, cfi, last_opened_at)
-            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            INSERT INTO reading_state (book_id, last_read_page_index, cfi, progress, last_opened_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(book_id) DO UPDATE SET
                 last_read_page_index = excluded.last_read_page_index,
-                cfi = excluded.cfi
-            RETURNING book_id, last_read_page_index, cfi, last_opened_at as "last_opened_at: chrono::DateTime<chrono::Utc>"
+                cfi = excluded.cfi,
+                progress = excluded.progress
+            RETURNING book_id, last_read_page_index, cfi, progress, last_opened_at as "last_opened_at: chrono::DateTime<chrono::Utc>"
             "#,
             book_id,
             page_index,
-            cfi
+            cfi,
+            progress
         )
         .fetch_one(&self.pool)
         .await?;
@@ -311,6 +315,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE last_opened_at IS NOT NULL
@@ -335,6 +340,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE last_opened_at IS NOT NULL
@@ -359,6 +365,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             ORDER BY id DESC

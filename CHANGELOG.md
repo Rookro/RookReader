@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Pressing Enter in the reader's path box now tries a book that failed to open again.
   * The reader's and the File Navigator's path boxes and the **Home folder** setting now ask for a full path. Before, a relative path was accepted, and a book opened that way could be stored in the library a second time. `C:` now opens the top of the drive, and a path copied with quotes from Windows Explorer works.
   * The next or previous book of a book opened from the bookshelf now follows the bookshelf's current sort order, not the one it had when the book was opened.
+* Fixed several issues with EPUB novels and with moving to the next or previous book. (#524)
+  * The progress bar of a novel on the bookshelf now shows how much of the text you have read. For a novel you read before this version, it is empty until you open the novel again.
+  * Going back to the previous book now opens a novel on its last page. Before, it opened somewhere in the middle, or showed nothing at all.
+  * Passing through a novel, or a comic in two-page view, on the way to another book no longer changes the position you had stopped at.
+  * Links to web pages and mail addresses in a novel now open in your browser or mail app.
 
 ## [2.9.0] - 2026-12-25
 

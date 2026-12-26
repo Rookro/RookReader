@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            WHERE id = ?\n            ",
+  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted,\n                NULL as \"landscape_bits?: String\", reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                progress as \"progress?: f64\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            ORDER BY id DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -114,15 +114,10 @@
         }
       },
       {
-        "name": "landscape_bits",
+        "name": "landscape_bits?: String",
         "ordinal": 10,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "books",
-            "name": "landscape_bits"
-          }
-        }
+        "type_info": "Null",
+        "origin": "Expression"
       },
       {
         "name": "reading_direction",
@@ -169,14 +164,25 @@
         }
       },
       {
-        "name": "tag_ids_str?: String",
+        "name": "progress?: f64",
         "ordinal": 15,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "reading_state",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "tag_ids_str?: String",
+        "ordinal": 16,
         "type_info": "Text",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
@@ -194,8 +200,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "be7f043fa8b270fdc95d635afa940a856818233f05ca38d8481e1dab0fc90152"
+  "hash": "a612ce90a15752ab1fce607552d5f19078e323aa1889a5f1102ef4747c5ab12c"
 }

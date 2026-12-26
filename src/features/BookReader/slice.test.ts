@@ -21,6 +21,7 @@ import readerReducer, {
   historyMovedForward,
   loadBook,
   novelLoadFailed,
+  novelRelocated,
   openBook,
   restoreLastBook,
   setEntries,
@@ -30,6 +31,7 @@ import readerReducer, {
   setReadingDirection,
   setSpreadDisplayed,
   setSpreadShifted,
+  spreadStartShown,
   toggleReadingDirection,
   toggleSpreadShift,
 } from "./slice";
@@ -228,6 +230,27 @@ describe("ReaderReducer", () => {
       const state = readerReducer(initialState, setNovelLocation({ index: 5, cfi: "epub-cfi" }));
       expect(state.index).toBe(5);
       expect(state.cfi).toBe("epub-cfi");
+    });
+
+    it("spreadStartShown moves to the first page of the spread", () => {
+      const state = readerReducer({ index: 5 } as RootState["reader"], spreadStartShown(4));
+      expect(state.index).toBe(4);
+    });
+
+    it.each([
+      [true, null],
+      [false, "last"],
+    ] as const)("novelRelocated with isSaved %s leaves novelStart %s", (isSaved, novelStart) => {
+      const initialState = {
+        index: 0,
+        cfi: null,
+        novelStart: "last",
+      } as RootState["reader"];
+      const state = readerReducer(
+        initialState,
+        novelRelocated({ index: 5, cfi: "epub-cfi", progress: 0.4, isSaved }),
+      );
+      expect(state).toMatchObject({ index: 5, cfi: "epub-cfi", novelStart });
     });
 
     // Verify that the detected novel direction is stored as given
@@ -870,6 +893,48 @@ describe("ReaderReducer", () => {
         expect(state.cfi).toBeNull();
       });
 
+      // The entries of a novel are its images, which say nothing about its sections.
+      it.each([
+        { position: undefined, images: 16, read: 20, index: 20, cfi: "stored", start: null },
+        { position: undefined, images: 30, read: 5, index: 5, cfi: "stored", start: null },
+        { position: undefined, images: 0, read: 5, index: 5, cfi: "stored", start: null },
+        { position: "first" as const, images: 16, read: 20, index: 0, cfi: null, start: "first" },
+        { position: "last" as const, images: 16, read: 20, index: 0, cfi: null, start: "last" },
+      ])(
+        "opens a novel with $images images at $position, last read in section $read",
+        async ({ position, images, read, index, cfi, start }) => {
+          vi.mocked(api.openBook).mockResolvedValue(
+            opened({
+              entries: Array.from({ length: images }, (_, i) => `image${i}`),
+              isNovel: true,
+              book: createMockBookWithState({ id: 1, lastReadPageIndex: read, cfi: "stored" }),
+            }),
+          );
+
+          store.dispatch(
+            bookPathOpened({ path: "path.epub", origin: null, initialPosition: position }),
+          );
+          await store.dispatch(loadBook("path.epub"));
+
+          expect(store.getState().reader).toMatchObject({
+            entries: [],
+            index,
+            cfi,
+            novelStart: start,
+            pendingInitialPosition: null,
+          });
+        },
+      );
+
+      it("leaves novelStart unset for a comic opened at its last page", async () => {
+        vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1", "p2"] }));
+
+        store.dispatch(bookPathOpened({ path: "path.zip", origin: null, initialPosition: "last" }));
+        await store.dispatch(loadBook("path.zip"));
+
+        expect(store.getState().reader).toMatchObject({ index: 1, novelStart: null });
+      });
+
       // Verify handling of EPUB novel format
       it("should handle EPUB novel", async () => {
         const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 0 });
@@ -1440,9 +1505,11 @@ describe("ReaderReducer", () => {
       it("a new book starts from a clean view", async () => {
         vi.mocked(api.openBook).mockResolvedValueOnce({
           ...pages(5),
+          isNovel: true,
           hasPreviews: true,
         });
-        await store.dispatch(openBook({ path: "/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/a.zip", origin: null, initialPosition: "last" }));
+        expect(store.getState().reader.novelStart).toBe("last");
         store.dispatch(setNovelLocation({ index: 2, cfi: "epubcfi(/6/2)" }));
         store.dispatch(setSpreadShifted(true));
         store.dispatch(setSpreadDisplayed(true));
@@ -1462,6 +1529,7 @@ describe("ReaderReducer", () => {
         expect(state.readingDirection).toBeNull();
         expect(state.cfi).toBeNull();
         expect(state.novelDirection).toBeNull();
+        expect(state.novelStart).toBeNull();
         expect(state.hasPreviews).toBe(false);
       });
     });

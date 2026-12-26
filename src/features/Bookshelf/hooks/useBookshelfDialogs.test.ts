@@ -23,6 +23,7 @@ describe("useBookshelfDialogs", () => {
       lastReadPageIndex: null,
       lastOpenedAt: null,
       cfi: null,
+      progress: null,
       tagIds: [],
     },
     {
@@ -41,6 +42,7 @@ describe("useBookshelfDialogs", () => {
       lastReadPageIndex: null,
       lastOpenedAt: null,
       cfi: null,
+      progress: null,
       tagIds: [],
     },
   ];

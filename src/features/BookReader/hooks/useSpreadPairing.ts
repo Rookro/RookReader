@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppDispatch } from "../../../store/store";
-import { setImageIndex } from "../slice";
+import { setImageIndex, spreadStartShown } from "../slice";
 import type { UnitChain, ViewerSettings } from "../utils/ImageUtils";
 import {
   assumedChainFrom,
@@ -228,7 +228,7 @@ export const useSpreadPairing = ({
         toggleTarget !== null && pairing ? { before: index, after: toggleTarget, pairing } : memory,
     };
     if (snapTarget !== null) {
-      dispatch(setImageIndex(snapTarget));
+      dispatch(toggleTarget !== null ? setImageIndex(snapTarget) : spreadStartShown(snapTarget));
     }
   }, [containerPath, entries, isSpreadShifted, pairing, index, toggleTarget, snapTarget, dispatch]);
 

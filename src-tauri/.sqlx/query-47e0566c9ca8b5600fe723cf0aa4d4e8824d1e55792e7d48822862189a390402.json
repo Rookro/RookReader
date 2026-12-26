@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                v.id, v.file_path, v.item_type, v.display_name, v.total_pages, v.series_id, v.series_order,\n                v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL as \"landscape_bits?: String\", v.reading_direction,\n                v.last_read_page_index, v.last_opened_at,\n                v.cfi as \"cfi?: String\",\n                v.tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view v\n            INNER JOIN collection_items ci ON v.id = ci.book_id\n            WHERE ci.collection_id = ?\n            ORDER BY ci.added_at DESC\n            ",
+  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted, NULL as \"landscape_bits?: String\", reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                progress as \"progress?: f64\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            WHERE series_id = ?\n            ORDER BY series_order ASC, display_name ASC\n            ",
   "describe": {
     "columns": [
       {
@@ -164,8 +164,19 @@
         }
       },
       {
-        "name": "tag_ids_str?: String",
+        "name": "progress?: f64",
         "ordinal": 15,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "reading_state",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "tag_ids_str?: String",
+        "ordinal": 16,
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -189,8 +200,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "cf678a5fc886d9e9b45c135bef2ee67f419c20fe94f1377f7a7bb708f1ec99c4"
+  "hash": "47e0566c9ca8b5600fe723cf0aa4d4e8824d1e55792e7d48822862189a390402"
 }

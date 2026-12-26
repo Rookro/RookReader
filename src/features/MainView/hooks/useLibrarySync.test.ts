@@ -267,6 +267,7 @@ describe("useLibrarySync", () => {
       bookId: 9,
       lastReadPageIndex: 1,
       cfi: null,
+      progress: null,
       lastOpenedAt: null,
     };
     fire("readingProgressChanged", { payload } as Event<ReadingState>);
@@ -479,6 +480,7 @@ describe("useLibrarySync", () => {
       bookId: 42,
       lastReadPageIndex: 7,
       cfi: null,
+      progress: null,
       lastOpenedAt: "2026-03-01T15:30:00Z",
     };
     eventHandler({ payload } as Event<ReadingState>);

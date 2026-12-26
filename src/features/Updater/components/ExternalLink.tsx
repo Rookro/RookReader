@@ -1,20 +1,6 @@
 import { Link } from "@mui/material";
-import { error } from "@tauri-apps/plugin-log";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type React from "react";
-
-const OPENABLE_PROTOCOLS = ["http:", "https:", "mailto:"];
-
-function isOpenable(href: string | undefined): href is string {
-  if (!href) {
-    return false;
-  }
-  try {
-    return OPENABLE_PROTOCOLS.includes(new URL(href).protocol);
-  } catch {
-    return false;
-  }
-}
+import { isOpenableUrl, openExternalUrl } from "../../../utils/externalUrl";
 
 /**
  * A Markdown link that opens in the default browser or mail app.
@@ -29,15 +15,13 @@ export default function ExternalLink({
   href,
   children,
 }: React.AnchorHTMLAttributes<HTMLAnchorElement>): React.ReactElement {
-  if (!isOpenable(href)) {
+  if (!isOpenableUrl(href)) {
     return <>{children}</>;
   }
 
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    openUrl(href).catch((e) => {
-      error(`Failed to open the link ${href}: ${e}`);
-    });
+    openExternalUrl(href);
   };
 
   return (

@@ -193,6 +193,17 @@ describe("BookCard", () => {
     expect(progressBar).toHaveAttribute("aria-valuenow", "0");
   });
 
+  it.each([
+    ["the share of the text of a novel", 0.25, 9, 0, "25"],
+    ["nothing for a novel without a stored share", null, 9, 0, "0"],
+    ["no more than the whole of a book that lost pages", null, 20, 16, "100"],
+  ])("shows %s", (_, progress, lastReadPageIndex, totalPages, shown) => {
+    const book = { ...mockBook, progress, lastReadPageIndex, totalPages };
+    renderBookCard({ ...defaultProps, book });
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", shown);
+  });
+
   it("should render reading chip for the book being read", () => {
     const base = createBasePreloadedState();
     renderWithProviders(bookCardElement(), {
