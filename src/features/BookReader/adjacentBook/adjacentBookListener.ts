@@ -108,7 +108,10 @@ const handleRequest = async (direction: Direction, source: AdjacentBookSource, a
       currentPath,
       state.reader.origin,
       direction,
-      state.settings.fileNavigator.sortOrder,
+      {
+        fileNavigator: state.settings.fileNavigator.sortOrder,
+        bookshelf: state.settings.bookshelf.sortOrder,
+      },
     );
     if (!isCurrent()) {
       return;

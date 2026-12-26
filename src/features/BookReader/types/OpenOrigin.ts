@@ -1,5 +1,3 @@
-import type { SortOrder } from "../../../types/AppSettings";
-
 /**
  * Describes where the currently opened book was launched from.
  *
@@ -9,7 +7,7 @@ import type { SortOrder } from "../../../types/AppSettings";
  */
 export type OpenOrigin =
   | { kind: "fileNavigator" }
-  | { kind: "bookshelf"; collectionId: number | null; sortOrder: SortOrder }
+  | { kind: "bookshelf"; collectionId: number | null }
   | { kind: "history" }
   | { kind: "dragDrop" }
   | { kind: "startup" };

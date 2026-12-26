@@ -65,7 +65,7 @@ describe("ReaderReducer", () => {
 
     // Verify that image index is set correctly and CFI is cleared
     describe("origin per history entry", () => {
-      const shelf: OpenOrigin = { kind: "bookshelf", collectionId: 5, sortOrder: "name_asc" };
+      const shelf: OpenOrigin = { kind: "bookshelf", collectionId: 5 };
 
       // A typed path has no shelf behind it, so "next book" must not search the shelf
       it("typing a path drops the previous book's origin", () => {
@@ -251,13 +251,12 @@ describe("ReaderReducer", () => {
         initialState,
         bookPathOpened({
           path: "new",
-          origin: { kind: "bookshelf", collectionId: 3, sortOrder: "name_asc" },
+          origin: { kind: "bookshelf", collectionId: 3 },
         }),
       );
       expect(state.origin).toEqual({
         kind: "bookshelf",
         collectionId: 3,
-        sortOrder: "name_asc",
       });
       expect(state.history).toEqual(["old", "new"]);
       expect(state.historyIndex).toBe(1);
@@ -1413,7 +1412,7 @@ describe("ReaderReducer", () => {
         await store.dispatch(
           openBook({
             path: "/books/a.zip",
-            origin: { kind: "bookshelf", collectionId: null, sortOrder: "name_asc" },
+            origin: { kind: "bookshelf", collectionId: null },
           }),
         );
         expect(store.getState().reader.book?.id).toBe(1);

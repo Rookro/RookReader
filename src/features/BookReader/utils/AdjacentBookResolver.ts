@@ -19,6 +19,14 @@ export interface AdjacentBook {
   displayName: string;
 }
 
+/** The sort orders in use now, one for each list an adjacent book can come from. */
+export interface AdjacentSortOrders {
+  /** The File Navigator's, for a book resolved in its folder. */
+  fileNavigator: SortOrder;
+  /** The bookshelf's, for a book opened from it. */
+  bookshelf: SortOrder;
+}
+
 /** What resolving the adjacent book found. */
 export type AdjacentResolution =
   | { kind: "found"; book: AdjacentBook; fromSeries: boolean }
@@ -68,18 +76,19 @@ const adjacentInSeries = async (
 
 /**
  * Resolves the adjacent book within the bookshelf the current book was opened from,
- * using the active bookshelf sort order.
+ * using the bookshelf's current sort order.
  */
 const adjacentInBookshelf = async (
   origin: Extract<OpenOrigin, { kind: "bookshelf" }>,
   currentPath: string,
   dir: Direction,
+  sortOrder: SortOrder,
 ): Promise<AdjacentBook | null> => {
   const books =
     origin.collectionId === null
       ? await api.getAllBooksWithState()
       : await api.getBooksByCollection(origin.collectionId);
-  const sorted = [...books].sort((a, b) => sortBooks(a, b, origin.sortOrder));
+  const sorted = [...books].sort((a, b) => sortBooks(a, b, sortOrder));
   const idx = sorted.findIndex((b) => b.filePath === currentPath);
   const target = pickAdjacent(sorted, idx, dir);
   return target ? { filePath: target.filePath, displayName: target.displayName } : null;
@@ -114,7 +123,7 @@ const adjacentInDirectory = async (
  *
  * - Series (any origin): series order when the book belongs to a series and is listed in
  *   it (authoritative: the first and last volumes are a series boundary).
- * - Otherwise, bookshelf origin: the active bookshelf sort order.
+ * - Otherwise, bookshelf origin: the bookshelf's current sort order.
  * - Otherwise, any other origin (File Navigator / History / Drag&Drop / path box /
  *   Startup): the same directory order.
  *
@@ -122,8 +131,8 @@ const adjacentInDirectory = async (
  * @param currentPath - The absolute path of the currently opened book.
  * @param origin - Where the current book was launched from.
  * @param dir - The navigation direction.
- * @param fileNavigatorSortOrder - The File Navigator's active sort order, used for the
- *   same-directory resolution so it matches what the user sees.
+ * @param sortOrders - The File Navigator's and the bookshelf's current sort orders, so that
+ *   the result matches what the user sees in either.
  * @returns The adjacent book and whether it comes from the series, a series boundary, or none.
  */
 export const resolveAdjacentBook = async (
@@ -131,7 +140,7 @@ export const resolveAdjacentBook = async (
   currentPath: string,
   origin: OpenOrigin | null,
   dir: Direction,
-  fileNavigatorSortOrder: SortOrder,
+  sortOrders: AdjacentSortOrders,
 ): Promise<AdjacentResolution> => {
   if (!currentPath) {
     return { kind: "none" };
@@ -144,7 +153,7 @@ export const resolveAdjacentBook = async (
 
   const adjacent =
     origin?.kind === "bookshelf"
-      ? await adjacentInBookshelf(origin, currentPath, dir)
-      : await adjacentInDirectory(currentPath, dir, fileNavigatorSortOrder);
+      ? await adjacentInBookshelf(origin, currentPath, dir, sortOrders.bookshelf)
+      : await adjacentInDirectory(currentPath, dir, sortOrders.fileNavigator);
   return adjacent ? { kind: "found", book: adjacent, fromSeries: false } : { kind: "none" };
 };
