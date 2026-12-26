@@ -255,7 +255,13 @@ describe("ReaderInputProvider: common actions", () => {
     preloadedState.reader.book = createMockBookWithState({ id: 42 });
     preloadedState.reader.index = 3;
     preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-    preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
+    preloadedState.bookmark = {
+      bookId: 42,
+      bookmarks: [],
+      status: "succeeded",
+      pendingAdds: [],
+      changeCount: 0,
+    };
     vi.mocked(api.createBookmark).mockResolvedValue(
       createMockBookmark({ id: 1, bookId: 42, pageIndex: 3, cfi: null }),
     );

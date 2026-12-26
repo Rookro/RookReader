@@ -6,14 +6,26 @@ import { createCommandThunk } from "../../store/createCommandThunk";
 import type { AppDispatch, RootState } from "../../store/store";
 
 /**
- * Fetches all bookmarks of a book.
+ * Fetches all bookmarks of a book. A list read while a bookmark was being saved, removed or
+ * renamed may lack that change, so it is read again.
  *
  * @param bookId - The ID of the book whose bookmarks to fetch.
  * @returns A thunk that resolves to the book's bookmarks.
  */
 export const fetchBookmarks = createCommandThunk(
   "bookmark/fetchBookmarks",
-  (bookId: number) => api.getBookmarksByBookId(bookId),
+  async (bookId: number, { getState }) => {
+    let bookmarks: Bookmark[];
+    let changeCount: number;
+    do {
+      changeCount = getState().bookmark.changeCount;
+      bookmarks = await api.getBookmarksByBookId(bookId);
+    } while (
+      getState().bookmark.changeCount !== changeCount &&
+      getState().bookmark.bookId === bookId
+    );
+    return bookmarks;
+  },
   (bookId) => `Failed to fetch bookmarks(bookId: ${bookId}).`,
   (bookId, { getState }) => getState().bookmark.bookId !== bookId,
 );
@@ -78,6 +90,8 @@ const bookmarkSlice = createSlice({
     bookId: null as number | null,
     bookmarks: [] as Bookmark[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
+    /** How many changes were saved, so that a fetch notices one made while it was waiting. */
+    changeCount: 0,
     /** Bookmarks being saved, so that a second toggle does not add another one. */
     pendingAdds: [] as {
       requestId: string;
@@ -127,15 +141,21 @@ const bookmarkSlice = createSlice({
         state.pendingAdds.push({ requestId: action.meta.requestId, bookId, pageIndex, cfi });
       })
       .addCase(addBookmark.fulfilled, (state, action) => {
-        if (action.payload.bookId !== state.bookId) {
+        const added = action.payload;
+        state.changeCount += 1;
+        if (added.bookId !== state.bookId) {
           return;
         }
-        state.bookmarks = [...state.bookmarks, action.payload].sort(byPosition);
+        // A list fetched meanwhile may already hold it.
+        const others = state.bookmarks.filter((bookmark) => bookmark.id !== added.id);
+        state.bookmarks = [...others, added].sort(byPosition);
       })
       .addCase(removeBookmark.fulfilled, (state, action) => {
+        state.changeCount += 1;
         state.bookmarks = state.bookmarks.filter((bookmark) => bookmark.id !== action.payload);
       })
       .addCase(updateBookmarkName.fulfilled, (state, action) => {
+        state.changeCount += 1;
         const target = state.bookmarks.find((bookmark) => bookmark.id === action.payload.id);
         if (target) {
           target.name = action.payload.name;

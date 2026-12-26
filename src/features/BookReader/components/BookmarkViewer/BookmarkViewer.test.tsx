@@ -35,6 +35,7 @@ describe("BookmarkViewer", () => {
       bookmarks: loadedBookmarks,
       status: "succeeded",
       pendingAdds: [],
+      changeCount: 0,
     };
     return preloadedState;
   };

@@ -67,8 +67,8 @@ const sectionIndexOf = (location: ViewLocation | null | undefined): number | und
   location?.section?.current ?? location?.index;
 
 /**
- * The share of the text up to the end of the page shown, 0–1, or null when unknown. foliate-js
- * gives no number for an empty section, and more than 1 on the blank page behind the last one.
+ * The share of the text up to the end of the page shown, 0–1, or null when unknown: foliate-js
+ * may give no finite number, and rounding may take the last page past 1.
  */
 const progressOf = ({ fraction }: ViewLocation): number | null =>
   fraction !== undefined && Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : null;
@@ -502,6 +502,15 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         view.renderer?.addEventListener("relocate", (e) => {
           const location = view.lastLocation;
           if (!isMounted || isReopening || !location) {
+            return;
+          }
+          // A turn into another section first shows the blank page before or behind this one,
+          // whose CFI is the section's start. The other section's own report follows.
+          const { renderer } = view;
+          if (
+            renderer instanceof Paginator &&
+            (renderer.page <= 0 || renderer.page >= renderer.pages - 1)
+          ) {
             return;
           }
           if (isShown && (e as CustomEvent<{ reason: string | null }>).detail.reason !== "anchor") {

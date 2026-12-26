@@ -32,6 +32,7 @@ describe("BookmarkReducer", () => {
     bookmarks: [] as Bookmark[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
     pendingAdds: [],
+    changeCount: 0,
   };
 
   beforeEach(() => {
@@ -129,6 +130,97 @@ describe("BookmarkReducer", () => {
       await first;
 
       expect(store.getState().errorNotification.pending).toEqual([]);
+    });
+  });
+
+  describe("changes during a fetch", () => {
+    const kept = createMockBookmark({ id: 1, bookId: 1, pageIndex: 0, name: "kept" });
+    const added = createMockBookmark({ id: 2, bookId: 1, pageIndex: 4, name: "added" });
+
+    it.each([
+      {
+        change: "an added bookmark",
+        save: () =>
+          store.dispatch(addBookmark({ bookId: 1, name: "added", pageIndex: 4, cfi: null })),
+        before: [kept],
+        after: [kept, added],
+      },
+      {
+        change: "a removed bookmark",
+        save: () => store.dispatch(removeBookmark(2)),
+        before: [kept, added],
+        after: [kept],
+      },
+      {
+        change: "a new name",
+        save: () => store.dispatch(updateBookmarkName({ id: 1, name: "renamed" })),
+        before: [kept],
+        after: [{ ...kept, name: "renamed" }],
+      },
+    ])("keeps $change saved while the list was read", async ({ save, before, after }) => {
+      const firstRead = deferred<Bookmark[]>();
+      vi.mocked(api.getBookmarksByBookId)
+        .mockReturnValueOnce(firstRead.promise)
+        .mockResolvedValueOnce(after);
+      vi.mocked(api.createBookmark).mockResolvedValue(added);
+
+      const fetching = store.dispatch(fetchBookmarks(1));
+      await save();
+      firstRead.resolve(before);
+      await fetching;
+
+      expect(store.getState().bookmark.bookmarks).toEqual(after);
+      expect(api.getBookmarksByBookId).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads until nothing changes meanwhile", async () => {
+      const reads = [deferred<Bookmark[]>(), deferred<Bookmark[]>()];
+      vi.mocked(api.getBookmarksByBookId)
+        .mockReturnValueOnce(reads[0].promise)
+        .mockReturnValueOnce(reads[1].promise)
+        .mockResolvedValueOnce([]);
+
+      const fetching = store.dispatch(fetchBookmarks(1));
+      await store.dispatch(removeBookmark(2));
+      reads[0].resolve([kept, added]);
+      await vi.waitFor(() => expect(api.getBookmarksByBookId).toHaveBeenCalledTimes(2));
+      await store.dispatch(removeBookmark(1));
+      reads[1].resolve([kept]);
+      await fetching;
+
+      expect(store.getState().bookmark.bookmarks).toEqual([]);
+      expect(api.getBookmarksByBookId).toHaveBeenCalledTimes(3);
+    });
+
+    it("stops reading a book that is no longer open", async () => {
+      const firstRead = deferred<Bookmark[]>();
+      vi.mocked(api.getBookmarksByBookId)
+        .mockReturnValueOnce(firstRead.promise)
+        .mockResolvedValue([]);
+
+      const fetching = store.dispatch(fetchBookmarks(1));
+      await store.dispatch(fetchBookmarks(2));
+      await store.dispatch(removeBookmark(9));
+      firstRead.resolve([kept]);
+      await fetching;
+
+      expect(vi.mocked(api.getBookmarksByBookId).mock.calls).toEqual([[1], [2]]);
+      expect(store.getState().bookmark).toMatchObject({ bookId: 2, bookmarks: [] });
+    });
+
+    it("does not show a bookmark twice when the list already holds it", async () => {
+      const saving = deferred<Bookmark>();
+      vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+      vi.mocked(api.getBookmarksByBookId).mockResolvedValue([kept, added]);
+
+      const adding = store.dispatch(
+        addBookmark({ bookId: 1, name: "added", pageIndex: 4, cfi: null }),
+      );
+      await store.dispatch(fetchBookmarks(1));
+      saving.resolve(added);
+      await adding;
+
+      expect(store.getState().bookmark.bookmarks).toEqual([kept, added]);
     });
   });
 
@@ -287,6 +379,7 @@ describe("BookmarkReducer", () => {
         bookmarks: [createMockBookmark({ id: 1, bookId: 42 })],
         status: "succeeded" as const,
         pendingAdds: [],
+        changeCount: 0,
       };
 
       expect(bookmarkReducer(loaded, booksDeleted([99]))).toEqual(loaded);
@@ -332,7 +425,7 @@ const openAt = (
   state.reader.book = createMockBookWithState({ id: 42 });
   state.reader.index = index;
   Object.assign(state.reader, reader);
-  state.bookmark = { bookId: 42, bookmarks, status: "succeeded", pendingAdds: [] };
+  state.bookmark = { bookId: 42, bookmarks, status: "succeeded", pendingAdds: [], changeCount: 0 };
   return state;
 };
 

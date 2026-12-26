@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed two issues with archives and covers. (#525)
   * A RAR or CBR archive with password-protected files now opens with the pages that can be read, as a ZIP archive does. Before, the protected pages failed to load one by one.
   * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the bookshelf and add it again.
+* Fixed several small issues. (#526)
+  * The bookmark list no longer shows a bookmark twice, or an outdated state, when you leave a book and open it again while a bookmark is being saved, removed or renamed.
+  * While books are selected on the bookshelf, the space beside the action bar no longer blocks the slider for the cover size.
+  * An error while deleting history no longer says that the history could not be loaded.
+  * In an EPUB novel on a slow drive, turning over to the next chapter and then leaving the book no longer takes you back to the start of the chapter before.
 
 ## [2.9.0] - 2026-12-25
 
