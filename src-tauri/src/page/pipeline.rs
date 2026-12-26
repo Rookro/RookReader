@@ -24,7 +24,7 @@ use crate::{
     image::{
         resizer::{fitted_size, resize_exact, shrink_to_fit, ResizeFilter},
         thumbnail::{encode_thumbnail, generate_thumbnail, ThumbnailSpec, COVER, PREVIEW},
-        types::{is_animated, stored_orientation, Image},
+        types::{is_animated, is_shown_by_webview, stored_orientation, Image},
     },
     settings::{LOUPE_ZOOM_MAX, LOUPE_ZOOM_MIN},
 };
@@ -190,8 +190,9 @@ impl Pipeline {
     /// A page already inside the box is passed through untouched — no decode, no encode —
     /// so the bytes reach the viewer exactly as the archive stored them. So is an animated
     /// page whatever its size: a resample keeps one frame, and the browser scaling an
-    /// animation is the lesser loss. A decoded page has no stored bytes to pass on, so it
-    /// is always written as PNG, fitted first when it is outside the box.
+    /// animation is the lesser loss. A decoded page has no stored bytes to pass on, and a
+    /// page in a format the WebView cannot show, such as TIFF, has none of use to it, so
+    /// both are always written as PNG, fitted first when they are outside the box.
     ///
     /// # Arguments
     ///
@@ -208,7 +209,8 @@ impl Pipeline {
     /// # Errors
     ///
     /// Returns an `Err` if the bytes are not a supported image, or the resize or the
-    /// encode fails.
+    /// encode fails, and [`Error::PageTooLarge`] for a page over the decode limit that the
+    /// WebView cannot show as stored.
     pub fn page(&self, page: PageData, fit: Fit) -> Result<Rendered> {
         let bytes = match page {
             PageData::Encoded(bytes) => bytes,
@@ -231,19 +233,21 @@ impl Pipeline {
         };
         let image = Image::new(bytes)?;
         let (width, height) = (image.width, image.height);
-        if fit.holds(width, height) {
-            return Ok(Rendered {
-                image: Arc::new(image),
-                shape: Shape::Scalable { width, height },
-            });
+        if is_shown_by_webview(&image.data) {
+            if fit.holds(width, height) {
+                return Ok(Rendered {
+                    image: Arc::new(image),
+                    shape: Shape::Scalable { width, height },
+                });
+            }
+            if is_animated(&image.data)? {
+                return Ok(Rendered {
+                    image: Arc::new(image),
+                    shape: Shape::Fixed { width, height },
+                });
+            }
         }
-        if is_animated(&image.data)? {
-            return Ok(Rendered {
-                image: Arc::new(image),
-                shape: Shape::Fixed { width, height },
-            });
-        }
-        self.shrink(image, fit)
+        self.render(image, fit)
     }
 
     /// Fits a reader's preview to `PREVIEW` and encodes it as JPEG.
@@ -291,12 +295,13 @@ impl Pipeline {
         fit_to_spec(page, &COVER)
     }
 
-    /// Resizes into `fit` and writes the result as PNG.
+    /// Writes a stored page as PNG, resized into `fit` when it is outside it.
     ///
     /// The orientation — EXIF, or an AVIF's `irot`/`imir` — is applied to the pixels
     /// first. The PNG written here carries no EXIF, so the browser has nothing to rotate
     /// a second time. The ICC profile, if there is one, is copied across so the colours
-    /// are read the way the source meant.
+    /// are read the way the source meant, except a CMYK one: `image` has turned those pixels
+    /// into RGB, which the profile does not describe.
     ///
     /// Lossless, because the page is now drawn at 1:1 and a re-encode's artifacts would
     /// be shown at full size rather than blurred away by the browser's downscale. PNG is
@@ -307,16 +312,21 @@ impl Pipeline {
     /// The target is fitted from the size `image` reports, the one the inside-the-box
     /// test used, so the shape predicts it exactly even where a header disagrees with
     /// the pixels it describes.
-    fn shrink(&self, image: Image, fit: Fit) -> Result<Rendered> {
+    fn render(&self, image: Image, fit: Fit) -> Result<Rendered> {
         let (width, height) = (image.width, image.height);
         let data = &image.data[..];
         let reader = ImageReader::new(Cursor::new(data)).with_guessed_format()?;
         let format = reader.format();
         let mut decoder = reader.into_decoder()?;
         // What `ImageReader::decode` checks before allocating the pixel buffer. A page
-        // too large to decode is still a page: the viewer gets it as stored.
+        // too large to decode is still a page: the viewer gets it as stored, if it can show it.
         let decoded_bytes = decoder.total_bytes();
         if Limits::default().reserve(decoded_bytes).is_err() {
+            if !is_shown_by_webview(data) {
+                return Err(Error::PageTooLarge(format!(
+                    "{width}x{height} pixels take {decoded_bytes} bytes decoded, over the decode limit"
+                )));
+            }
             log::warn!("A page of {decoded_bytes} decoded bytes is over the decode limit; showing it unresized");
             drop(decoder);
             return Ok(Rendered {
@@ -327,15 +337,23 @@ impl Pipeline {
         let (target_width, target_height) = fitted_size(width, height, fit.width, fit.height)
             .ok_or_else(|| Error::Other("Invalid image or max dimensions".into()))?;
         let orientation = stored_orientation(&mut decoder, format, data)?;
-        let icc_profile = decoder.icc_profile()?;
-        let mut dyn_image = DynamicImage::from_decoder(decoder)?;
+        // Bytes 16 to 20 of a profile name the colour space it describes.
+        let icc_profile = decoder
+            .icc_profile()?
+            .filter(|profile| profile.get(16..20) != Some(b"CMYK".as_slice()));
+        let mut dyn_image = DynamicImage::from_decoder(decoder).map_err(|e| match e {
+            // The TIFF decoder also limits its own buffers.
+            ImageError::Limits(_) => Error::PageTooLarge(format!("{width}x{height} pixels: {e}")),
+            e => e.into(),
+        })?;
         dyn_image.apply_orientation(orientation);
 
-        // Use SIMD accelerated resizing.
-        let scaled_image =
-            resize_exact(&dyn_image, target_width, target_height, self.resize_method)?;
+        if (target_width, target_height) != (dyn_image.width(), dyn_image.height()) {
+            // Use SIMD accelerated resizing.
+            dyn_image = resize_exact(&dyn_image, target_width, target_height, self.resize_method)?;
+        }
         Ok(Rendered {
-            image: encode_png(&scaled_image, icc_profile)?,
+            image: encode_png(&dyn_image, icc_profile)?,
             shape: Shape::Scalable { width, height },
         })
     }
@@ -370,8 +388,16 @@ fn encode_png(image: &DynamicImage, icc_profile: Option<Vec<u8>>) -> Result<Arc<
 #[cfg(test)]
 pub(crate) mod tests {
     use image::ImageFormat;
+    use rstest::rstest;
 
     use super::*;
+    use crate::image::types::tests::{dds, encoded, TiffFixture};
+
+    /// A box every small fixture fits.
+    const ROOMY: Fit = Fit {
+        width: 100,
+        height: 100,
+    };
 
     /// A 4x2 opaque PNG of four saturated columns, so a resize is visible and a lossy
     /// re-encode of the result cannot come back unchanged.
@@ -1004,6 +1030,117 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    #[rstest]
+    #[case::tiff(encoded(ImageFormat::Tiff), (4, 2))]
+    #[case::pnm(encoded(ImageFormat::Pnm), (4, 2))]
+    #[case::qoi(encoded(ImageFormat::Qoi), (4, 2))]
+    #[case::farbfeld(encoded(ImageFormat::Farbfeld), (4, 2))]
+    #[case::dds(dds(), (4, 4))]
+    fn a_page_the_webview_cannot_show_becomes_a_png_inside_the_box(
+        #[case] bytes: Vec<u8>,
+        #[case] size: (u32, u32),
+    ) {
+        let rendered = pipeline(0)
+            .page(PageData::Encoded(bytes.clone()), ROOMY)
+            .unwrap();
+
+        assert_eq!(
+            image::guess_format(&rendered.image.data).unwrap(),
+            ImageFormat::Png
+        );
+        assert_eq!((rendered.image.width, rendered.image.height), size);
+        assert_eq!(
+            rendered.shape,
+            Shape::Scalable {
+                width: size.0,
+                height: size.1
+            }
+        );
+        assert_eq!(decode(&rendered.image.data), decode(&bytes));
+        assert_shape_predicts_every_box(|| PageData::Encoded(bytes.clone()));
+    }
+
+    #[test]
+    fn a_bmp_inside_the_box_passes_through() {
+        let bytes = encoded(ImageFormat::Bmp);
+
+        let page = pipeline(0)
+            .page(PageData::Encoded(bytes.clone()), ROOMY)
+            .unwrap();
+
+        assert_eq!(page.image.data, bytes);
+    }
+
+    #[test]
+    fn a_turned_tiff_inside_the_box_comes_out_upright() {
+        let tiff = TiffFixture {
+            orientation: 6,
+            ..TiffFixture::new(4, 2)
+        };
+
+        let page = pipeline(0)
+            .page(PageData::Encoded(tiff.bytes()), ROOMY)
+            .unwrap();
+
+        assert_eq!((page.image.width, page.image.height), (2, 4));
+        assert_eq!(decode(&page.image.data).width(), 2);
+        assert_eq!(
+            page.shape,
+            Shape::Scalable {
+                width: 2,
+                height: 4
+            }
+        );
+    }
+
+    #[rstest]
+    #[case::rgb(b"RGB ", true)]
+    #[case::cmyk(b"CMYK", false)]
+    fn a_profile_is_kept_unless_it_describes_cmyk(#[case] space: &[u8; 4], #[case] kept: bool) {
+        let mut profile = vec![7; 128];
+        profile[16..20].copy_from_slice(space);
+        // The rule goes by the profile: `image` tells a CMYK TIFF, but not a CMYK JPEG.
+        let tiff = TiffFixture {
+            icc: Some(profile),
+            // `image` allows a tag to be read in proportion to the size of the pixels.
+            ..TiffFixture::new(100, 50)
+        };
+
+        let page = pipeline(0)
+            .page(PageData::Encoded(tiff.bytes()), ROOMY)
+            .unwrap();
+
+        let mut png =
+            image::codecs::png::PngDecoder::new(Cursor::new(&page.image.data[..])).unwrap();
+        assert_eq!(png.icc_profile().unwrap().is_some(), kept);
+    }
+
+    #[test]
+    fn a_tiff_over_the_decode_limit_is_too_large() {
+        let tiff = TiffFixture {
+            with_pixels: false,
+            ..TiffFixture::new(20000, 20000)
+        };
+
+        let result = pipeline(0).page(PageData::Encoded(tiff.bytes()), ROOMY);
+
+        assert!(matches!(result, Err(Error::PageTooLarge(_))));
+    }
+
+    #[test]
+    fn a_tiff_over_a_limit_of_its_decoder_is_too_large() {
+        // 432 MiB as the RGB pixels the limit is checked for, 576 MiB as the CMYK ones read.
+        let tiff = TiffFixture {
+            cmyk: true,
+            with_pixels: false,
+            ..TiffFixture::new(12000, 12000)
+        };
+
+        let result = pipeline(0).page(PageData::Encoded(tiff.bytes()), ROOMY);
+
+        assert!(matches!(result, Err(Error::PageTooLarge(_))));
     }
 
     /// A 40x1 PNG, so a shrink rounds its height below one pixel.

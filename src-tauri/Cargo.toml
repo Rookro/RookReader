@@ -41,7 +41,20 @@ zip = "9.2.1"
 tauri-plugin-log = "2"
 log = "0.4"
 # `avif-native` decodes AVIF through libdav1d, built by vcpkg; see CONTRIBUTING.md.
-image = { version = "0.25", features = ["avif-native"] }
+# The other features are the page formats of `PAGE_EXTENSIONS` in src/image/types.rs.
+image = { version = "0.25", default-features = false, features = [
+    "avif-native",
+    "bmp",
+    "dds",
+    "ff",
+    "gif",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "tiff",
+    "webp",
+] }
 encoding_rs = "0.8.44"
 fast_image_resize = { version = "6", features = ["image", "rayon"] }
 tauri-plugin-os = "2"
@@ -89,6 +102,9 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", 
 
 [dev-dependencies]
 crc32fast = "1"
+# `avif` is the encoder, which only the tests' fixtures need. Without the default features, or
+# the tests would read formats the app does not.
+image = { version = "0.25", default-features = false, features = ["avif"] }
 mockall = "0.15.0"
 png = "0.18"
 rayon = "1.12.0"

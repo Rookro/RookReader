@@ -301,14 +301,14 @@ Some input cannot be recorded: a bare `Esc` (it cancels the dialog), `Tab` and `
 Earlier versions kept the loupe's toggle key in **Settings → Reader**. It is carried over to this tab; if another command used the same key, the loupe keeps it and that command loses it.
 
 ### Rendering & Performance
-Pages may be PNG, JPEG, GIF, APNG, WebP or AVIF (still images; AVIF image sequences are not supported). They are always rendered at the size they are displayed at, which keeps screentones free of moiré. Animated pages (GIF, APNG, WebP) are the exception: they are never resized, so every frame plays. A page too large to resize in memory (such as 20000 × 20000 pixels) is also shown at its own size.
+Pages may be PNG, JPEG, GIF, APNG, WebP, AVIF (still images; AVIF image sequences are not supported), BMP, TIFF, PNM (`.pbm`, `.pgm`, `.ppm`, `.pam`, `.pnm`), QOI, DDS or farbfeld (`.ff`). A TIFF with several pages shows its first one. Some TIFFs cannot be read, among them those with JPEG compression in YCbCr colors (common for color scans), a color palette, 4-bit gray, Group 3 fax compression or 32-bit float colors. Of the DDS files, only DXT1, DXT3 and DXT5 can be read. Pages are always rendered at the size they are displayed at, which keeps screentones free of moiré. Animated pages (GIF, APNG, WebP) are the exception: they are never resized, so every frame plays. A page too large to resize in memory (such as 20000 × 20000 pixels) is also shown at its own size; in TIFF, PNM, QOI, DDS or farbfeld format it cannot be shown.
 - **Show preview while loading**: display a low-resolution thumbnail until the full page is ready.
 - **Maximum image height (px)**: an additional cap on page height. A page taller than this is shrunk to it even when the reader area is taller; `0` lets the reader area alone decide.
 - **Resizing method**: the resampling algorithm, from Nearest Neighbor (fastest) to Lanczos 3 (best quality, the default).
 - **PDF rendering height (px)**: the height PDF pages are rasterized at before being fitted to the reader area (default 2000). Raise it for large or high-resolution displays; lower it to open PDFs faster. Takes effect the next time a book is opened.
 - **Preload page count**: pages loaded ahead in each direction (default 10).
 - **Page reader threads**: how many threads may read pages at once; `0` lets the app choose. Formats that allow only one reader (solid RAR, EPUB) stay at one regardless. On a hard disk, pages are read from the disk one at a time automatically, while the threads still decode them in parallel. Takes effect the next time a book is opened.
-- **Image cache size (MiB)**: the in-memory page cache (default 1024). Resized pages are kept as PNG, which is often larger than the original file, so lower this if memory use is a concern; changing it clears the cache.
+- **Image cache size (MiB)**: the in-memory page cache (default 1024). Resized pages, and all TIFF, PNM, QOI, DDS and farbfeld pages, are kept as PNG, which is often larger than the original file, so lower this if memory use is a concern; changing it clears the cache.
 
 ### Developer
 - **Log level** (Trace … Error; restart required) and a shortcut to the **log directory**.

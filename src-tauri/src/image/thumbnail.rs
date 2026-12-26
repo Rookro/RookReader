@@ -61,10 +61,9 @@ pub fn generate_thumbnail(data: &[u8], spec: &ThumbnailSpec) -> Result<Arc<Image
     let reader = ImageReader::new(Cursor::new(data)).with_guessed_format()?;
     let format = reader.format();
     let mut decoder = reader.into_decoder()?;
-    // As `ImageReader::decode` does, which would not turn the image.
-    let mut limits = Limits::default();
-    limits.reserve(decoder.total_bytes())?;
-    decoder.set_limits(limits)?;
+    // The check of `ImageReader::decode`, which would not turn the image. Unlike there, what is
+    // left of the limit is not handed on: the TIFF decoder takes it for its whole budget.
+    Limits::default().reserve(decoder.total_bytes())?;
     let orientation = stored_orientation(&mut decoder, format, data)?;
     let mut dyn_image = DynamicImage::from_decoder(decoder)?;
     dyn_image.apply_orientation(orientation);
@@ -107,7 +106,10 @@ mod tests {
     use super::*;
     use crate::{
         error::Error,
-        image::{avif::tests::transformed_avif, types::tests::tagged_jpeg},
+        image::{
+            avif::tests::transformed_avif,
+            types::tests::{tagged_jpeg, TiffFixture},
+        },
         page::pipeline::tests::oversized_png,
     };
 
@@ -151,6 +153,20 @@ mod tests {
         let result = generate_thumbnail(&oversized_png(), &COVER);
 
         assert!(matches!(result, Err(Error::Image(e)) if matches!(*e, ImageError::Limits(_))));
+    }
+
+    #[test]
+    fn a_tiff_of_300_mib_is_within_the_limit_of_a_cover() {
+        let tiff = TiffFixture {
+            with_pixels: false,
+            ..TiffFixture::new(10000, 10000)
+        };
+
+        let result = generate_thumbnail(&tiff.bytes(), &COVER);
+
+        // The pixels are missing, so it fails either way, but not for its decoded size. (A file
+        // that holds them all in one strip is still refused, by the decoder's own limit.)
+        assert!(matches!(result, Err(Error::Image(e)) if !matches!(*e, ImageError::Limits(_))));
     }
 
     #[test]
