@@ -14,18 +14,17 @@
 use std::{io::Cursor, sync::Arc};
 
 use image::{
-    codecs::png::PngEncoder, DynamicImage, ImageDecoder, ImageEncoder, ImageError, ImageFormat,
-    ImageReader, Limits,
+    codecs::png::PngEncoder, DynamicImage, ImageDecoder, ImageEncoder, ImageError, ImageReader,
+    Limits,
 };
 
 use crate::{
     container::traits::PageData,
     error::{Error, Result},
     image::{
-        avif,
         resizer::{fitted_size, resize_exact, shrink_to_fit, ResizeFilter},
         thumbnail::{encode_thumbnail, generate_thumbnail, ThumbnailSpec, COVER, PREVIEW},
-        types::{is_animated, Image},
+        types::{is_animated, stored_orientation, Image},
     },
     settings::{LOUPE_ZOOM_MAX, LOUPE_ZOOM_MIN},
 };
@@ -327,12 +326,7 @@ impl Pipeline {
         }
         let (target_width, target_height) = fitted_size(width, height, fit.width, fit.height)
             .ok_or_else(|| Error::Other("Invalid image or max dimensions".into()))?;
-        // `image`'s AVIF decoder reports no orientation; the container's own boxes do.
-        let orientation = if format == Some(ImageFormat::Avif) {
-            avif::orientation(data)?
-        } else {
-            decoder.orientation()?
-        };
+        let orientation = stored_orientation(&mut decoder, format, data)?;
         let icc_profile = decoder.icc_profile()?;
         let mut dyn_image = DynamicImage::from_decoder(decoder)?;
         dyn_image.apply_orientation(orientation);
@@ -374,7 +368,9 @@ fn encode_png(image: &DynamicImage, icc_profile: Option<Vec<u8>>) -> Result<Arc<
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use image::ImageFormat;
+
     use super::*;
 
     /// A 4x2 opaque PNG of four saturated columns, so a resize is visible and a lossy
@@ -421,7 +417,7 @@ mod tests {
     }
 
     /// A PNG header declaring 20000 x 20000 RGBA8 (1.6 GB decoded) with no pixel data.
-    fn oversized_png() -> Vec<u8> {
+    pub(crate) fn oversized_png() -> Vec<u8> {
         fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
             out.extend_from_slice(&(data.len() as u32).to_be_bytes());
             let body = [kind, data].concat();

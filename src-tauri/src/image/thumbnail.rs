@@ -1,13 +1,13 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageReader};
+use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageDecoder, ImageReader, Limits};
 
 use crate::{
     error::Result,
     image::{
         resizer::{shrink_to_fit, ResizeFilter},
-        types::Image,
+        types::{stored_orientation, Image},
     },
 };
 
@@ -43,7 +43,7 @@ pub const COVER: ThumbnailSpec = ThumbnailSpec {
     min_embedded_size: 600,
 };
 
-/// Generates a JPEG thumbnail from raw image data.
+/// Generates an upright JPEG thumbnail from raw image data.
 ///
 /// # Arguments
 ///
@@ -58,9 +58,16 @@ pub const COVER: ThumbnailSpec = ThumbnailSpec {
 ///
 /// Returns an `Err` if the image data cannot be decoded or the resizing/encoding fails.
 pub fn generate_thumbnail(data: &[u8], spec: &ThumbnailSpec) -> Result<Arc<Image>> {
-    let dyn_image = ImageReader::new(Cursor::new(data))
-        .with_guessed_format()?
-        .decode()?;
+    let reader = ImageReader::new(Cursor::new(data)).with_guessed_format()?;
+    let format = reader.format();
+    let mut decoder = reader.into_decoder()?;
+    // As `ImageReader::decode` does, which would not turn the image.
+    let mut limits = Limits::default();
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
+    let orientation = stored_orientation(&mut decoder, format, data)?;
+    let mut dyn_image = DynamicImage::from_decoder(decoder)?;
+    dyn_image.apply_orientation(orientation);
     Ok(Arc::new(encode_thumbnail(&dyn_image, spec)?))
 }
 
@@ -94,7 +101,15 @@ pub fn encode_thumbnail(image: &DynamicImage, spec: &ThumbnailSpec) -> Result<Im
 
 #[cfg(test)]
 mod tests {
+    use image::ImageError;
+    use rstest::rstest;
+
     use super::*;
+    use crate::{
+        error::Error,
+        image::{avif::tests::transformed_avif, types::tests::tagged_jpeg},
+        page::pipeline::tests::oversized_png,
+    };
 
     // A valid 1x1 transparent PNG
     const DUMMY_PNG_DATA: &[u8] = &[
@@ -120,6 +135,22 @@ mod tests {
     fn test_generate_thumbnail_from_an_avif() {
         let thumbnail = generate_thumbnail(&crate::image::avif::tests::avif(), &PREVIEW).unwrap();
         assert_eq!((thumbnail.width, thumbnail.height), (8, 4));
+    }
+
+    #[rstest]
+    #[case::exif(tagged_jpeg(6), (2, 4))]
+    #[case::avif(transformed_avif(&[(b"irot", &[1u8][..])]), (4, 8))]
+    fn a_turned_image_gives_an_upright_thumbnail(#[case] data: Vec<u8>, #[case] size: (u32, u32)) {
+        let thumbnail = generate_thumbnail(&data, &COVER).unwrap();
+
+        assert_eq!((thumbnail.width, thumbnail.height), size);
+    }
+
+    #[test]
+    fn an_image_over_the_decode_limit_gives_no_thumbnail() {
+        let result = generate_thumbnail(&oversized_png(), &COVER);
+
+        assert!(matches!(result, Err(Error::Image(e)) if matches!(*e, ImageError::Limits(_))));
     }
 
     #[test]
