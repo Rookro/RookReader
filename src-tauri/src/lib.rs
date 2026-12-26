@@ -46,7 +46,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::settings_commands::get_settings,
             commands::settings_commands::set_settings::<tauri::Wry>,
-            commands::settings_commands::is_settings_unread,
+            commands::settings_commands::settings_file_problem,
             commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
             commands::container_commands::get_novel_entry_sizes,

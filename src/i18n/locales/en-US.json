@@ -529,6 +529,8 @@
       }
     },
     "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again.",
+    "file-damaged": "The settings file was damaged, so RookReader started with the default settings. Reading history is on again as well.",
+    "file-damaged-kept": "The settings file was damaged, so RookReader started with the default settings. Reading history is on again as well. The damaged file was kept as {{file}}.",
     "shortcuts": {
       "tab-name": "Shortcuts",
       "title": "Shortcuts",

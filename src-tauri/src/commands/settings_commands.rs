@@ -5,7 +5,10 @@ use crate::{
     blocking::run_blocking,
     commands::events::{emit_to, SettingsChanged},
     error::Result,
-    settings::{AppSettings, CurrentSettings, SettingsFileProvider, SettingsPatch, SettingsUnread},
+    settings::{
+        AppSettings, CurrentSettings, SettingsFileProblem, SettingsFileProvider,
+        SettingsFileStatus, SettingsPatch,
+    },
     state::container_state::ContainerState,
 };
 
@@ -28,21 +31,22 @@ pub async fn get_settings(settings: tauri::State<'_, CurrentSettings>) -> Result
     Ok(settings.read().await.clone())
 }
 
-/// Tells whether the session runs on the fallback settings because start-up could not read
-/// the settings file.
+/// Tells what start-up found wrong with the settings file.
 ///
 /// # Arguments
 ///
-/// * `unread` - Set while the session runs on the fallback.
+/// * `status` - The state of the settings file.
 ///
 /// # Returns
 ///
-/// `true` from a start-up that could not read the settings file until a change has been
-/// saved over the re-read file; `false` otherwise.
+/// `Unread` until a change has been saved over the re-read file, `Damaged` for the whole
+/// session, `None` when nothing was wrong.
 #[tauri::command]
 #[specta::specta]
-pub fn is_settings_unread(unread: tauri::State<'_, SettingsUnread>) -> bool {
-    unread.is_set()
+pub fn settings_file_problem(
+    status: tauri::State<'_, SettingsFileStatus>,
+) -> Option<SettingsFileProblem> {
+    status.problem()
 }
 
 /// Applies a partial settings change and returns the full merged settings.
@@ -67,7 +71,7 @@ pub fn is_settings_unread(unread: tauri::State<'_, SettingsUnread>) -> bool {
 /// * `patch` - The single-category partial change to apply.
 /// * `state` - The application's runtime state.
 /// * `settings` - The current settings, replaced by the merged ones once they are saved.
-/// * `unread` - Set while the session runs on the fallback from an unreadable settings file.
+/// * `status` - The state of the settings file.
 /// * `provider` - The managed settings file provider backing the settings store.
 ///
 /// # Returns
@@ -87,11 +91,11 @@ pub async fn set_settings<R: tauri::Runtime>(
     patch: SettingsPatch,
     state: tauri::State<'_, RwLock<ContainerState>>,
     settings: tauri::State<'_, CurrentSettings>,
-    unread: tauri::State<'_, SettingsUnread>,
+    status: tauri::State<'_, SettingsFileStatus>,
     provider: tauri::State<'_, SettingsFileProvider>,
 ) -> Result<AppSettings> {
     let caller_label = webview.label().to_string();
-    change_settings(&settings, &unread, &provider, &state, patch, |merged| {
+    change_settings(&settings, &status, &provider, &state, patch, |merged| {
         let all_labels: Vec<String> = app.webview_windows().into_keys().collect();
         let event = SettingsChanged(merged.clone());
         for label in settings_change_targets(all_labels, &caller_label) {
@@ -105,22 +109,22 @@ pub async fn set_settings<R: tauri::Runtime>(
 /// Applies `patch` to the current settings: validates the merged whole, saves it, adopts
 /// it, applies it to the container state, and announces it.
 ///
-/// While `unread` is set, the patch goes onto the settings file read again instead of onto
-/// the fallback in memory; if the file still cannot be read, nothing changes. The marker is
-/// cleared once the merged settings are saved and adopted.
+/// While the file is unread, the patch goes onto the settings file read again instead of onto
+/// the fallback in memory; if the file still cannot be read, nothing changes. It is no
+/// longer unread once the merged settings are saved and adopted.
 ///
 /// The settings write lock is held to the end, so two changes cannot be saved A, B and
 /// then applied or announced B, A. Lock order is settings -> container state.
 async fn change_settings(
     current: &CurrentSettings,
-    unread: &SettingsUnread,
+    status: &SettingsFileStatus,
     provider: &SettingsFileProvider,
     state: &RwLock<ContainerState>,
     patch: SettingsPatch,
     announce: impl FnOnce(&AppSettings),
 ) -> Result<AppSettings> {
     let mut current = current.write().await;
-    let merged = if unread.is_set() {
+    let merged = if status.is_unread() {
         let provider = provider.clone();
         run_blocking(move || AppSettings::load(&provider))
             .await?
@@ -134,7 +138,7 @@ async fn change_settings(
         run_blocking(move || to_save.save(&provider)).await?;
     }
     *current = merged.clone();
-    unread.clear();
+    status.clear_unread();
     state.write().await.apply_settings(&merged);
     announce(&merged);
     Ok(merged)
@@ -201,7 +205,7 @@ mod tests {
 
         let merged = change_settings(
             &current,
-            &SettingsUnread::default(),
+            &SettingsFileStatus::default(),
             &provider,
             &state,
             patch,
@@ -234,11 +238,11 @@ mod tests {
             .save_all_settings(json!({ "bookshelf": { "gridSize": 2 } }))
             .unwrap();
         let current = fallback();
-        let unread = SettingsUnread::new(true);
+        let status = SettingsFileStatus::new(Some(SettingsFileProblem::Unread));
         let announced = AtomicUsize::new(0);
         let patch = SettingsPatch::Reader(json!({ "rendering": { "maxImageHeight": 1234 } }));
 
-        let merged = change_settings(&current, &unread, &provider, &state, patch, |_| {
+        let merged = change_settings(&current, &status, &provider, &state, patch, |_| {
             announced.fetch_add(1, Ordering::SeqCst);
         })
         .await
@@ -250,7 +254,7 @@ mod tests {
             assert!(settings.history.record_reading_history);
             assert_eq!(settings.reader.rendering.max_image_height, 1234);
         }
-        assert!(!unread.is_set());
+        assert!(!status.is_unread());
         assert_eq!(announced.load(Ordering::SeqCst), 1);
     }
 
@@ -261,11 +265,11 @@ mod tests {
         let settings_path = dir.path().join("settings.json");
         std::fs::create_dir(&settings_path).unwrap();
         let current = fallback();
-        let unread = SettingsUnread::new(true);
+        let status = SettingsFileStatus::new(Some(SettingsFileProblem::Unread));
         let announced = AtomicUsize::new(0);
         let patch = SettingsPatch::Reader(json!({ "rendering": { "maxImageHeight": 1234 } }));
 
-        let result = change_settings(&current, &unread, &provider, &state, patch, |_| {
+        let result = change_settings(&current, &status, &provider, &state, patch, |_| {
             announced.fetch_add(1, Ordering::SeqCst);
         })
         .await;
@@ -277,7 +281,7 @@ mod tests {
             current.bookshelf.grid_size,
             AppSettings::default().bookshelf.grid_size
         );
-        assert!(unread.is_set());
+        assert!(status.is_unread());
         assert_eq!(announced.load(Ordering::SeqCst), 0);
         assert!(settings_path.is_dir());
     }
@@ -290,7 +294,7 @@ mod tests {
 
         let result = change_settings(
             &current,
-            &SettingsUnread::default(),
+            &SettingsFileStatus::default(),
             &provider,
             &state,
             patch,
@@ -317,7 +321,7 @@ mod tests {
 
         let result = change_settings(
             &current,
-            &SettingsUnread::default(),
+            &SettingsFileStatus::default(),
             &provider,
             &state,
             patch,
@@ -340,7 +344,7 @@ mod tests {
 
         change_settings(
             &current,
-            &SettingsUnread::default(),
+            &SettingsFileStatus::default(),
             &provider,
             &state,
             patch,
@@ -352,14 +356,48 @@ mod tests {
         assert_eq!(state.read().await.settings.max_image_height, 1234);
     }
 
-    #[test]
-    fn is_settings_unread_reports_the_marker() {
+    #[tokio::test]
+    async fn a_change_keeps_a_damaged_file_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let (provider, current, state) = fixture(dir.path());
         let app = tauri::test::mock_app();
-        app.manage(SettingsUnread::new(true));
-        assert!(is_settings_unread(app.state()));
+        app.manage(SettingsFileStatus::new(Some(
+            SettingsFileProblem::Damaged { kept_as: None },
+        )));
+        let patch = SettingsPatch::History(json!({ "recordReadingHistory": false }));
 
-        app.state::<SettingsUnread>().clear();
-        assert!(!is_settings_unread(app.state()));
+        change_settings(
+            &current,
+            &app.state::<SettingsFileStatus>(),
+            &provider,
+            &state,
+            patch,
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            settings_file_problem(app.state()),
+            Some(SettingsFileProblem::Damaged { kept_as: None })
+        );
+    }
+
+    #[rstest::rstest]
+    #[case(SettingsFileProblem::Unread, json!({ "kind": "unread" }))]
+    #[case(
+        SettingsFileProblem::Damaged { kept_as: Some("settings.json.broken".to_string()) },
+        json!({ "kind": "damaged", "keptAs": "settings.json.broken" })
+    )]
+    #[case(
+        SettingsFileProblem::Damaged { kept_as: None },
+        json!({ "kind": "damaged", "keptAs": null })
+    )]
+    fn a_problem_is_sent_in_the_shape_of_the_bindings(
+        #[case] problem: SettingsFileProblem,
+        #[case] expected: serde_json::Value,
+    ) {
+        assert_eq!(serde_json::to_value(problem).unwrap(), expected);
     }
 
     #[test]

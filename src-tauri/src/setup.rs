@@ -60,7 +60,7 @@ pub fn setup(app: &App) -> error::Result<()> {
     let log_settings: LogSettings = provider
         .get_all_settings()
         .ok()
-        .and_then(|raw| raw.pointer("/general/log").cloned())
+        .and_then(|stored| stored.into_document().pointer("/general/log").cloned())
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default();
     setup_logger(app, &log_settings)?;
@@ -92,7 +92,7 @@ pub fn setup(app: &App) -> error::Result<()> {
         handle.add_capability(include_str!("../runtime-capabilities/wdio-webdriver.json"))?;
     }
 
-    let (settings, unread) = AppSettings::load_and_persist_normalized(&provider)?;
+    let (settings, file_status) = AppSettings::load_and_persist_normalized(&provider)?;
 
     set_theme(app, &settings.general.theme);
     paint_main_window(app, &settings.general.theme);
@@ -100,7 +100,7 @@ pub fn setup(app: &App) -> error::Result<()> {
 
     setup_container_settings(app, &settings)?;
     app.manage(CurrentSettings::new(settings.clone()));
-    app.manage(unread);
+    app.manage(file_status);
 
     // Provide the settings file provider as managed state so `set_settings`
     // reuses this single instance instead of reconstructing one (and
