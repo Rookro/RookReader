@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The settings window now opens taller, and its rows wrap when it is narrow. Before, a narrow window had to be scrolled sideways. If you have opened it before, it keeps its last size.
   * Screen readers now announce every setting with its name and description, and a refused number with the reason.
   * When the settings file is damaged and the default settings take its place, a notice now says so, and under which name the damaged file was kept.
+* Improved adding books to the bookshelf. (#534)
+  * The **Add books** dialog can now pick image folders with **Select folders**. Each folder becomes one book.
+  * While books are being added, the left pane shows how many are done.
+  * The notification at the end now tells how many of the books were already there.
 
 ### Fixed
 
