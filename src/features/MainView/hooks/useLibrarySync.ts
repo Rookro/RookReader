@@ -160,14 +160,15 @@ export const useLibrarySync = () => {
 
   // The restore starts before the first render, so its `book-opened` event can arrive before
   // the listener above is registered. When a restore seen running here settles with a book,
-  // apply it as opened once; applying it twice changes nothing.
+  // apply it as opened once; applying it twice changes nothing. A book the user opened during
+  // the restore is left alone: `reader.book` is as it was when opened.
   const isRestoringLastBook = useAppSelector((state) => state.reader.isRestoringLastBook);
   const wasRestoringRef = useRef(isRestoringLastBook);
   useEffect(() => {
     const settled = wasRestoringRef.current && !isRestoringLastBook;
     wasRestoringRef.current = isRestoringLastBook;
     const { reader, settings } = store.getState();
-    if (settled && reader.book) {
+    if (settled && reader.book && reader.origin?.kind === "startup") {
       applyBookOpened(reader.book, settings.history.recordReadingHistory);
     }
   }, [applyBookOpened, isRestoringLastBook, store]);
