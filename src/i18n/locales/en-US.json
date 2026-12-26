@@ -642,7 +642,7 @@
       "load-page": "Failed to load the page.",
       "load-novel": "Failed to load the book's text.",
       "explorer": "Failed to load folder contents.",
-      "history": "Failed to load history.",
+      "history": "History operation failed.",
       "bookshelf": "Bookshelf operation failed.",
       "tag": "Tag operation failed.",
       "series": "Series operation failed.",
