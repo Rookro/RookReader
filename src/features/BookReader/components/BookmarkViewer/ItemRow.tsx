@@ -5,8 +5,10 @@ import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../../components/ui/ContextMenu/ContextMenu";
 import { useContextMenuAnchor } from "../../../../components/ui/ContextMenu/useContextMenuAnchor";
+import Tooltip from "../../../../components/ui/Tooltip";
 import type { Bookmark } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
+import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
@@ -45,6 +47,7 @@ export const ItemRow = memo(function ItemRow({
   const { requestPanelFocus, returnToReader } = useSidePaneFocus();
   const afterCommit = useAfterCommit();
   const fromKeyboard = contextMenu?.fromKeyboard === true;
+  const tooltip = useRowTooltip(keyboardActive === true);
 
   useEffect(() => registerMenu?.(bookmark.id, openAt), [registerMenu, bookmark.id, openAt]);
 
@@ -90,29 +93,31 @@ export const ItemRow = memo(function ItemRow({
 
   return (
     <Box component="div" onContextMenu={handleContextMenu}>
-      <ListItem component="div" role="none" disablePadding dense>
-        <ListItemButton
-          id={id}
-          role="option"
-          aria-selected={false}
-          tabIndex={-1}
-          className={keyboardActive ? "Mui-focusVisible" : undefined}
-          onClick={(e) => {
-            releaseMouseFocus(e);
-            handleJumpClicked(e);
-          }}
-          onMouseDown={preventRightClickFocus}
-          sx={{ padding: "4px 8px" }}
-        >
-          <ListItemText
-            primary={bookmark.name}
-            secondary={t("book-reader.bookmark-viewer.page-caption", {
-              page: bookmark.pageIndex + 1,
-            })}
-            slotProps={{ primary: { noWrap: true }, secondary: { variant: "caption" } }}
-          />
-        </ListItemButton>
-      </ListItem>
+      <Tooltip title={bookmark.name} placement="right-start" {...tooltip}>
+        <ListItem component="div" role="none" disablePadding dense>
+          <ListItemButton
+            id={id}
+            role="option"
+            aria-selected={false}
+            tabIndex={-1}
+            className={keyboardActive ? "Mui-focusVisible" : undefined}
+            onClick={(e) => {
+              releaseMouseFocus(e);
+              handleJumpClicked(e);
+            }}
+            onMouseDown={preventRightClickFocus}
+            sx={{ padding: "4px 8px" }}
+          >
+            <ListItemText
+              primary={bookmark.name}
+              secondary={t("book-reader.bookmark-viewer.page-caption", {
+                page: bookmark.pageIndex + 1,
+              })}
+              slotProps={{ primary: { noWrap: true }, secondary: { variant: "caption" } }}
+            />
+          </ListItemButton>
+        </ListItem>
+      </Tooltip>
       <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
         <MenuItem onClick={handleJumpClicked}>
           {t("book-reader.bookmark-viewer.menu.jump")}
