@@ -288,6 +288,7 @@
       "select-folder": "Select folders",
       "folder-hint": "Each folder of images becomes one book.",
       "selected-items": "To add ({{count}}):",
+      "progress": "Adding books",
       "remove-file": "Remove {{name}}",
       "result": {
         "added_one": "Added {{count}} book.",

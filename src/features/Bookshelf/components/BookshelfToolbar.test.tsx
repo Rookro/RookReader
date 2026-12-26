@@ -573,7 +573,9 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null, expect.anything()),
+      );
       expect(await screen.findByText("Added 1 book.")).toBeInTheDocument();
     });
 
@@ -624,7 +626,9 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5, expect.anything()),
+      );
     });
   });
 });

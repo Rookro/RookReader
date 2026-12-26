@@ -121,9 +121,9 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         if (!bridge) {
           throw new Error("window.__ROOKREADER_E2E__ bridge not available");
         }
-        const { api } = bridge;
+        const { api, Channel } = bridge;
 
-        const { bookIds, failures } = await api.registerBooks(paths, null, null);
+        const { bookIds, failures } = await api.registerBooks(paths, null, null, new Channel());
         if (failures.length > 0 || bookIds.length !== paths.length) {
           const details = failures.map((f) => `${f.path}: ${f.error.message}`).join("; ");
           throw new Error(

@@ -67,6 +67,10 @@ vi.mock("@tauri-apps/api/app", () => mockApp);
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: vi.fn((path) => `asset://${path}`),
   invoke: mockTauri.invoke,
+  // A test sends a message by calling `onmessage`.
+  Channel: class {
+    constructor(public onmessage: (message: unknown) => void = () => {}) {}
+  },
 }));
 
 // Default mocks for setup.ts

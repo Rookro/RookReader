@@ -1,7 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { Channel } from "@tauri-apps/api/core";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection } from "../../domain/entities";
 import {
+  bookAdditionProgressed,
   bookOpened,
   booksDeleted,
   booksSeriesUpdated,
@@ -135,9 +137,12 @@ export const addBooksToBookshelf = createCommandThunk(
       seriesId: number | null;
       paths: string[];
     },
-    { dispatch },
+    { dispatch, requestId },
   ): Promise<BookAdditionResult> => {
-    const result = await api.registerBooks(paths, collectionId, seriesId);
+    const onProgress = new Channel<number>((done) => {
+      dispatch(bookAdditionProgressed({ requestId, done }));
+    });
+    const result = await api.registerBooks(paths, collectionId, seriesId, onProgress);
     // Registering moves books already in the library into the series too.
     if (seriesId !== null && result.bookIds.length > 0) {
       dispatch(booksSeriesUpdated({ bookIds: result.bookIds, seriesId }));

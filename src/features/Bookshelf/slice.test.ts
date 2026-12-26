@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection, Series, Tag } from "../../domain/entities";
@@ -21,6 +22,7 @@ import {
   deferred,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { selectBookAdditionProgress } from "./additionSlice";
 import seriesReducer, {
   addSeries,
   fetchSeries,
@@ -516,10 +518,22 @@ describe("CollectionReducer", () => {
 
         expect(action.payload).toEqual({ added: 1, alreadyThere: 1, failures: [] });
         expect(api.registerBooks).toHaveBeenCalledTimes(1);
-        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7);
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7, expect.anything());
         // Opening would install the book, which closes the reader threads of the book on
         // screen. Registering must never do that.
         expect(api.openBook).not.toHaveBeenCalled();
+      });
+
+      it("addBooksToBookshelf passes on the progress the backend reports", async () => {
+        vi.mocked(api.registerBooks).mockReturnValue(new Promise(() => {}));
+
+        store.dispatch(
+          addBooksToBookshelf({ collectionId: null, seriesId: null, paths: ["/a.zip", "/b.zip"] }),
+        );
+        await waitFor(() => expect(api.registerBooks).toHaveBeenCalled());
+        vi.mocked(api.registerBooks).mock.lastCall?.[3].onmessage(1);
+
+        expect(selectBookAdditionProgress(store.getState())).toEqual({ done: 1, total: 2 });
       });
 
       it("addBooksToBookshelf moves the added books into the series it adds to", async () => {

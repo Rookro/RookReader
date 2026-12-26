@@ -28,7 +28,12 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current(["/a.zip", "/b.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b.zip"], null, null);
+    expect(api.registerBooks).toHaveBeenCalledWith(
+      ["/a.zip", "/b.zip"],
+      null,
+      null,
+      expect.anything(),
+    );
     expect(await screen.findByText("Added 2 books.")).toBeInTheDocument();
   });
 
@@ -42,7 +47,7 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 5, null);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 5, null, expect.anything());
   });
 
   it("puts the books in the series shown", async () => {
@@ -59,7 +64,7 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], null, 7);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], null, 7, expect.anything());
   });
 
   describe("says for each kind how many there were", () => {

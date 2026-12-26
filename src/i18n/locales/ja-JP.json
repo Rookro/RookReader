@@ -288,6 +288,7 @@
       "select-folder": "フォルダーを選択",
       "folder-hint": "画像のフォルダーは、1 つのフォルダーが 1 冊になります。",
       "selected-items": "追加するもの ({{count}}):",
+      "progress": "本を追加中",
       "remove-file": "{{name}} を外す",
       "result": {
         "added_one": "{{count}} 冊を追加しました。",
