@@ -1,7 +1,8 @@
-import { ListItem, ListItemIcon, ListItemText, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { type ReactNode, useState } from "react";
 import NumberSpinner from "../../../../components/ui/NumberSpinner";
+import SettingRow from "./SettingRow";
 
 export interface NumberSpinnerSettingItemProps {
   icon?: ReactNode;
@@ -47,42 +48,47 @@ export default function NumberSpinnerSettingItem({
   }
 
   return (
-    <ListItem sx={sx}>
-      {icon && <ListItemIcon>{icon}</ListItemIcon>}
-      <ListItemText
-        primary={primaryText}
-        secondary={secondaryText}
-        sx={{ marginRight: "10px" }}
-        slotProps={{ secondary: { sx: secondaryTextSx } }}
-      />
-      <NumberSpinner
-        value={draft}
-        onValueChange={setDraft}
-        min={min}
-        max={max}
-        step={step}
-        // Typed out-of-range values pass through to the backend (the validation source of
-        // truth) so the inline error is shown; the step buttons/arrows still clamp to and
-        // disable at min/max, which is purely a UI affordance.
-        allowOutOfRange
-        size="small"
-        error={error}
-        helperText={helperText}
-        onValueCommitted={(committed) => {
-          // A cleared field saves the default; until the store has it, show the stored value.
-          if (committed === null) setDraft(value);
-          setSavesInFlight((count) => count + 1);
-          Promise.resolve(onValueCommitted(committed)).finally(() =>
-            setSavesInFlight((count) => count - 1),
-          );
-        }}
-        sx={inputSx}
-      />
-      {unit && (
-        <Typography variant="body2" sx={{ marginLeft: 1 }}>
-          {unit}
-        </Typography>
+    <SettingRow
+      icon={icon}
+      primaryText={primaryText}
+      secondaryText={secondaryText}
+      secondaryTextSx={secondaryTextSx}
+      sx={sx}
+    >
+      {({ labelId, descriptionId }) => (
+        <>
+          <NumberSpinner
+            aria-labelledby={labelId}
+            aria-describedby={descriptionId}
+            value={draft}
+            onValueChange={setDraft}
+            min={min}
+            max={max}
+            step={step}
+            // Typed out-of-range values pass through to the backend (the validation source of
+            // truth) so the inline error is shown; the step buttons/arrows still clamp to and
+            // disable at min/max, which is purely a UI affordance.
+            allowOutOfRange
+            size="small"
+            error={error}
+            helperText={helperText}
+            onValueCommitted={(committed) => {
+              // A cleared field saves the default; until the store has it, show the stored value.
+              if (committed === null) setDraft(value);
+              setSavesInFlight((count) => count + 1);
+              Promise.resolve(onValueCommitted(committed)).finally(() =>
+                setSavesInFlight((count) => count - 1),
+              );
+            }}
+            sx={inputSx}
+          />
+          {unit && (
+            <Typography variant="body2" sx={{ marginLeft: 1 }}>
+              {unit}
+            </Typography>
+          )}
+        </>
       )}
-    </ListItem>
+    </SettingRow>
   );
 }

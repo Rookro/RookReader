@@ -1,6 +1,7 @@
-import { Autocomplete, ListItem, ListItemIcon, ListItemText, TextField } from "@mui/material";
+import { Autocomplete, TextField } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import type { ReactNode } from "react";
+import SettingRow from "./SettingRow";
 
 export interface AutocompleteOption {
   label: string;
@@ -38,29 +39,45 @@ export default function AutocompleteSettingItem({
   const selectedOption = options.find((opt) => opt.value === value);
 
   return (
-    <ListItem sx={sx}>
-      {icon && <ListItemIcon>{icon}</ListItemIcon>}
-      <ListItemText
-        primary={primaryText}
-        secondary={secondaryText}
-        slotProps={{ secondary: { sx: secondaryTextSx } }}
-      />
-      <Autocomplete
-        options={options}
-        getOptionLabel={(option) => option.label}
-        value={selectedOption}
-        onChange={(_, newValue) => {
-          if (newValue) {
-            onChange(newValue.value);
-          }
-        }}
-        renderOption={renderOption}
-        noOptionsText={noOptionsText}
-        disableClearable
-        size="small"
-        sx={{ width: 250 }}
-        renderInput={(params) => <TextField {...params} variant="standard" />}
-      />
-    </ListItem>
+    <SettingRow
+      icon={icon}
+      primaryText={primaryText}
+      secondaryText={secondaryText}
+      secondaryTextSx={secondaryTextSx}
+      sx={sx}
+    >
+      {({ labelId, descriptionId }) => (
+        <Autocomplete
+          options={options}
+          getOptionLabel={(option) => option.label}
+          value={selectedOption}
+          onChange={(_, newValue) => {
+            if (newValue) {
+              onChange(newValue.value);
+            }
+          }}
+          renderOption={renderOption}
+          noOptionsText={noOptionsText}
+          disableClearable
+          size="small"
+          sx={{ width: 250 }}
+          slotProps={{ listbox: { "aria-labelledby": labelId } }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              variant="standard"
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: {
+                  ...params.slotProps.htmlInput,
+                  "aria-labelledby": labelId,
+                  "aria-describedby": descriptionId,
+                },
+              }}
+            />
+          )}
+        />
+      )}
+    </SettingRow>
   );
 }

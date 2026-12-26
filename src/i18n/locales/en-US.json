@@ -371,6 +371,7 @@
       "tab-name": "File Navigator",
       "title": "File Navigator Settings",
       "home-directory-title": "Home folder",
+      "choose-home-directory": "Choose the home folder",
       "dir-watch": {
         "title": "Watch folders and files for changes",
         "warn-message": "Enabling this feature may cause high system load when opening folders with a large number of files."

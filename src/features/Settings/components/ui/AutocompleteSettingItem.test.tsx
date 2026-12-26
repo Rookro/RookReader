@@ -64,4 +64,35 @@ describe("AutocompleteSettingItem", () => {
     expect(handleChange).not.toHaveBeenCalled();
     expect(input.value).toBe("Option 1");
   });
+
+  it("names the box and its list by the title and describes the box", () => {
+    render(
+      <AutocompleteSettingItem
+        primaryText="Test Setting"
+        secondaryText="Test Description"
+        options={options}
+        value="opt1"
+        onChange={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Test Setting" });
+    expect(input).toHaveAccessibleDescription("Test Description");
+    input.focus();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("listbox", { name: "Test Setting" })).toBeInTheDocument();
+  });
+
+  it("refers to no description when it has none", () => {
+    render(
+      <AutocompleteSettingItem
+        primaryText="Test Setting"
+        options={options}
+        value="opt1"
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("combobox")).not.toHaveAttribute("aria-describedby");
+  });
 });

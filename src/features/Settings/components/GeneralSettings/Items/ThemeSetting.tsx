@@ -2,13 +2,7 @@ import DarkModeOutlined from "@mui/icons-material/DarkModeOutlined";
 import LightModeOutlined from "@mui/icons-material/LightModeOutlined";
 import PaletteOutlined from "@mui/icons-material/PaletteOutlined";
 import SettingsBrightnessOutlined from "@mui/icons-material/SettingsBrightnessOutlined";
-import {
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "@mui/material";
+import { ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { app } from "@tauri-apps/api";
 import type { Theme } from "@tauri-apps/api/window";
 import { useCallback } from "react";
@@ -16,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import type { AppTheme } from "../../../../../types/AppSettings";
 import { updateSettings } from "../../../slice";
+import SettingRow from "../../ui/SettingRow";
 
 /**
  * Mapping from theme names to Tauri's theme setting values.
@@ -45,30 +40,29 @@ export default function ThemeSetting() {
   );
 
   return (
-    <ListItem>
-      <ListItemIcon>
-        <PaletteOutlined />
-      </ListItemIcon>
-      <ListItemText primary={t("settings.general.theme.title")} />
-      <ToggleButtonGroup
-        value={generalSettings.theme}
-        exclusive
-        onChange={handleThemeChanged}
-        size="small"
-      >
-        <ToggleButton value="light" sx={{ textTransform: "none" }}>
-          <LightModeOutlined sx={{ marginRight: "4px" }} />
-          {t("settings.general.theme.light")}
-        </ToggleButton>
-        <ToggleButton value="system" sx={{ textTransform: "none" }}>
-          <SettingsBrightnessOutlined sx={{ marginRight: "4px" }} />
-          {t("settings.general.theme.system")}
-        </ToggleButton>
-        <ToggleButton value="dark" sx={{ textTransform: "none" }}>
-          <DarkModeOutlined sx={{ marginRight: "4px" }} />
-          {t("settings.general.theme.dark")}
-        </ToggleButton>
-      </ToggleButtonGroup>
-    </ListItem>
+    <SettingRow icon={<PaletteOutlined />} primaryText={t("settings.general.theme.title")}>
+      {({ labelId }) => (
+        <ToggleButtonGroup
+          aria-labelledby={labelId}
+          value={generalSettings.theme}
+          exclusive
+          onChange={handleThemeChanged}
+          size="small"
+        >
+          <ToggleButton value="light" sx={{ textTransform: "none" }}>
+            <LightModeOutlined sx={{ marginRight: "4px" }} />
+            {t("settings.general.theme.light")}
+          </ToggleButton>
+          <ToggleButton value="system" sx={{ textTransform: "none" }}>
+            <SettingsBrightnessOutlined sx={{ marginRight: "4px" }} />
+            {t("settings.general.theme.system")}
+          </ToggleButton>
+          <ToggleButton value="dark" sx={{ textTransform: "none" }}>
+            <DarkModeOutlined sx={{ marginRight: "4px" }} />
+            {t("settings.general.theme.dark")}
+          </ToggleButton>
+        </ToggleButtonGroup>
+      )}
+    </SettingRow>
   );
 }

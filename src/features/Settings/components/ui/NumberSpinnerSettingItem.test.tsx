@@ -202,4 +202,50 @@ describe("NumberSpinnerSettingItem", () => {
     expect(committed).toEqual([101, 102, 103]);
     expect(input).toHaveValue("103");
   });
+
+  it("is a plain text field named by its title and described by its description", () => {
+    renderWithProviders(
+      <NumberSpinnerSettingItem
+        primaryText="Test Title"
+        secondaryText="Test Description"
+        value={10}
+        onValueCommitted={vi.fn()}
+      />,
+    );
+
+    const field = screen.getByRole("textbox", { name: "Test Title" });
+    expect(field).toHaveAccessibleDescription("Test Description");
+    expect(field).toBeValid();
+    expect(field).not.toHaveAttribute("aria-roledescription");
+  });
+
+  it("ties the error message to the field", () => {
+    renderWithProviders(
+      <NumberSpinnerSettingItem
+        primaryText="Test Title"
+        secondaryText="Test Description"
+        value={10}
+        error
+        helperText="Out of range"
+        onValueCommitted={vi.fn()}
+      />,
+    );
+
+    const field = screen.getByRole("textbox", { name: "Test Title" });
+    expect(field).toBeInvalid();
+    expect(field).toHaveAccessibleDescription("Test Description Out of range");
+  });
+
+  it("refers to no description when it has none", () => {
+    renderWithProviders(
+      <NumberSpinnerSettingItem
+        primaryText="Test Title"
+        value={10}
+        helperText=""
+        onValueCommitted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("aria-describedby");
+  });
 });

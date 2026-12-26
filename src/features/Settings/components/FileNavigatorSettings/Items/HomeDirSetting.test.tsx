@@ -290,6 +290,13 @@ describe("HomeDirSetting", () => {
       },
     );
 
+    it("describes the path box by the message", async () => {
+      const { input } = await renderRefused();
+
+      expect(input).toBeInvalid();
+      expect(input).toHaveAccessibleDescription(message);
+    });
+
     it("clears the message when a folder is picked, even the saved one", async () => {
       vi.mocked(dialog.open).mockResolvedValue("/saved/path");
       const { input } = await renderRefused();
@@ -335,5 +342,12 @@ describe("HomeDirSetting", () => {
     });
 
     expect(await screen.findByDisplayValue("/other/path")).toBeInTheDocument();
+  });
+
+  it("names the path box and the folder button", () => {
+    renderWithProviders(<HomeDirSetting />);
+
+    expect(screen.getByRole("textbox", { name: "Home folder" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose the home folder" })).toBeInTheDocument();
   });
 });

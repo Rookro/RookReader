@@ -110,6 +110,29 @@ describe("SettingsView", () => {
     expect(screen.getByRole("tablist")).toHaveAccessibleName("Settings sections");
   });
 
+  it.each([
+    "General",
+    "Bookshelf",
+    "File Navigator",
+    "Reader",
+    "Shortcuts",
+    "Rendering & Performance",
+    "Developer",
+    "About",
+  ])("gives every control of the %s tab a name", async (tab) => {
+    renderSettings();
+    await user.click(screen.getByRole("tab", { name: tab }));
+
+    const panel = within(screen.getByRole("tabpanel"));
+    const controls = ["combobox", "switch", "textbox", "group", "button"].flatMap((role) =>
+      panel.queryAllByRole(role),
+    );
+    expect(controls).not.toHaveLength(0);
+    for (const control of controls) {
+      expect(control).toHaveAccessibleName();
+    }
+  });
+
   it("focuses the selected tab when the window is focused with nothing focused", async () => {
     window.location.hash = "#/settings?keyboard=1";
     renderWithProviders(<SettingsView />);

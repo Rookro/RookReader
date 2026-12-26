@@ -1,6 +1,6 @@
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
-import { Box, IconButton, ListItem, ListItemIcon, ListItemText, TextField } from "@mui/material";
+import { Box, IconButton, TextField } from "@mui/material";
 import { homeDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import { toFullPath } from "../../../../../utils/PathUtils";
 import { registerPendingEdit } from "../../../pendingEdits";
 import { updateSettings } from "../../../slice";
+import SettingRow from "../../ui/SettingRow";
 
 /**
  * Home directory setting component.
@@ -128,38 +129,48 @@ export default function HomeDirSetting() {
   }, []);
 
   return (
-    <ListItem>
-      <ListItemIcon>
-        <HomeOutlined />
-      </ListItemIcon>
-      <ListItemText primary={t("settings.file-navigator.home-directory-title")} />
-      <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
-        <TextField
-          variant="standard"
-          name="path"
-          inputRef={inputRef}
-          value={draft}
-          onChange={handleChange}
-          onContextMenu={handleContextMenu}
-          onBlur={commitDraft}
-          error={isRefused}
-          helperText={
-            isRefused &&
-            t("error-message.settings.full-path-required", {
-              field: t("settings.file-navigator.home-directory-title"),
-            })
-          }
-          size="small"
-          sx={{
-            width: "80%",
-            marginLeft: "4px",
-            marginRight: "4px",
-          }}
-        />
-      </Box>
-      <IconButton size="small" onClick={handleFolderClicked}>
-        <FolderOutlined />
-      </IconButton>
-    </ListItem>
+    <SettingRow
+      icon={<HomeOutlined />}
+      primaryText={t("settings.file-navigator.home-directory-title")}
+      fillWidth
+    >
+      {({ labelId }) => (
+        <>
+          <Box
+            component="form"
+            onSubmit={handleSubmit}
+            sx={{ flex: 1, minWidth: 0, marginRight: "4px" }}
+          >
+            <TextField
+              variant="standard"
+              name="path"
+              inputRef={inputRef}
+              value={draft}
+              onChange={handleChange}
+              onContextMenu={handleContextMenu}
+              onBlur={commitDraft}
+              error={isRefused}
+              helperText={
+                isRefused &&
+                t("error-message.settings.full-path-required", {
+                  field: t("settings.file-navigator.home-directory-title"),
+                })
+              }
+              size="small"
+              fullWidth
+              // The field's description is left to MUI, which refers to the helper text.
+              slotProps={{ htmlInput: { "aria-labelledby": labelId } }}
+            />
+          </Box>
+          <IconButton
+            size="small"
+            aria-label={t("settings.file-navigator.choose-home-directory")}
+            onClick={handleFolderClicked}
+          >
+            <FolderOutlined />
+          </IconButton>
+        </>
+      )}
+    </SettingRow>
   );
 }

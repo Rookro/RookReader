@@ -1,6 +1,6 @@
 import { ListItem, ListItemIcon, ListItemText, Switch, type SwitchProps } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 export interface SwitchSettingItemProps
   extends Omit<SwitchProps, "onChange" | "checked" | "defaultChecked"> {
@@ -23,8 +23,12 @@ export default function SwitchSettingItem({
   onChange,
   secondaryActionSx,
   sx,
+  slotProps,
   ...switchProps
 }: SwitchSettingItemProps) {
+  const labelId = useId();
+  const descriptionId = useId();
+
   return (
     <ListItem
       sx={sx}
@@ -36,11 +40,24 @@ export default function SwitchSettingItem({
           onChange={onChange}
           sx={secondaryActionSx}
           {...switchProps}
+          slotProps={{
+            ...slotProps,
+            input: {
+              "aria-labelledby": labelId,
+              "aria-describedby": secondaryText ? descriptionId : undefined,
+              ...slotProps?.input,
+            },
+          }}
         />
       }
     >
       {icon && <ListItemIcon>{icon}</ListItemIcon>}
-      <ListItemText primary={primaryText} secondary={secondaryText} sx={{ marginRight: 3 }} />
+      <ListItemText
+        primary={primaryText}
+        secondary={secondaryText}
+        slotProps={{ primary: { id: labelId }, secondary: { id: descriptionId } }}
+        sx={{ marginRight: 3 }}
+      />
     </ListItem>
   );
 }
