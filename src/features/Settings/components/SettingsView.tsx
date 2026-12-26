@@ -155,7 +155,6 @@ export default function SettingsView() {
             id={`settings-tabpanel-${index}`}
             role="tabpanel"
             aria-labelledby={`settings-tab-${index}`}
-            sx={{ minWidth: "650px" }}
           >
             {tab.panel}
           </TabPanel>

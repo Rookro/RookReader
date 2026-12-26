@@ -33,6 +33,20 @@ describe("WindowOpener", () => {
     );
   });
 
+  it("opens tall enough, inside the screen, and with a minimum size", async () => {
+    await openSettingsWindow("Settings", false, "#f6f6f6");
+    expect(WebviewWindow).toHaveBeenCalledWith(
+      "settings",
+      expect.objectContaining({
+        width: 940,
+        height: 640,
+        minWidth: 640,
+        minHeight: 480,
+        preventOverflow: true,
+      }),
+    );
+  });
+
   it("opens the settings window in the given background color", async () => {
     await openSettingsWindow("Settings", false, "#2f2f2f");
     expect(WebviewWindow).toHaveBeenCalledWith(
