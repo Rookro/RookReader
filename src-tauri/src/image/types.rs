@@ -59,6 +59,35 @@ pub fn read_dimensions(data: &[u8]) -> Result<ImageDimensions, image::ImageError
     Ok(oriented(ImageDimensions { width, height }, orientation))
 }
 
+/// The turn and mirroring an image asks its viewer to apply: its EXIF orientation, or an
+/// AVIF's `irot` / `imir`.
+///
+/// # Arguments
+///
+/// * `decoder` - The image's decoder, before it decodes.
+/// * `format` - The image's format, if it is known.
+/// * `data` - The whole image file.
+///
+/// # Returns
+///
+/// The orientation, `NoTransforms` when the image states none.
+///
+/// # Errors
+///
+/// Returns an `image::ImageError` if the metadata cannot be read.
+pub fn stored_orientation(
+    decoder: &mut impl ImageDecoder,
+    format: Option<ImageFormat>,
+    data: &[u8],
+) -> Result<Orientation, image::ImageError> {
+    // `image`'s AVIF decoder reports no orientation; the container's own boxes do.
+    if format == Some(ImageFormat::Avif) {
+        avif::orientation(data)
+    } else {
+        decoder.orientation()
+    }
+}
+
 /// The stored size as it will be displayed once `orientation` has been applied.
 fn oriented(stored: ImageDimensions, orientation: Orientation) -> ImageDimensions {
     match orientation {
@@ -236,7 +265,7 @@ pub(crate) mod tests {
     }
 
     /// A 4x2 JPEG tagged with the given EXIF orientation.
-    fn tagged_jpeg(orientation: u16) -> Vec<u8> {
+    pub(crate) fn tagged_jpeg(orientation: u16) -> Vec<u8> {
         use image::ImageEncoder;
 
         let mut buffer = Vec::new();
