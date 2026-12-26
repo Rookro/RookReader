@@ -115,11 +115,10 @@ export function createBasePreloadedState(): RootState {
       searchText: "",
     },
     bookmark: { bookId: null, bookmarks: [], status: "idle", pendingAdds: [], changeCount: 0 },
-    tag: { tags: [], selectedId: null, status: "idle" },
+    tag: { tags: [], selectedId: null },
     series: {
       series: [],
       selectedId: null,
-      books: [],
       status: "idle",
     },
     bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null, shiftRun: null },

@@ -326,7 +326,7 @@ describe("SetSeriesDialog", () => {
       />,
       {
         preloadedState: {
-          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+          series: { series: mockSeries, selectedId: null, status: "succeeded" },
         },
       },
     );
@@ -353,7 +353,7 @@ describe("SetSeriesDialog", () => {
       />,
       {
         preloadedState: {
-          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+          series: { series: mockSeries, selectedId: null, status: "succeeded" },
         },
       },
     );
@@ -427,7 +427,7 @@ describe("SetSeriesDialog", () => {
       />,
       {
         preloadedState: {
-          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+          series: { series: mockSeries, selectedId: null, status: "succeeded" },
         },
       },
     );
@@ -499,7 +499,7 @@ describe("SetSeriesDialog", () => {
       />,
       {
         preloadedState: {
-          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+          series: { series: mockSeries, selectedId: null, status: "succeeded" },
         },
       },
     );
@@ -575,7 +575,7 @@ describe("SetSeriesDialog", () => {
       />,
       {
         preloadedState: {
-          series: { series: mockSeries, selectedId: null, books: [], status: "succeeded" },
+          series: { series: mockSeries, selectedId: null, status: "succeeded" },
         },
       },
     );

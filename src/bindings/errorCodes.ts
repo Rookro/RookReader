@@ -22,7 +22,6 @@ export const ErrorCode = {
   path: 20101,
   pathNotFound: 20102,
   tauri: 30001,
-  rayonThreadPool: 30201,
   serdeJson: 40001,
   strumParse: 40101,
   parseInt: 40201,

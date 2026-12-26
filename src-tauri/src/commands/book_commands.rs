@@ -5,11 +5,12 @@ use tokio::sync::{Mutex, MutexGuard, RwLock, Semaphore};
 use serde::Serialize;
 use tauri::{Manager, State};
 
+use crate::blocking::run_blocking;
 use crate::commands::events::{
     emit, BookOpened, BookThumbnailUpdated, BooksChanged, ReadingHistoryChanged,
     ReadingHistoryCleared, ReadingProgressChanged,
 };
-use crate::container::describe::describe;
+use crate::container::describe::{describe, BookDescription};
 use crate::container::traits::Container;
 use crate::domain::book::entity::{BookWithState, Direction, NewBook};
 use crate::domain::book::repository::BookRepository;
@@ -122,7 +123,7 @@ pub async fn register_books<R: tauri::Runtime>(
                 .map_err(|e| Error::Other(format!("Book preparation cancelled: {e}")))?;
             let container_state = app_handle.state::<RwLock<ContainerState>>();
             let container = ContainerState::container_for(&container_state, &task_path).await?;
-            let description = describe(&task_path, container.as_ref())?;
+            let description = describe_opened(&task_path, &container).await?;
             let thumbnail_path = thumbnails::cover_for(&app_handle, &task_path, container).await;
             Ok(NewBook {
                 file_path: task_path,
@@ -255,6 +256,14 @@ pub async fn open_book<R: tauri::Runtime>(
     })
 }
 
+/// Describes the book at `path` on a blocking thread: telling a folder inside an archive from
+/// a file asks the disk, and a slow network drive must not hold up the async threads.
+async fn describe_opened(path: &str, container: &Arc<dyn Container>) -> Result<BookDescription> {
+    let path = path.to_string();
+    let container = Arc::clone(container);
+    run_blocking(move || describe(&path, container.as_ref())).await
+}
+
 /// Records the book at `file_path` in the library and, while reading history is on, in
 /// the history, then announces it with [`BookOpened`].
 ///
@@ -269,7 +278,7 @@ async fn record_opened_book<R: tauri::Runtime>(
     settings: &CurrentSettings,
     history_epoch: &ReadingHistoryEpoch,
 ) -> Result<(BookWithState, u64)> {
-    let description = describe(file_path, container.as_ref())?;
+    let description = describe_opened(file_path, &container).await?;
     let existing_cover = thumbnails::existing_cover(app, file_path).await;
 
     // Lock order: CurrentSettings (read) -> ReadingHistoryEpoch (lock), released before
@@ -2318,5 +2327,42 @@ mod tests {
         .await;
 
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn describe_opened_leaves_the_async_thread() {
+        use crate::container::traits::MockContainer;
+
+        let caller = std::thread::current().id();
+        let mut container = MockContainer::new();
+        container.expect_is_novel().return_const(false);
+        container
+            .expect_get_entries()
+            .return_const(vec!["001.png".to_string()]);
+        container.expect_is_directory().returning(move || {
+            assert_ne!(std::thread::current().id(), caller);
+            true
+        });
+        let container: Arc<dyn Container> = Arc::new(container);
+
+        let description = describe_opened("/books/comic", &container).await.unwrap();
+
+        assert_eq!(description.total_pages, 1);
+    }
+
+    #[tokio::test]
+    async fn describe_opened_keeps_the_error_of_an_empty_book() {
+        use crate::container::traits::MockContainer;
+
+        let mut container = MockContainer::new();
+        container.expect_is_novel().return_const(false);
+        container
+            .expect_get_entries()
+            .return_const(Vec::<String>::new());
+        let container: Arc<dyn Container> = Arc::new(container);
+
+        let result = describe_opened("/books/empty.zip", &container).await;
+
+        assert!(matches!(result, Err(Error::EmptyContainer(_))));
     }
 }
