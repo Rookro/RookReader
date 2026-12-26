@@ -123,6 +123,7 @@
       "all-books": "All Books",
       "set-title": "Set collections",
       "no-collections-available": "No collections available.",
+      "load-failed": "The books' collections could not be loaded. Close this dialog and open it again.",
       "ok-button": "OK",
       "cancel-button": "Cancel",
       "deletion": {
@@ -246,6 +247,7 @@
       },
       "edit-order": {
         "title": "Edit Series Order",
+        "load-failed": "The books of this series could not be loaded. Close this dialog and open it again.",
         "drag-handle": "Move {{name}}",
         "role-description": "sortable book",
         "instructions": "To pick up a book, press Space or Enter. Move it with the arrow keys, press Space or Enter again to drop it, or press Escape to cancel.",

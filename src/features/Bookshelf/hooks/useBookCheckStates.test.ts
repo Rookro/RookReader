@@ -1,6 +1,7 @@
 import { error as logError } from "@tauri-apps/plugin-log";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../../../test/utils";
 import { useBookCheckStates } from "./useBookCheckStates";
 
 describe("useBookCheckStates", () => {
@@ -86,7 +87,81 @@ describe("useBookCheckStates", () => {
     await waitFor(() =>
       expect(logError).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch items")),
     );
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
     expect(result.current.changes).toBeNull();
+  });
+
+  it("keeps a failed load while closed and forgets it when it opens again", async () => {
+    const failsOnce = vi
+      .fn(loadBatch)
+      .mockImplementationOnce(() => Promise.reject(new Error("boom")));
+    const { result, rerender } = renderHook(
+      ({ open }) =>
+        useBookCheckStates({
+          open,
+          bookIds: oneBook,
+          ids: [1],
+          loadBatch: failsOnce,
+          loadErrorMessage: "Failed",
+        }),
+      { initialProps: { open: true } },
+    );
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+
+    rerender({ open: false });
+    expect(result.current.loadFailed).toBe(true);
+
+    rerender({ open: true });
+    await waitFor(() => expect(result.current.changes).toEqual([]));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  describe("when a load fails late", () => {
+    /** Renders the hook with a load for book 10 that `failLate` rejects; other books load at once. */
+    const renderWithSlowFailure = () => {
+      const slow = deferred<Map<number, number[]>>();
+      const slowLoadBatch = (bookIds: number[]) =>
+        bookIds.includes(10) ? slow.promise : loadBatch(bookIds);
+      const view = renderHook(
+        ({ open, bookIds }) =>
+          useBookCheckStates({
+            open,
+            bookIds,
+            ids: [1],
+            loadBatch: slowLoadBatch,
+            loadErrorMessage: "Failed",
+          }),
+        { initialProps: { open: true, bookIds: oneBook } },
+      );
+      return { ...view, failLate: () => act(async () => slow.reject(new Error("boom"))) };
+    };
+    const otherBook = [11];
+
+    it("ignores it for books the dialog no longer edits", async () => {
+      const { result, rerender, failLate } = renderWithSlowFailure();
+
+      rerender({ open: true, bookIds: otherBook });
+      await waitFor(() => expect(result.current.stateOf(1)).toBe("checked"));
+      await failLate();
+
+      expect(logError).toHaveBeenCalledWith("Failed: Error: boom");
+      expect(result.current.loadFailed).toBe(false);
+      expect(result.current.stateOf(1)).toBe("checked");
+    });
+
+    it("ignores it after the dialog was closed", async () => {
+      const { result, rerender, failLate } = renderWithSlowFailure();
+
+      rerender({ open: false, bookIds: oneBook });
+      await failLate();
+
+      expect(logError).toHaveBeenCalledWith("Failed: Error: boom");
+      expect(result.current.loadFailed).toBe(false);
+
+      rerender({ open: true, bookIds: otherBook });
+      await waitFor(() => expect(result.current.stateOf(1)).toBe("checked"));
+      expect(result.current.loadFailed).toBe(false);
+    });
   });
 
   it("ignores a late response for books the dialog no longer edits", async () => {
@@ -140,6 +215,7 @@ describe("useBookCheckStates", () => {
       act(() => result.current.toggle(2)); // mixed -> checked
       expect(result.current.stateOf(2)).toBe("checked");
       expect(result.current.changes).toEqual([{ bookId: 11, ids: [1, 2] }]);
+      expect(result.current.loadFailed).toBe(false);
     });
 
     it("resets state when reopened for different books in sync mode", () => {
