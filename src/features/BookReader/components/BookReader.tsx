@@ -8,6 +8,8 @@ import { Allotment } from "allotment";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
+import ErrorBoundary from "../../../components/ui/ErrorBoundary/ErrorBoundary";
+import ErrorScreen from "../../../components/ui/ErrorBoundary/ErrorScreen";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
 import { useViewShown } from "../../../hooks/useViewShown";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
@@ -152,14 +154,25 @@ export default function BookReader({ sx }: BookReaderProps) {
                       backgroundColor: (theme) => theme.palette.background.default,
                     }}
                   >
-                    {/* The comic viewer stays mounted underneath, so the next book needs no
-                        new measurement. A novel is not kept: it would start reading the
-                        incoming file. */}
-                    {isNovel ? (
-                      !isLoading && <NovelReader filePath={containerPath} />
-                    ) : (
-                      <ComicReader />
-                    )}
+                    {/* The end of a load counts too: only then is it known whether the book
+                        is a novel. */}
+                    <ErrorBoundary
+                      name="page area"
+                      resetKey={`${containerPath}|${isLoading}`}
+                      fallback={(retry) => (
+                        <ErrorScreen message={t("error-screen.page")} onRetry={retry} />
+                      )}
+                    >
+                      {/* The comic viewer stays mounted underneath, so the next book needs no
+                          new measurement. A novel is not kept: it would start reading the
+                          incoming file. */}
+                      {isNovel ? (
+                        !isLoading && <NovelReader filePath={containerPath} />
+                      ) : (
+                        <ComicReader />
+                      )}
+                      {!hasOpenBook && !isRestoring && <ReaderEmptyState />}
+                    </ErrorBoundary>
                     {isLoading && (
                       // Continues a wheel gesture while the book loads, so the rest of a spin
                       // does not turn pages in the new book.
@@ -177,7 +190,6 @@ export default function BookReader({ sx }: BookReaderProps) {
                         <CircularProgress />
                       </Box>
                     )}
-                    {!hasOpenBook && !isRestoring && <ReaderEmptyState />}
                     <DropOverlay
                       open={isDragging}
                       message={t("book-reader.drop-to-open")}

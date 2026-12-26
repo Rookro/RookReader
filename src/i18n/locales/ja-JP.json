@@ -686,6 +686,19 @@
       "full-path-required": "「{{field}}」はフルパスで入力してください。"
     }
   },
+  "error-screen": {
+    "page": "ページを表示できませんでした。",
+    "side-panel": "このパネルを表示できませんでした。",
+    "reader": "リーダーを表示できませんでした。",
+    "bookshelf": "本棚を表示できませんでした。",
+    "window": "画面を表示できませんでした。",
+    "details": "詳細はログに記録されています。",
+    "try-again": "もう一度試す",
+    "show-bookshelf": "本棚を表示",
+    "show-reader": "リーダーを表示",
+    "reload": "再読み込み",
+    "open-log-folder": "ログフォルダーを開く"
+  },
   "updater": {
     "not-available": "最新バージョンです。",
     "already-open": "アップデートのダイアログは別のウィンドウで表示中です。",

@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useTooltipShown, useViewShown, ViewShownContext } from "../../../hooks/useViewShown";
 import { renderWithProviders } from "../../../test/utils";
@@ -16,6 +16,15 @@ function VisibilityProbe() {
       <div data-testid="tooltip-shown">{String(useTooltipShown())}</div>
     </>
   );
+}
+
+const fragile = { isBroken: false };
+
+function Fragile() {
+  if (fragile.isBroken) {
+    throw new Error("boom");
+  }
+  return <p>Recovered</p>;
 }
 
 describe("SidePanels", () => {
@@ -68,6 +77,24 @@ describe("SidePanels", () => {
 
     rerender(<SidePanels tabs={mockTabs} index={0} isHidden={false} />);
     expect(panels).not.toHaveAttribute("inert");
+  });
+
+  it("replaces only the panel that cannot be rendered, and tries it again when its tab is reopened", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+    fragile.isBroken = true;
+    const tabs = [{ ...mockTabs[0], panel: <Fragile /> }, mockTabs[1]];
+    const message = "This panel could not be shown.";
+    const { rerender } = renderWithProviders(<SidePanels tabs={tabs} index={0} isHidden={false} />);
+    expect(screen.getByText(message)).toBeInTheDocument();
+
+    rerender(<SidePanels tabs={tabs} index={1} isHidden={false} />);
+    expect(screen.getByTestId("panel-2")).toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    fragile.isBroken = false;
+    rerender(<SidePanels tabs={tabs} index={0} isHidden={false} />);
+    expect(screen.getByText("Recovered")).toBeInTheDocument();
   });
 
   it("hides tooltips when the side pane hides without marking the view hidden for layout hooks", async () => {

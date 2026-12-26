@@ -686,6 +686,19 @@
       "full-path-required": "\"{{field}}\" must be a full path."
     }
   },
+  "error-screen": {
+    "page": "The pages could not be shown.",
+    "side-panel": "This panel could not be shown.",
+    "reader": "The reader could not be shown.",
+    "bookshelf": "The bookshelf could not be shown.",
+    "window": "This window could not be shown.",
+    "details": "Details are in the log.",
+    "try-again": "Try again",
+    "show-bookshelf": "Show bookshelf",
+    "show-reader": "Show reader",
+    "reload": "Reload",
+    "open-log-folder": "Open log folder"
+  },
   "updater": {
     "not-available": "Your application is up to date.",
     "already-open": "The update dialog is already open in the other window.",

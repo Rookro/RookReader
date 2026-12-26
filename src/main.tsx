@@ -8,6 +8,7 @@ import { createHashRouter, RouterProvider } from "react-router";
 import App from "./App";
 import { api } from "./bindings/api";
 import { events } from "./bindings/bindings";
+import WindowErrorBoundary from "./components/ui/ErrorBoundary/WindowErrorBoundary";
 import { lookUpLastBook, startMainWindow, waitForLastBook } from "./features/MainView/startup";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
@@ -18,8 +19,22 @@ import "./i18n/config";
 import "allotment/dist/style.css";
 
 const router = createHashRouter([
-  { path: "/", element: <App /> },
-  { path: "/settings", element: <SettingsApp /> },
+  {
+    path: "/",
+    element: (
+      <WindowErrorBoundary name="main window">
+        <App />
+      </WindowErrorBoundary>
+    ),
+  },
+  {
+    path: "/settings",
+    element: (
+      <WindowErrorBoundary name="settings window">
+        <SettingsApp />
+      </WindowErrorBoundary>
+    ),
+  },
 ]);
 
 // Prevent the default behavior of opening a context menu on right-click.
