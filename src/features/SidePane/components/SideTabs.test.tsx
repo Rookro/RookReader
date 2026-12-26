@@ -22,6 +22,7 @@ describe("SideTabs", () => {
 
   it("should render tabs correctly", () => {
     renderWithProviders(<SideTabs tabs={mockTabs} index={0} isHidden={false} />);
+    expect(screen.getByRole("tablist", { name: "Side panel" })).toBeInTheDocument();
     expect(screen.getByLabelText("Tab 1")).toBeInTheDocument();
     expect(screen.getByLabelText("Tab 2")).toBeInTheDocument();
   });

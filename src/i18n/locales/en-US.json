@@ -19,7 +19,10 @@
     "file-navigator": {
       "title": "File Navigator",
       "home": "Home folder",
+      "path-label": "Path of the folder",
+      "search-label": "Search files",
       "sort-order": {
+        "label": "Sort order",
         "name-asc": "Name↑",
         "name-desc": "Name↓",
         "date-asc": "Date↑",
@@ -31,6 +34,7 @@
     "history-viewer": {
       "last-opened-at": "Last opened: {{date}}",
       "title": "History",
+      "search-label": "Search history",
       "menu": {
         "open": "Open",
         "remove": "Remove history"
@@ -55,6 +59,7 @@
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
     "path-label": "Path of the book",
+    "side-panel-label": "Side panel",
     "page-slider": "Page position",
     "page-image": {
       "single": "Single Page",
