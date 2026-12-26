@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * In an EPUB novel on a slow drive, turning over to the next chapter and then leaving the book no longer takes you back to the start of the chapter before.
 * Screen readers now read the names of the buttons, input fields and page images in the reader and the side panel, and of the buttons of number fields and notifications, in the app's language. Before, many were read as internal names such as "toggle-two-paged" or in English, and four input fields had no name. (#527)
 * Fixed the app not starting when the path of its data folder contains `%` followed by two hexadecimal digits, such as `%20`, or, on Linux, a `?`. (#528)
+* Fixed the book restored on startup replacing a book you had opened in the meantime, when the app was slow to find the last read book. (#531)
 
 ## [2.9.0] - 2026-12-25
 
