@@ -4,7 +4,7 @@ use tauri::ipc::Response;
 
 use crate::blocking::run_blocking;
 use crate::container::{archive_listing, archive_path, traits::Container};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::perf;
 use crate::perf::Span;
 
@@ -58,6 +58,33 @@ pub async fn get_entries_in_dir(dir_path: &str) -> Result<Response> {
         listing.scanned
     );
     Ok(Response::new(listing.buffer))
+}
+
+/// Tells which of `paths` are directories, for paths that were dropped on the window.
+///
+/// # Arguments
+///
+/// * `paths` - The paths to look at.
+///
+/// # Returns
+///
+/// The paths that are directories or links to one, in input order. A path that does not exist
+/// or cannot be read is left out.
+///
+/// # Errors
+///
+/// Returns an `Err` if the blocking task fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn filter_directories(paths: Vec<String>) -> Result<Vec<String>> {
+    run_blocking(move || {
+        let directories = paths
+            .into_iter()
+            .filter(|path| Path::new(path).is_dir())
+            .collect();
+        Ok::<_, Error>(directories)
+    })
+    .await
 }
 
 /// Encoded directory listing along with counts for performance logging.
@@ -330,6 +357,26 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert!(entries[0].is_directory);
         assert_eq!(entries[0].name, "subdir");
+    }
+
+    #[tokio::test]
+    async fn filter_directories_keeps_only_folders_in_order() {
+        let dir = TempDir::new().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        fs::create_dir(dir.path().join("b.zip")).unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        fs::write(dir.path().join("book.zip"), b"").unwrap();
+
+        let folders = filter_directories(vec![
+            path("b.zip"),
+            path("book.zip"),
+            path("missing"),
+            path("a"),
+        ])
+        .await
+        .unwrap();
+
+        assert_eq!(folders, [path("b.zip"), path("a")]);
     }
 
     #[tokio::test]

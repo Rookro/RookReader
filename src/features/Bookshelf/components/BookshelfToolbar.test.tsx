@@ -197,7 +197,9 @@ describe("BookshelfToolbar", () => {
     await user.click(addButton);
 
     // Check if dialog title is present
-    expect(screen.getByText(i18n.t("bookshelf.book-addition.title"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: i18n.t("bookshelf.book-addition.title") }),
+    ).toBeInTheDocument();
   });
 
   it("should render breadcrumbs when a series is selected", () => {

@@ -146,6 +146,23 @@ export const commands = {
 	 */
 	getNovelEntrySizes: (path: string) => typedError<{ [key in string]: number }, CommandError_Serialize>(__TAURI_INVOKE("get_novel_entry_sizes", { path })),
 	/**
+	 *  Tells which of `paths` are directories, for paths that were dropped on the window.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `paths` - The paths to look at.
+	 * 
+	 *  # Returns
+	 * 
+	 *  The paths that are directories or links to one, in input order. A path that does not exist
+	 *  or cannot be read is left out.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an `Err` if the blocking task fails.
+	 */
+	filterDirectories: (paths: string[]) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("filter_directories", { paths })),
+	/**
 	 *  Retrieves a list of all font families installed on the system.
 	 * 
 	 *  The system is scanned on a blocking thread the first time, and the list is reused for
