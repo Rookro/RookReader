@@ -50,6 +50,9 @@ pub struct RegisterBookFailure {
 pub struct RegisterBooksResult {
     /// Registered book IDs in the order of the deduplicated input paths that succeeded.
     pub book_ids: Vec<i64>,
+    /// How many of these books were already in the library and, if given, in the collection and
+    /// in the series.
+    pub already_present: i64,
     /// Paths that failed container opening or inspection, in input order.
     pub failures: Vec<RegisterBookFailure>,
 }
@@ -72,7 +75,8 @@ pub struct RegisterBooksResult {
 ///
 /// # Returns
 ///
-/// A `Result` containing the registered book IDs and any per-path preparation failures.
+/// A `Result` containing the registered book IDs, how many of the books were already there, and
+/// any per-path preparation failures.
 ///
 /// # Errors
 ///
@@ -95,6 +99,7 @@ pub async fn register_books<R: tauri::Runtime>(
     if unique_paths.is_empty() {
         return Ok(RegisterBooksResult {
             book_ids: vec![],
+            already_present: 0,
             failures: vec![],
         });
     }
@@ -156,16 +161,21 @@ pub async fn register_books<R: tauri::Runtime>(
     if prepared.is_empty() {
         return Ok(RegisterBooksResult {
             book_ids: vec![],
+            already_present: 0,
             failures,
         });
     }
 
-    let book_ids = repo
+    let batch = repo
         .register_batch(&prepared, collection_id, series_id)
         .await?;
     emit(&app, &BooksChanged);
 
-    Ok(RegisterBooksResult { book_ids, failures })
+    Ok(RegisterBooksResult {
+        book_ids: batch.book_ids,
+        already_present: batch.already_present,
+        failures,
+    })
 }
 
 /// What `open_book` returns: the open book's pages and its library record.
@@ -690,7 +700,9 @@ mod tests {
 
     use super::*;
     use crate::commands::events::test_support::{record_events, record_payloads};
-    use crate::domain::book::entity::{Book, DeletedBooks, ItemType, ReadingState};
+    use crate::domain::book::entity::{
+        Book, DeletedBooks, ItemType, ReadingState, RegisteredBatch,
+    };
     use crate::domain::book::repository::MockBookRepository;
     use crate::error::ErrorCode;
     use crate::settings::AppSettings;
@@ -988,7 +1000,7 @@ mod tests {
             _: &[NewBook],
             _: Option<i64>,
             _: Option<i64>,
-        ) -> Result<Vec<i64>> {
+        ) -> Result<RegisteredBatch> {
             unimplemented!()
         }
         async fn record_opened(
@@ -1290,6 +1302,14 @@ mod tests {
         }
     }
 
+    /// What the repository returns for books that were not there yet.
+    fn new_batch(book_ids: Vec<i64>) -> RegisteredBatch {
+        RegisteredBatch {
+            book_ids,
+            already_present: 0,
+        }
+    }
+
     #[tokio::test]
     async fn test_register_books_empty_is_noop() {
         let mut mock_repo = MockBookRepository::new();
@@ -1333,7 +1353,12 @@ mod tests {
                     && *ser == Some(20)
             })
             .times(1)
-            .returning(|_, _, _| Ok(vec![101, 102]));
+            .returning(|_, _, _| {
+                Ok(RegisteredBatch {
+                    book_ids: vec![101, 102],
+                    already_present: 1,
+                })
+            });
 
         let app = tauri::test::mock_app();
         let _t1 = ThumbnailCleanup::new(&app, &path_a);
@@ -1353,6 +1378,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.book_ids, vec![101, 102]);
+        assert_eq!(result.already_present, 1);
         assert!(result.failures.is_empty());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
     }
@@ -1384,7 +1410,7 @@ mod tests {
             .expect_register_batch()
             .withf(move |books, _, _| books.len() == 1 && books[0].file_path == expected_valid)
             .times(1)
-            .returning(|_, _, _| Ok(vec![1]));
+            .returning(|_, _, _| Ok(new_batch(vec![1])));
 
         let app = tauri::test::mock_app();
         let _t = ThumbnailCleanup::new(&app, &valid);
@@ -1455,7 +1481,7 @@ mod tests {
             .expect_register_batch()
             .withf(move |books, _, _| books.len() == 1 && books[0].file_path == expected)
             .times(1)
-            .returning(|_, _, _| Ok(vec![42]));
+            .returning(|_, _, _| Ok(new_batch(vec![42])));
 
         let app = tauri::test::mock_app();
         let _t = ThumbnailCleanup::new(&app, &path);
@@ -1517,7 +1543,7 @@ mod tests {
         let mut mock_repo = MockBookRepository::new();
         mock_repo
             .expect_register_batch()
-            .returning(|_, _, _| Ok(vec![2]));
+            .returning(|_, _, _| Ok(new_batch(vec![2])));
 
         let app = tauri::test::mock_app();
         let _thumbnail = ThumbnailCleanup::new(&app, &other);

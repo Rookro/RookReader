@@ -193,7 +193,8 @@ export const commands = {
 	 * 
 	 *  # Returns
 	 * 
-	 *  A `Result` containing the registered book IDs and any per-path preparation failures.
+	 *  A `Result` containing the registered book IDs, how many of the books were already there, and
+	 *  any per-path preparation failures.
 	 * 
 	 *  # Errors
 	 * 
@@ -1715,6 +1716,11 @@ export type RegisterBooksResult = RegisterBooksResult_Serialize | RegisterBooksR
 export type RegisterBooksResult_Deserialize = {
 	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
 	bookIds: number[],
+	/**
+	 *  How many of these books were already in the library and, if given, in the collection and
+	 *  in the series.
+	 */
+	alreadyPresent: number,
 	/**  Paths that failed container opening or inspection, in input order. */
 	failures: RegisterBookFailure_Deserialize[],
 };
@@ -1723,6 +1729,11 @@ export type RegisterBooksResult_Deserialize = {
 export type RegisterBooksResult_Serialize = {
 	/**  Registered book IDs in the order of the deduplicated input paths that succeeded. */
 	bookIds: number[],
+	/**
+	 *  How many of these books were already in the library and, if given, in the collection and
+	 *  in the series.
+	 */
+	alreadyPresent: number,
 	/**  Paths that failed container opening or inspection, in input order. */
 	failures: RegisterBookFailure_Serialize[],
 };

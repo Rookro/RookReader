@@ -564,7 +564,11 @@ describe("BookshelfToolbar", () => {
     };
 
     it("adds books dropped on the bookshelf to the collection shown", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
 
       await windowEvent("drop", ["/a.zip"]);
@@ -602,7 +606,11 @@ describe("BookshelfToolbar", () => {
     });
 
     it("adds books dropped while a series is open to that series", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       const preloadedState = onBookshelf();
       preloadedState.series = {
         series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],

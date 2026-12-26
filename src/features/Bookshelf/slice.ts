@@ -104,15 +104,18 @@ export const setCollectionsForBooks = createCommandThunk(
 
 /** What adding books to the bookshelf did. */
 export interface BookAdditionResult {
-  /** How many paths are on the bookshelf now, books that were already there included. */
+  /** How many books are new where they were added. */
   added: number;
+  /** How many books were already in the library and, if given, in the collection and the series. */
+  alreadyThere: number;
   /** Why each of the other paths could not be added, one code per path. */
   failures: ErrorCode[];
 }
 
 /**
  * Registers books and adds them to a collection and/or series in one batch command,
- * reporting how many could not be added instead of failing on the first.
+ * reporting how many were already there and how many could not be added instead of failing on
+ * the first.
  *
  * @param params - The batch registration parameters.
  * @param params.collectionId - The collection to add the books to, or null for the library only.
@@ -140,7 +143,8 @@ export const addBooksToBookshelf = createCommandThunk(
       dispatch(booksSeriesUpdated({ bookIds: result.bookIds, seriesId }));
     }
     return {
-      added: result.bookIds.length,
+      added: result.bookIds.length - result.alreadyPresent,
+      alreadyThere: result.alreadyPresent,
       failures: result.failures.map((failure) => createCommandError(failure.error).code),
     };
   },

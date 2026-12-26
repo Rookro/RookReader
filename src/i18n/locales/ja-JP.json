@@ -292,9 +292,10 @@
       "result": {
         "added_one": "{{count}} 冊を追加しました。",
         "added_other": "{{count}} 冊を追加しました。",
-        "partly-added": "{{total}} 件中 {{added}} 件を追加しました。残りは追加できませんでした:",
-        "none-added_one": "追加できませんでした:",
-        "none-added_other": "{{count}} 件を追加できませんでした:"
+        "already-there_one": "{{count}} 冊は追加済みです。",
+        "already-there_other": "{{count}} 冊は追加済みです。",
+        "not-added_one": "{{count}} 件を追加できませんでした:",
+        "not-added_other": "{{count}} 件を追加できませんでした:"
       }
     },
     "book-deletion": {

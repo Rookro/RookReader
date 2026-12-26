@@ -292,9 +292,10 @@
       "result": {
         "added_one": "Added {{count}} book.",
         "added_other": "Added {{count}} books.",
-        "partly-added": "Added {{added}} of {{total}}. The others could not be added:",
-        "none-added_one": "The item could not be added:",
-        "none-added_other": "None of the {{count}} items could be added:"
+        "already-there_one": "{{count}} book was already here.",
+        "already-there_other": "{{count}} books were already here.",
+        "not-added_one": "{{count}} item could not be added:",
+        "not-added_other": "{{count}} items could not be added:"
       }
     },
     "book-deletion": {

@@ -28,20 +28,19 @@ export function useAddBooksToBookshelf() {
       if (!addBooksToBookshelf.fulfilled.match(action)) {
         return;
       }
-      const { added, failures } = action.payload;
-      if (failures.length === 0) {
-        showNotification(t("bookshelf.book-addition.result.added", { count: added }));
-        return;
+      const { added, alreadyThere, failures } = action.payload;
+      const lines: string[] = [];
+      if (added > 0) {
+        lines.push(t("bookshelf.book-addition.result.added", { count: added }));
       }
-      const headline =
-        added === 0
-          ? t("bookshelf.book-addition.result.none-added", { count: failures.length })
-          : t("bookshelf.book-addition.result.partly-added", {
-              added,
-              total: added + failures.length,
-            });
-      const reasons = new Set(failures.map((code) => formatErrorReason(t, code)));
-      showNotification([headline, ...reasons].join("\n"), "error");
+      if (alreadyThere > 0) {
+        lines.push(t("bookshelf.book-addition.result.already-there", { count: alreadyThere }));
+      }
+      if (failures.length > 0) {
+        lines.push(t("bookshelf.book-addition.result.not-added", { count: failures.length }));
+        lines.push(...new Set(failures.map((code) => formatErrorReason(t, code))));
+      }
+      showNotification(lines.join("\n"), failures.length > 0 ? "error" : "info");
     },
     [collectionId, seriesId, dispatch, showNotification, t],
   );

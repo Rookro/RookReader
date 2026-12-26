@@ -504,13 +504,17 @@ describe("CollectionReducer", () => {
       });
 
       it("addBooksToBookshelf calls registerBooks once with collectionId and seriesId", async () => {
-        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [10, 11],
+          alreadyPresent: 1,
+          failures: [],
+        });
 
         const action = await store.dispatch(
           addBooksToBookshelf({ collectionId: 1, seriesId: 7, paths: ["/a.zip", "/b"] }),
         );
 
-        expect(action.payload).toEqual({ added: 2, failures: [] });
+        expect(action.payload).toEqual({ added: 1, alreadyThere: 1, failures: [] });
         expect(api.registerBooks).toHaveBeenCalledTimes(1);
         expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7);
         // Opening would install the book, which closes the reader threads of the book on
@@ -526,7 +530,11 @@ describe("CollectionReducer", () => {
           createMockBookWithState({ id: 11, seriesId: null }),
         ];
         store = createTestStore(preloadedState);
-        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [10, 11],
+          alreadyPresent: 0,
+          failures: [],
+        });
 
         await store.dispatch(
           addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: ["/a.zip", "/b.zip"] }),
@@ -546,7 +554,11 @@ describe("CollectionReducer", () => {
         });
 
         it("addBooksToBookshelf does not update the series without one", async () => {
-          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10], failures: [] });
+          vi.mocked(api.registerBooks).mockResolvedValue({
+            bookIds: [10],
+            alreadyPresent: 0,
+            failures: [],
+          });
 
           await store.dispatch(
             addBooksToBookshelf({ collectionId: 1, seriesId: null, paths: ["/a.zip"] }),
@@ -556,7 +568,11 @@ describe("CollectionReducer", () => {
         });
 
         it("addBooksToBookshelf does not update the series when nothing was added", async () => {
-          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [], failures: [] });
+          vi.mocked(api.registerBooks).mockResolvedValue({
+            bookIds: [],
+            alreadyPresent: 0,
+            failures: [],
+          });
 
           await store.dispatch(addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: [] }));
 
@@ -577,6 +593,7 @@ describe("CollectionReducer", () => {
       it("addBooksToBookshelf maps per-path failures from registerBooks without error notifications", async () => {
         vi.mocked(api.registerBooks).mockResolvedValue({
           bookIds: [10],
+          alreadyPresent: 0,
           failures: [
             {
               path: "/zips",
@@ -596,6 +613,7 @@ describe("CollectionReducer", () => {
 
         expect(action.payload).toEqual({
           added: 1,
+          alreadyThere: 0,
           failures: [ErrorCode.emptyContainer, ErrorCode.other],
         });
         expect(store.getState().errorNotification.pending).toEqual([]);

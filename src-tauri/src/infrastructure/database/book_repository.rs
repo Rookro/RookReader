@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use sqlx::SqlitePool;
 
 use crate::domain::book::entity::{
-    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState, RegisteredBatch,
 };
 use crate::domain::book::repository::BookRepository;
 use crate::error::Result;
@@ -138,12 +138,40 @@ impl BookRepository for SqliteBookRepository {
         books: &[NewBook],
         collection_id: Option<i64>,
         series_id: Option<i64>,
-    ) -> Result<Vec<i64>> {
+    ) -> Result<RegisteredBatch> {
         if books.is_empty() {
-            return Ok(vec![]);
+            return Ok(RegisteredBatch {
+                book_ids: vec![],
+                already_present: 0,
+            });
         }
 
-        let mut tx = self.pool.begin().await?;
+        // Takes the write lock before the read below. A transaction that starts with a read
+        // cannot write once another connection has written: SQLite then fails it at once,
+        // without waiting for the busy timeout.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+
+        let paths: Vec<&str> = books.iter().map(|book| book.file_path.as_str()).collect();
+        let paths_json = serde_json::to_string(&paths)?;
+        let already_present = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*)
+            FROM books AS b
+            WHERE b.file_path IN (SELECT value FROM json_each(?1))
+                AND (?2 IS NULL OR EXISTS (
+                    SELECT 1
+                    FROM collection_items AS ci
+                    WHERE ci.collection_id = ?2 AND ci.book_id = b.id
+                ))
+                AND (?3 IS NULL OR b.series_id = ?3)
+            "#,
+            paths_json,
+            collection_id,
+            series_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+
         let now = chrono::Utc::now().naive_utc();
         let mut book_ids = Vec::with_capacity(books.len());
 
@@ -169,7 +197,10 @@ impl BookRepository for SqliteBookRepository {
         }
 
         tx.commit().await?;
-        Ok(book_ids)
+        Ok(RegisteredBatch {
+            book_ids,
+            already_present,
+        })
     }
 
     async fn record_opened(
