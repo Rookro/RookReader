@@ -1,4 +1,5 @@
 ﻿import { createTheme, ThemeProvider } from "@mui/material";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   act,
   renderHook as baseRenderHook,
@@ -1582,6 +1583,22 @@ describe("useNovelReader", () => {
       [1, false],
       [1, false],
     ]);
+  });
+
+  // foliate-js drops the query from the address it gives.
+  it.each([
+    ["https://a.example/watch?v=1", "https://a.example/watch", ["https://a.example/watch?v=1"]],
+    ["javascript:alert(1)", "javascript:alert(1)", []],
+  ])("follows an external link to %s only if it may", async (written, href, opened) => {
+    const hook = await showBook();
+    const a = document.createElement("a");
+    a.setAttribute("href", written);
+    const event = new CustomEvent("external-link", { detail: { a, href }, cancelable: true });
+
+    currentView(hook).dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(vi.mocked(openUrl).mock.calls).toEqual(opened.map((url) => [url]));
   });
 
   it("reports nothing while the view has no place", async () => {

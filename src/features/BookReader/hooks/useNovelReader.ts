@@ -11,6 +11,7 @@ import BundledNotoSerifJP from "../../../assets/fonts/NotoSerifJP-VariableFont_w
 import { errorReported } from "../../../store/errorNotificationSlice";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
+import { isOpenableUrl, openExternalUrl } from "../../../utils/externalUrl";
 import {
   notifyFocusVisibleKeyDown,
   notifyFocusVisiblePointerDown,
@@ -481,6 +482,16 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         });
         doc.addEventListener("mouseup", releaseGuard.onMouseUp);
         doc.addEventListener("auxclick", releaseGuard.onAuxClick);
+      });
+
+      view.addEventListener("external-link", (e) => {
+        // foliate-js would open a window, which the app does not allow.
+        e.preventDefault();
+        // Not the address in the event, which foliate-js has stripped of its query.
+        const href = e.detail.a.getAttribute("href");
+        if (isOpenableUrl(href)) {
+          openExternalUrl(href);
+        }
       });
 
       if (isMounted) {
