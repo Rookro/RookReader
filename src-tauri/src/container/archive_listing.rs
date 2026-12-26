@@ -9,6 +9,7 @@ use std::{collections::HashSet, fs::File, path::Path};
 use crate::{
     container::{
         archive_path,
+        rar_container::readable_files,
         zip_container::{decode_entry_name, readable_raw_names},
     },
     error::{Error, Result},
@@ -139,17 +140,11 @@ fn read_zip_entry_names(archive: &Path) -> Result<Vec<String>> {
 
 /// Reads a RAR listing without extracting anything.
 fn read_rar_entry_names(archive: &Path) -> Result<Vec<String>> {
-    let listing = unrar::Archive::new(archive).open_for_listing()?;
-    let mut names = Vec::new();
-    for entry in listing {
-        let entry = entry?;
-        if entry.is_file() {
-            names.push(archive_path::normalize_entry(
-                entry.filename.to_string_lossy().as_ref(),
-            ));
-        }
-    }
-    Ok(names)
+    Ok(readable_files(archive)?
+        .files
+        .into_iter()
+        .map(|(_, name)| archive_path::normalize_entry(&name))
+        .collect())
 }
 
 #[cfg(test)]
@@ -161,6 +156,7 @@ mod tests {
     use zip::write::{FileOptions, ZipWriter};
 
     use super::*;
+    use crate::container::rar_container::tests::{rar, rar_with_encrypted_headers};
 
     fn create_zip(dir: &Path, names: &[&str]) -> std::path::PathBuf {
         let zip_path = dir.join("test.zip");
@@ -245,6 +241,29 @@ mod tests {
             vec!["ch1".to_string()],
             list_child_dirs(&zip_path, "").expect("lists")
         );
+    }
+
+    /// Writes a RAR archive and returns the folders at its root and the one opened for it.
+    fn rar_folders(bytes: &[u8]) -> (Vec<String>, String) {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("book.rar");
+        std::fs::write(&path, bytes).unwrap();
+        (
+            list_child_dirs(&path, "").unwrap(),
+            resolve_content_dir(&path, "").unwrap(),
+        )
+    }
+
+    #[rstest]
+    #[case::protected(rar(false, &[("ch1/001.png", false), ("ch2/001.png", true)]), &["ch1"], "ch1")]
+    #[case::behind_one_in_a_solid_archive(rar(true, &[("ch1/001.png", true), ("ch2/001.png", false)]), &[], "")]
+    #[case::encrypted_headers(rar_with_encrypted_headers(), &[], "")]
+    fn hides_rar_folders_that_need_a_password(
+        #[case] archive: Vec<u8>,
+        #[case] folders: &[&str],
+        #[case] opened: &str,
+    ) {
+        assert_eq!(rar_folders(&archive), (names(folders), opened.to_string()));
     }
 
     #[test]

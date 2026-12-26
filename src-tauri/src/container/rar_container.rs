@@ -11,7 +11,7 @@
 
 use unrar::{Archive, CursorBeforeHeader, OpenArchive, Process};
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use crate::{
     container::{
@@ -31,7 +31,7 @@ pub struct RarContainer {
     /// Maps each leaf name back to its full path inside the archive, which is what the
     /// archive headers carry. Shared with every reader rather than copied into each one.
     entry_to_path: Arc<HashMap<String, String>>,
-    /// Every archive member's position in header order, including the directories a
+    /// The position in header order of every file that can be read, counting the headers a
     /// reader has to walk past. This is what lets a reader tell "still ahead of me" from
     /// "already behind me" without walking to the end to find out.
     member_order: Arc<HashMap<String, usize>>,
@@ -180,26 +180,17 @@ impl RarContainer {
     /// Returns an `Err` if the RAR file cannot be opened or an error occurs
     /// while reading its entries.
     pub fn new(path: &str, inner_dir: &str) -> Result<Self> {
-        let archive = Archive::new(path).open_for_listing()?;
-        let is_solid = archive.is_solid();
+        let ReadableFiles { files, is_solid } = readable_files(Path::new(path))?;
 
-        let mut filenames: Vec<String> = Vec::new();
         let mut member_order: HashMap<String, usize> = HashMap::new();
-        for (position, entry_result) in archive.enumerate() {
-            let entry = entry_result?;
-            let filename = entry.filename.to_string_lossy().to_string();
-            // Directories are indexed too: a reader walks past their headers, so leaving
-            // them out would make every position after one of them too small.
-            //
+        for (position, filename) in &files {
             // RAR permits duplicate names, and a reader stops at the first match, so the
             // first position wins — the same rule `collect_entries` applies.
-            member_order.entry(filename.clone()).or_insert(position);
-            if entry.is_file() {
-                filenames.push(filename);
-            }
+            member_order.entry(filename.clone()).or_insert(*position);
         }
 
-        let (entries, entry_to_path) = collect_entries(filenames.into_iter(), inner_dir);
+        let filenames = files.into_iter().map(|(_, filename)| filename);
+        let (entries, entry_to_path) = collect_entries(filenames, inner_dir);
 
         Ok(Self {
             path: path.to_string(),
@@ -225,6 +216,62 @@ impl RarContainer {
             walked: 0,
         }
     }
+}
+
+/// The files of a RAR archive that can be read without a password.
+pub(crate) struct ReadableFiles {
+    /// Each file's position among all the archive's headers, and its name as the archive
+    /// spells it.
+    pub files: Vec<(usize, String)>,
+    /// Whether all members share one compressed block.
+    pub is_solid: bool,
+}
+
+/// Lists the files that can be read without a password.
+///
+/// Reads only the headers. An encrypted file is left out with a warning, so one such file
+/// does not keep the rest of the archive from opening. An archive whose headers are
+/// encrypted has no files here.
+///
+/// # Arguments
+///
+/// * `path` - The RAR file.
+///
+/// # Returns
+///
+/// The readable files in header order, and whether the archive is solid.
+///
+/// # Errors
+///
+/// Returns an `Err` if the archive cannot be opened or a header cannot be read.
+pub(crate) fn readable_files(path: &Path) -> Result<ReadableFiles> {
+    let archive = Archive::new(path).open_for_listing()?;
+    let is_solid = archive.is_solid();
+    let mut files = Vec::new();
+
+    if archive.has_encrypted_headers() {
+        log::warn!("Skipping every file of a RAR archive with encrypted headers");
+        return Ok(ReadableFiles { files, is_solid });
+    }
+
+    for (position, entry) in archive.enumerate() {
+        let entry = entry?;
+        if !entry.is_file() {
+            continue;
+        }
+        let filename = entry.filename.to_string_lossy().to_string();
+        if !entry.is_encrypted() {
+            files.push((position, filename));
+        } else if is_solid {
+            // All files share one compressed block, so a reader cannot get past this one
+            // without decrypting it.
+            log::warn!("Skipping encrypted RAR entry {filename} and every file behind it: the archive is solid");
+            break;
+        } else {
+            log::warn!("Skipping encrypted RAR entry {filename}");
+        }
+    }
+    Ok(ReadableFiles { files, is_solid })
 }
 
 /// Builds the naturally-sorted image entry list for one folder inside the archive.
@@ -280,8 +327,10 @@ fn open(path: &str) -> Result<OpenArchive<Process, CursorBeforeHeader>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path;
+
+    use rstest::rstest;
     use tempfile::tempdir;
 
     use super::*;
@@ -343,6 +392,138 @@ mod tests {
         assert_eq!(container.entries[0], "image1.png");
         assert_eq!(container.entries[1], "image2.png");
         assert_eq!(container.entries[2], "image3.png");
+    }
+
+    /// A RAR 5 variable-length integer: seven bits a byte, lowest first.
+    fn vint(mut value: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        loop {
+            let bits = (value & 0x7f) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(bits);
+                return out;
+            }
+            out.push(bits | 0x80);
+        }
+    }
+
+    /// A header block: the CRC-32 of the size and the body, the size, the body.
+    fn block(body: &[&[u8]]) -> Vec<u8> {
+        let body = body.concat();
+        let sized = [vint(body.len()), body].concat();
+        [crc32fast::hash(&sized).to_le_bytes().to_vec(), sized].concat()
+    }
+
+    /// A stored file holding `DUMMY_PNG_DATA`. A protected one has an encryption record with
+    /// made-up salt and IV: nothing here ever decrypts it.
+    fn file_block(name: &str, is_protected: bool) -> Vec<u8> {
+        let mut data = DUMMY_PNG_DATA.to_vec();
+        let size = vint(data.len());
+        let crc = crc32fast::hash(&data).to_le_bytes();
+        let mut extra = Vec::new();
+        if is_protected {
+            // Record type 1 (encryption), version 0 (AES-256), no flags, KDF count 4, salt and IV.
+            let record = [&[1, 0, 0, 4][..], &[7; 32]].concat();
+            extra = [vint(record.len()), record].concat();
+            data.resize(data.len().next_multiple_of(16), 0);
+        }
+        let extra_size = if is_protected {
+            vint(extra.len())
+        } else {
+            Vec::new()
+        };
+        let header = block(&[
+            &[2],                          // file header
+            &[2 | u8::from(is_protected)], // has data, and an extra area
+            &extra_size,
+            &vint(data.len()),
+            &[4], // the CRC is present
+            &size,
+            &[0x20], // attributes
+            &crc,
+            &[0, 1], // stored; made on Unix
+            &vint(name.len()),
+            name.as_bytes(),
+            &extra,
+        ]);
+        [header, data].concat()
+    }
+
+    const SIGNATURE: &[u8] = b"Rar!\x1a\x07\x01\x00";
+
+    /// A RAR archive of `(name, is_protected)` files.
+    pub(crate) fn rar(is_solid: bool, files: &[(&str, bool)]) -> Vec<u8> {
+        let main = block(&[&[1, 0, if is_solid { 4 } else { 0 }]]);
+        let files = files
+            .iter()
+            .flat_map(|(name, is_protected)| file_block(name, *is_protected));
+        let end = block(&[&[5, 0, 0]]);
+        SIGNATURE
+            .iter()
+            .copied()
+            .chain(main)
+            .chain(files)
+            .chain(end)
+            .collect()
+    }
+
+    /// A RAR archive whose file names are protected as well.
+    pub(crate) fn rar_with_encrypted_headers() -> Vec<u8> {
+        // Header type 4 (archive encryption), no flags, version 0, no flags, KDF count 4, salt.
+        let encryption = block(&[&[4, 0, 0, 0, 4], &[7; 16]]);
+        [SIGNATURE, &encryption, &[9; 64]].concat()
+    }
+
+    /// Writes `bytes` to a file and opens it. The directory goes with the container.
+    fn open_rar(bytes: &[u8]) -> (tempfile::TempDir, RarContainer) {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("book.rar");
+        std::fs::write(&path, bytes).unwrap();
+        let container = RarContainer::new(&path.to_string_lossy(), "").unwrap();
+        (dir, container)
+    }
+
+    #[rstest]
+    #[case::some(false, &[("p1.png", false), ("p2.png", true), ("p3.png", false)], &["p1.png", "p3.png"])]
+    #[case::all(false, &[("p1.png", true), ("p2.png", true)], &[])]
+    #[case::solid(true, &[("p1.png", false), ("p2.png", true), ("p3.png", false)], &["p1.png"])]
+    #[case::solid_from_the_start(true, &[("p1.png", true), ("p2.png", false)], &[])]
+    fn lists_and_reads_only_what_needs_no_password(
+        #[case] is_solid: bool,
+        #[case] files: &[(&str, bool)],
+        #[case] readable: &[&str],
+    ) {
+        let (_dir, container) = open_rar(&rar(is_solid, files));
+
+        assert_eq!(container.get_entries(), readable);
+        let mut reader = container.open_reader().unwrap();
+        for entry in readable {
+            assert_eq!(
+                reader.read_page(entry).unwrap(),
+                PageData::Encoded(DUMMY_PNG_DATA.to_vec())
+            );
+        }
+    }
+
+    #[test]
+    fn a_protected_file_counts_in_the_positions_of_the_ones_behind_it() {
+        let files = [("p0.png", true), ("p1.png", false), ("p2.png", false)];
+        let (_dir, container) = open_rar(&rar(false, &files));
+        let mut reader = container.reader();
+
+        reader.read_page("p1.png").unwrap();
+        reader.read_page("p2.png").unwrap();
+
+        // One pass over the three headers. A position too small would start again at the top.
+        assert_eq!(reader.walked, 3);
+    }
+
+    #[test]
+    fn an_archive_with_encrypted_headers_has_no_pages() {
+        let (_dir, container) = open_rar(&rar_with_encrypted_headers());
+
+        assert!(container.get_entries().is_empty());
     }
 
     #[test]
