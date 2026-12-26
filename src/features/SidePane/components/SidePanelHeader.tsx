@@ -53,7 +53,7 @@ export default function SidePanelHeader({ title, actions }: SidePanelHeaderProps
               size="small"
               sx={{ padding: 0 }}
               onClick={handleCloseClicked}
-              aria-label="close-side-panel"
+              aria-label={t("common.close")}
             >
               <Close fontSize="small" />
             </IconButton>

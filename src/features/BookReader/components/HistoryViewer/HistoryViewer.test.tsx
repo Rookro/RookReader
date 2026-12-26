@@ -220,7 +220,7 @@ describe("HistoryViewer", () => {
   it("should render SidePanelHeader and Search input", () => {
     renderWithProviders(<HistoryViewer />, { preloadedState: createBasePreloadedState() });
     expect(screen.getByTestId("side-panel-header")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search history" })).toBeInTheDocument();
   });
 
   it("should show 'no history' message when recentlyReadBooks is empty", () => {
@@ -833,7 +833,9 @@ describe("HistoryViewer", () => {
     it("is disabled while the history is empty", () => {
       renderWithProviders(<HistoryViewer />, { preloadedState: createBasePreloadedState() });
 
-      expect(screen.getByRole("button", { name: "Clear all history" })).toBeDisabled();
+      const clearAll = screen.getByRole("button", { name: "Clear all history" });
+      expect(clearAll).toBeDisabled();
+      expect(clearAll.parentElement).not.toHaveAttribute("aria-label");
     });
 
     it("clears every entry after the confirmation", async () => {

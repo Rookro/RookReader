@@ -198,6 +198,8 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     e.stopPropagation();
   }, []);
 
+  const sortOrderLabel = t("book-reader.file-navigator.sort-order.label");
+
   return (
     <Stack>
       <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
@@ -212,7 +214,10 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           onBlur={handleBlur}
           size="small"
           fullWidth
-          inputProps={{ [REVERT_ON_LEAVE_ATTR]: "" }}
+          inputProps={{
+            "aria-label": t("book-reader.file-navigator.path-label"),
+            [REVERT_ON_LEAVE_ATTR]: "",
+          }}
           sx={{
             "& .MuiOutlinedInput-input": {
               padding: "4px 8px",
@@ -236,7 +241,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
         <Tooltip title={homeHint.tooltip(t("book-reader.file-navigator.home"))}>
           <IconButton
             onClick={handleHomeClicked}
-            aria-label="home"
+            aria-label={t("book-reader.file-navigator.home")}
             aria-keyshortcuts={homeHint.aria}
           >
             <Home />
@@ -247,7 +252,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
             <IconButton
               onClick={handleBackClicked}
               disabled={!canGoBack}
-              aria-label="back"
+              aria-label={t("common.back")}
               aria-keyshortcuts={canGoBack ? backHint.aria : undefined}
             >
               <ArrowBack />
@@ -259,7 +264,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
             <IconButton
               onClick={handleForwardClicked}
               disabled={!canGoForward}
-              aria-label="forward"
+              aria-label={t("common.forward")}
               aria-keyshortcuts={canGoForward ? forwardHint.aria : undefined}
             >
               <ArrowForward />
@@ -267,14 +272,18 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           </span>
         </Tooltip>
         <Tooltip title={upHint.tooltip(t("common.up"))}>
-          <IconButton onClick={handleParentClicked} aria-label="up" aria-keyshortcuts={upHint.aria}>
+          <IconButton
+            onClick={handleParentClicked}
+            aria-label={t("common.up")}
+            aria-keyshortcuts={upHint.aria}
+          >
             <ArrowUpward />
           </IconButton>
         </Tooltip>
         <Tooltip title={refreshHint.tooltip(t("common.refresh"))}>
           <IconButton
             onClick={handleRefreshClicked}
-            aria-label="refresh"
+            aria-label={t("common.refresh")}
             aria-keyshortcuts={refreshHint.aria}
           >
             <Refresh />
@@ -287,7 +296,13 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           sx={{ minWidth: "100px" }}
           onChange={handleSortOrderChanged}
           onClose={handleSortClosed}
-          MenuProps={{ slotProps: { transition: { onExited: handleSortMenuExited } } }}
+          inputProps={{ "aria-label": sortOrderLabel }}
+          MenuProps={{
+            slotProps: {
+              transition: { onExited: handleSortMenuExited },
+              list: { "aria-label": sortOrderLabel },
+            },
+          }}
         >
           <MenuItem value={"name_asc"}>
             {t("book-reader.file-navigator.sort-order.name-asc")}
@@ -306,6 +321,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
       <OutlinedInput
         type="search"
         inputRef={searchInputRef}
+        inputProps={{ "aria-label": t("book-reader.file-navigator.search-label") }}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}

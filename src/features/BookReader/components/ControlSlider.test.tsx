@@ -14,7 +14,10 @@ describe("ControlSlider", () => {
 
     renderWithProviders(<ControlSlider />, { preloadedState });
 
-    expect(screen.getByText("2/3")).toBeInTheDocument();
+    const indicator = screen.getByTestId("page-indicator");
+    expect(indicator).toHaveTextContent(/^2\/3$/);
+    // A name would be read in place of the number.
+    expect(indicator).not.toHaveAttribute("aria-label");
   });
 
   it("should display 0/0 and disable slider when entries are empty", () => {

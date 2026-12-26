@@ -220,7 +220,7 @@ export default function HistoryViewer() {
       <SidePanelHeader
         title={t("book-reader.history-viewer.title")}
         actions={
-          <Tooltip title={t("book-reader.history-viewer.clear-all")}>
+          <Tooltip title={t("book-reader.history-viewer.clear-all")} describeChild>
             <span>
               <IconButton
                 size="small"
@@ -241,6 +241,7 @@ export default function HistoryViewer() {
       <OutlinedInput
         type="search"
         inputRef={searchInputRef}
+        inputProps={{ "aria-label": t("book-reader.history-viewer.search-label") }}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}

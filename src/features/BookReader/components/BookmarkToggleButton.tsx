@@ -21,18 +21,15 @@ export default function BookmarkToggleButton() {
   const toggleBookmark = useToggleBookmark();
   const hint = useShortcutHint({ scope: "reader", command: "toggleBookmark" });
 
+  const label = isBookmarked ? t("book-reader.remove-bookmark") : t("book-reader.add-bookmark");
+
   return (
-    <Tooltip
-      title={hint.tooltip(
-        isBookmarked ? t("book-reader.remove-bookmark") : t("book-reader.add-bookmark"),
-      )}
-      describeChild
-    >
+    <Tooltip title={hint.tooltip(label)} describeChild>
       <span>
         <IconButton
           onClick={toggleBookmark}
           disabled={!canToggle}
-          aria-label="toggle-bookmark"
+          aria-label={label}
           aria-keyshortcuts={canToggle ? hint.aria : undefined}
         >
           {isBookmarked ? <Bookmark /> : <BookmarkBorder />}

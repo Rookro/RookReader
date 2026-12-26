@@ -193,7 +193,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     // 1. Capture Reader screenshot (two-page RTL spread + File Navigator).
     await openPath(bookPaths[0]);
-    const pageIndicator = await $('[aria-label="page-indicator"]');
+    const pageIndicator = await $('[data-testid="page-indicator"]');
     await pageIndicator.waitForDisplayed({ timeout: 15000 });
     await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/10"), {
       timeout: 15000,
@@ -218,7 +218,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
           if (imgs.length < 2) return false;
           if (!imgs.every((img) => img.complete && img.naturalWidth > 0)) return false;
           const navInput = document.querySelector<HTMLInputElement>(
-            'input[name="path"]:not([aria-label="container-path-input"])',
+            'input[name="path"]:not([data-testid="reader-path"])',
           );
           if (!navInput?.value.includes(expectedDir)) return false;
           if (document.querySelector(".MuiCircularProgress-root")) return false;
@@ -240,10 +240,10 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
           document.activeElement.blur();
         }
         const topInput = document.querySelector<HTMLInputElement>(
-          'input[aria-label="container-path-input"]',
+          'input[data-testid="reader-path"]',
         );
         const navInput = document.querySelector<HTMLInputElement>(
-          'input[name="path"]:not([aria-label="container-path-input"])',
+          'input[name="path"]:not([data-testid="reader-path"])',
         );
         if (topInput) topInput.value = fakeBookPath;
         if (navInput) navInput.value = fakeDir;
@@ -263,7 +263,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         const indicator = await pageIndicator.getText();
         const pathMatches = await browser.execute((expectedName: string) => {
           const topInput = document.querySelector<HTMLInputElement>(
-            'input[aria-label="container-path-input"]',
+            'input[data-testid="reader-path"]',
           );
           return Boolean(topInput?.value.includes(expectedName));
         }, meta.books[3]);
@@ -272,7 +272,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
       { timeout: 15000, timeoutMsg: "Standalone book did not finish opening at 6/10" },
     );
 
-    const libraryBtn = await $('button[aria-label="library"]');
+    const libraryBtn = await $('button[data-testid="reader-to-bookshelf"]');
     await libraryBtn.waitForClickable({ timeout: 10000 });
     await libraryBtn.click();
 

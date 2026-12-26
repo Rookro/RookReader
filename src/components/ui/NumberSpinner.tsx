@@ -9,6 +9,7 @@ import FormControl from "@mui/material/FormControl";
 import FormLabel from "@mui/material/FormLabel";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 import { registerPendingEdit } from "../../features/Settings/pendingEdits";
 
 interface NumberSpinnerInputProps {
@@ -79,6 +80,7 @@ export default function NumberSpinner({
   helperText?: string;
   sx?: SxProps<Theme>;
 }) {
+  const { t } = useTranslation();
   let id = React.useId();
   if (idProp) {
     id = idProp;
@@ -187,7 +189,7 @@ export default function NumberSpinner({
           render={
             <Button
               variant="outlined"
-              aria-label="Decrease"
+              aria-label={t("common.decrease")}
               size={size}
               sx={{
                 borderTopRightRadius: 0,
@@ -220,7 +222,7 @@ export default function NumberSpinner({
           render={
             <Button
               variant="outlined"
-              aria-label="Increase"
+              aria-label={t("common.increase")}
               size={size}
               sx={{
                 borderTopLeftRadius: 0,

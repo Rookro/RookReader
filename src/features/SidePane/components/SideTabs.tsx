@@ -1,6 +1,7 @@
 import { Tab, Tabs } from "@mui/material";
 import type React from "react";
 import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
 import { releaseMouseFocus } from "../../../utils/releaseMouseFocus";
 import { useApplySidePane } from "../hooks/useApplySidePane";
@@ -12,6 +13,7 @@ import type { SideTab } from "../types";
  * Side tabs component. `index` is the selected tab's position in `tabs`.
  */
 export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidden: boolean }) {
+  const { t } = useTranslation();
   const applySidePane = useApplySidePane();
   const { returnToReader } = useSidePaneFocus();
 
@@ -41,7 +43,7 @@ export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidd
       orientation="vertical"
       value={props.index}
       onChange={handleChange}
-      aria-label="sidebar-tabs"
+      aria-label={t("book-reader.side-panel-label")}
       sx={{
         borderColor: "divider",
         minWidth: "40px",

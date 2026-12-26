@@ -2,7 +2,7 @@ import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commitPendingEdit } from "../../features/Settings/pendingEdits";
-import { renderWithProviders } from "../../test/utils";
+import { renderWithProviders, testI18n } from "../../test/utils";
 import NumberSpinner from "./NumberSpinner";
 
 describe("NumberSpinner", () => {
@@ -23,6 +23,19 @@ describe("NumberSpinner", () => {
     renderWithProviders(<NumberSpinner label="Test Label" value={10} />);
     expect(screen.getByLabelText("Increase")).toBeInTheDocument();
     expect(screen.getByLabelText("Decrease")).toBeInTheDocument();
+  });
+
+  it("names the buttons in the app's language, also after it changes", async () => {
+    renderWithProviders(<NumberSpinner label="Test Label" value={10} />);
+    const names = () => screen.getAllByRole("button").map((button) => button.ariaLabel);
+    expect(names()).toEqual(["Decrease", "Increase"]);
+
+    await act(() => testI18n.changeLanguage("ja-JP"));
+    try {
+      expect(names()).toEqual(["減らす", "増やす"]);
+    } finally {
+      await act(() => testI18n.changeLanguage("en-US"));
+    }
   });
 
   // Verify that the current value is correctly displayed in the input field

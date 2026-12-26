@@ -2,7 +2,7 @@ import type { AlertColor } from "@mui/material";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders } from "../../../test/utils";
+import { renderWithProviders, testI18n } from "../../../test/utils";
 import NotificationProvider, { useNotification } from "./NotificationContext";
 
 // Helper component to test useNotification
@@ -157,6 +157,23 @@ describe("NotificationContext", () => {
     await waitFor(() => {
       expect(screen.queryByText("Close Me")).not.toBeInTheDocument();
     });
+  });
+
+  it("names the close button in the app's language, also after it changes", async () => {
+    renderWithProviders(
+      <NotificationProvider>
+        <PersistentNotification />
+      </NotificationProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "show" }));
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+
+    await act(() => testI18n.changeLanguage("ja-JP"));
+    try {
+      expect(screen.getByRole("button", { name: "閉じる" })).toBeInTheDocument();
+    } finally {
+      await act(() => testI18n.changeLanguage("en-US"));
+    }
   });
 
   it("shows a later notification after the one on screen is closed", async () => {

@@ -34,6 +34,44 @@ describe("ReaderToolbar", () => {
     vi.spyOn(SettingsReducer, "updateSettings");
   });
 
+  describe("accessible names", () => {
+    const names = () => screen.getAllByRole("button").map((button) => button.ariaLabel);
+    const withReader = (reader: Partial<ReaderState>) => {
+      const preloadedState = createBasePreloadedState();
+      Object.assign(preloadedState.reader, reader);
+      return { preloadedState };
+    };
+
+    it("names the buttons like their tooltips, without the shortcut keys", () => {
+      renderWithProviders(<ReaderToolbar />, withReader({}));
+
+      expect(names()).toEqual([
+        "Move to Bookshelf",
+        "Back",
+        "Forward",
+        "Add bookmark",
+        "Toggle two-page spread",
+        "Shift the spread pairing by one page",
+        "Switch to left-to-right",
+        "Settings",
+      ]);
+      expect(screen.getByRole("textbox", { name: "Path of the book" })).toBeInTheDocument();
+    });
+
+    it("follows the state of the buttons", () => {
+      const comic = renderWithProviders(
+        <ReaderToolbar />,
+        withReader({ readingDirection: "ltr", isSpreadShifted: true }),
+      );
+      expect(names()).toContain("Reset the spread pairing");
+      expect(names()).toContain("Switch to right-to-left");
+      comic.unmount();
+
+      renderWithProviders(<ReaderToolbar />, withReader({ isNovel: true }));
+      expect(names()).toContain("Page direction follows the book's writing mode");
+    });
+  });
+
   describe("shortcut hints", () => {
     const withGlobal = (global: Record<string, string[]>) => {
       const state = createBasePreloadedState();
@@ -45,7 +83,7 @@ describe("ReaderToolbar", () => {
       const first = renderWithProviders(<ReaderToolbar />, {
         preloadedState: withGlobal({ toggleReaderBookshelf: ["K"] }),
       });
-      const button = screen.getByRole("button", { name: "library" });
+      const button = screen.getByRole("button", { name: "Move to Bookshelf" });
       expect(button).toHaveAttribute("aria-keyshortcuts", "K");
       await user.hover(button);
       expect(await screen.findByRole("tooltip")).toHaveTextContent("Move to Bookshelf (K)");
@@ -54,7 +92,7 @@ describe("ReaderToolbar", () => {
       renderWithProviders(<ReaderToolbar />, {
         preloadedState: withGlobal({ toggleReaderBookshelf: [] }),
       });
-      const unbound = screen.getByRole("button", { name: "library" });
+      const unbound = screen.getByRole("button", { name: "Move to Bookshelf" });
       expect(unbound).not.toHaveAttribute("aria-keyshortcuts");
       await user.hover(unbound);
       expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Move to Bookshelf$/);
@@ -62,7 +100,7 @@ describe("ReaderToolbar", () => {
 
     it("settings button aria-keyshortcuts follows openSettings", () => {
       const first = renderWithProviders(<ReaderToolbar />);
-      expect(screen.getByRole("button", { name: "settings" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute(
         "aria-keyshortcuts",
         "Control+,",
       );
@@ -71,7 +109,7 @@ describe("ReaderToolbar", () => {
       renderWithProviders(<ReaderToolbar />, {
         preloadedState: withGlobal({ openSettings: ["MouseBack"] }),
       });
-      expect(screen.getByRole("button", { name: "settings" })).not.toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Settings" })).not.toHaveAttribute(
         "aria-keyshortcuts",
       );
     });
@@ -96,37 +134,34 @@ describe("ReaderToolbar", () => {
     };
 
     it.each([
-      ["back", "Back (Mouse Back)"],
-      ["forward", "Forward (Mouse Forward)"],
-      ["toggle-bookmark", "Add bookmark (B)"],
-      ["toggle-two-paged", "Toggle two-page spread (S)"],
-      ["shift-spread", "Shift the spread pairing by one page (Shift+S)"],
-      ["toggle-direction", "Switch to left-to-right (D)"],
-      ["settings", "Settings (Ctrl+,)"],
-    ])("the %s tooltip names its command's first binding", async (ariaLabel, tooltip) => {
+      ["Back", "Back (Mouse Back)"],
+      ["Forward", "Forward (Mouse Forward)"],
+      ["Add bookmark", "Add bookmark (B)"],
+      ["Toggle two-page spread", "Toggle two-page spread (S)"],
+      ["Shift the spread pairing by one page", "Shift the spread pairing by one page (Shift+S)"],
+      ["Switch to left-to-right", "Switch to left-to-right (D)"],
+      ["Settings", "Settings (Ctrl+,)"],
+    ])("the %s tooltip names its command's first binding", async (name, tooltip) => {
       renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
-      await user.hover(screen.getByRole("button", { name: ariaLabel }));
+      await user.hover(screen.getByRole("button", { name }));
 
       expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
     });
 
     it.each([
-      ["toggle-bookmark", "B"],
-      ["toggle-two-paged", "S"],
-      ["shift-spread", "Shift+S"],
-      ["toggle-direction", "D"],
-    ])("the enabled %s button has aria-keyshortcuts %s", (ariaLabel, keys) => {
+      ["Add bookmark", "B"],
+      ["Toggle two-page spread", "S"],
+      ["Shift the spread pairing by one page", "Shift+S"],
+      ["Switch to left-to-right", "D"],
+    ])("the enabled %s button has aria-keyshortcuts %s", (name, keys) => {
       renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
 
-      expect(screen.getByRole("button", { name: ariaLabel })).toHaveAttribute(
-        "aria-keyshortcuts",
-        keys,
-      );
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-keyshortcuts", keys);
     });
 
     it("history buttons get aria-keyshortcuts only from a keyboard binding", () => {
       const first = renderWithProviders(<ReaderToolbar />, { preloadedState: enabledState() });
-      expect(screen.getByRole("button", { name: "back" })).not.toHaveAttribute("aria-keyshortcuts");
+      expect(screen.getByRole("button", { name: "Back" })).not.toHaveAttribute("aria-keyshortcuts");
       first.unmount();
 
       const state = enabledState();
@@ -135,11 +170,11 @@ describe("ReaderToolbar", () => {
         historyForward: ["Alt+ArrowRight"],
       };
       renderWithProviders(<ReaderToolbar />, { preloadedState: state });
-      expect(screen.getByRole("button", { name: "back" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Back" })).toHaveAttribute(
         "aria-keyshortcuts",
         "Alt+ArrowLeft",
       );
-      expect(screen.getByRole("button", { name: "forward" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Forward" })).toHaveAttribute(
         "aria-keyshortcuts",
         "Alt+ArrowRight",
       );
@@ -151,14 +186,19 @@ describe("ReaderToolbar", () => {
       state.settings.reader.comic.enableSpread = false;
       renderWithProviders(<ReaderToolbar />, { preloadedState: state });
 
-      for (const name of ["back", "forward", "toggle-bookmark", "shift-spread"]) {
+      for (const name of [
+        "Back",
+        "Forward",
+        "Add bookmark",
+        "Shift the spread pairing by one page",
+      ]) {
         const button = screen.getByRole("button", { name });
         expect(button).toBeDisabled();
         expect(button).not.toHaveAttribute("aria-keyshortcuts");
         expect(button.parentElement).not.toHaveAttribute("aria-label");
       }
       // The tooltip keeps the key while the button is disabled.
-      await user.hover(screen.getByRole("button", { name: "back" }).parentElement as HTMLElement);
+      await user.hover(screen.getByRole("button", { name: "Back" }).parentElement as HTMLElement);
       expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
 
@@ -167,19 +207,25 @@ describe("ReaderToolbar", () => {
       state.reader.isNovel = true;
       renderWithProviders(<ReaderToolbar />, { preloadedState: state });
 
-      for (const name of ["toggle-two-paged", "shift-spread", "toggle-direction"]) {
+      for (const name of [
+        "Toggle two-page spread",
+        "Shift the spread pairing by one page",
+        "Page direction follows the book's writing mode",
+      ]) {
         const button = screen.getByRole("button", { name });
         expect(button).toBeDisabled();
         expect(button).not.toHaveAttribute("aria-keyshortcuts");
         expect(button.parentElement).not.toHaveAttribute("aria-label");
       }
 
-      const toggleSpread = screen.getByRole("button", { name: "toggle-two-paged" });
+      const toggleSpread = screen.getByRole("button", { name: "Toggle two-page spread" });
       await user.hover(toggleSpread.parentElement as HTMLElement);
       expect((await screen.findByRole("tooltip")).textContent).toBe("Toggle two-page spread");
       await user.unhover(toggleSpread.parentElement as HTMLElement);
 
-      const shiftSpread = screen.getByRole("button", { name: "shift-spread" });
+      const shiftSpread = screen.getByRole("button", {
+        name: "Shift the spread pairing by one page",
+      });
       await user.hover(shiftSpread.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
@@ -188,7 +234,9 @@ describe("ReaderToolbar", () => {
       );
       await user.unhover(shiftSpread.parentElement as HTMLElement);
 
-      const direction = screen.getByRole("button", { name: "toggle-direction" });
+      const direction = screen.getByRole("button", {
+        name: "Page direction follows the book's writing mode",
+      });
       await user.hover(direction.parentElement as HTMLElement);
       await waitFor(() =>
         expect(screen.getByRole("tooltip").textContent).toBe(
@@ -201,7 +249,7 @@ describe("ReaderToolbar", () => {
   it("should dispatch setActiveView('bookshelf') when library button is clicked", async () => {
     const { store } = renderWithProviders(<ReaderToolbar />);
 
-    const libraryButton = screen.getByRole("button", { name: "library" });
+    const libraryButton = screen.getByRole("button", { name: "Move to Bookshelf" });
     await user.click(libraryButton);
 
     expect(store.getState().view.activeView).toBe("bookshelf");
@@ -209,7 +257,7 @@ describe("ReaderToolbar", () => {
 
   it("tells the bookshelf whether its button was pressed from the keyboard", () => {
     const { store } = renderWithProviders(<ReaderToolbar />);
-    const libraryButton = screen.getByRole("button", { name: "library" });
+    const libraryButton = screen.getByRole("button", { name: "Move to Bookshelf" });
 
     fireEvent.click(libraryButton, { detail: 0 });
     expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
@@ -227,7 +275,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const backButton = screen.getByLabelText("back");
+    const backButton = screen.getByRole("button", { name: "Back" });
     await user.click(backButton);
 
     expect(store.getState().reader.historyIndex).toBe(0);
@@ -242,7 +290,7 @@ describe("ReaderToolbar", () => {
 
     renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const backButton = screen.getByLabelText("back");
+    const backButton = screen.getByRole("button", { name: "Back" });
     expect(backButton).toBeDisabled();
   });
 
@@ -253,7 +301,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const toggleButton = screen.getByLabelText("toggle-two-paged");
+    const toggleButton = screen.getByRole("button", { name: "Toggle two-page spread" });
     await user.click(toggleButton);
 
     expect(store.getState().settings.reader.comic.enableSpread).toBe(false);
@@ -272,7 +320,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    await user.click(screen.getByLabelText("shift-spread"));
+    await user.click(screen.getByRole("button", { name: "Shift the spread pairing by one page" }));
 
     expect(store.getState().reader.isSpreadShifted).toBe(true);
   });
@@ -286,7 +334,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    await user.click(screen.getByLabelText("shift-spread"));
+    await user.click(screen.getByRole("button", { name: "Reset the spread pairing" }));
 
     expect(store.getState().reader.isSpreadShifted).toBe(false);
   });
@@ -299,7 +347,9 @@ describe("ReaderToolbar", () => {
 
     renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    expect(screen.getByLabelText("shift-spread")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Shift the spread pairing by one page" }),
+    ).toBeDisabled();
   });
 
   it("should toggle direction when button is clicked", async () => {
@@ -310,7 +360,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const directionButton = screen.getByLabelText("toggle-direction");
+    const directionButton = screen.getByRole("button", { name: "Switch to right-to-left" });
     await user.click(directionButton);
 
     await waitFor(() => {
@@ -330,7 +380,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const forwardButton = screen.getByLabelText("forward");
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
     await user.click(forwardButton);
 
     expect(store.getState().reader.historyIndex).toBe(1);
@@ -346,9 +396,9 @@ describe("ReaderToolbar", () => {
       store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
     });
 
-    expect(screen.getByLabelText("container-path-input")).toHaveValue("/b.zip");
-    expect(screen.getByLabelText("back")).toBeEnabled();
-    expect(screen.getByLabelText("forward")).toBeDisabled();
+    expect(screen.getByLabelText("Path of the book")).toHaveValue("/b.zip");
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
   });
 
   it("should disable forward button if historyIndex is at the end", () => {
@@ -360,7 +410,7 @@ describe("ReaderToolbar", () => {
 
     renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const forwardButton = screen.getByLabelText("forward");
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
     expect(forwardButton).toBeDisabled();
   });
 
@@ -372,7 +422,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const directionButton = screen.getByLabelText("toggle-direction");
+    const directionButton = screen.getByRole("button", { name: "Switch to left-to-right" });
     await user.click(directionButton);
 
     await waitFor(() => {
@@ -392,7 +442,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const input = screen.getByLabelText("container-path-input");
+    const input = screen.getByLabelText("Path of the book");
     await user.clear(input);
     await user.type(input, "/path/new{enter}");
 
@@ -408,7 +458,7 @@ describe("ReaderToolbar", () => {
 
     const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-    const input = screen.getByLabelText("container-path-input");
+    const input = screen.getByLabelText("Path of the book");
     await user.clear(input);
     await user.type(input, "/path/blur");
     await user.tab(); // Trigger blur
@@ -428,7 +478,7 @@ describe("ReaderToolbar", () => {
       const { store } = renderWithProviders(<ReaderToolbar />, {
         preloadedState: stateAtOldPath(),
       });
-      const input = screen.getByLabelText("container-path-input");
+      const input = screen.getByLabelText("Path of the book");
 
       await user.type(input, "/half");
       await user.keyboard("{Escape}");
@@ -443,7 +493,7 @@ describe("ReaderToolbar", () => {
 
     it("keeps an edited path when Escape ends an IME composition", async () => {
       renderWithProviders(<ReaderToolbar />, { preloadedState: stateAtOldPath() });
-      const input = screen.getByLabelText("container-path-input");
+      const input = screen.getByLabelText("Path of the book");
 
       await user.type(input, "/half");
       fireEvent.keyDown(input, { key: "Escape", isComposing: true });
@@ -459,7 +509,7 @@ describe("ReaderToolbar", () => {
       const { store } = renderWithProviders(<ReaderToolbar />, {
         preloadedState: stateAtOldPath(),
       });
-      const input = screen.getByLabelText("container-path-input");
+      const input = screen.getByLabelText("Path of the book");
 
       await user.clear(input);
       await user.type(input, "   {Enter}");
@@ -481,7 +531,7 @@ describe("ReaderToolbar", () => {
         </ReaderInputProvider>,
         { preloadedState: stateAtOldPath() },
       );
-      const input = screen.getByLabelText("container-path-input");
+      const input = screen.getByLabelText("Path of the book");
 
       await user.type(input, "/half");
       await user.keyboard("{F6}");
@@ -508,7 +558,7 @@ describe("ReaderToolbar", () => {
         ...reader,
       });
       const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
-      return { store, input: screen.getByLabelText("container-path-input") };
+      return { store, input: screen.getByLabelText("Path of the book") };
     };
 
     const type = async (input: HTMLElement, text: string) => {
@@ -651,7 +701,7 @@ describe("ReaderToolbar", () => {
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     const stopPropagationSpy = vi.spyOn(event, "stopPropagation");
 
-    screen.getByLabelText("container-path-input").dispatchEvent(event);
+    screen.getByLabelText("Path of the book").dispatchEvent(event);
 
     expect(stopPropagationSpy).toHaveBeenCalled();
   });
@@ -659,7 +709,7 @@ describe("ReaderToolbar", () => {
   it("should open settings window when button is clicked", async () => {
     renderWithProviders(<ReaderToolbar />);
 
-    const settingsButton = screen.getByLabelText("settings");
+    const settingsButton = screen.getByRole("button", { name: "Settings" });
     await user.click(settingsButton);
 
     expect(WebviewWindow).toHaveBeenCalledWith("settings", expect.anything());
@@ -669,7 +719,7 @@ describe("ReaderToolbar", () => {
     const openSpy = vi.spyOn(WindowOpener, "openSettingsWindow").mockResolvedValue(undefined);
     try {
       renderWithProviders(<ReaderToolbar />);
-      const settingsButton = screen.getByLabelText("settings");
+      const settingsButton = screen.getByRole("button", { name: "Settings" });
 
       fireEvent.click(settingsButton, { detail: 1 });
       expect(openSpy).toHaveBeenLastCalledWith("Settings", false, "#fff");
@@ -711,7 +761,7 @@ describe("ReaderToolbar", () => {
     it("should be disabled while no book is open", () => {
       renderWithProviders(<ReaderToolbar />);
 
-      expect(screen.getByLabelText("toggle-bookmark")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Add bookmark" })).toBeDisabled();
     });
 
     // A list loaded for another book must not make this page look bookmarked
@@ -727,7 +777,7 @@ describe("ReaderToolbar", () => {
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-      expect(screen.getByLabelText("toggle-bookmark")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Add bookmark" })).toBeDisabled();
       expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
     });
 
@@ -744,7 +794,7 @@ describe("ReaderToolbar", () => {
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-      expect(screen.getByLabelText("toggle-bookmark")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Add bookmark" })).toBeDisabled();
     });
 
     it("is disabled while the open book's bookmarks are loading", () => {
@@ -759,7 +809,7 @@ describe("ReaderToolbar", () => {
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-      expect(screen.getByLabelText("toggle-bookmark")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Add bookmark" })).toBeDisabled();
     });
 
     it("should add a bookmark named after the page number for a comic", async () => {
@@ -769,7 +819,7 @@ describe("ReaderToolbar", () => {
       );
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.click(screen.getByLabelText("toggle-bookmark"));
+      await user.click(screen.getByRole("button", { name: "Add bookmark" }));
 
       await waitFor(() => {
         expect(api.createBookmark).toHaveBeenCalledWith(42, "Page 4", 3, null);
@@ -788,7 +838,7 @@ describe("ReaderToolbar", () => {
       );
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.click(screen.getByLabelText("toggle-bookmark"));
+      await user.click(screen.getByRole("button", { name: "Add bookmark" }));
 
       await waitFor(() => {
         expect(api.createBookmark).toHaveBeenCalledWith(
@@ -807,7 +857,7 @@ describe("ReaderToolbar", () => {
       ];
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.click(screen.getByLabelText("toggle-bookmark"));
+      await user.click(screen.getByRole("button", { name: "Remove bookmark" }));
 
       await waitFor(() => {
         expect(api.deleteBookmark).toHaveBeenCalledWith(7);
@@ -831,7 +881,7 @@ describe("ReaderToolbar", () => {
       );
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.click(screen.getByLabelText("toggle-bookmark"));
+      await user.click(screen.getByRole("button", { name: "Add bookmark" }));
 
       await waitFor(() => {
         expect(api.createBookmark).toHaveBeenCalled();
@@ -872,7 +922,7 @@ describe("ReaderToolbar", () => {
       });
       const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-      const button = screen.getByLabelText("toggle-bookmark");
+      const button = screen.getByRole("button", { name: "Add bookmark" });
       expect(button).toBeDisabled();
       expect(button).not.toHaveAttribute("aria-keyshortcuts");
 
@@ -915,7 +965,9 @@ describe("ReaderToolbar", () => {
         renderWithProviders(<ReaderToolbar />, { preloadedState });
 
         expect(screen.getByTestId(testId)).toBeInTheDocument();
-        expect(screen.getByLabelText("toggle-direction")).toBeDisabled();
+        expect(
+          screen.getByRole("button", { name: "Page direction follows the book's writing mode" }),
+        ).toBeDisabled();
       },
     );
 
@@ -941,7 +993,9 @@ describe("ReaderToolbar", () => {
 
       // userEvent refuses to click through `pointer-events: none`, so dispatch the
       // event directly to prove a disabled button still runs no handler.
-      fireEvent.click(screen.getByLabelText("toggle-direction"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Page direction follows the book's writing mode" }),
+      );
 
       expect(api.updateReadingDirection).not.toHaveBeenCalled();
       expect(store.getState().reader.readingDirection).toBe("ltr");
@@ -956,8 +1010,8 @@ describe("ReaderToolbar", () => {
 
       const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
 
-      fireEvent.click(screen.getByLabelText("toggle-two-paged"));
-      fireEvent.click(screen.getByLabelText("shift-spread"));
+      fireEvent.click(screen.getByRole("button", { name: "Toggle two-page spread" }));
+      fireEvent.click(screen.getByRole("button", { name: "Shift the spread pairing by one page" }));
 
       expect(SettingsReducer.updateSettings).not.toHaveBeenCalled();
       expect(api.updateSpreadShift).not.toHaveBeenCalled();
@@ -975,27 +1029,25 @@ describe("ReaderToolbar", () => {
       preloadedState.reader.readingDirection = direction as "rtl" | "ltr";
 
       renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.hover(screen.getByLabelText("toggle-direction"));
+      await user.hover(screen.getByRole("button", { name: tooltip }));
 
       expect(await screen.findByRole("tooltip")).toHaveTextContent(tooltip);
     });
 
-    it.each([
-      ["back", "Back"],
-      ["forward", "Forward"],
-      ["toggle-two-paged", "Toggle two-page spread"],
-      ["settings", "Settings"],
-    ])("should describe the %s button on hover", async (ariaLabel, tooltip) => {
-      // Sit in the middle of the history so both back and forward stay enabled;
-      // a disabled button has pointer-events: none and cannot be hovered.
-      const preloadedState = createBasePreloadedState();
-      preloadedState.reader.history = ["/path/1", "/path/2", "/path/3"];
-      preloadedState.reader.historyIndex = 1;
+    it.each(["Back", "Forward", "Toggle two-page spread", "Settings"])(
+      "should describe the %s button on hover",
+      async (label) => {
+        // Sit in the middle of the history so both back and forward stay enabled;
+        // a disabled button has pointer-events: none and cannot be hovered.
+        const preloadedState = createBasePreloadedState();
+        preloadedState.reader.history = ["/path/1", "/path/2", "/path/3"];
+        preloadedState.reader.historyIndex = 1;
 
-      renderWithProviders(<ReaderToolbar />, { preloadedState });
-      await user.hover(screen.getByLabelText(ariaLabel));
+        renderWithProviders(<ReaderToolbar />, { preloadedState });
+        await user.hover(screen.getByRole("button", { name: label }));
 
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(tooltip);
-    });
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(label);
+      },
+    );
   });
 });

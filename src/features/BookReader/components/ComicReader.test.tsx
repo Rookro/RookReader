@@ -6,6 +6,7 @@ import {
   createBasePreloadedState,
   createTestStore,
   renderWithProviders,
+  testI18n,
 } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
@@ -417,6 +418,36 @@ describe("ComicReader", () => {
 
     expect(leftImg).toHaveAttribute("src", "blob:p1");
     expect(rightImg).toHaveAttribute("src", "blob:p2");
+  });
+
+  it.each([
+    [false, ["ページ"]],
+    [true, ["左のページ", "右のページ"]],
+  ])("names the page images in the app's language (spread: %s)", async (isSpread, names) => {
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondImage: isSpread ? { url: "blob:p2", width: 100, height: 100 } : undefined,
+        nextIndexIncrement: isSpread ? 2 : 1,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    await testI18n.changeLanguage("ja-JP");
+    try {
+      const { unmount } = renderWithProviders(<ProvidedComicReader />);
+
+      const images = screen.getAllByRole("img");
+      expect(images.map((image) => image.getAttribute("alt"))).toEqual(names);
+      unmount();
+    } finally {
+      await testI18n.changeLanguage("en-US");
+    }
   });
 
   it("sizes spread slots from the live CSS custom property without flex shrinking", () => {

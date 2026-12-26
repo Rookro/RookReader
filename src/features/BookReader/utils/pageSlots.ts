@@ -146,13 +146,6 @@ export interface PageSlot {
   align: SlotAlign;
 }
 
-/** Accessible `alt` text for each slot role. */
-export const SLOT_ALT: Record<SlotRole, string> = {
-  single: "Single Page",
-  left: "Left Page",
-  right: "Right Page",
-};
-
 /** CSS `object-position` matching each {@link SlotAlign}. */
 export const OBJECT_POSITION: Record<SlotAlign, string> = {
   start: "left center",

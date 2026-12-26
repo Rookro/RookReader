@@ -7,6 +7,8 @@
     "settings": "設定",
     "cancel": "キャンセル",
     "close": "閉じる",
+    "increase": "増やす",
+    "decrease": "減らす",
     "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
@@ -19,7 +21,10 @@
     "file-navigator": {
       "title": "ファイルナビゲーター",
       "home": "ホームフォルダー",
+      "path-label": "フォルダーのパス",
+      "search-label": "ファイルを検索",
       "sort-order": {
+        "label": "並び順",
         "name-asc": "名前↑",
         "name-desc": "名前↓",
         "date-asc": "日付↑",
@@ -31,6 +36,7 @@
     "history-viewer": {
       "last-opened-at": "最終閲覧: {{date}}",
       "title": "履歴",
+      "search-label": "履歴を検索",
       "menu": {
         "open": "開く",
         "remove": "履歴から削除"
@@ -54,7 +60,14 @@
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",
+    "path-label": "本のパス",
+    "side-panel-label": "サイドパネル",
     "page-slider": "ページ位置",
+    "page-image": {
+      "single": "ページ",
+      "left": "左のページ",
+      "right": "右のページ"
+    },
     "add-bookmark": "しおりを追加",
     "remove-bookmark": "しおりを削除",
     "bookmark": {
