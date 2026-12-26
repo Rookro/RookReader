@@ -612,12 +612,12 @@ export const goForwardBookHistory = createAppAsyncThunk(
 
 /**
  * Opens the most recently read book, when reading history is recorded and the startup
- * setting asks for it.
+ * setting asks for it. A book opened while the last one is looked up stays open.
  *
  * @param lookedUp - The most recently read book, when it was looked up in advance; omitted,
  * it is looked up here.
- * @returns A thunk that resolves once the book has loaded, or at once when there is none
- * to restore.
+ * @returns A thunk that resolves once the book has loaded, or without opening one when
+ * there is none to restore or another book is open.
  */
 export const restoreLastBook = createAppAsyncThunk(
   "reader/restoreLastBook",
@@ -628,7 +628,8 @@ export const restoreLastBook = createAppAsyncThunk(
     }
     try {
       const latest = await (lookedUp ?? api.getLatestReadBook());
-      if (latest) {
+      // The history starts empty, so a book in it is one the user opened during the lookup.
+      if (latest && getState().reader.history.length === 0) {
         await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
       }
     } catch (e) {

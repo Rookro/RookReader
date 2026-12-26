@@ -7,6 +7,7 @@ import { type TauriEvent, useTauriEvent } from "../../../hooks/useTauriEvent";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
+import type { OpenOrigin } from "../../BookReader/types/OpenOrigin";
 import { fetchSeries } from "../../Bookshelf/seriesSlice";
 import { fetchBooksInSelectedCollection, fetchCollections } from "../../Bookshelf/slice";
 import { fetchTags } from "../../Bookshelf/tagSlice";
@@ -60,6 +61,7 @@ describe("useLibrarySync", () => {
   let mockHistoryStatus = "succeeded";
   let mockIsRestoringLastBook = false;
   let mockReaderBook: BookWithState | null = null;
+  let mockReaderOrigin: OpenOrigin | null = null;
 
   const getMockState = () =>
     ({
@@ -80,6 +82,7 @@ describe("useLibrarySync", () => {
       reader: {
         isRestoringLastBook: mockIsRestoringLastBook,
         book: mockReaderBook,
+        origin: mockReaderOrigin,
       },
     }) as unknown as RootState;
 
@@ -116,6 +119,7 @@ describe("useLibrarySync", () => {
     mockHistoryStatus = "succeeded";
     mockIsRestoringLastBook = false;
     mockReaderBook = null;
+    mockReaderOrigin = null;
     vi.mocked(useAppDispatch).mockReturnValue(mockDispatch);
     vi.mocked(useAppStore).mockReturnValue(createMockStore());
     vi.mocked(useAppSelector).mockImplementation((selector) => selector(getMockState()));
@@ -412,6 +416,7 @@ describe("useLibrarySync", () => {
 
       mockIsRestoringLastBook = false;
       mockReaderBook = book;
+      mockReaderOrigin = { kind: "startup" };
       rerender();
 
       expect(mockDispatch).toHaveBeenCalledWith(bookOpened({ book, updateHistory: true }));
@@ -423,8 +428,22 @@ describe("useLibrarySync", () => {
       expect(mockDispatch).not.toHaveBeenCalled();
     });
 
+    // The reader's book is from when it was opened; the user may have read on since.
+    it("does not apply a book the user opened during the restore", () => {
+      mockIsRestoringLastBook = true;
+      mockReaderBook = book;
+      mockReaderOrigin = { kind: "bookshelf", collectionId: null };
+      const { rerender } = renderAndCaptureHandlers();
+
+      mockIsRestoringLastBook = false;
+      rerender();
+
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
     it("applies nothing when the restore had settled before mount", () => {
       mockReaderBook = book;
+      mockReaderOrigin = { kind: "startup" };
       const { rerender } = renderHook(() => useLibrarySync());
 
       rerender();

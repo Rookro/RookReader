@@ -1622,6 +1622,74 @@ describe("ReaderReducer", () => {
         expect(api.getLatestReadBook).toHaveBeenCalledTimes(1);
         expect(store.getState().reader.history).toEqual([]);
       });
+
+      describe("when the user opens a book during the lookup", () => {
+        const USER_BOOK = "/user/book.zip";
+        const origin: OpenOrigin = { kind: "fileNavigator" };
+
+        /** Starts the restore, opens the user's book, and returns the restore and its lookup. */
+        const openDuringLookup = () => {
+          const lookup = deferred<BookWithState | null>();
+          store = storeWith(true, true);
+          const restoring = store.dispatch(restoreLastBook(lookup.promise));
+          const opening = store.dispatch(openBook({ path: USER_BOOK, origin }));
+          return { lookup, restoring, opening };
+        };
+        const lastBook = (filePath: string) => createMockBookWithState({ filePath });
+
+        it("keeps the user's book when it has loaded", async () => {
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], origin });
+          expect(api.openBook).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the user's book while it is loading", async () => {
+          const load = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValueOnce(load.promise);
+          const { lookup, restoring, opening } = openDuringLookup();
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+          load.resolve(opened({ entries: ["u1", "u2"] }));
+          await opening;
+
+          expect(store.getState().reader).toMatchObject({
+            history: [USER_BOOK],
+            entries: ["u1", "u2"],
+            isLoading: false,
+          });
+        });
+
+        it("keeps showing that the user's book failed to open", async () => {
+          vi.mocked(api.openBook).mockRejectedValueOnce(new Error("broken"));
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], loadFailed: true });
+        });
+
+        // The origin decides which book is next or previous.
+        it("keeps where the user opened the last book from", async () => {
+          vi.mocked(api.openBook).mockResolvedValueOnce(
+            opened({ entries: ["p1"], book: lastBook(USER_BOOK) }),
+          );
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook(USER_BOOK));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], origin });
+        });
+      });
     });
   });
 });
