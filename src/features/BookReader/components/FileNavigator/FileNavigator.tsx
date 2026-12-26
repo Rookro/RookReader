@@ -23,7 +23,7 @@ import {
   useAppStore,
 } from "../../../../store/store";
 import { isNavigableArchiveName } from "../../../../utils/ArchivePathUtils";
-import { fileName } from "../../../../utils/PathUtils";
+import { fileName, isDirectlyInFolder } from "../../../../utils/PathUtils";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
@@ -107,10 +107,14 @@ export default function FileListViewer() {
   const dispatch = useAppDispatch();
   const store = useAppStore();
 
-  // The open book's name; its row follows it when a re-read of the folder moves it.
+  const dirPath = history[historyIndex];
+  // The open book's name while its folder is shown; its row follows it when a re-read moves it.
   const selectedName = useMemo(
-    () => (currentBookPath ? fileName(currentBookPath) : null),
-    [currentBookPath],
+    () =>
+      currentBookPath && dirPath && isDirectlyInFolder(currentBookPath, dirPath)
+        ? fileName(currentBookPath)
+        : null,
+    [currentBookPath, dirPath],
   );
   const [list, setList] = useListCallbackRef(null);
   // `list` is still null in the effects of the first render, where a pending focus request runs.
@@ -326,7 +330,6 @@ export default function FileListViewer() {
     commands,
   );
 
-  const dirPath = history[historyIndex];
   const activeTarget = folderTarget?.dirPath === dirPath ? folderTarget : null;
   // A missing row falls back to the first, as the focus request does.
   const targetIndex = activeTarget

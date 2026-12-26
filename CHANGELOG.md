@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+* Fixed two File Navigator issues. (#522)
+  * A file is highlighted as the open book only in the book's own folder. Before, a file with the same name in another folder was highlighted as well, and the list scrolled to it.
+  * **Back** and **Forward** now clear the search box, as every other move to a folder does.
+
 ## [2.9.0] - 2026-12-25
 
 ### Added

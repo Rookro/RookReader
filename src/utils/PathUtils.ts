@@ -34,6 +34,17 @@ const stripWindowsPrefix = (path: string): { rest: string; verbatim: boolean } =
   return { rest: /^[A-Za-z]:/.test(path) ? path.slice(2) : path, verbatim: false };
 };
 
+/** Splits a path into its Windows prefix (empty with `/`) and its components. */
+const splitPath = (path: string, separator: string): { prefix: string; components: string[] } => {
+  const windows = separator === "\\";
+  const { rest, verbatim } = windows ? stripWindowsPrefix(path) : { rest: path, verbatim: false };
+  // A verbatim path splits only on `\` and keeps `.` as a component.
+  const components = rest
+    .split(verbatim ? BACKSLASH : windows ? EITHER : "/")
+    .filter((component) => component !== "" && (verbatim || component !== "."));
+  return { prefix: path.slice(0, path.length - rest.length), components };
+};
+
 /**
  * Returns the last component of a path, as Tauri's `basename` (Rust's `Path::file_name`) does,
  * without a round trip to the backend.
@@ -43,12 +54,35 @@ const stripWindowsPrefix = (path: string): { rest: string; verbatim: boolean } =
  * @returns The file or folder name, or `null` for a path with none (a root, or one ending in `..`).
  */
 export function fileName(path: string, separator: string = sep()): string | null {
-  const windows = separator === "\\";
-  const { rest, verbatim } = windows ? stripWindowsPrefix(path) : { rest: path, verbatim: false };
-  // A verbatim path splits only on `\` and keeps `.` as a component.
-  const components = rest
-    .split(verbatim ? BACKSLASH : windows ? EITHER : "/")
-    .filter((component) => component !== "" && (verbatim || component !== "."));
-  const last = components.at(-1);
+  const last = splitPath(path, separator).components.at(-1);
   return last === undefined || last === "." || last === ".." ? null : last;
+}
+
+/**
+ * Whether a path names an entry directly inside a folder, judged by the text of the two paths.
+ *
+ * A trailing separator makes no difference, nor on Windows do `/` for `\` and letter case. A
+ * folder reached under another spelling (a mapped drive, a link, `..`) counts as another folder.
+ *
+ * @param path - The path of the file or folder.
+ * @param folder - The path of the folder that may hold it.
+ * @param separator - The platform's separator; `"\\"` also accepts `/` and Windows prefixes.
+ * @returns `true` when `folder` is the parent of `path`.
+ */
+export function isDirectlyInFolder(
+  path: string,
+  folder: string,
+  separator: string = sep(),
+): boolean {
+  const comparable = (prefix: string, components: string[]) => {
+    const joined = [prefix.replace(/[\\/]+$/, ""), ...components].join(separator);
+    return separator === "\\" ? joined.replaceAll("/", "\\").toLowerCase() : joined;
+  };
+  const entry = splitPath(path, separator);
+  const parent = splitPath(folder, separator);
+  return (
+    entry.components.length > 0 &&
+    comparable(entry.prefix, entry.components.slice(0, -1)) ===
+      comparable(parent.prefix, parent.components)
+  );
 }
