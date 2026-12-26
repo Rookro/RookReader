@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed two File Navigator issues. (#522)
   * A file is highlighted as the open book only in the book's own folder. Before, a file with the same name in another folder was highlighted as well, and the list scrolled to it.
   * **Back** and **Forward** now clear the search box, as every other move to a folder does.
+* Fixed three issues with opening books. (#523)
+  * Pressing Enter in the reader's path box now tries a book that failed to open again.
+  * The reader's and the File Navigator's path boxes and the **Home folder** setting now ask for a full path. Before, a relative path was accepted, and a book opened that way could be stored in the library a second time. `C:` now opens the top of the drive, and a path copied with quotes from Windows Explorer works.
+  * The next or previous book of a book opened from the bookshelf now follows the bookshelf's current sort order, not the one it had when the book was opened.
 
 ## [2.9.0] - 2026-12-25
 
