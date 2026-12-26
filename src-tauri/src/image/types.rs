@@ -102,6 +102,29 @@ fn oriented(stored: ImageDimensions, orientation: Orientation) -> ImageDimension
     }
 }
 
+/// Whether the WebView can show an image as it is stored. Any other image has to reach it as
+/// PNG.
+///
+/// # Arguments
+///
+/// * `data` - The encoded bytes of an image file.
+///
+/// # Returns
+///
+/// `true` for the formats both WebView2 and WebKitGTK show, going by the content and not by
+/// a file name.
+pub fn is_shown_by_webview(data: &[u8]) -> bool {
+    matches!(
+        image::guess_format(data),
+        Ok(ImageFormat::Png
+            | ImageFormat::Jpeg
+            | ImageFormat::Gif
+            | ImageFormat::WebP
+            | ImageFormat::Avif
+            | ImageFormat::Bmp)
+    )
+}
+
 /// Whether an encoded image carries more than one frame.
 ///
 /// Reads only what each format needs to answer: the PNG and WebP headers, and for GIF
@@ -204,6 +227,118 @@ pub(crate) mod tests {
     use rstest::*;
 
     use super::*;
+
+    /// A 4x2 image in `format`, written by `image`'s own encoder.
+    pub(crate) fn encoded(format: ImageFormat) -> Vec<u8> {
+        let source = DynamicImage::ImageRgb8(RgbImage::from_fn(4, 2, |x, y| {
+            image::Rgb([x as u8 * 60, y as u8 * 200, 90])
+        }));
+        let source = match format {
+            // The only colour type farbfeld has.
+            ImageFormat::Farbfeld => DynamicImage::ImageRgba16(source.to_rgba16()),
+            _ => source,
+        };
+        let mut buffer = Vec::new();
+        source
+            .write_to(&mut Cursor::new(&mut buffer), format)
+            .unwrap();
+        buffer
+    }
+
+    /// A 4x4 DDS of one DXT1 block. `image` only reads the format.
+    pub(crate) fn dds() -> Vec<u8> {
+        let mut header = [0u32; 31];
+        header[0] = 124; // size of the header
+        header[1] = 0x1007; // caps, height, width and pixel format are given
+        header[2] = 4; // height
+        header[3] = 4; // width
+        header[18] = 32; // size of the pixel format
+        header[19] = 4; // a FourCC names it
+        header[20] = u32::from_le_bytes(*b"DXT1");
+        header[26] = 0x1000; // a texture
+        let mut out = b"DDS ".to_vec();
+        out.extend(header.iter().flat_map(|value| value.to_le_bytes()));
+        out.extend_from_slice(&[0x00, 0xF8, 0x1F, 0x00, 0, 0, 0, 0]);
+        out
+    }
+
+    /// An uncompressed TIFF of one strip, for the tags `image`'s encoder does not write.
+    pub(crate) struct TiffFixture {
+        pub(crate) width: u32,
+        pub(crate) height: u32,
+        pub(crate) orientation: u16,
+        pub(crate) icc: Option<Vec<u8>>,
+        pub(crate) cmyk: bool,
+        /// Whether the pixels are in the file; without them only the header can be read.
+        pub(crate) with_pixels: bool,
+    }
+
+    impl TiffFixture {
+        /// An upright RGB image without a profile.
+        pub(crate) fn new(width: u32, height: u32) -> Self {
+            Self {
+                width,
+                height,
+                orientation: 1,
+                icc: None,
+                cmyk: false,
+                with_pixels: true,
+            }
+        }
+
+        pub(crate) fn bytes(&self) -> Vec<u8> {
+            const SHORT: u16 = 3;
+            const LONG: u16 = 4;
+            const UNDEFINED: u16 = 7;
+
+            let samples: u32 = if self.cmyk { 4 } else { 3 };
+            let photometric = if self.cmyk { 5 } else { 2 };
+            let icc = self.icc.as_deref().unwrap_or_default();
+            let entries: u32 = if self.icc.is_some() { 11 } else { 10 };
+            let bits_at = 8 + 2 + entries * 12 + 4;
+            let icc_at = bits_at + samples * 2;
+            let pixels_at = icc_at + icc.len() as u32;
+            let pixel_bytes = if self.with_pixels {
+                self.width * self.height * samples
+            } else {
+                0
+            };
+
+            // Every SHORT below is alone in its field, so its low bytes come first as a LONG's do.
+            let mut tags = vec![
+                (256, LONG, 1, self.width),
+                (257, LONG, 1, self.height),
+                (258, SHORT, samples, bits_at),
+                (259, SHORT, 1, 1),
+                (262, SHORT, 1, photometric),
+                (273, LONG, 1, pixels_at),
+                (274, SHORT, 1, u32::from(self.orientation)),
+                (277, SHORT, 1, samples),
+                (278, LONG, 1, self.height),
+                (279, LONG, 1, pixel_bytes),
+            ];
+            if self.icc.is_some() {
+                tags.push((34675, UNDEFINED, icc.len() as u32, icc_at));
+            }
+
+            let mut out = b"II*\0".to_vec();
+            out.extend_from_slice(&8u32.to_le_bytes());
+            out.extend_from_slice(&(entries as u16).to_le_bytes());
+            for (tag, kind, count, value) in tags {
+                out.extend_from_slice(&u16::to_le_bytes(tag));
+                out.extend_from_slice(&u16::to_le_bytes(kind));
+                out.extend_from_slice(&u32::to_le_bytes(count));
+                out.extend_from_slice(&u32::to_le_bytes(value));
+            }
+            out.extend_from_slice(&0u32.to_le_bytes()); // no next image
+            for _ in 0..samples {
+                out.extend_from_slice(&8u16.to_le_bytes());
+            }
+            out.extend_from_slice(icc);
+            out.extend((0..pixel_bytes).map(|i| i as u8));
+            out
+        }
+    }
 
     /// A 4x2 two-frame GIF.
     pub(crate) fn animated_gif() -> Vec<u8> {
