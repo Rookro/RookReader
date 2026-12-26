@@ -3,14 +3,12 @@ import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import {
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +20,7 @@ import { useBookCheckStates } from "../../hooks/useBookCheckStates";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addCollection, setCollectionsForBooks } from "../../slice";
 import { CollectionIcons } from "../CollectionIcons";
+import CheckStateRow from "./CheckStateRow";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
 
 /** Props for the SetCollectionsDialog component */
@@ -109,7 +108,6 @@ export default function SetCollectionsDialog({
             maxHeight: 300,
             overflowY: "auto",
             overflowX: "hidden",
-            paddingX: 2,
           }}
         >
           <List disablePadding>
@@ -118,28 +116,13 @@ export default function SetCollectionsDialog({
                 <LibraryBooks color="action" />
               );
               return (
-                <ListItem key={collection.id} disablePadding>
-                  <ListItemIcon
-                    sx={{ minWidth: "auto", marginRight: "12px", color: "text.secondary" }}
-                  >
-                    {icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    id={`checkbox-collection-list-label-${collection.id}`}
-                    primary={collection.name}
-                  />
-                  <Checkbox
-                    edge="end"
-                    onChange={() => toggle(collection.id)}
-                    checked={stateOf(collection.id) === "checked"}
-                    indeterminate={stateOf(collection.id) === "mixed"}
-                    slotProps={{
-                      input: {
-                        "aria-labelledby": `checkbox-collection-list-label-${collection.id}`,
-                      },
-                    }}
-                  />
-                </ListItem>
+                <CheckStateRow
+                  key={collection.id}
+                  icon={icon}
+                  name={collection.name}
+                  state={stateOf(collection.id)}
+                  onToggle={() => toggle(collection.id)}
+                />
               );
             })}
             {availableCollections.length === 0 && (

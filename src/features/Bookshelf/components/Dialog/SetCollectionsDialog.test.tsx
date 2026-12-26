@@ -103,6 +103,33 @@ describe("SetCollectionsDialog", () => {
     ]);
   });
 
+  it("goes through the states of a row on clicks on its name", async () => {
+    vi.mocked(api.getCollectionsForBooks).mockResolvedValue([
+      { bookId: 10, collectionIds: [1] },
+      { bookId: 11, collectionIds: [] },
+    ]);
+    renderWithProviders(
+      <SetCollectionsDialog
+        open={true}
+        bookIds={[10, 11]}
+        availableCollections={mockCollections}
+        onClose={vi.fn()}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox", { name: "Shelf 1" });
+    await waitFor(() => expect(checkbox).toBePartiallyChecked());
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).toBeChecked();
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).not.toBePartiallyChecked();
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).toBePartiallyChecked();
+  });
+
   it("reports cancelled on Cancel and on Esc", async () => {
     vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
     const onClose = vi.fn();

@@ -3,14 +3,12 @@ import LocalOffer from "@mui/icons-material/LocalOffer";
 import {
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +18,7 @@ import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addTag, updateBooksTags } from "../../tagSlice";
+import CheckStateRow from "./CheckStateRow";
 import CreateBookTagDialog from "./CreateBookTagDialog";
 
 /** Props for the SetBookTagsDialog component */
@@ -100,29 +99,18 @@ export default function SetBookTagsDialog({
             maxHeight: 300,
             overflowY: "auto",
             overflowX: "hidden",
-            paddingX: 2,
           }}
         >
           <List disablePadding>
-            {availableTags.map((tag) => {
-              return (
-                <ListItem key={tag.id} disablePadding>
-                  <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                    <LocalOffer sx={{ color: tag.colorCode }} />
-                  </ListItemIcon>
-                  <ListItemText id={`checkbox-tag-list-label-${tag.id}`} primary={tag.name} />
-                  <Checkbox
-                    edge="end"
-                    onChange={() => toggle(tag.id)}
-                    checked={stateOf(tag.id) === "checked"}
-                    indeterminate={stateOf(tag.id) === "mixed"}
-                    slotProps={{
-                      input: { "aria-labelledby": `checkbox-tag-list-label-${tag.id}` },
-                    }}
-                  />
-                </ListItem>
-              );
-            })}
+            {availableTags.map((tag) => (
+              <CheckStateRow
+                key={tag.id}
+                icon={<LocalOffer sx={{ color: tag.colorCode }} />}
+                name={tag.name}
+                state={stateOf(tag.id)}
+                onToggle={() => toggle(tag.id)}
+              />
+            ))}
             {availableTags.length === 0 && (
               <ListItem>
                 <ListItemText primary={t("bookshelf.tag.set.no-tags-available")} />

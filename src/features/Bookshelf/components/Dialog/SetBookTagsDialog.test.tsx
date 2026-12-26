@@ -153,6 +153,29 @@ describe("SetBookTagsDialog", () => {
     ]);
   });
 
+  it("goes through the states of a row on clicks on its name", async () => {
+    renderWithProviders(
+      <SetBookTagsDialog
+        open={true}
+        books={[bookWithTags(10, [1]), bookWithTags(11)]}
+        availableTags={mockTags}
+        onClose={vi.fn()}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox", { name: "Tag 1" });
+    await waitFor(() => expect(checkbox).toBePartiallyChecked());
+
+    await user.click(screen.getByText("Tag 1"));
+    expect(checkbox).toBeChecked();
+
+    await user.click(screen.getByText("Tag 1"));
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).not.toBePartiallyChecked();
+
+    await user.click(screen.getByText("Tag 1"));
+    expect(checkbox).toBePartiallyChecked();
+  });
+
   it("reports cancelled on Cancel and on Esc", async () => {
     const onClose = vi.fn();
 
