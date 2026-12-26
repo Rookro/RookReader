@@ -7,6 +7,7 @@ import { error } from "@tauri-apps/plugin-log";
 import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
+import { toFullPath } from "../../../../../utils/PathUtils";
 import { registerPendingEdit } from "../../../pendingEdits";
 import { updateSettings } from "../../../slice";
 
@@ -19,9 +20,13 @@ export default function HomeDirSetting() {
   const dispatch = useAppDispatch();
   const [homeDirPath, setHomeDirPath] = useState<string>(fileNavigatorSettings.homeDirectory);
   const [draft, setDraft] = useState<string>(fileNavigatorSettings.homeDirectory);
+  const [isRefused, setIsRefused] = useState(false);
+  // Whether the field was edited since the last commit, so a refused path is not pending again.
+  const dirtyRef = useRef(false);
   const [shownHomeDir, setShownHomeDir] = useState(fileNavigatorSettings.homeDirectory);
   if (fileNavigatorSettings.homeDirectory !== shownHomeDir) {
     setShownHomeDir(fileNavigatorSettings.homeDirectory);
+    setIsRefused(false);
     if (fileNavigatorSettings.homeDirectory) setHomeDirPath(fileNavigatorSettings.homeDirectory);
   }
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,6 +45,13 @@ export default function HomeDirSetting() {
     setDraft(homeDirPath);
   }, [homeDirPath]);
 
+  /** Shows the saved path in place of whatever was typed. */
+  const showSavedPath = useCallback((path: string) => {
+    setHomeDirPath(path);
+    setDraft(path);
+    setIsRefused(false);
+  }, []);
+
   const handleFolderClicked = useCallback(
     async (_e: React.MouseEvent<HTMLButtonElement>) => {
       try {
@@ -50,7 +62,7 @@ export default function HomeDirSetting() {
         if (!directory) {
           return;
         }
-        setHomeDirPath(directory);
+        showSavedPath(directory);
         await dispatch(
           updateSettings({ key: "fileNavigator", value: { homeDirectory: directory } }),
         );
@@ -58,69 +70,57 @@ export default function HomeDirSetting() {
         error(`${e}`);
       }
     },
-    [dispatch],
+    [dispatch, showSavedPath],
   );
 
-  const savePath = useCallback(
-    (inputPath: string) => {
-      if (inputPath && inputPath !== homeDirPath) {
-        setHomeDirPath(inputPath);
-        dispatch(updateSettings({ key: "fileNavigator", value: { homeDirectory: inputPath } }));
-      }
-    },
-    [dispatch, homeDirPath],
-  );
+  const savePath = async (typed: string) => {
+    const path = await toFullPath(typed);
+    // Edited meanwhile: that edit is committed on its own.
+    if (dirtyRef.current) {
+      return;
+    }
+    if (path === null) {
+      setIsRefused(true);
+      return;
+    }
+    showSavedPath(path);
+    if (path !== homeDirPath) {
+      dispatch(updateSettings({ key: "fileNavigator", value: { homeDirectory: path } }));
+    }
+  };
 
-  const draftRef = useRef(draft);
-  const homeDirPathRef = useRef(homeDirPath);
-  const savePathRef = useRef(savePath);
+  /** Saves or refuses what was typed since the last commit; returns whether there was any. */
+  const commitDraft = (): boolean => {
+    if (!dirtyRef.current) {
+      return false;
+    }
+    dirtyRef.current = false;
+    if (draft === homeDirPath || draft.trim() === "") {
+      showSavedPath(homeDirPath);
+      return draft !== homeDirPath;
+    }
+    void savePath(draft);
+    return true;
+  };
 
+  const commitDraftRef = useRef(commitDraft);
   useLayoutEffect(() => {
-    draftRef.current = draft;
-    homeDirPathRef.current = homeDirPath;
-    savePathRef.current = savePath;
-  }, [draft, homeDirPath, savePath]);
+    commitDraftRef.current = commitDraft;
+  });
 
   useEffect(() => {
     const input = inputRef.current;
-    if (!input) {
-      return;
-    }
-    return registerPendingEdit(input, () => {
-      const currentDraft = draftRef.current;
-      const currentSaved = homeDirPathRef.current;
-      if (currentDraft === currentSaved) {
-        return false;
-      }
-      if (!currentDraft) {
-        draftRef.current = currentSaved;
-        setDraft(currentSaved);
-        return true;
-      }
-      homeDirPathRef.current = currentDraft;
-      savePathRef.current(currentDraft);
-      return true;
-    });
+    return input ? registerPendingEdit(input, () => commitDraftRef.current()) : undefined;
   }, []);
 
-  const formAction = useCallback(
-    async (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-      if (inputPath) {
-        savePath(inputPath);
-      } else {
-        setDraft(homeDirPath);
-      }
-    },
-    [savePath, homeDirPath],
-  );
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    commitDraft();
+  };
 
   const handleChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    dirtyRef.current = true;
     setDraft(e.target.value);
-  }, []);
-
-  const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.form?.requestSubmit();
   }, []);
 
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
@@ -133,7 +133,7 @@ export default function HomeDirSetting() {
         <HomeOutlined />
       </ListItemIcon>
       <ListItemText primary={t("settings.file-navigator.home-directory-title")} />
-      <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
+      <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
         <TextField
           variant="standard"
           name="path"
@@ -141,7 +141,14 @@ export default function HomeDirSetting() {
           value={draft}
           onChange={handleChange}
           onContextMenu={handleContextMenu}
-          onBlur={handleBlur}
+          onBlur={commitDraft}
+          error={isRefused}
+          helperText={
+            isRefused &&
+            t("error-message.settings.full-path-required", {
+              field: t("settings.file-navigator.home-directory-title"),
+            })
+          }
           size="small"
           sx={{
             width: "80%",

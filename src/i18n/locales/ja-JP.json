@@ -669,7 +669,8 @@
     "settings": {
       "out-of-range": "「{{field}}」は {{min}}〜{{max}} の範囲で入力してください。",
       "not-integer": "「{{field}}」は整数で入力してください。",
-      "invalid-number": "「{{field}}」には有効な数値を入力してください。"
+      "invalid-number": "「{{field}}」には有効な数値を入力してください。",
+      "full-path-required": "「{{field}}」はフルパスで入力してください。"
     }
   },
   "updater": {
