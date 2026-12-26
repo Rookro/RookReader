@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Going back to the previous book now opens a novel on its last page. Before, it opened somewhere in the middle, or showed nothing at all.
   * Passing through a novel, or a comic in two-page view, on the way to another book no longer changes the position you had stopped at.
   * Links to web pages and mail addresses in a novel now open in your browser or mail app.
+* Fixed two issues with archives and covers. (#525)
+  * A RAR or CBR archive with password-protected files now opens with the pages that can be read, as a ZIP archive does. Before, the protected pages failed to load one by one.
+  * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the bookshelf and add it again.
 
 ## [2.9.0] - 2026-12-25
 

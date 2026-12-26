@@ -38,7 +38,7 @@ Each folder inside a zip/cbz/rar/cbr archive is treated as a **book of its own**
 - **Open the folder inside an archive automatically** (Settings → Reader, on by default): when an archive holds no pages of its own and wraps them in a single folder (`comic.zip` → `Comic/`), that folder is opened in one click. Nested single folders are followed all the way down.
 - A folder or archive with **no readable pages** is not recorded as a book. The message "The book contains no readable pages." is shown and the File Navigator moves into it so you can pick a folder inside.
 
-Password-protected files inside a zip/cbz archive are skipped: the rest of the archive opens without them.
+Password-protected files inside a zip/cbz/rar/cbr archive are skipped: the rest of the archive opens without them. In a *solid* rar/cbr archive the files after the first protected one cannot be read either and are skipped too.
 
 ### Reader Layout
 
