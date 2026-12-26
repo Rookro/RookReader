@@ -58,11 +58,9 @@ export async function pressKey(key: NavigationKey): Promise<void> {
  * back, so the new path would be typed after the old one.
  */
 export async function openPath(bookPath: string): Promise<void> {
-  await $('input[aria-label="container-path-input"]').waitForDisplayed();
+  await $('input[data-testid="reader-path"]').waitForDisplayed();
   await browser.execute((value: string) => {
-    const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="container-path-input"]',
-    );
+    const input = document.querySelector<HTMLInputElement>('input[data-testid="reader-path"]');
     if (!input?.form) {
       throw new Error("The path field or its form was not found");
     }

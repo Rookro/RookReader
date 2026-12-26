@@ -94,7 +94,7 @@ export default function ControlSlider() {
               marginRight: "10px",
             }}
           >
-            <Typography align="right" aria-label="page-indicator">
+            <Typography align="right" data-testid="page-indicator">
               {entries.length === 0 ? 0 : index + 1}/{entries.length}
             </Typography>
           </Box>

@@ -20,7 +20,7 @@ describe("RookReader E2E Tests - Page Navigation", () => {
 
     await openPath(path.join(process.cwd(), "e2e", "fixtures", "dummy_book"));
 
-    const pageIndicator = $('[aria-label="page-indicator"]');
+    const pageIndicator = $('[data-testid="page-indicator"]');
     await pageIndicator.waitForDisplayed();
 
     await browser.waitUntil(

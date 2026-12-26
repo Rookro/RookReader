@@ -150,13 +150,17 @@ export default function ReaderToolbar() {
   const shiftSpreadLabel = isSpreadShifted
     ? t("book-reader.reset-spread")
     : t("book-reader.shift-spread");
+  const directionLabel = isNovel
+    ? t("book-reader.direction-auto")
+    : t(isRtl ? "book-reader.switch-to-ltr" : "book-reader.switch-to-rtl");
 
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
       <Tooltip title={toggleShelf.tooltip(t("book-reader.move-to-bookshelf"))}>
         <IconButton
           onClick={handleLibraryClicked}
-          aria-label="library"
+          aria-label={t("book-reader.move-to-bookshelf")}
+          data-testid="reader-to-bookshelf"
           aria-keyshortcuts={toggleShelf.aria}
         >
           <LocalLibrary />
@@ -167,7 +171,8 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleBackClicked}
             disabled={!canGoBack}
-            aria-label="back"
+            aria-label={t("common.back")}
+            data-testid="reader-back"
             aria-keyshortcuts={canGoBack ? historyBack.aria : undefined}
           >
             <ArrowBack />
@@ -179,7 +184,8 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleForwardClicked}
             disabled={!canGoForward}
-            aria-label="forward"
+            aria-label={t("common.forward")}
+            data-testid="reader-forward"
             aria-keyshortcuts={canGoForward ? historyForward.aria : undefined}
           >
             <ArrowForward />
@@ -197,7 +203,11 @@ export default function ReaderToolbar() {
           onBlur={handleBlur}
           size="small"
           fullWidth
-          inputProps={{ "aria-label": "container-path-input", [REVERT_ON_LEAVE_ATTR]: "" }}
+          inputProps={{
+            "aria-label": t("book-reader.path-label"),
+            "data-testid": "reader-path",
+            [REVERT_ON_LEAVE_ATTR]: "",
+          }}
           sx={{
             bgcolor: (theme) => theme.palette.background.default,
             "& .MuiOutlinedInput-input": {
@@ -220,7 +230,8 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleSwitchTwoPagedClicked}
             disabled={isNovel}
-            aria-label="toggle-two-paged"
+            aria-label={t("book-reader.toggle-spread")}
+            data-testid="reader-toggle-spread"
             aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
           >
             {enableSpread ? <LooksTwo /> : <LooksOne />}
@@ -236,7 +247,7 @@ export default function ReaderToolbar() {
             onClick={handleShiftSpreadClicked}
             disabled={!enableSpread || isNovel}
             color={isSpreadShifted ? "primary" : "default"}
-            aria-label="shift-spread"
+            aria-label={shiftSpreadLabel}
             aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}
           >
             <ViewColumn />
@@ -244,20 +255,15 @@ export default function ReaderToolbar() {
         </span>
       </Tooltip>
       <Tooltip
-        title={
-          isNovel
-            ? t("book-reader.direction-auto")
-            : toggleDirection.tooltip(
-                isRtl ? t("book-reader.switch-to-ltr") : t("book-reader.switch-to-rtl"),
-              )
-        }
+        title={isNovel ? directionLabel : toggleDirection.tooltip(directionLabel)}
         describeChild
       >
         <span>
           <IconButton
             onClick={handleSwitchDirectionClicked}
             disabled={isNovel}
-            aria-label="toggle-direction"
+            aria-label={directionLabel}
+            data-testid="reader-toggle-direction"
             aria-keyshortcuts={isNovel ? undefined : toggleDirection.aria}
           >
             <ReadingDirectionIcon direction={isRtl ? "rtl" : "ltr"} />
@@ -267,7 +273,8 @@ export default function ReaderToolbar() {
       <Tooltip title={openSettings.tooltip(t("common.settings"))}>
         <IconButton
           onClick={handleSettingsClicked}
-          aria-label="settings"
+          aria-label={t("common.settings")}
+          data-testid="reader-settings"
           aria-keyshortcuts={openSettings.aria}
         >
           <Settings />

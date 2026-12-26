@@ -54,7 +54,13 @@
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",
+    "path-label": "本のパス",
     "page-slider": "ページ位置",
+    "page-image": {
+      "single": "ページ",
+      "left": "左のページ",
+      "right": "右のページ"
+    },
     "add-bookmark": "しおりを追加",
     "remove-bookmark": "しおりを削除",
     "bookmark": {

@@ -54,7 +54,13 @@
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
+    "path-label": "Path of the book",
     "page-slider": "Page position",
+    "page-image": {
+      "single": "Single Page",
+      "left": "Left Page",
+      "right": "Right Page"
+    },
     "add-bookmark": "Add bookmark",
     "remove-bookmark": "Remove bookmark",
     "bookmark": {
