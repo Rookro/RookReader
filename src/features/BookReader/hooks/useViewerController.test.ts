@@ -6,7 +6,7 @@ import { deferred } from "../../../test/utils";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import type { Image } from "../../../types/Image";
 import * as perfLog from "../../../utils/perf";
-import { setImageIndex, setSpreadDisplayed } from "../slice";
+import { setImageIndex, setSpreadDisplayed, spreadStartShown } from "../slice";
 import * as ImageUtils from "../utils/ImageUtils";
 import { pagesAhead } from "../utils/pageLoading";
 import type { DisplaySize } from "./useDisplaySize";
@@ -186,9 +186,9 @@ describe("useViewerController", () => {
 
   /** Asserts no page move happened, ignoring the spread flag the hook always publishes. */
   const expectNoPageMove = () => {
-    expect(mockDispatch).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: setImageIndex.type }),
-    );
+    for (const { type } of [setImageIndex, spreadStartShown]) {
+      expect(mockDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type }));
+    }
   };
 
   const renderMoves = (index: number, extra: Partial<ViewerControllerOptions> = {}) =>
@@ -1084,7 +1084,7 @@ describe("useViewerController", () => {
 
       // The snap moves a mid-spread index to its spread; this dispatch never moves it, so
       // the viewer waits there, loading nothing for the page inside the unit.
-      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1)));
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(1)));
       mockDispatch.mockClear();
       result.current.moveBack();
       expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1));
@@ -1557,7 +1557,9 @@ describe("useViewerController", () => {
       mockDispatch.mockClear();
 
       rerender({ index: 2 });
-      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1)));
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(1)));
+      // Not a page turn, which would store the position of a book only passed through.
+      expect(mockDispatch).not.toHaveBeenCalledWith(setImageIndex(1));
       expect(result.current).toBeDefined();
     });
 
@@ -2076,7 +2078,7 @@ describe("useViewerController", () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1000);
         });
-        expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(0));
+        expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(0));
         rerender({ containerPath: "b", index: 0 });
         await act(async () => {
           await vi.advanceTimersByTimeAsync(0);
@@ -2444,7 +2446,7 @@ describe("useViewerController", () => {
 
       // Index 2 sits inside the spread starting at 1, so the viewer snaps to it rather
       // than concluding the reader must have shifted the book.
-      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(1)));
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(1)));
       expect(mockedBuildUnitChain.mock.calls.map((call) => call[2])).not.toContain(true);
     });
 
@@ -3330,7 +3332,7 @@ describe("useViewerController", () => {
       mockedBuildUnitChain.mockImplementation(spreadPairs);
       const { rerender } = renderWith({ settings: twoPaged, book: measured(), index: 1 });
 
-      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setImageIndex(0)));
+      await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(0)));
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 150));
       });
@@ -4001,11 +4003,11 @@ describe("useViewerController", () => {
     const coverTwoPaged = { ...twoPaged, isFirstPageSingleView: true };
     const single = { ...twoPaged, isTwoPagedView: false };
     const pages = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}.jpg`);
-    /** The indexes the hook has moved to, in order. */
-    const moves = () =>
+    /** The indexes the hook has moved to, in order: by the shift, or by the normal snap. */
+    const moves = (by: { type: string } = setImageIndex) =>
       mockDispatch.mock.calls
         .map(([action]) => action as { type: string; payload: unknown })
-        .filter((action) => action.type === setImageIndex.type)
+        .filter((action) => action.type === by.type)
         .map((action) => action.payload);
 
     type Props = Pick<
@@ -4189,7 +4191,8 @@ describe("useViewerController", () => {
         resolveScan(Array.from({ length: 6 }, () => ({ width: 100, height: 200 })));
       });
       // The normal snap: shifted [0][1,2][3,4][5].
-      await waitFor(() => expect(moves()).toEqual([1]));
+      await waitFor(() => expect(moves(spreadStartShown)).toEqual([1]));
+      expect(moves()).toEqual([]);
     });
 
     it("treats a book opened shifted in single-page view as not toggled", async () => {
@@ -4239,7 +4242,8 @@ describe("useViewerController", () => {
         index: 3,
         isSpreadShifted: false,
       });
-      expect(moves()).toEqual([2]);
+      expect(moves(spreadStartShown)).toEqual([2]);
+      expect(moves()).toEqual([]);
     });
 
     it("returns to a last page shown alone", async () => {

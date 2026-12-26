@@ -31,6 +31,7 @@ import readerReducer, {
   setReadingDirection,
   setSpreadDisplayed,
   setSpreadShifted,
+  spreadStartShown,
   toggleReadingDirection,
   toggleSpreadShift,
 } from "./slice";
@@ -229,6 +230,11 @@ describe("ReaderReducer", () => {
       const state = readerReducer(initialState, setNovelLocation({ index: 5, cfi: "epub-cfi" }));
       expect(state.index).toBe(5);
       expect(state.cfi).toBe("epub-cfi");
+    });
+
+    it("spreadStartShown moves to the first page of the spread", () => {
+      const state = readerReducer({ index: 5 } as RootState["reader"], spreadStartShown(4));
+      expect(state.index).toBe(4);
     });
 
     it.each([

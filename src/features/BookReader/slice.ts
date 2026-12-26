@@ -300,6 +300,16 @@ export const readerSlice = createSlice({
       state.cfi = null;
     },
     /**
+     * Moves to the first page of the spread on screen. Unlike {@link setImageIndex} this is
+     * not the reader's move, so the position of the book is not stored for it.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the index of the spread's first page.
+     */
+    spreadStartShown: (state, action: PayloadAction<number>) => {
+      state.index = action.payload;
+    },
+    /**
      * Shifts this book's spread pairing by one, or restores the natural pairing.
      *
      * @param state - The current Redux state slice.
@@ -516,6 +526,7 @@ export const {
   historyMovedBack,
   historyMovedForward,
   setImageIndex,
+  spreadStartShown,
   setSpreadShifted,
   setReadingDirection,
   setSpreadDisplayed,

@@ -6,6 +6,7 @@ import {
   novelRelocated,
   openBook,
   setImageIndex,
+  spreadStartShown,
 } from "../features/BookReader/slice";
 import { deleteBooksFromCollection } from "../features/Bookshelf/slice";
 import { clearAllHistory, clearHistory } from "../features/History/slice";
@@ -101,6 +102,25 @@ describe("the store orders reading-position writes", () => {
       expect(api.updateReadingProgress).toHaveBeenCalledTimes(writes);
     },
   );
+
+  it.each([
+    ["shown as a spread", spreadStartShown(28), 0],
+    ["read", setImageIndex(28), 1],
+  ])("a passed comic that was only %s is written accordingly", async (_, action, writes) => {
+    vi.mocked(api.openBook).mockResolvedValue({
+      ...opened(),
+      entries: Array.from({ length: 30 }, (_, i) => `p${i}`),
+      book: createMockBookWithState({ id: 7, lastReadPageIndex: 4 }),
+    });
+    const store = createStore(readingAt(0));
+
+    await store.dispatch(openBook({ path: "/c.zip", origin: null, initialPosition: "last" }));
+    store.dispatch(action);
+    await store.dispatch(openBook({ path: "/d.zip", origin: null, initialPosition: "last" }));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(api.updateReadingProgress).toHaveBeenCalledTimes(writes);
+  });
 
   it("stops persisting reading progress after the open book is deleted from the library", async () => {
     vi.mocked(api.deleteBooks).mockResolvedValue(null);
