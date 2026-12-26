@@ -15,6 +15,13 @@ use super::avif;
 /// box precedes its coded pixels — so this bound turns a 200-page scan into a header probe.
 pub const HEADER_PROBE_BYTES: u64 = 64 * 1024;
 
+/// The extensions of the files that are pages. `src-tauri/Cargo.toml` enables the formats
+/// behind them in `image`.
+const PAGE_EXTENSIONS: [&str; 21] = [
+    "apng", "avif", "bmp", "dds", "ff", "gif", "jfif", "jif", "jpe", "jpeg", "jpg", "pam", "pbm",
+    "pgm", "png", "pnm", "ppm", "qoi", "tif", "tiff", "webp",
+];
+
 /// The pixel dimensions of a single image, without its data.
 #[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -196,8 +203,8 @@ impl Image {
 
     /// Checks if a filename has a supported image file extension.
     ///
-    /// Supported formats are based on common web formats like PNG, JPEG, GIF, WebP and AVIF.
-    /// The check is case-insensitive.
+    /// The supported extensions are those of `PAGE_EXTENSIONS`. The check is
+    /// case-insensitive.
     ///
     /// # Arguments
     ///
@@ -207,17 +214,12 @@ impl Image {
     ///
     /// Returns `true` if the filename ends with a supported extension, `false` otherwise.
     pub fn is_supported_format(filename: &str) -> bool {
-        let lowercase_name = filename.to_lowercase();
-        lowercase_name.ends_with(".apng")
-            || lowercase_name.ends_with(".avif")
-            || lowercase_name.ends_with(".gif")
-            || lowercase_name.ends_with(".jpg")
-            || lowercase_name.ends_with(".jpeg")
-            || lowercase_name.ends_with(".jpe")
-            || lowercase_name.ends_with(".jif")
-            || lowercase_name.ends_with(".jfif")
-            || lowercase_name.ends_with(".png")
-            || lowercase_name.ends_with(".webp")
+        let Some((_, ext)) = filename.rsplit_once('.') else {
+            return false;
+        };
+        PAGE_EXTENSIONS
+            .iter()
+            .any(|supported| ext.eq_ignore_ascii_case(supported))
     }
 }
 
@@ -242,6 +244,20 @@ pub(crate) mod tests {
         source
             .write_to(&mut Cursor::new(&mut buffer), format)
             .unwrap();
+        buffer
+    }
+
+    /// A 300x200 TIFF whose size stands behind its pixels, as most compressed ones have it,
+    /// and so beyond [`HEADER_PROBE_BYTES`].
+    pub(crate) fn tiff_with_its_size_at_the_end() -> Vec<u8> {
+        let mut buffer = Vec::new();
+        DynamicImage::ImageRgb8(RgbImage::new(300, 200))
+            .write_to(&mut Cursor::new(&mut buffer), ImageFormat::Tiff)
+            .unwrap();
+        assert!(
+            read_dimensions(&buffer[..HEADER_PROBE_BYTES as usize]).is_err(),
+            "the fixture must defeat the probe, or its tests prove nothing"
+        );
         buffer
     }
 
@@ -510,6 +526,22 @@ pub(crate) mod tests {
     #[case("test.JFIF", true)]
     #[case("test.png", true)]
     #[case("test.PNG", true)]
+    #[case("test.bmp", true)]
+    #[case("test.tif", true)]
+    #[case("test.tiff", true)]
+    #[case("test.TIFF", true)]
+    #[case("test.pbm", true)]
+    #[case("test.pgm", true)]
+    #[case("test.ppm", true)]
+    #[case("test.pam", true)]
+    #[case("test.pnm", true)]
+    #[case("test.qoi", true)]
+    #[case("test.dds", true)]
+    #[case("test.ff", true)]
+    #[case("test.ico", false)]
+    #[case("test.tga", false)]
+    #[case("test.hdr", false)]
+    #[case("test.exr", false)]
     #[case("test.svg", false)]
     #[case("test.SVG", false)]
     #[case("test.webp", true)]

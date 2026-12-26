@@ -233,6 +233,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tiff_that_states_its_size_at_the_end_is_measured() {
+        let tiff = crate::image::types::tests::tiff_with_its_size_at_the_end();
+        let dir = tempdir().unwrap();
+        std::fs::write(dir.path().join("1.tif"), tiff).unwrap();
+        let container = DirectoryContainer::new(dir.path().to_str().unwrap()).unwrap();
+
+        let mut reader = container.open_reader().unwrap();
+
+        assert_eq!(container.get_entries(), &["1.tif"]);
+        assert_eq!(
+            reader.page_dimensions("1.tif").unwrap(),
+            ImageDimensions {
+                width: 300,
+                height: 200
+            }
+        );
+    }
+
+    #[test]
     fn test_new_valid_directory() {
         let dir = tempdir().expect("failed to create tempdir");
         create_dummy_image(dir.path(), "test1.png");
