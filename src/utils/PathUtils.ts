@@ -1,4 +1,4 @@
-import { sep } from "@tauri-apps/api/path";
+import { isAbsolute, join, sep } from "@tauri-apps/api/path";
 
 /** Splits off the first component; `rest` starts after its separator. */
 const nextComponent = (path: string, separators: RegExp): { component: string; rest: string } => {
@@ -85,4 +85,31 @@ export function isDirectlyInFolder(
     comparable(entry.prefix, entry.components.slice(0, -1)) ===
       comparable(parent.prefix, parent.components)
   );
+}
+
+/**
+ * Turns a typed or pasted path into the full path it names, so that one file always gets the
+ * same path: without surrounding white space and quotes, `.`, `..` or a trailing separator, and
+ * on Windows with `\` and an upper-case drive letter.
+ *
+ * @param input - The text as typed.
+ * @returns The full path, or `null` when the text is not one, such as a relative path.
+ */
+export async function toFullPath(input: string): Promise<string | null> {
+  const separator = sep();
+  const isWindows = separator === "\\";
+  let path = input.trim().replace(/^"(.*)"$/, "$1");
+  if (path === "") {
+    return null;
+  }
+  if (isWindows) {
+    path = path.replaceAll("/", "\\");
+  }
+  // With the separator, `C:` is the top of the drive rather than the drive's current folder.
+  if (!(await isAbsolute(path + separator))) {
+    return null;
+  }
+  // Not `normalize`, which makes `C:\\` of `C:\`.
+  const full = await join(path);
+  return isWindows ? full.replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : full;
 }

@@ -48,7 +48,7 @@ The reader is made up of four areas:
 - **Top app bar** — from left to right:
   - **Move to Bookshelf** — switch to the bookshelf view.
   - **Back / Forward** — return to the books you opened before, in the order you opened them (this is separate from the folder history of the File Navigator).
-  - **Path box** — shows the path of the current book; type or paste a path to open that book directly (right-click for cut/copy/paste).
+  - **Path box** — shows the path of the current book; type or paste a full path to open that book directly (right-click for cut/copy/paste). If a book failed to open, press `Enter` in the box to try it again.
   - **Add / Remove bookmark** — bookmark the current position (see *Bookmarks* below).
   - **Toggle two-page spread** — switch between single-page and two-page view. Disabled for EPUB novels.
   - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view and for EPUB novels.
@@ -255,7 +255,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 
 Open the settings window with the **Settings** button in the reader's or bookshelf's top app bar, or press `Ctrl+,`. Settings are grouped into tabs: **General, Bookshelf, File Navigator, Reader, Shortcuts, Rendering & Performance, Developer,** and **About**. Settings apply immediately and are shared between windows.
 
-From the keyboard, `Ctrl+,` opens the settings window or brings it to the front. `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs (the window's keys can be changed in **Settings → Shortcuts**), and `Up Arrow` / `Down Arrow` / `Home` / `End` in the tab list show the tab they move to. `Esc` closes an open drop-down or dialog first; in a box with an unsaved change (a number field or **Home folder**), `Esc` saves it and keeps the focus; otherwise `Esc` closes the window. `Ctrl+W` closes the window at once.
+From the keyboard, `Ctrl+,` opens the settings window or brings it to the front. `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs (the window's keys can be changed in **Settings → Shortcuts**), and `Up Arrow` / `Down Arrow` / `Home` / `End` in the tab list show the tab they move to. `Esc` closes an open drop-down or dialog first; in a box with an unsaved change (a number field or **Home folder**), `Esc` saves it and keeps the focus (a home folder that is not a full path is not saved, and a message says so); otherwise `Esc` closes the window. `Ctrl+W` closes the window at once.
 
 ### General
 - **Language**: English / 日本語.
@@ -269,7 +269,7 @@ From the keyboard, `Ctrl+,` opens the settings window or brings it to the front.
 - **Auto-scroll text**: scroll long titles in the bookshelf. Turn it off if the bookshelf feels slow.
 
 ### File Navigator
-- **Home folder**: the folder opened by the Home button.
+- **Home folder**: the folder opened by the Home button, as a full path.
 - **Watch folders and files for changes**: refresh the list automatically when files change. May cause high load in folders with many files.
 
 The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File Navigator panel itself and is remembered; *Auto-open Adjacent Book* follows it too, except for a book in a series, which follows the series order.

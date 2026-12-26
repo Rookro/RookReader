@@ -4,6 +4,7 @@ import { api } from "../../../bindings/api";
 import { createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, createTestStore, type RootState } from "../../../test/utils";
 import { setActiveView } from "../../MainView/slice";
+import { setSettings } from "../../Settings/slice";
 import { goBackBookHistory, goForwardBookHistory, openBook } from "../slice";
 import { type AdjacentResolution, resolveAdjacentBook } from "../utils/AdjacentBookResolver";
 import {
@@ -98,6 +99,28 @@ describe("adjacentBookListener", () => {
     mockedResolve.mockResolvedValue({ kind: "none" });
   });
 
+  it("looks a bookshelf book's neighbour up in the sort order of now, not of the opening", async () => {
+    const state = buildState();
+    state.reader.origin = { kind: "bookshelf", collectionId: 5 };
+    state.settings.bookshelf.sortOrder = "name_asc";
+    const store = createTestStore(state);
+
+    const { settings } = store.getState();
+    store.dispatch(
+      setSettings({ ...settings, bookshelf: { ...settings.bookshelf, sortOrder: "date_desc" } }),
+    );
+    store.dispatch(request("next"));
+    await flush();
+
+    expect(mockedResolve).toHaveBeenCalledWith(
+      null,
+      "/dir/book1.zip",
+      { kind: "bookshelf", collectionId: 5 },
+      "next",
+      { fileNavigator: "name_asc", bookshelf: "date_desc" },
+    );
+  });
+
   it("opens the next book at its first page for a command, whatever the mode is", async () => {
     mockedResolve.mockResolvedValueOnce(found("/dir/book2.zip", "Book 2"));
     const store = createTestStore(buildState("off"));
@@ -110,7 +133,7 @@ describe("adjacentBookListener", () => {
       "/dir/book1.zip",
       { kind: "fileNavigator" },
       "next",
-      "name_asc",
+      { fileNavigator: "name_asc", bookshelf: "name_asc" },
     );
     expect(mockedOpen).toHaveBeenCalledWith("/dir/book2.zip");
     expect(store.getState().reader.history[store.getState().reader.historyIndex]).toBe(

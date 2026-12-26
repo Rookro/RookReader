@@ -20,6 +20,7 @@ export const mockPath = {
   dirname: vi.fn((path) => path.split("/").slice(0, -1).join("/")),
   basename: vi.fn((path) => path.split("/").pop()),
   sep: vi.fn(() => "/"),
+  isAbsolute: vi.fn((path: string) => Promise.resolve(path.startsWith("/"))),
 };
 
 export const mockDialog = {

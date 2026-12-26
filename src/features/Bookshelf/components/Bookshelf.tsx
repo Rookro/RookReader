@@ -31,7 +31,6 @@ export default function Bookshelf({ sx }: BookshelfProps) {
   const isActive = useViewShown();
   const dispatch = useAppDispatch();
   const selectedCollectionId = useAppSelector((state) => state.collection.selectedId);
-  const bookshelfSortOrder = useAppSelector((state) => state.settings.bookshelf.sortOrder);
   const [isCreateCollectionDialogOpen, setIsCreateCollectionDialogOpen] = useState(false);
   const [isBookTagDialogOpen, setIsBookTagDialogOpen] = useState(false);
   const [isPaneLayoutReady, setIsPaneLayoutReady] = useState(false);
@@ -92,13 +91,12 @@ export default function Bookshelf({ sx }: BookshelfProps) {
           origin: {
             kind: "bookshelf",
             collectionId: selectedCollectionId,
-            sortOrder: bookshelfSortOrder,
           },
         }),
       );
       dispatch(setActiveView("reader"));
     },
-    [dispatch, selectedCollectionId, bookshelfSortOrder],
+    [dispatch, selectedCollectionId],
   );
 
   const handleCreateCollection = useCallback(

@@ -661,7 +661,7 @@
       "zip-bomb": "The archive's page sizes do not match its contents, so it was not read.",
       "page-too-large": "A page is too large to load.",
       "io": "Reading or writing the file failed.",
-      "invalid-path": "The path is not valid.",
+      "invalid-path": "Enter a full path.",
       "database": "Saving data failed.",
       "settings-validation": "Please check your input.",
       "unspecified": "(Error code: {{code}})"
@@ -669,7 +669,8 @@
     "settings": {
       "out-of-range": "\"{{field}}\" must be between {{min}} and {{max}}.",
       "not-integer": "\"{{field}}\" must be a whole number.",
-      "invalid-number": "\"{{field}}\" must be a valid number."
+      "invalid-number": "\"{{field}}\" must be a valid number.",
+      "full-path-required": "\"{{field}}\" must be a full path."
     }
   },
   "updater": {

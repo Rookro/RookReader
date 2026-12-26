@@ -194,6 +194,22 @@ describe("SettingsView", () => {
       expect(close).toHaveBeenCalledOnce();
     });
 
+    it("refuses a home folder that is not a full path on first Esc and closes on second Esc", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+      await user.type(input, "books");
+
+      await user.keyboard("{Escape}");
+      expect(await screen.findByText('"Home folder" must be a full path.')).toBeInTheDocument();
+      expect(close).not.toHaveBeenCalled();
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+      expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path");
+    });
+
     it("saves an edited number field on first Esc and closes on second Esc", async () => {
       const { store } = renderSettings();
       await user.click(screen.getByRole("tab", { name: /Reader/i }));

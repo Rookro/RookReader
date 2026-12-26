@@ -31,12 +31,15 @@ describe("resolveAdjacentBook", () => {
   });
 
   it("finds nothing when currentPath is empty", async () => {
-    const result = await resolveAdjacentBook(null, "", null, "next", "name_asc");
+    const result = await resolveAdjacentBook(null, "", null, "next", {
+      fileNavigator: "name_asc",
+      bookshelf: "name_asc",
+    });
     expect(result).toEqual({ kind: "none" });
   });
 
   describe("series priority", () => {
-    const origin: OpenOrigin = { kind: "bookshelf", collectionId: 5, sortOrder: "name_asc" };
+    const origin: OpenOrigin = { kind: "bookshelf", collectionId: 5 };
     const seriesBooks = [
       createMockBookWithState({ id: 1, seriesId: 10, seriesOrder: 1, filePath: "/s/v1.zip" }),
       createMockBookWithState({ id: 2, seriesId: 10, seriesOrder: 2, filePath: "/s/v2.zip" }),
@@ -53,13 +56,10 @@ describe("resolveAdjacentBook", () => {
       vi.mocked(api.getBooksBySeries).mockResolvedValue(seriesBooks);
       const current = seriesBooks[1];
 
-      const result = await resolveAdjacentBook(
-        current,
-        current.filePath,
-        origin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, current.filePath, origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(api.getBooksBySeries).toHaveBeenCalledWith(10);
       expect(result).toEqual(found("/s/v3.zip", "Volume 3", true));
@@ -69,13 +69,10 @@ describe("resolveAdjacentBook", () => {
       vi.mocked(api.getBooksBySeries).mockResolvedValue(seriesBooks);
       const current = seriesBooks[1];
 
-      const result = await resolveAdjacentBook(
-        current,
-        current.filePath,
-        origin,
-        "previous",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, current.filePath, origin, "previous", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(result).toEqual(found("/s/v1.zip", seriesBooks[0].displayName, true));
     });
@@ -84,13 +81,10 @@ describe("resolveAdjacentBook", () => {
       vi.mocked(api.getBooksBySeries).mockResolvedValue(seriesBooks);
       const current = seriesBooks[2]; // last volume
 
-      const result = await resolveAdjacentBook(
-        current,
-        current.filePath,
-        origin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, current.filePath, origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(result).toEqual({ kind: "seriesBoundary" });
     });
@@ -99,13 +93,10 @@ describe("resolveAdjacentBook", () => {
       vi.mocked(api.getBooksBySeries).mockResolvedValue(seriesBooks);
       const current = seriesBooks[0];
 
-      const result = await resolveAdjacentBook(
-        current,
-        current.filePath,
-        origin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, current.filePath, origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(result).toEqual(found("/s/v2.zip", seriesBooks[1].displayName, true));
       expect(api.getBooksByCollection).not.toHaveBeenCalled();
@@ -121,13 +112,10 @@ describe("resolveAdjacentBook", () => {
       vi.mocked(api.getBooksBySeries).mockResolvedValue(seriesBooks);
       const current = seriesBooks[1];
 
-      const result = await resolveAdjacentBook(
-        current,
-        current.filePath,
-        anyOrigin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, current.filePath, anyOrigin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(result).toEqual(found("/s/v3.zip", "Volume 3", true));
       expect(getEntriesInDir).not.toHaveBeenCalled();
@@ -143,7 +131,7 @@ describe("resolveAdjacentBook", () => {
           current.filePath,
           { kind: "fileNavigator" },
           dir,
-          "name_asc",
+          { fileNavigator: "name_asc", bookshelf: "name_asc" },
         );
         expect(result).toEqual({ kind: "seriesBoundary" });
       }
@@ -177,7 +165,7 @@ describe("resolveAdjacentBook", () => {
           "/dir/b.zip",
           { kind: "fileNavigator" },
           "next",
-          "name_asc",
+          { fileNavigator: "name_asc", bookshelf: "name_asc" },
         );
 
         expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
@@ -191,7 +179,10 @@ describe("resolveAdjacentBook", () => {
           createMockBookWithState({ id: 97, displayName: "C", filePath: "/dir/c.zip" }),
         ]);
 
-        const result = await resolveAdjacentBook(missing, "/dir/b.zip", origin, "next", "name_asc");
+        const result = await resolveAdjacentBook(missing, "/dir/b.zip", origin, "next", {
+          fileNavigator: "name_asc",
+          bookshelf: "name_asc",
+        });
 
         expect(result).toEqual(found("/dir/c.zip", "C", false));
       });
@@ -199,7 +190,7 @@ describe("resolveAdjacentBook", () => {
   });
 
   describe("bookshelf context", () => {
-    const origin: OpenOrigin = { kind: "bookshelf", collectionId: 5, sortOrder: "name_asc" };
+    const origin: OpenOrigin = { kind: "bookshelf", collectionId: 5 };
     const shelfBooks = [
       createMockBookWithState({ id: 1, displayName: "B", filePath: "/lib/b.zip" }),
       createMockBookWithState({ id: 2, displayName: "A", filePath: "/lib/a.zip" }),
@@ -211,7 +202,10 @@ describe("resolveAdjacentBook", () => {
     it("resolves the next book by bookshelf sort order", async () => {
       vi.mocked(api.getBooksByCollection).mockResolvedValue(shelfBooks);
 
-      const result = await resolveAdjacentBook(current, "/lib/b.zip", origin, "next", "name_asc");
+      const result = await resolveAdjacentBook(current, "/lib/b.zip", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(api.getBooksByCollection).toHaveBeenCalledWith(5);
       expect(result).toEqual(found("/lib/c.zip", "C", false));
@@ -220,13 +214,21 @@ describe("resolveAdjacentBook", () => {
     it("resolves the previous book by bookshelf sort order", async () => {
       vi.mocked(api.getBooksByCollection).mockResolvedValue(shelfBooks);
 
-      const result = await resolveAdjacentBook(
-        current,
-        "/lib/b.zip",
-        origin,
-        "previous",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, "/lib/b.zip", origin, "previous", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
+
+      expect(result).toEqual(found("/lib/a.zip", "A", false));
+    });
+
+    it("follows the bookshelf's sort order, not the File Navigator's", async () => {
+      vi.mocked(api.getBooksByCollection).mockResolvedValue(shelfBooks);
+
+      const result = await resolveAdjacentBook(current, "/lib/b.zip", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_desc",
+      });
 
       expect(result).toEqual(found("/lib/a.zip", "A", false));
     });
@@ -235,17 +237,13 @@ describe("resolveAdjacentBook", () => {
       const allBooksOrigin: OpenOrigin = {
         kind: "bookshelf",
         collectionId: null,
-        sortOrder: "name_asc",
       };
       vi.mocked(api.getAllBooksWithState).mockResolvedValue(shelfBooks);
 
-      const result = await resolveAdjacentBook(
-        current,
-        "/lib/b.zip",
-        allBooksOrigin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, "/lib/b.zip", allBooksOrigin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(api.getAllBooksWithState).toHaveBeenCalled();
       expect(result).toEqual(found("/lib/c.zip", "C", false));
@@ -254,13 +252,10 @@ describe("resolveAdjacentBook", () => {
     it("finds nothing when the current book is not found in the shelf", async () => {
       vi.mocked(api.getBooksByCollection).mockResolvedValue(shelfBooks);
 
-      const result = await resolveAdjacentBook(
-        current,
-        "/lib/missing.zip",
-        origin,
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, "/lib/missing.zip", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
 
       expect(result).toEqual({ kind: "none" });
     });
@@ -283,58 +278,61 @@ describe("resolveAdjacentBook", () => {
     });
 
     it("resolves the next entry using the File Navigator sort order", async () => {
-      const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "next", "name_asc");
+      const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
     });
 
     it("resolves the previous entry using the File Navigator sort order", async () => {
-      const result = await resolveAdjacentBook(
-        current,
-        "/dir/b.zip",
-        origin,
-        "previous",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "previous", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual(found("/dir/a.zip", "a.zip", false));
     });
 
     it("honors a descending sort order (name_desc)", async () => {
       // Sorted by name_desc: vol3, c.zip, b.zip, a.zip -> "next" from b.zip is a.zip.
-      const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "next", "name_desc");
+      const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "next", {
+        fileNavigator: "name_desc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual(found("/dir/a.zip", "a.zip", false));
     });
 
     it("includes directories as candidates (directory books)", async () => {
-      const result = await resolveAdjacentBook(current, "/dir/c.zip", origin, "next", "name_asc");
+      const result = await resolveAdjacentBook(current, "/dir/c.zip", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual(found("/dir/vol3", "vol3", false));
     });
 
     it("resolves the next entry when the current book is itself a directory", async () => {
       const dirBook = createMockBookWithState({ seriesId: null, filePath: "/dir/a.zip" });
-      const result = await resolveAdjacentBook(
-        dirBook,
-        "/dir/vol3",
-        origin,
-        "previous",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(dirBook, "/dir/vol3", origin, "previous", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       // Going back from the directory book "vol3" lands on the preceding file "c.zip".
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
     });
 
     it("finds nothing at the end of the directory", async () => {
-      const result = await resolveAdjacentBook(current, "/dir/vol3", origin, "next", "name_asc");
+      const result = await resolveAdjacentBook(current, "/dir/vol3", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual({ kind: "none" });
     });
 
     it("is used for history origin as well", async () => {
-      const result = await resolveAdjacentBook(
-        current,
-        "/dir/b.zip",
-        { kind: "history" },
-        "next",
-        "name_asc",
-      );
+      const result = await resolveAdjacentBook(current, "/dir/b.zip", { kind: "history" }, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
     });
   });

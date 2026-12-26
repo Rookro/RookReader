@@ -1,9 +1,11 @@
+import { join } from "@tauri-apps/api/path";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { ErrorCode } from "../../../../types/Error";
 import * as SettingsReducer from "../../../Settings/slice";
 import { setSettings } from "../../../Settings/slice";
 import * as FileNavigatorSlice from "../../fileNavigatorSlice";
@@ -76,6 +78,49 @@ describe("FileNavigator/NavBar", () => {
     await user.tab(); // Blur trigger
 
     expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/new/path" });
+  });
+
+  it.each([
+    ["Enter", "{Enter}", "books"],
+    ["leaving the box", "{Tab}", "/home/user/books"],
+  ])("refuses a path that is not full on %s", async (_, key, shown) => {
+    const { store } = renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+    const pathInput = screen.getByDisplayValue("/home/user/books");
+    await user.clear(pathInput);
+    await user.type(pathInput, "books");
+    await user.keyboard(key);
+
+    await waitFor(() =>
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "explorer", code: ErrorCode.path },
+      ]),
+    );
+    expect(pathInput).toHaveValue(shown);
+    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+    expect(FileNavigatorSlice.setSearchText).not.toHaveBeenCalled();
+  });
+
+  it("loads the tidied path", async () => {
+    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+    vi.mocked(join).mockResolvedValueOnce("/new");
+
+    const pathInput = screen.getByDisplayValue("/home/user/books");
+    await user.clear(pathInput);
+    await user.type(pathInput, "/new/x/..{Enter}");
+
+    await waitFor(() =>
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/new" }),
+    );
+  });
+
+  it("does not load the shown folder again on Enter", async () => {
+    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+    await user.click(screen.getByDisplayValue("/home/user/books"));
+    await user.keyboard("{Enter}");
+
+    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
   });
 
   it("should dispatch loadDirectory with home dir when home button is clicked", async () => {
