@@ -1,6 +1,6 @@
-import { sep } from "@tauri-apps/api/path";
-import { describe, expect, it, vi } from "vitest";
-import { fileName, isDirectlyInFolder } from "./PathUtils";
+import { isAbsolute, join, sep } from "@tauri-apps/api/path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fileName, isDirectlyInFolder, toFullPath } from "./PathUtils";
 
 describe("fileName", () => {
   it.each([
@@ -108,5 +108,51 @@ describe("isDirectlyInFolder", () => {
 
     vi.mocked(sep).mockReturnValueOnce("\\");
     expect(isDirectlyInFolder("/books/A/01.zip", "/books/a")).toBe(true);
+  });
+});
+
+describe("toFullPath", () => {
+  describe("on Windows", () => {
+    beforeEach(() => {
+      vi.mocked(sep).mockReturnValue("\\");
+      vi.mocked(isAbsolute).mockResolvedValue(true);
+      vi.mocked(join).mockImplementation(async (path) => path);
+    });
+
+    afterEach(() => {
+      vi.mocked(sep).mockReset();
+      vi.mocked(isAbsolute).mockReset();
+      vi.mocked(join).mockReset();
+    });
+
+    it.each([
+      ["C:\\books\\a.zip", "C:\\books\\a.zip"],
+      ["C:/books/a.zip", "C:\\books\\a.zip"],
+      ["//server/share/a.zip", "\\\\server\\share\\a.zip"],
+      ["c:\\books", "C:\\books"],
+      ['"C:\\books\\a.zip"', "C:\\books\\a.zip"],
+      [' "C:\\books\\a.zip" ', "C:\\books\\a.zip"],
+      ['"C:\\books', '"C:\\books'],
+    ])("tidies %s to %s", async (input, expected) => {
+      await expect(toFullPath(input)).resolves.toBe(expected);
+    });
+
+    it("asks about a bare drive as its root", async () => {
+      await toFullPath("C:");
+      expect(isAbsolute).toHaveBeenLastCalledWith("C:\\");
+    });
+
+    it("answers with what join makes of the path", async () => {
+      vi.mocked(join).mockResolvedValue("C:\\a.zip");
+      await expect(toFullPath("C:\\b\\..\\a.zip")).resolves.toBe("C:\\a.zip");
+    });
+  });
+
+  it("keeps a backslash and the letter case with the / separator", async () => {
+    await expect(toFullPath("/c:/a\\b")).resolves.toBe("/c:/a\\b");
+  });
+
+  it.each(["books/a.zip", "../a.zip", "~/books", "", "  ", '""'])("refuses %j", async (input) => {
+    await expect(toFullPath(input)).resolves.toBeNull();
   });
 });
