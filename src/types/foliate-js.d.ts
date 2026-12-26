@@ -565,8 +565,11 @@ declare module "foliate-js/paginator.js" {
   export interface PaginatorEventMap {
     /** Fired when the paginator view is scrolled. */
     scroll: Event;
-    /** Fired when the reading location changes. */
-    relocate: CustomEvent<unknown>;
+    /**
+     * Fired when the reading location changes. The reason is `"anchor"` when the same place is
+     * only laid out again: fonts or images that finished loading, a resize, a style change.
+     */
+    relocate: CustomEvent<{ reason: string | null }>;
     /** Fired when an overlayer is created. */
     "create-overlayer": CustomEvent<unknown>;
     /** Fired when a document is loaded into the paginator. */
@@ -874,7 +877,8 @@ declare module "foliate-js/view.js" {
   export type NavigationTarget =
     | string
     | number
-    | { index: number; anchor?: (doc: Document) => Element | Range | null };
+    | { index: number; anchor?: (doc: Document) => Element | Range | null }
+    | { fraction: number };
 
   /** Search result item. */
   export interface SearchResult {
@@ -1083,9 +1087,12 @@ declare module "foliate-js/view.js" {
      * Resolves an arbitrary target string to a valid NavigationTarget.
      *
      * @param target - The target string (CFI, ID, or URL).
-     * @returns The resolved NavigationTarget.
+     * @returns The section and the place in it, or undefined when the target cannot be parsed.
+     *   A CFI whose section is not in the book gives the index -1.
      */
-    resolveNavigation(target: string): NavigationTarget;
+    resolveNavigation(
+      target: string,
+    ): { index: number; anchor?: (doc: Document) => Element | Range | null } | undefined;
 
     /**
      * Navigates the viewer to a specific target location.

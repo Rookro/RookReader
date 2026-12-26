@@ -211,6 +211,11 @@ const initialState = {
    */
   pendingInitialPosition: null as "first" | "last" | null,
   /**
+   * The end of the open novel that next/previous-book navigation opened it at. The novel's
+   * stored position is kept as long as this is set: until the reader moves in it.
+   */
+  novelStart: null as "first" | "last" | null,
+  /**
    * Whether the startup restore of the last book is running. It holds back the empty-state
    * guidance while the last book is looked up and opened.
    */
@@ -230,6 +235,7 @@ const resetBookView = (state: ReaderState) => {
   state.readingDirection = null;
   state.cfi = null;
   state.novelDirection = null;
+  state.novelStart = null;
   state.hasPreviews = false;
 };
 
@@ -357,7 +363,7 @@ export const readerSlice = createSlice({
       state.entries = action.payload;
     },
     /**
-     * Sets the reading location within a novel (EPUB).
+     * Asks the novel reader to go to a place in the novel (EPUB), such as a bookmark's.
      *
      * @param state - The current Redux state slice.
      * @param action - Payload containing the chapter index and CFI string.
@@ -365,6 +371,30 @@ export const readerSlice = createSlice({
     setNovelLocation: (state, action: PayloadAction<{ index: number; cfi: string }>) => {
       state.index = action.payload.index;
       state.cfi = action.payload.cfi;
+    },
+    /**
+     * Records where the open novel is shown, as the novel reader reports it.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the section index, the CFI, the share of the text up
+     * to the end of the page shown (0–1, or null when unknown), and whether this is the
+     * reader's place. It is not while a novel opened as the next or previous book is
+     * untouched; the stored position is then kept.
+     */
+    novelRelocated: (
+      state,
+      action: PayloadAction<{
+        index: number;
+        cfi: string;
+        progress: number | null;
+        isSaved: boolean;
+      }>,
+    ) => {
+      state.index = action.payload.index;
+      state.cfi = action.payload.cfi;
+      if (action.payload.isSaved) {
+        state.novelStart = null;
+      }
     },
     /**
      * Records the page-turn direction detected from the open novel's writing mode.
@@ -415,37 +445,36 @@ export const readerSlice = createSlice({
         if (isStaleLoad(state, action.meta)) {
           return;
         }
-        if (action.payload.entries) {
-          state.entries = action.payload.entries;
-        }
+        const { isNovel, book } = action.payload;
+        // A novel's entries are its images; the novel reader replaces them with its sections.
+        state.entries = isNovel ? [] : action.payload.entries;
         state.isDirectory = action.payload.isDirectory;
         state.hasPreviews = action.payload.hasPreviews;
         state.isLoading = false;
         state.loadFailed = false;
-        state.book = action.payload.book;
-        state.index = initialPageIndex(
-          state.entries.length,
-          state.pendingInitialPosition,
-          action.payload.book?.lastReadPageIndex,
-        );
-        if (state.pendingInitialPosition !== null) {
-          state.cfi = null;
+        state.book = book;
+        if (isNovel) {
+          // Novels resume at the persisted CFI, or else at the section; NovelReader passes
+          // it to view.init({ lastLocation }) on mount.
+          const resumes = state.pendingInitialPosition === null;
+          state.novelStart = state.pendingInitialPosition;
+          state.index = resumes ? (book?.lastReadPageIndex ?? 0) : 0;
+          state.cfi = resumes ? (book?.cfi ?? null) : null;
         } else {
-          // Novels resume at the persisted CFI; NovelReader passes it to
-          // view.init({ lastLocation }) on mount. Comics never carry a CFI.
-          state.cfi = action.payload.isNovel ? (action.payload.book?.cfi ?? null) : null;
+          state.index = initialPageIndex(
+            state.entries.length,
+            state.pendingInitialPosition,
+            book?.lastReadPageIndex,
+          );
+          state.cfi = null;
         }
         // The reader's own correction to how this book pairs, restored with the book rather
         // than inferred from the restored page, so where they stopped reading does not
         // decide the pairing. Novels do not use two-page spread.
-        state.isSpreadShifted = action.payload.isNovel
-          ? false
-          : (action.payload.book?.isSpreadShifted ?? false);
+        state.isSpreadShifted = isNovel ? false : (book?.isSpreadShifted ?? false);
         state.readingDirection = action.payload.readingDirection;
         state.pendingInitialPosition = null;
-        if (action.payload.isNovel !== undefined) {
-          state.isNovel = action.payload.isNovel;
-        }
+        state.isNovel = isNovel;
       })
       .addCase(loadBook.rejected, (state, action) => {
         // Same staleness guard as fulfilled: a stale rejection must not clobber the
@@ -492,6 +521,7 @@ export const {
   setSpreadDisplayed,
   setEntries,
   setNovelLocation,
+  novelRelocated,
   setNovelDirection,
   novelLoadFailed,
 } = readerSlice.actions;

@@ -1,7 +1,7 @@
 import type { Middleware } from "@reduxjs/toolkit";
 import { error } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
-import { setImageIndex, setNovelLocation } from "../../features/BookReader/slice";
+import { novelRelocated, setImageIndex } from "../../features/BookReader/slice";
 import { setActiveView } from "../../features/MainView/slice";
 import type { RootState } from "../store";
 
@@ -9,6 +9,7 @@ type PendingUpdate = {
   bookId: number;
   pageIndex: number;
   cfi: string | null;
+  progress: number | null;
   historyEpoch: number;
   shouldRecord: () => boolean;
 };
@@ -55,7 +56,7 @@ export const createReadingStateMiddleware = () => {
           update.bookId,
           update.pageIndex,
           update.cfi,
-          null,
+          update.progress,
           update.historyEpoch,
         );
       })
@@ -124,25 +125,26 @@ export const createReadingStateMiddleware = () => {
       }
       return result;
     }
-    switch (action.type) {
-      case setImageIndex.type:
-      case setNovelLocation.type: {
-        const state = store.getState();
-        if (state.settings.history.recordReadingHistory) {
-          const { history, historyIndex, index, cfi, book } = state.reader;
+    const report = novelRelocated.match(action) ? action.payload : null;
+    if (!report && !setImageIndex.match(action)) {
+      return result;
+    }
+    const { settings, reader } = store.getState();
+    // A novel reports every place it shows; a jump asked of it is only a request.
+    const isPosition = reader.isNovel ? report?.isSaved : !report;
+    if (isPosition && settings.history.recordReadingHistory) {
+      const { history, historyIndex, index, cfi, book } = reader;
 
-          if (history[historyIndex] && index > -1 && book) {
-            queue({
-              bookId: book.id,
-              pageIndex: index,
-              // foliate-js occasionally emits an empty CFI; store null instead of "".
-              cfi: cfi || null,
-              historyEpoch,
-              shouldRecord: () => store.getState().settings.history.recordReadingHistory,
-            });
-          }
-        }
-        break;
+      if (history[historyIndex] && index > -1 && book) {
+        queue({
+          bookId: book.id,
+          pageIndex: index,
+          // foliate-js occasionally emits an empty CFI; store null instead of "".
+          cfi: cfi || null,
+          progress: report?.progress ?? null,
+          historyEpoch,
+          shouldRecord: () => store.getState().settings.history.recordReadingHistory,
+        });
       }
     }
 

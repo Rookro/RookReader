@@ -20,7 +20,7 @@ import { mouseButtonName } from "../input/combo";
 import { createMouseReleaseGuard, windowMouseReleaseGuard } from "../input/dispatch";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { trackRightClicks } from "../input/rightClick";
-import { novelLoadFailed, setEntries, setNovelDirection, setNovelLocation } from "../slice";
+import { novelLoadFailed, novelRelocated, setEntries, setNovelDirection } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { NovelEntryLoader } from "../utils/novelLoader";
 import { holdWheelGesture } from "../utils/wheelGesture";
@@ -64,6 +64,13 @@ const buildTocMap = (book: Book): Map<number, string> => {
  */
 const sectionIndexOf = (location: ViewLocation | null | undefined): number | undefined =>
   location?.section?.current ?? location?.index;
+
+/**
+ * The share of the text up to the end of the page shown, 0–1, or null when unknown. foliate-js
+ * gives no number for an empty section, and more than 1 on the blank page behind the last one.
+ */
+const progressOf = ({ fraction }: ViewLocation): number | null =>
+  fraction !== undefined && Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : null;
 
 /**
  * Closes and detaches a `foliate-view` element.
@@ -174,6 +181,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   const isDirectionSettledRef = useRef(false);
   const index = useAppSelector((state) => state.reader.index);
   const cfi = useAppSelector((state) => state.reader.cfi);
+  const novelStart = useAppSelector((state) => state.reader.novelStart);
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const fontFamily = useAppSelector((state) => state.settings.reader.novel.fontFamily);
   const fontSize = useAppSelector((state) => state.settings.reader.novel.fontSize);
@@ -267,6 +275,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     applyThemeToView,
     cfi,
     index,
+    novelStart,
     dispatch,
     handleClicked,
     handleContextMenu,
@@ -281,6 +290,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       applyThemeToView,
       cfi,
       index,
+      novelStart,
       dispatch,
       handleClicked,
       handleContextMenu,
@@ -474,14 +484,42 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       });
 
       if (isMounted) {
-        view.addEventListener("relocate", (e) => {
-          if (!isMounted) return;
-          const newIndex = sectionIndexOf(e.detail) ?? 0;
-          const newCfi = e.detail.cfi ?? "";
-          contextRef.current.dispatch(setNovelLocation({ index: newIndex, cfi: newCfi }));
+        const { cfi, index, novelStart } = contextRef.current;
+        let isSaved = novelStart === null;
+        // On the renderer, whose event has the reason; the view, which listens to it first, has
+        // the new place by then, unless it failed on it.
+        view.renderer?.addEventListener("relocate", (e) => {
+          const location = view.lastLocation;
+          if (!isMounted || isReopening || !location) {
+            return;
+          }
+          if (isShown && (e as CustomEvent<{ reason: string | null }>).detail.reason !== "anchor") {
+            isSaved = true;
+          }
+          contextRef.current.dispatch(
+            novelRelocated({
+              index: sectionIndexOf(location) ?? 0,
+              cfi: location.cfi ?? "",
+              progress: progressOf(location),
+              isSaved,
+            }),
+          );
         });
 
-        await view.init({ lastLocation: contextRef.current.cfi ?? contextRef.current.index });
+        const section = Math.max(0, Math.min(index, (book.sections?.length ?? 0) - 1));
+        // The file may have been replaced since the CFI was stored. Asked now, since a missing
+        // `lastLocation` afterwards can also mean that the reader is hidden.
+        const isCfiInBook = !!cfi && (view.resolveNavigation(cfi)?.index ?? -1) >= 0;
+        const start = novelStart === "last" ? { fraction: 1 } : section;
+        try {
+          await view.init({ lastLocation: isCfiInBook ? cfi : start });
+        } catch (e) {
+          // The CFI's section is in the book, but no longer the place in it.
+          if (!isCfiInBook || loader.lastError || !isMounted) {
+            throw e;
+          }
+          await view.goTo(section);
+        }
         isShown = true;
         stopLoading();
       }

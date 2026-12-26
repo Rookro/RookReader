@@ -74,10 +74,7 @@ vi.mock("../slice", async () => {
   return {
     ...actual,
     setEntries: vi.fn((payload: string[]) => ({ type: "reader/setEntries", payload })),
-    setNovelLocation: vi.fn((payload: { index: number; cfi: string }) => ({
-      type: "reader/setNovelLocation",
-      payload,
-    })),
+    novelRelocated: vi.fn((payload: unknown) => ({ type: "reader/novelRelocated", payload })),
   };
 });
 
@@ -119,12 +116,13 @@ describe("BookReader/NovelReader", () => {
       removeEventListener: vi.fn(),
       close: vi.fn(),
       remove: vi.fn(),
+      resolveNavigation: vi.fn(() => ({ index: 0 })),
       goTo: vi.fn(() => Promise.resolve()),
       next: vi.fn(() => Promise.resolve()),
       prev: vi.fn(() => Promise.resolve()),
       goToFraction: vi.fn(() => Promise.resolve()),
       lastLocation: { index: -1, cfi: "initial" },
-      renderer: { setStyles: vi.fn() } as unknown as HTMLElement,
+      renderer: { setStyles: vi.fn(), addEventListener: vi.fn() } as unknown as HTMLElement,
     };
 
     vi.spyOn(document, "createElement").mockImplementation(function (
@@ -287,23 +285,29 @@ describe("BookReader/NovelReader", () => {
   });
 
   it("should handle relocate events", async () => {
+    // Copied to the element as it is created.
+    mockView.lastLocation = {
+      section: { current: 5, total: 10 },
+      cfi: "epubcfi(5)",
+      fraction: 0.5,
+    };
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
     await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
-    const relocateCall = (mockView.addEventListener as Mock).mock.calls.find(
-      (call: unknown[]) => call[0] === "relocate",
-    );
-    const relocateHandler = relocateCall?.[1];
+    const { renderer } = mockView;
+    const [, handler] = vi
+      .mocked(renderer?.addEventListener as Mock)
+      .mock.calls.find(([type]) => type === "relocate") as [string, (e: CustomEvent) => void];
+    act(() => handler(new CustomEvent("relocate", { detail: { reason: "page" } })));
 
-    if (typeof relocateHandler === "function") {
-      act(() => {
-        relocateHandler({ detail: { section: { current: 5, total: 10 }, cfi: "epubcfi(5)" } });
-      });
-    }
-
-    expect(ReadReducer.setNovelLocation).toHaveBeenCalledWith({ index: 5, cfi: "epubcfi(5)" });
+    expect(ReadReducer.novelRelocated).toHaveBeenCalledWith({
+      index: 5,
+      cfi: "epubcfi(5)",
+      progress: 0.5,
+      isSaved: true,
+    });
   });
 
   it("should display specific cfi if provided in state", async () => {
