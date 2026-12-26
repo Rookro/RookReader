@@ -36,6 +36,9 @@ LD_PRELOAD=/usr/lib/libwayland-client.so ./RookReader_x.x.x_amd64.AppImage
 ```
 Alternatively, we recommend trying a distribution-specific package (such as `.deb` or `.rpm`) instead of the AppImage.
 
+### "… could not be shown" appears instead of a part of the app
+That part ran into an error; the rest of the app keeps working. **Try again** shows the part again, with the same book and page. If the error comes back, move to another page with the slider and press **Try again**, or open another book, another side-pane tab, or the other view (bookshelf or reader). When the whole window is affected, use **Reload**. **Open log folder** opens the folder with the details, which help when you [report the problem](https://github.com/Rookro/RookReader/issues).
+
 ### Where can I find error logs?
 Logs are written both to the terminal (when started from one) and to rotating log files (5 MiB each, the last 10 are kept). The **Developer** tab of the settings window shows the log directory and opens it with one click, and lets you raise the **Log level** (a restart is required). The `logs` directory is located at:
   - **Windows**: `C:\Users\<YourUser>\AppData\Local\io.github.rookro.rookreader\logs`

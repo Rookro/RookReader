@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * A book that already contains such files gains pages, so its reading position and bookmarks may point to another page.
   * An archive with such a file next to its only folder now opens with that file as its page, as it already did with a JPEG. Open the folder from the File Navigator to read it.
 
+### Changed
+
+* When a part of the app cannot be shown because of an error, only that part is now replaced by a message, with buttons to try again and to open the log folder. The rest stays usable. Before, an English error page took the place of the whole window, and the app had to be restarted. (#530)
+
 ### Fixed
 
 * Fixed two File Navigator issues. (#522)
