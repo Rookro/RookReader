@@ -114,7 +114,7 @@ export function createBasePreloadedState(): RootState {
       status: "idle",
       searchText: "",
     },
-    bookmark: { bookId: null, bookmarks: [], status: "idle", pendingAdds: [] },
+    bookmark: { bookId: null, bookmarks: [], status: "idle", pendingAdds: [], changeCount: 0 },
     tag: { tags: [], selectedId: null, status: "idle" },
     series: {
       series: [],

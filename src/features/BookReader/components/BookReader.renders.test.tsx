@@ -94,6 +94,7 @@ const comicOpen = (tabIndex: number) => {
     bookmarks: [bookmarkOnPage5()],
     status: "succeeded",
     pendingAdds: [],
+    changeCount: 0,
   };
   return state;
 };

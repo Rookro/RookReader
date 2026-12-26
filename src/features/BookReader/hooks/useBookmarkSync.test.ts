@@ -27,6 +27,7 @@ describe("useBookmarkSync", () => {
       bookmarks: [createMockBookmark({ bookId: 7 })],
       status: "succeeded",
       pendingAdds: [],
+      changeCount: 0,
     };
     const store = createTestStore(state);
 
