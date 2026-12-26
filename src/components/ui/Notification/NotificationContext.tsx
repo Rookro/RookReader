@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 /** How long a notification stays on screen before it closes by itself. */
 const AUTO_HIDE_MS = 5000;
@@ -153,6 +154,8 @@ function NotificationSnackbar({
   onClose,
   onExited,
 }: NotificationSnackbarProps) {
+  const { t } = useTranslation();
+
   return (
     <Snackbar
       open={open}
@@ -165,6 +168,7 @@ function NotificationSnackbar({
     >
       <Alert
         onClose={onClose}
+        closeText={t("common.close")}
         severity={notification.severity}
         variant="filled"
         sx={{ width: "100%", overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}

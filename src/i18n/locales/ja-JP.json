@@ -7,6 +7,8 @@
     "settings": "設定",
     "cancel": "キャンセル",
     "close": "閉じる",
+    "increase": "増やす",
+    "decrease": "減らす",
     "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
