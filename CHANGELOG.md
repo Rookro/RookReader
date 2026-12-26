@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+* Comics can now have BMP, TIFF, PNM, QOI, DDS and farbfeld pages. (#529)
+  * A book that already contains such files gains pages, so its reading position and bookmarks may point to another page.
+  * An archive with such a file next to its only folder now opens with that file as its page, as it already did with a JPEG. Open the folder from the File Navigator to read it.
+
 ### Fixed
 
 * Fixed two File Navigator issues. (#522)
