@@ -67,6 +67,8 @@ vi.mock("../utils/epubContentPolicy", () => ({
 }));
 vi.mock("foliate-js/paginator.js", () => {
   class Paginator extends EventTarget {
+    page?: number;
+    pages?: number;
     setStyles = vi.fn();
     setAttribute = vi.fn();
     removeAttribute = vi.fn();
@@ -1599,6 +1601,32 @@ describe("useNovelReader", () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(vi.mocked(openUrl).mock.calls).toEqual(opened.map((url) => [url]));
+  });
+
+  it.each([
+    ["the blank page before a section", 0, 5, false],
+    ["the first page of the text", 1, 5, true],
+    ["the last page of the text", 3, 5, true],
+    ["the blank page behind a section", 4, 5, false],
+    ["the only page of the text", 1, 3, true],
+  ])("handles a report on %s (%i of %i): %s", async (_, page, pages, isReported) => {
+    const hook = await showBook(withReader({ novelStart: "last" }));
+    Object.assign(currentView(hook).renderer, { page, pages });
+
+    relocate(currentView(hook), { index: 2 });
+
+    expect(reports()).toEqual(isReported ? [[2, true]] : []);
+  });
+
+  it("does not take a blank page for the reader's move", async () => {
+    const hook = await showBook(withReader({ novelStart: "last" }));
+    Object.assign(currentView(hook).renderer, { page: 4, pages: 5 });
+    relocate(currentView(hook), { index: 2 });
+    Object.assign(currentView(hook).renderer, { page: 3 });
+
+    relocate(currentView(hook), { index: 2 }, "anchor");
+
+    expect(reports()).toEqual([[2, false]]);
   });
 
   it("reports nothing while the view has no place", async () => {
