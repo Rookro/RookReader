@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * While books are selected on the bookshelf, the space beside the action bar no longer blocks the slider for the cover size.
   * An error while deleting history no longer says that the history could not be loaded.
   * In an EPUB novel on a slow drive, turning over to the next chapter and then leaving the book no longer takes you back to the start of the chapter before.
+* Screen readers now read the names of the buttons, input fields and page images in the reader and the side panel, and of the buttons of number fields and notifications, in the app's language. Before, many were read as internal names such as "toggle-two-paged" or in English, and four input fields had no name. (#527)
 
 ## [2.9.0] - 2026-12-25
 
