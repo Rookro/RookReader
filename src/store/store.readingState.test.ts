@@ -59,7 +59,7 @@ describe("the store orders reading-position writes", () => {
     store.dispatch(bookPathOpened({ path: "/b.zip", origin: null }));
     const loading = store.dispatch(loadBook("/b.zip"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, null, 0);
     expect(api.openBook).not.toHaveBeenCalled();
 
     write.resolve(null);
@@ -104,7 +104,7 @@ describe("the store orders reading-position writes", () => {
     store.dispatch(setImageIndex(21));
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 21, null, 1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 21, null, null, 1);
   });
 
   it("same-window clearAllHistory drops pending writes and stamps subsequent page turns with the returned epoch", async () => {
@@ -119,7 +119,7 @@ describe("the store orders reading-position writes", () => {
     store.dispatch(setImageIndex(22));
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 22, null, 2);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 22, null, null, 2);
   });
 
   it("reopening after a backend epoch bump adopts openBook's historyEpoch before the first page turn", async () => {
@@ -137,6 +137,6 @@ describe("the store orders reading-position writes", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(2, 1, null, 5);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(2, 1, null, null, 5);
   });
 });

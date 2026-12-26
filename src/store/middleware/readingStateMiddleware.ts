@@ -55,6 +55,7 @@ export const createReadingStateMiddleware = () => {
           update.bookId,
           update.pageIndex,
           update.cfi,
+          null,
           update.historyEpoch,
         );
       })

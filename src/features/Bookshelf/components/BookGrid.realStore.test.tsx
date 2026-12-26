@@ -170,7 +170,13 @@ describe("BookGrid with a real store", () => {
 
     act(() => {
       store.dispatch(
-        readingProgressChanged({ bookId: 9, lastReadPageIndex: 5, cfi: null, lastOpenedAt: null }),
+        readingProgressChanged({
+          bookId: 9,
+          lastReadPageIndex: 5,
+          cfi: null,
+          progress: null,
+          lastOpenedAt: null,
+        }),
       );
     });
 

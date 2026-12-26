@@ -357,6 +357,7 @@ export const commands = {
 	 *  * `book_id` - The book being read.
 	 *  * `page_index` - The page the reader is on.
 	 *  * `cfi` - The EPUB position, `None` for comics.
+	 *  * `progress` - How much of an EPUB novel's text has been read (0–1), `None` for comics.
 	 *  * `history_epoch` - The reading-history epoch observed by the caller when the page turn occurred.
 	 *  * `repo` - The managed book repository state.
 	 *  * `settings` - The current settings, checked to guard against in-flight writes after history is disabled.
@@ -368,7 +369,7 @@ export const commands = {
 	 *  This function will return an `Err` if the underlying repository operation fails
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
-	updateReadingProgress: (bookId: number, pageIndex: number, cfi: string | null, historyEpoch: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("update_reading_progress", { bookId, pageIndex, cfi, historyEpoch })),
+	updateReadingProgress: (bookId: number, pageIndex: number, cfi: string | null, progress: number | null, historyEpoch: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("update_reading_progress", { bookId, pageIndex, cfi, progress, historyEpoch })),
 	/**
 	 *  Retrieves all books, including their reading states.
 	 * 
@@ -956,6 +957,8 @@ export type BookWithState_Deserialize = {
 	lastOpenedAt?: string | null,
 	/**  The last EPUB reading position (CFI), if any. `None` for comics. */
 	cfi?: string | null,
+	/**  How much of an EPUB novel's text has been read (0–1), if known. `None` for comics. */
+	progress?: number | null,
 	/**  List of tag IDs associated with this book. */
 	tagIds?: number[],
 };
@@ -1015,6 +1018,8 @@ export type BookWithState_Serialize = {
 	lastOpenedAt: string | null,
 	/**  The last EPUB reading position (CFI), if any. `None` for comics. */
 	cfi: string | null,
+	/**  How much of an EPUB novel's text has been read (0–1), if known. `None` for comics. */
+	progress: number | null,
 	/**  List of tag IDs associated with this book. */
 	tagIds: number[],
 };
@@ -1648,6 +1653,8 @@ export type ReadingState_Deserialize = {
 	lastReadPageIndex: number,
 	/**  The last EPUB reading position (CFI). `None` for comics. */
 	cfi?: string | null,
+	/**  How much of an EPUB novel's text has been read (0–1). `None` for comics. */
+	progress?: number | null,
 	/**  The timestamp when the book was last opened. */
 	lastOpenedAt?: string | null,
 };
@@ -1660,6 +1667,8 @@ export type ReadingState_Serialize = {
 	lastReadPageIndex: number,
 	/**  The last EPUB reading position (CFI). `None` for comics. */
 	cfi: string | null,
+	/**  How much of an EPUB novel's text has been read (0–1). `None` for comics. */
+	progress: number | null,
 	/**  The timestamp when the book was last opened. */
 	lastOpenedAt: string | null,
 };

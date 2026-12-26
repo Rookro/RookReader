@@ -15,7 +15,7 @@ pub struct BookDescription {
     pub item_type: ItemType,
     /// The last component of the book's path.
     pub display_name: String,
-    /// The number of page entries.
+    /// The number of page entries; 0 for a novel, whose entries are only its images.
     pub total_pages: i64,
     /// Whether the book is an EPUB novel rather than a comic.
     pub is_novel: bool,
@@ -38,7 +38,11 @@ pub struct BookDescription {
 /// exempt: their text has no image entries.
 pub fn describe(path: &str, container: &dyn Container) -> Result<BookDescription> {
     let is_novel = container.is_novel();
-    let total_pages = container.get_entries().len();
+    let total_pages = if is_novel {
+        0
+    } else {
+        container.get_entries().len()
+    };
     if container.is_empty_book() {
         return Err(Error::EmptyContainer(path.to_string()));
     }
@@ -149,6 +153,13 @@ mod tests {
         let result = describe("/books/empty.zip", &container(0, false, false));
 
         assert!(matches!(result, Err(Error::EmptyContainer(_))));
+    }
+
+    #[test]
+    fn a_novel_has_no_pages() {
+        let description = describe("/books/novel.epub", &container(16, false, true)).unwrap();
+
+        assert_eq!(description.total_pages, 0);
     }
 
     #[test]

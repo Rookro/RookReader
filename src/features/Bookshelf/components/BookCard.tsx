@@ -36,6 +36,14 @@ export interface BookCardProps {
   cellAttributes?: { role: "gridcell"; "aria-colindex": number; id: string };
 }
 
+/** How much of the book has been read, 0–1: of a novel's text, or of a comic's pages. */
+const readShare = ({ progress, lastReadPageIndex, totalPages }: BookWithState): number => {
+  if (progress !== null) {
+    return progress;
+  }
+  return totalPages === 0 ? 0 : Math.min(1, ((lastReadPageIndex ?? -1) + 1) / totalPages);
+};
+
 /**
  * A component to display a single book card.
  * A right-click asks the grid's menu host for the context menu.
@@ -199,11 +207,7 @@ export default function BookCard({
               />
               <LinearProgress
                 variant="determinate"
-                value={
-                  book.totalPages !== 0
-                    ? (((book.lastReadPageIndex ?? -1) + 1) / book.totalPages) * 100
-                    : 0
-                }
+                value={readShare(book) * 100}
                 sx={{
                   height: 8,
                   borderRadius: 1,

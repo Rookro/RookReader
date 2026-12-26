@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted,\n                NULL as \"landscape_bits?: String\", reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            WHERE last_opened_at IS NOT NULL\n            ORDER BY last_opened_at DESC\n            LIMIT 1\n            ",
+  "query": "\n            SELECT\n                v.id, v.file_path, v.item_type, v.display_name, v.total_pages, v.series_id, v.series_order,\n                v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL as \"landscape_bits?: String\", v.reading_direction,\n                v.last_read_page_index, v.last_opened_at,\n                v.cfi as \"cfi?: String\",\n                v.progress as \"progress?: f64\",\n                v.tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view v\n            INNER JOIN collection_items ci ON v.id = ci.book_id\n            WHERE ci.collection_id = ?\n            ORDER BY ci.added_at DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -164,14 +164,25 @@
         }
       },
       {
-        "name": "tag_ids_str?: String",
+        "name": "progress?: f64",
         "ordinal": 15,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "reading_state",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "tag_ids_str?: String",
+        "ordinal": 16,
         "type_info": "Text",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -189,8 +200,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "d4a47aec5ac85af18e3cbc80af36917e43935fa4510339e60f4f5ca5e3c82433"
+  "hash": "3f4c903116c2b0e0158ed46f7f3549449f8b70c19e217c2cf8afe6c6babd9145"
 }

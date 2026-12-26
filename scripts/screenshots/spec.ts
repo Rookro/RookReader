@@ -179,10 +179,10 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
         ]);
 
         // Leave Vol. 1 unset at page 0 so turning forward once lands on the pages 2-3 spread.
-        await api.updateReadingProgress(bookIds[1], 3, null, 0);
-        await api.updateReadingProgress(bookIds[3], 5, null, 0);
-        await api.updateReadingProgress(bookIds[4], 2, null, 0);
-        await api.updateReadingProgress(bookIds[5], 6, null, 0);
+        await api.updateReadingProgress(bookIds[1], 3, null, null, 0);
+        await api.updateReadingProgress(bookIds[3], 5, null, null, 0);
+        await api.updateReadingProgress(bookIds[4], 2, null, null, 0);
+        await api.updateReadingProgress(bookIds[5], 6, null, null, 0);
 
         // Bookmark pages 2-3 BEFORE opening Vol. 1 so useBookmarkSync loads it on open.
         await api.createBookmark(bookIds[0], cfg.bookmarkName, 1, null);

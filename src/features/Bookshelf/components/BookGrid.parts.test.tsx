@@ -78,7 +78,13 @@ describe("BookGrid's surrounding parts", () => {
 
     act(() => {
       store.dispatch(
-        readingProgressChanged({ bookId: 2, lastReadPageIndex: 5, cfi: null, lastOpenedAt: null }),
+        readingProgressChanged({
+          bookId: 2,
+          lastReadPageIndex: 5,
+          cfi: null,
+          progress: null,
+          lastOpenedAt: null,
+        }),
       );
     });
 

@@ -93,7 +93,7 @@ async fn get_books_by_collection_uses_covering_ordered_index() {
         "SELECT \
              v.id, v.file_path, v.item_type, v.display_name, v.total_pages, v.series_id, v.series_order, \
              v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL AS landscape_bits, v.reading_direction, \
-             v.last_read_page_index, v.last_opened_at, v.cfi, v.tag_ids_str \
+             v.last_read_page_index, v.last_opened_at, v.cfi, v.progress, v.tag_ids_str \
          FROM book_with_state_view v \
          INNER JOIN collection_items ci ON v.id = ci.book_id \
          WHERE ci.collection_id = 1 \
@@ -137,7 +137,7 @@ async fn get_books_by_series_uses_composite_order_index() {
         "SELECT \
              id, file_path, item_type, display_name, total_pages, series_id, series_order, \
              thumbnail_path, created_at, is_spread_shifted, NULL AS landscape_bits, reading_direction, \
-             last_read_page_index, last_opened_at, cfi, tag_ids_str \
+             last_read_page_index, last_opened_at, cfi, progress, tag_ids_str \
          FROM book_with_state_view \
          WHERE series_id = 1 \
          ORDER BY series_order ASC, display_name ASC",

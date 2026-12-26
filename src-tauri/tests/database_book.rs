@@ -103,7 +103,7 @@ async fn test_reading_state() {
     assert!(book_with_state.cfi.is_none());
 
     repository
-        .update_reading_progress(book_id, 50, None)
+        .update_reading_progress(book_id, 50, None, None)
         .await
         .unwrap();
 
@@ -143,7 +143,7 @@ async fn test_reading_state_cfi_roundtrip_and_preservation() {
 
     // Persist a CFI and read it back through the view.
     repository
-        .update_reading_progress(book_id, 3, Some("epubcfi(/6/8!/4/2/1:0)".to_string()))
+        .update_reading_progress(book_id, 3, Some("epubcfi(/6/8!/4/2/1:0)".to_string()), None)
         .await
         .unwrap();
     let book = repository
@@ -179,6 +179,68 @@ async fn test_reading_state_cfi_roundtrip_and_preservation() {
         .unwrap()
         .unwrap();
     assert!(book.cfi.is_none());
+}
+
+#[tokio::test]
+async fn progress_round_trips_and_survives_reopening() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    let path = "/path/to/novel.epub";
+    let book_id = repository
+        .record_opened(path, ItemType::File, "novel.epub", 0, None)
+        .await
+        .unwrap();
+
+    let state = repository
+        .update_reading_progress(book_id, 3, Some("epubcfi(/6/8)".to_string()), Some(0.25))
+        .await
+        .unwrap();
+    assert_eq!(state.progress, Some(0.25));
+
+    repository
+        .record_opened(path, ItemType::File, "novel.epub", 0, None)
+        .await
+        .unwrap();
+    let by_id = repository
+        .get_book_with_state_by_id(book_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let latest = repository.get_latest_read_book().await.unwrap().unwrap();
+    let all = repository.get_all_books_with_state().await.unwrap();
+    let recent = repository.get_recently_read_books().await.unwrap();
+    for book in [&by_id, &latest, &all[0], &recent[0]] {
+        assert_eq!(book.progress, Some(0.25));
+    }
+
+    repository.clear_all_reading_history().await.unwrap();
+    let cleared = repository
+        .get_book_with_state_by_id(book_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cleared.progress, None);
+}
+
+#[tokio::test]
+async fn a_position_without_progress_replaces_the_stored_one() {
+    let pool = setup_db().await;
+    let repository = SqliteBookRepository::new(pool.clone());
+    let book_id = repository
+        .register("/path/to/novel.epub", ItemType::File, "novel.epub", 0, None)
+        .await
+        .unwrap();
+    repository
+        .update_reading_progress(book_id, 3, None, Some(0.25))
+        .await
+        .unwrap();
+
+    let state = repository
+        .update_reading_progress(book_id, 4, None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(state.progress, None);
 }
 
 #[tokio::test]
@@ -265,7 +327,7 @@ async fn update_reading_progress_creates_the_reading_state() {
         .unwrap();
 
     let state = repository
-        .update_reading_progress(book_id, 3, None)
+        .update_reading_progress(book_id, 3, None, None)
         .await
         .unwrap();
 
@@ -291,7 +353,7 @@ async fn update_reading_progress_keeps_when_the_book_was_opened() {
     .unwrap();
 
     let state = repository
-        .update_reading_progress(book_id, 7, Some("epubcfi(/6/8!/4/2/1:0)".to_string()))
+        .update_reading_progress(book_id, 7, Some("epubcfi(/6/8!/4/2/1:0)".to_string()), None)
         .await
         .unwrap();
 
@@ -320,7 +382,7 @@ async fn update_reading_progress_reads_fractional_seconds_as_utc() {
     .unwrap();
 
     let state = repository
-        .update_reading_progress(book_id, 1, None)
+        .update_reading_progress(book_id, 1, None, None)
         .await
         .unwrap();
     let listed = repository
@@ -381,12 +443,18 @@ async fn test_filtering_by_collection_series() {
         .await
         .unwrap();
 
+    repository
+        .update_reading_progress(b1, 3, None, Some(0.25))
+        .await
+        .unwrap();
+
     let collection_books = collection_repo
         .get_books_by_collection(collection.id)
         .await
         .unwrap();
     assert_eq!(collection_books.len(), 1);
     assert_eq!(collection_books[0].id, b1);
+    assert_eq!(collection_books[0].progress, Some(0.25));
 
     // Series
     let series_id = series_repo.create("Series").await.unwrap().id;
@@ -398,6 +466,7 @@ async fn test_filtering_by_collection_series() {
     let series_books = series_repo.get_books_by_series(series_id).await.unwrap();
     assert_eq!(series_books.len(), 1);
     assert_eq!(series_books[0].id, b1);
+    assert_eq!(series_books[0].progress, Some(0.25));
 }
 
 #[tokio::test]
@@ -411,7 +480,7 @@ async fn test_clear_all_reading_history() {
         .unwrap();
 
     repository
-        .update_reading_progress(b1, 10, None)
+        .update_reading_progress(b1, 10, None, None)
         .await
         .unwrap();
 
@@ -501,7 +570,7 @@ async fn test_delete() {
         .unwrap();
 
     repository
-        .update_reading_progress(book_id, 10, None)
+        .update_reading_progress(book_id, 10, None, None)
         .await
         .unwrap();
 
@@ -576,7 +645,7 @@ async fn spread_state_round_trips_and_survives_clearing_history() {
     // precisely so that clearing history — or turning it off — cannot discard how the
     // reader corrected the book's pairing.
     repository
-        .update_reading_progress(book_id, 2, None)
+        .update_reading_progress(book_id, 2, None, None)
         .await
         .unwrap();
     repository.clear_reading_history(book_id).await.unwrap();
@@ -627,7 +696,7 @@ async fn register_keeps_an_existing_reading_state() {
         .await
         .unwrap();
     repository
-        .update_reading_progress(book_id, 4, None)
+        .update_reading_progress(book_id, 4, None, None)
         .await
         .unwrap();
     let before = repository

@@ -159,6 +159,7 @@ pub trait BookRepository: Send + Sync {
     /// * `book_id` - The book being read.
     /// * `page_index` - The page the reader is on.
     /// * `cfi` - The EPUB position, `None` for comics.
+    /// * `progress` - How much of an EPUB novel's text has been read (0–1), `None` for comics.
     ///
     /// # Returns
     ///
@@ -173,6 +174,7 @@ pub trait BookRepository: Send + Sync {
         book_id: i64,
         page_index: i64,
         cfi: Option<String>,
+        progress: Option<f64>,
     ) -> Result<ReadingState>;
 
     /// Records the reader's correction to how a book pairs into spreads.

@@ -440,6 +440,7 @@ pub async fn clear_all_reading_history<R: tauri::Runtime>(
 /// * `book_id` - The book being read.
 /// * `page_index` - The page the reader is on.
 /// * `cfi` - The EPUB position, `None` for comics.
+/// * `progress` - How much of an EPUB novel's text has been read (0–1), `None` for comics.
 /// * `history_epoch` - The reading-history epoch observed by the caller when the page turn occurred.
 /// * `repo` - The managed book repository state.
 /// * `settings` - The current settings, checked to guard against in-flight writes after history is disabled.
@@ -457,6 +458,7 @@ pub async fn update_reading_progress<R: tauri::Runtime>(
     book_id: i64,
     page_index: i64,
     cfi: Option<String>,
+    progress: Option<f64>,
     history_epoch: u64,
     repo: State<'_, Arc<dyn BookRepository>>,
     settings: State<'_, CurrentSettings>,
@@ -483,7 +485,7 @@ pub async fn update_reading_progress<R: tauri::Runtime>(
     }
     log::debug!("Update reading progress of book {book_id}: page {page_index}");
     let state = repo
-        .update_reading_progress(book_id, page_index, cfi)
+        .update_reading_progress(book_id, page_index, cfi, progress)
         .await?;
     emit(&app, &ReadingProgressChanged(state));
     Ok(())
@@ -788,17 +790,19 @@ mod tests {
         let mut mock_repo = MockBookRepository::new();
         mock_repo
             .expect_update_reading_progress()
-            .withf(|book_id, page_index, cfi| {
+            .withf(|book_id, page_index, cfi, progress| {
                 *book_id == 1
                     && *page_index == 7
                     && cfi.as_deref() == Some("epubcfi(/6/8!/4/2/1:0)")
+                    && *progress == Some(0.4)
             })
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -813,6 +817,7 @@ mod tests {
             1,
             7,
             Some("epubcfi(/6/8!/4/2/1:0)".to_string()),
+            Some(0.4),
             0,
             app.state(),
             app.state(),
@@ -821,7 +826,9 @@ mod tests {
         )
         .await;
         assert!(result.is_ok());
-        assert_eq!(payloads.lock().unwrap().len(), 1);
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        assert_eq!(payloads[0]["progress"], 0.4);
     }
 
     #[tokio::test]
@@ -833,13 +840,14 @@ mod tests {
             .returning(|| Ok(()));
         mock_repo
             .expect_update_reading_progress()
-            .withf(|book_id, page_index, _| *book_id == 1 && *page_index == 8)
+            .withf(|book_id, page_index, _, _| *book_id == 1 && *page_index == 8)
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -860,6 +868,7 @@ mod tests {
             1,
             7,
             None,
+            None,
             0,
             app.state(),
             app.state(),
@@ -874,6 +883,7 @@ mod tests {
         update_reading_progress(
             1,
             8,
+            None,
             None,
             1,
             app.state(),
@@ -900,6 +910,7 @@ mod tests {
         update_reading_progress(
             1,
             7,
+            None,
             None,
             0,
             app.state(),
@@ -935,12 +946,14 @@ mod tests {
             book_id: i64,
             page_index: i64,
             cfi: Option<String>,
+            progress: Option<f64>,
         ) -> Result<ReadingState> {
             self.progress_calls.fetch_add(1, Ordering::SeqCst);
             Ok(ReadingState {
                 book_id,
                 last_read_page_index: page_index,
                 cfi,
+                progress,
                 last_opened_at: None,
             })
         }
@@ -1043,6 +1056,7 @@ mod tests {
                 1,
                 7,
                 None,
+                None,
                 0,
                 update_handle.state(),
                 update_handle.state(),
@@ -1124,11 +1138,12 @@ mod tests {
         mock_repo
             .expect_update_reading_progress()
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -1148,6 +1163,7 @@ mod tests {
         update_reading_progress(
             1,
             3,
+            None,
             None,
             0,
             app.state(),
@@ -1532,6 +1548,7 @@ mod tests {
             last_read_page_index: Some(0),
             last_opened_at: None,
             cfi: None,
+            progress: None,
             tag_ids: vec![],
         }
     }

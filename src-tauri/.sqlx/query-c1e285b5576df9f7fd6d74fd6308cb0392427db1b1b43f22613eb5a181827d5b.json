@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted,\n                NULL as \"landscape_bits?: String\", reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            WHERE last_opened_at IS NOT NULL\n            ORDER BY last_opened_at DESC\n            ",
+  "query": "\n            SELECT\n                id, file_path, item_type, display_name, total_pages, series_id, series_order,\n                thumbnail_path, created_at, is_spread_shifted,\n                NULL as \"landscape_bits?: String\", reading_direction,\n                last_read_page_index, last_opened_at,\n                cfi as \"cfi?: String\",\n                progress as \"progress?: f64\",\n                tag_ids_str as \"tag_ids_str?: String\"\n            FROM book_with_state_view\n            WHERE last_opened_at IS NOT NULL\n            ORDER BY last_opened_at DESC\n            LIMIT 1\n            ",
   "describe": {
     "columns": [
       {
@@ -164,8 +164,19 @@
         }
       },
       {
-        "name": "tag_ids_str?: String",
+        "name": "progress?: f64",
         "ordinal": 15,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "reading_state",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "tag_ids_str?: String",
+        "ordinal": 16,
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -189,8 +200,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "51e84cb3f47585af4b45ea3b2e9891f9b79a45bfbafabdb9f8d9b7a6a9d0a18f"
+  "hash": "c1e285b5576df9f7fd6d74fd6308cb0392427db1b1b43f22613eb5a181827d5b"
 }

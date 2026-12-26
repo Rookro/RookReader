@@ -422,6 +422,7 @@ mod tests {
             last_read_page_index: Some(2),
             last_opened_at: None,
             cfi: None,
+            progress: None,
             tag_ids: vec![1, 2],
         };
         let value = serde_json::to_value(&book).unwrap();

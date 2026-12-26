@@ -33,6 +33,7 @@ export const createMockBookWithState = (overrides?: Partial<BookWithState>): Boo
   lastReadPageIndex: 0,
   lastOpenedAt: "2026-03-18T12:00:00Z",
   cfi: null,
+  progress: null,
   seriesId: null,
   seriesOrder: null,
   thumbnailPath: null,

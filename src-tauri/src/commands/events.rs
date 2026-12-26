@@ -232,6 +232,7 @@ mod tests {
             book_id: 7,
             last_read_page_index: 3,
             cfi: Some("epubcfi(/6/2)".to_string()),
+            progress: Some(0.25),
             last_opened_at: None,
         };
         assert_eq!(
@@ -279,6 +280,7 @@ mod tests {
                 last_read_page_index: None,
                 last_opened_at: None,
                 cfi: None,
+                progress: None,
                 tag_ids: vec![],
             },
             recorded_history: true,

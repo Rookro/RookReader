@@ -110,6 +110,7 @@ impl CollectionRepository for SqliteCollectionRepository {
                 v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL as "landscape_bits?: String", v.reading_direction,
                 v.last_read_page_index, v.last_opened_at,
                 v.cfi as "cfi?: String",
+                v.progress as "progress?: f64",
                 v.tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view v
             INNER JOIN collection_items ci ON v.id = ci.book_id

@@ -69,7 +69,7 @@ describe("readingStateMiddleware", () => {
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   // Verify that two rapid same-book writes coalesce into a single write with the last args.
@@ -84,7 +84,7 @@ describe("readingStateMiddleware", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 20, null, null, 0);
   });
 
   // Verify that switching books flushes the previous book's pending write immediately
@@ -100,12 +100,12 @@ describe("readingStateMiddleware", () => {
 
     await Promise.resolve();
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
 
     // Book 2 still fires later on its own debounce.
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, null, 0);
   });
 
   it("flush writes the pending update before the timer fires, and only once", async () => {
@@ -113,7 +113,7 @@ describe("readingStateMiddleware", () => {
 
     await flush();
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
 
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
@@ -187,7 +187,7 @@ describe("readingStateMiddleware", () => {
     run(store, next, setNovelLocation({ index: 5, cfi: "epubcfi(/6/8!/4/2/1:0)" }));
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, "epubcfi(/6/8!/4/2/1:0)", 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, "epubcfi(/6/8!/4/2/1:0)", null, 0);
   });
 
   // Verify that an empty CFI (occasionally emitted by foliate-js) is stored as null, never "".
@@ -197,7 +197,7 @@ describe("readingStateMiddleware", () => {
     run(store, next, setNovelLocation({ index: 5, cfi: "" }));
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 5, null, null, 0);
   });
 
   // Verify that an error log is output if saving the reading state fails
@@ -217,7 +217,7 @@ describe("readingStateMiddleware", () => {
     runWith(instance, store, next, setImageIndex(10));
     runWith(instance, store, next, setActiveView("bookshelf"));
     await Promise.resolve();
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   // Passes on the old code too: it pins that only leaving the reader flushes.
@@ -270,7 +270,7 @@ describe("readingStateMiddleware", () => {
     first.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(2);
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(2, 3, null, null, 0);
     expect(done).toBe(false);
     second.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
@@ -291,7 +291,7 @@ describe("readingStateMiddleware", () => {
     await instance.discard([2]);
     expect(api.updateReadingProgress).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 0);
   });
 
   it("discard() drops any pending write", async () => {
@@ -314,7 +314,7 @@ describe("readingStateMiddleware", () => {
     runWith(instance, store, next, setImageIndex(11));
     await vi.advanceTimersByTimeAsync(500);
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 11, null, 1);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 11, null, null, 1);
   });
 
   it("syncHistoryEpoch ignores a lower or equal epoch and keeps a pending write at the current epoch", async () => {
@@ -327,7 +327,7 @@ describe("readingStateMiddleware", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
-    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, 2);
+    expect(api.updateReadingProgress).toHaveBeenCalledWith(1, 10, null, null, 2);
   });
 
   it("syncHistoryEpoch skips a stale write already chained behind an in-flight write", async () => {
@@ -383,7 +383,7 @@ describe("readingStateMiddleware", () => {
     store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
     runWith(instance, store, next, setImageIndex(11));
     await expect(instance.flush()).resolves.toBeUndefined();
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, null, 0);
   });
 
   it("a write that throws synchronously still lets the next write through", async () => {
@@ -400,7 +400,7 @@ describe("readingStateMiddleware", () => {
     store.getState.mockImplementation(() => stateFor({ id: 1 }, true, 11));
     runWith(instance, store, next, setImageIndex(11));
     await expect(instance.flush()).resolves.toBeUndefined();
-    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, 0);
+    expect(api.updateReadingProgress).toHaveBeenLastCalledWith(1, 11, null, null, 0);
   });
 
   // Verify that the middleware ignores non-object actions (e.g., strings) and passes them to the next handler

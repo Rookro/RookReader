@@ -81,6 +81,8 @@ pub struct BookWithStateRow {
     pub last_opened_at: Option<NaiveDateTime>,
     /// The last EPUB reading position (CFI), if any. `None` for comics.
     pub cfi: Option<String>,
+    /// How much of an EPUB novel's text has been read (0–1), if known. `None` for comics.
+    pub progress: Option<f64>,
     /// Comma-separated list of tag IDs associated with this book.
     pub tag_ids_str: Option<String>,
 }
@@ -109,6 +111,7 @@ impl TryFrom<BookWithStateRow> for BookWithState {
             last_read_page_index: r.last_read_page_index,
             last_opened_at: r.last_opened_at.map(|t| t.and_utc()),
             cfi: r.cfi,
+            progress: r.progress,
             tag_ids: r
                 .tag_ids_str
                 .as_deref()

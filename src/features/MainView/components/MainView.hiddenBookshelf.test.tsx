@@ -69,7 +69,13 @@ describe("the hidden bookshelf", () => {
 
     act(() => {
       store.dispatch(
-        readingProgressChanged({ bookId: 1, lastReadPageIndex: 5, cfi: null, lastOpenedAt: null }),
+        readingProgressChanged({
+          bookId: 1,
+          lastReadPageIndex: 5,
+          cfi: null,
+          progress: null,
+          lastOpenedAt: null,
+        }),
       );
       store.dispatch(bookOpened({ book: books[1], updateHistory: true }));
       store.dispatch(bookThumbnailUpdated({ bookId: 1, thumbnailPath: "/t.png" }));
