@@ -68,7 +68,6 @@ const tagSlice = createSlice({
   initialState: {
     tags: [] as Tag[],
     selectedId: null as number | null,
-    status: "idle" as "idle" | "loading" | "succeeded" | "failed",
   },
   reducers: {
     /**
@@ -83,34 +82,16 @@ const tagSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(addTag.pending, (state) => {
-        state.status = "loading";
-      })
       .addCase(addTag.fulfilled, (state, action) => {
-        state.status = "succeeded";
         if (!state.tags.some((t) => t.id === action.payload.id)) {
           state.tags.push(action.payload);
         }
       })
-      .addCase(addTag.rejected, (state) => {
-        state.status = "failed";
-      })
-      .addCase(fetchTags.pending, (state) => {
-        state.status = "loading";
-      })
       .addCase(fetchTags.fulfilled, (state, action) => {
-        state.status = "succeeded";
         state.tags = action.payload;
       })
       .addCase(fetchTags.rejected, (state) => {
-        state.status = "failed";
         state.tags = [];
-      })
-      .addCase(removeTag.pending, (state) => {
-        state.status = "loading";
-      })
-      .addCase(removeTag.rejected, (state) => {
-        state.status = "failed";
       });
   },
 });

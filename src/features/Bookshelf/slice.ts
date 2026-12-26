@@ -183,15 +183,6 @@ const collectionSlice = createSlice({
   },
   reducers: {
     /**
-     * Optimistically adds a newly created collection to the state.
-     *
-     * @param state - The current Redux state slice.
-     * @param action - Payload containing the new Collection object.
-     */
-    collectionAdded(state, action: PayloadAction<Collection>) {
-      state.collections.push(action.payload);
-    },
-    /**
      * Sets the search text for the bookshelf view.
      *
      * @param state - The current Redux state slice.
@@ -313,5 +304,5 @@ const collectionSlice = createSlice({
   },
 });
 
-export const { collectionAdded, setSearchText, setSelectedCollection } = collectionSlice.actions;
+export const { setSearchText, setSelectedCollection } = collectionSlice.actions;
 export default collectionSlice.reducer;

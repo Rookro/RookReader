@@ -205,7 +205,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -220,7 +219,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -246,7 +244,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -273,7 +270,6 @@ describe("BookshelfToolbar", () => {
       state.series = {
         series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
         selectedId: 1,
-        books: [],
         status: "idle",
       };
       return state;
@@ -503,7 +499,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -519,7 +514,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -611,7 +605,6 @@ describe("BookshelfToolbar", () => {
       preloadedState.series = {
         series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],
         selectedId: 5,
-        books: [],
         status: "idle",
       };
       renderWithProviders(navigationBar, { preloadedState });

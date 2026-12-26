@@ -334,7 +334,6 @@ mod error_codes_export {
             "zipBomb: 10402",
             "pageTooLarge: 10004",
             "epubArchive: 10502",
-            "rayonThreadPool: 30201",
             "settingsValidation: 50002",
             "other: 90001",
             "as const",

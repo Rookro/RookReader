@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
-import type { BookWithState, Series } from "../../domain/entities";
+import type { Series } from "../../domain/entities";
 import { booksSeriesUpdated } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { setSelectedCollection } from "./slice";
@@ -83,7 +83,6 @@ const seriesSlice = createSlice({
   initialState: {
     series: [] as Series[],
     selectedId: null as number | null,
-    books: [] as BookWithState[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
   },
   reducers: {
