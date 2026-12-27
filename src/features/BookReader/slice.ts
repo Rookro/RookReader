@@ -93,11 +93,26 @@ export const loadBook = createAppAsyncThunk(
       //
       // Guarded like the fulfilled/rejected reducers: a slow failure must not drag the
       // navigator away from a book the user opened in the meantime.
-      const superseded = isSuperseded();
-      if (!superseded && e instanceof CommandError && e.code === ErrorCode.emptyContainer) {
-        dispatch(loadDirectory({ dirPath: path }));
+      let handled = false;
+      if (!isSuperseded() && e instanceof CommandError && e.code === ErrorCode.emptyContainer) {
+        if (getState().reader.entersWhenEmpty) {
+          // Forced: a listing already on screen would otherwise answer without its entries.
+          const listing = await dispatch(loadDirectory({ dirPath: path, forceUpdate: true }));
+          // Asked again: the same path may have been opened in another way meanwhile.
+          handled =
+            getState().reader.entersWhenEmpty &&
+            loadDirectory.fulfilled.match(listing) &&
+            listing.payload.entries.length > 0;
+        } else {
+          dispatch(loadDirectory({ dirPath: path }));
+        }
       }
-      return handleThunkError(e, `Failed to load the book(${path}).`, rejectWithValue, superseded);
+      return handleThunkError(
+        e,
+        `Failed to load the book(${path}).`,
+        (value) => rejectWithValue(handled ? { ...value, handled } : value),
+        isSuperseded(),
+      );
     }
   },
 );
@@ -211,6 +226,11 @@ const initialState = {
    */
   pendingInitialPosition: null as "first" | "last" | null,
   /**
+   * Whether the current book was opened from a row that can be entered instead: an archive
+   * that turns out to hold only folders is then entered without an error.
+   */
+  entersWhenEmpty: false,
+  /**
    * The end of the open novel that next/previous-book navigation opened it at. The novel's
    * stored position is kept as long as this is set: until the reader moves in it.
    */
@@ -256,8 +276,8 @@ export const readerSlice = createSlice({
      * Loading the book is left to {@link openBook}.
      *
      * @param state - The current Redux state slice.
-     * @param action - Payload containing the path, its origin, the page to start on, and
-     * whether adjacent-book navigation opened it.
+     * @param action - Payload containing the path, its origin, the page to start on,
+     * whether adjacent-book navigation opened it, and whether its row can be entered instead.
      */
     bookPathOpened: (
       state,
@@ -266,10 +286,12 @@ export const readerSlice = createSlice({
         origin: OpenOrigin | null;
         initialPosition?: "first" | "last";
         fromAdjacentBook?: true;
+        entersWhenEmpty?: true;
       }>,
     ) => {
-      const { path, origin, initialPosition } = action.payload;
+      const { path, origin, initialPosition, entersWhenEmpty } = action.payload;
       state.origin = origin;
+      state.entersWhenEmpty = entersWhenEmpty ?? false;
       const kept = state.historyIndex + 1;
       if (!pushHistory(state, path)) {
         state.originHistory[state.historyIndex] = origin;
@@ -347,6 +369,7 @@ export const readerSlice = createSlice({
       if (goBackHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
         state.pendingInitialPosition = null;
+        state.entersWhenEmpty = false;
         state.loadFailed = false;
       }
     },
@@ -360,6 +383,7 @@ export const readerSlice = createSlice({
       if (goForwardHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
         state.pendingInitialPosition = null;
+        state.entersWhenEmpty = false;
         state.loadFailed = false;
       }
     },
@@ -548,6 +572,8 @@ export default readerSlice.reducer;
  * last-read one.
  * @param args.fromAdjacentBook - Set by adjacent-book navigation, so its own open keeps a
  * waiting press.
+ * @param args.entersWhenEmpty - Set when the book was opened from a row that can be entered
+ * instead, so that an archive that holds only folders is entered without an error.
  * @returns A thunk that resolves once the book has loaded, or at once if it was already open.
  */
 export const openBook = createAppAsyncThunk(
@@ -558,18 +584,20 @@ export const openBook = createAppAsyncThunk(
       origin,
       initialPosition,
       fromAdjacentBook,
+      entersWhenEmpty,
     }: {
       path: string;
       origin: OpenOrigin | null;
       initialPosition?: "first" | "last";
       fromAdjacentBook?: true;
+      entersWhenEmpty?: true;
     },
     { dispatch, getState },
   ) => {
     const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
     const isAlreadyOpen =
       history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
-    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook }));
+    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook, entersWhenEmpty }));
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
     }

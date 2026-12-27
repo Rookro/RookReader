@@ -1052,6 +1052,125 @@ describe("ReaderReducer", () => {
         expect(reader.entries).toEqual([]);
       });
 
+      describe("opening an archive from a row that can be entered instead", () => {
+        const folders = listingBytes(false, [
+          createMockDirEntry({ name: "ch1", isDirectory: true }),
+        ]);
+        const emptyError = { context: "open-container", code: ErrorCode.emptyContainer };
+        const fromRow = { path: "/d/multi.zip", origin: null, entersWhenEmpty: true as const };
+
+        const pending = () => store.getState().errorNotification.pending;
+        const shownFolder = () => {
+          const { history, historyIndex } = store.getState().fileNavigator;
+          return history[historyIndex];
+        };
+
+        beforeEach(() => {
+          vi.mocked(api.openBook).mockRejectedValue(
+            new CommandError(ErrorCode.emptyContainer, "Empty Container Error"),
+          );
+          vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(folders);
+        });
+
+        it("enters it without an error when it has folders", async () => {
+          await store.dispatch(openBook(fromRow));
+
+          expect(shownFolder()).toBe("/d/multi.zip");
+          expect(pending()).toEqual([]);
+          expect(store.getState().reader.isLoading).toBe(false);
+        });
+
+        it("shows the error when it was opened in another way", async () => {
+          await store.dispatch(openBook({ path: "/d/multi.zip", origin: null }));
+
+          expect(shownFolder()).toBe("/d/multi.zip");
+          expect(pending()).toEqual([emptyError]);
+        });
+
+        it("shows the error when it has nothing to list", async () => {
+          vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(listingBytes(false, []));
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toEqual([emptyError]);
+        });
+
+        it("shows the error when it cannot be listed", async () => {
+          vi.mocked(binaryApi.getEntriesInDir).mockRejectedValue(
+            new CommandError(ErrorCode.zip, "corrupt"),
+          );
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toContainEqual(emptyError);
+        });
+
+        it("shows any other error", async () => {
+          vi.mocked(api.openBook).mockRejectedValue(new CommandError(ErrorCode.zip, "corrupt"));
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toEqual([{ context: "open-container", code: ErrorCode.zip }]);
+        });
+
+        it("does not hand it on to the next book or to a move in the history", async () => {
+          await store.dispatch(openBook(fromRow));
+          await store.dispatch(openBook({ path: "/d/next.zip", origin: null }));
+          expect(pending()).toEqual([emptyError]);
+
+          await store.dispatch(openBook({ ...fromRow, path: "/d/third.zip" }));
+          expect(pending()).toEqual([emptyError]);
+          await store.dispatch(goBackBookHistory());
+          expect(pending()).toEqual([emptyError, emptyError]);
+        });
+
+        it.each([
+          ["keeps it when its row is pressed again", fromRow, []],
+          [
+            "drops it for another way of opening",
+            { path: fromRow.path, origin: null },
+            [emptyError],
+          ],
+        ])("%s while it still opens", async (_, second, errors) => {
+          const opening = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValue(opening.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await store.dispatch(openBook(second));
+          opening.reject(new CommandError(ErrorCode.emptyContainer, "Empty Container Error"));
+          await first;
+
+          expect(pending()).toEqual(errors);
+        });
+
+        it("shows no error when the panel already entered it meanwhile", async () => {
+          const opening = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValue(opening.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await store.dispatch(loadDirectory({ dirPath: fromRow.path }));
+          opening.reject(new CommandError(ErrorCode.emptyContainer, "Empty Container Error"));
+          await first;
+
+          expect(pending()).toEqual([]);
+        });
+
+        it("is superseded by a book opened while its folders are listed", async () => {
+          const listing = deferred<ArrayBuffer>();
+          vi.mocked(binaryApi.getEntriesInDir).mockReturnValueOnce(listing.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await vi.waitFor(() => expect(binaryApi.getEntriesInDir).toHaveBeenCalled());
+          vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"] }));
+          await store.dispatch(openBook({ path: "/d/other.zip", origin: null }));
+          listing.resolve(listingBytes(false, []));
+          await first;
+
+          expect(pending()).toEqual([]);
+          expect(store.getState().reader.entries).toEqual(["p1"]);
+        });
+      });
+
       // A slow failure must not drag the navigator away from a book opened after it.
       it("should not move the file navigator when another book was opened meanwhile", async () => {
         vi.mocked(api.openBook).mockRejectedValue(

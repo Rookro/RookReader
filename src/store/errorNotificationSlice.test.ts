@@ -44,6 +44,14 @@ describe("errorNotificationSlice", () => {
     expect(state.pending).toEqual([]);
   });
 
+  it("skips a rejection the thunk dealt with", () => {
+    const state = reducer(
+      undefined,
+      rejected("reader/loadBook", { code: ErrorCode.emptyContainer, handled: true }),
+    );
+    expect(state.pending).toEqual([]);
+  });
+
   it("skips a rejection that carries field violations", () => {
     const details = [{ path: "reader.novel.fontSize", kind: "outOfRange", min: 1, max: 200 }];
     const state = reducer(

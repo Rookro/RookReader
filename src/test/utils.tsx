@@ -91,6 +91,7 @@ export function createBasePreloadedState(): RootState {
       origin: null,
       originHistory: [],
       pendingInitialPosition: null,
+      entersWhenEmpty: false,
       novelStart: null,
       isRestoringLastBook: false,
     },
