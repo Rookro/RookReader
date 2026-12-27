@@ -48,7 +48,7 @@ Pre-built binaries are available on the [GitHub Releases](https://github.com/Roo
 
 #### Arch Linux Instructions
 
-1. Download `PKGBUILD` from the `PKGBUILD/` directory of this repository.
+1. Download `PKGBUILD` from the [Releases](https://github.com/Rookro/RookReader/releases) page.
 2. In the directory containing it, build and install the package:
 
    ```bash
