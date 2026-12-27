@@ -16,6 +16,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { Allotment } from "allotment";
 import {
   type ReactNode,
   type RefObject,
@@ -33,6 +34,7 @@ import ContextMenu, {
 import Tooltip from "../../../components/ui/Tooltip";
 import type { Collection, Tag } from "../../../domain/entities";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
+import { usePaneSizes } from "../../../hooks/usePaneSizes";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
@@ -44,6 +46,9 @@ import { CollectionIcons } from "./CollectionIcons";
 import BookTagDialog from "./Dialog/BookTagDialog";
 import { CollectionDialog } from "./Dialog/CollectionDialog";
 import LeftPaneList, { type LeftPaneListHandle, type LeftPaneRow } from "./LeftPaneList";
+
+/** The least height of the collections and of the tags: the heading and one row. */
+const SECTION_MIN_HEIGHT = 100;
 
 /** Props for the MenuList of bookshelf component */
 export interface MenuListProps {
@@ -104,6 +109,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
   const tags = useAppSelector((state) => state.tag.tags);
   const selectedTagId = useAppSelector((state) => state.tag.selectedId);
   const afterCommit = useAfterCommit();
+  const { paneSizes, setPaneSizes } = usePaneSizes("bookshelf-left-pane-section-heights");
 
   const [contextMenu, setContextMenu] = useState<{
     mouseX: number;
@@ -321,48 +327,53 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           <Typography variant="h6">{t("bookshelf.title")}</Typography>
         </Box>
       </Stack>
-      <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <Divider />
-        <Box sx={{ height: "50%", display: "flex", flexDirection: "column" }}>
-          <SectionHeading
-            title={t("bookshelf.collection.title")}
-            addLabel={t("bookshelf.collection.create")}
-            addRef={addCollectionRef}
-            onAdd={onClickAddCollection}
-          />
-          <LeftPaneList
-            ref={collectionsRef}
-            label={t("bookshelf.collection.title")}
-            rows={collectionRows}
-            currentKey={selectedCollectionId ?? "all"}
-            onChoose={handleCollectionChosen}
-            onOpenMenu={(key, row) => {
-              if (key !== "all") openMenuAtRow("collection", key, row);
-            }}
-            onRowContextMenu={(key, e) => {
-              if (key !== "all") handleContextMenu(e, "collection", key);
-            }}
-          />
-        </Box>
-        <Divider />
-        <Box sx={{ height: "50%", display: "flex", flexDirection: "column" }}>
-          <SectionHeading
-            title={t("bookshelf.tag.title")}
-            addLabel={t("bookshelf.tag.create")}
-            addRef={addTagRef}
-            onAdd={onClickAddBookTag}
-          />
-          <LeftPaneList
-            ref={tagsRef}
-            label={t("bookshelf.tag.title")}
-            rows={tagRows}
-            currentKey={selectedTagId}
-            onChoose={handleTagChosen}
-            onOpenMenu={(key, row) => openMenuAtRow("tag", key, row)}
-            onRowContextMenu={(key, e) => handleContextMenu(e, "tag", key)}
-            onBecameEmpty={() => addTagRef.current?.focus()}
-          />
-        </Box>
+      <Divider />
+      <Box sx={{ flexGrow: 1, minHeight: 0 }}>
+        <Allotment vertical defaultSizes={paneSizes} onChange={setPaneSizes}>
+          <Allotment.Pane minSize={SECTION_MIN_HEIGHT}>
+            <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+              <SectionHeading
+                title={t("bookshelf.collection.title")}
+                addLabel={t("bookshelf.collection.create")}
+                addRef={addCollectionRef}
+                onAdd={onClickAddCollection}
+              />
+              <LeftPaneList
+                ref={collectionsRef}
+                label={t("bookshelf.collection.title")}
+                rows={collectionRows}
+                currentKey={selectedCollectionId ?? "all"}
+                onChoose={handleCollectionChosen}
+                onOpenMenu={(key, row) => {
+                  if (key !== "all") openMenuAtRow("collection", key, row);
+                }}
+                onRowContextMenu={(key, e) => {
+                  if (key !== "all") handleContextMenu(e, "collection", key);
+                }}
+              />
+            </Box>
+          </Allotment.Pane>
+          <Allotment.Pane minSize={SECTION_MIN_HEIGHT}>
+            <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+              <SectionHeading
+                title={t("bookshelf.tag.title")}
+                addLabel={t("bookshelf.tag.create")}
+                addRef={addTagRef}
+                onAdd={onClickAddBookTag}
+              />
+              <LeftPaneList
+                ref={tagsRef}
+                label={t("bookshelf.tag.title")}
+                rows={tagRows}
+                currentKey={selectedTagId}
+                onChoose={handleTagChosen}
+                onOpenMenu={(key, row) => openMenuAtRow("tag", key, row)}
+                onRowContextMenu={(key, e) => handleContextMenu(e, "tag", key)}
+                onBecameEmpty={() => addTagRef.current?.focus()}
+              />
+            </Box>
+          </Allotment.Pane>
+        </Allotment>
       </Box>
       <BookAdditionProgress />
       <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>

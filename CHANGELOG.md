@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The **Add books** dialog can now pick image folders with **Select folders**. Each folder becomes one book.
   * While books are being added, the left pane shows how many are done.
   * The notification at the end now tells how many of the books were already there.
+* Improved the bookshelf's controls. (#538)
+  * The size of the covers is now chosen with the buttons **S**, **M** and **L** in the top bar. The slider that covered books, and was hidden while books were selected, is gone.
+  * The top bar and the action bar for selected books now fit a narrow window. Before, their texts broke into several lines and covered the books.
+  * **Add books** is now also shown while a series is open and adds to that series, as dropping files does. The dialog tells where the books go.
+  * An open series can now be renamed from the top bar, with the pencil next to its name.
+  * The line between the collections and the tags in the left pane can now be dragged to give one of them more room.
 
 ### Fixed
 
@@ -53,7 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the bookshelf and add it again.
 * Fixed several small issues. (#526)
   * The bookmark list no longer shows a bookmark twice, or an outdated state, when you leave a book and open it again while a bookmark is being saved, removed or renamed.
-  * While books are selected on the bookshelf, the space beside the action bar no longer blocks the slider for the cover size.
   * An error while deleting history no longer says that the history could not be loaded.
   * In an EPUB novel on a slow drive, turning over to the next chapter and then leaving the book no longer takes you back to the start of the chapter before.
 * Screen readers now read the names of the buttons, input fields and page images in the reader and the side panel, and of the buttons of number fields and notifications, in the app's language. Before, many were read as internal names such as "toggle-two-paged" or in English, and four input fields had no name. (#527)

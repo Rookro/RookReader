@@ -7,6 +7,44 @@ import { Box, Button, Divider, IconButton, Paper, Typography } from "@mui/materi
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
 
+/** Below it, the full labels do not fit beside a four-digit count. */
+const NARROW = "@container (max-width: 719.95px)";
+
+interface ActionButtonProps {
+  /** The icon in front of the full label */
+  icon: React.ReactNode;
+  /** The full label, which is also the button's name */
+  label: string;
+  /** The text shown instead, without the icon, in a narrow bar */
+  shortLabel: string;
+  /** Callback for a press */
+  onClick: () => void;
+}
+
+/** A button of the action bar. */
+function ActionButton({ icon, label, shortLabel, onClick }: ActionButtonProps) {
+  return (
+    <Button
+      size="small"
+      color="inherit"
+      startIcon={icon}
+      aria-label={label}
+      onClick={onClick}
+      sx={{
+        textTransform: "none",
+        [NARROW]: { minWidth: 0, "& .MuiButton-startIcon": { display: "none" } },
+      }}
+    >
+      <Box component="span" sx={{ [NARROW]: { display: "none" } }}>
+        {label}
+      </Box>
+      <Box component="span" sx={{ display: "none", [NARROW]: { display: "inline" } }}>
+        {shortLabel}
+      </Box>
+    </Button>
+  );
+}
+
 interface FloatingActionBarProps {
   /** The bar itself, while it is shown */
   ref?: React.Ref<HTMLDivElement>;
@@ -49,9 +87,10 @@ export default function FloatingActionBar({
         right: 0,
         display: "flex",
         justifyContent: "center",
-        paddingX: 2,
+        paddingX: 1,
         zIndex: 10,
-        // As wide as the grid, this box lies over the grid size slider.
+        containerType: "inline-size",
+        // As wide as the grid, this box lies over its books.
         pointerEvents: "none",
       }}
     >
@@ -65,6 +104,12 @@ export default function FloatingActionBar({
           display: "flex",
           alignItems: "center",
           gap: 2,
+          whiteSpace: "nowrap",
+          // With a wide app font it can still be too wide: its last button stays in reach.
+          maxWidth: "100%",
+          overflowX: "auto",
+          "& > *": { flexShrink: 0 },
+          [NARROW]: { gap: 1, paddingX: 1.5 },
           bgcolor: "primary.main",
           color: "primary.contrastText",
           pointerEvents: "auto",
@@ -74,28 +119,30 @@ export default function FloatingActionBar({
           {t("bookshelf.selection.count", { count: selectionCount })}
         </Typography>
         <Divider orientation="vertical" flexItem sx={{ borderColor: "primary.contrastText" }} />
-        <Button
-          size="small"
-          color="inherit"
-          startIcon={<LibraryBooks />}
+        <ActionButton
+          icon={<LibraryBooks />}
+          label={t("bookshelf.collection.set-title")}
+          shortLabel={t("bookshelf.collection.title")}
           onClick={onSetCollections}
-        >
-          {t("bookshelf.collection.set-title")}
-        </Button>
-        <Button
-          size="small"
-          color="inherit"
-          startIcon={<AutoAwesomeMotion />}
+        />
+        <ActionButton
+          icon={<AutoAwesomeMotion />}
+          label={t("bookshelf.series.set-series")}
+          shortLabel={t("bookshelf.series.title")}
           onClick={onSetSeries}
-        >
-          {t("bookshelf.series.set-series")}
-        </Button>
-        <Button size="small" color="inherit" startIcon={<LocalOffer />} onClick={onSetTags}>
-          {t("bookshelf.tag.set-tags")}
-        </Button>
-        <Button size="small" color="inherit" startIcon={<Delete />} onClick={onDelete}>
-          {t("bookshelf.remove-book", { count: selectionCount })}
-        </Button>
+        />
+        <ActionButton
+          icon={<LocalOffer />}
+          label={t("bookshelf.tag.set-tags")}
+          shortLabel={t("bookshelf.tag.title")}
+          onClick={onSetTags}
+        />
+        <ActionButton
+          icon={<Delete />}
+          label={t("bookshelf.remove-book", { count: selectionCount })}
+          shortLabel={t("bookshelf.selection.remove-short")}
+          onClick={onDelete}
+        />
         <Tooltip title={t("bookshelf.selection.clear")}>
           <IconButton
             size="small"

@@ -273,19 +273,66 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(grid()));
   });
 
-  it("after the top bar's Edit Series Order dialog closes, its button has the focus", async () => {
-    const { user } = renderShelf((state) => {
+  describe("the open series' buttons in the top bar", () => {
+    const inSeries = (state: RootState) => {
       state.series.selectedId = 50;
+    };
+    const RENAME = i18n.t("bookshelf.series.rename-title");
+    const ORDER = i18n.t("bookshelf.series.edit-order.button");
+    const ORDER_DIALOG = i18n.t("bookshelf.series.edit-order.title");
+    const button = (name: string) => screen.getByRole("button", { name });
+    type User = ReturnType<typeof userEvent.setup>;
+    const byMouse = (user: User, name: string) => user.click(button(name));
+    const byKey = async (user: User, name: string) => {
+      act(() => button(name).focus());
+      await user.keyboard("{Enter}");
+    };
+
+    it.each([
+      [RENAME, "by mouse", byMouse, RENAME],
+      [RENAME, "by key", byKey, RENAME],
+      [ORDER, "by mouse", byMouse, ORDER_DIALOG],
+      [ORDER, "by key", byKey, ORDER_DIALOG],
+    ])("%s, pressed %s, has the focus after its dialog is cancelled", async (...row) => {
+      const [name, , press, dialog] = row;
+      const { user, store } = renderShelf(inSeries);
+      await press(user, name);
+      expect(await screen.findByRole("dialog", { name: dialog })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      await dialogGone();
+      await waitFor(() => expect(document.activeElement).toBe(button(name)));
+      expect(store.getState().series.selectedId).toBe(50);
     });
-    const editOrder = screen.getByRole("button", {
-      name: i18n.t("bookshelf.series.edit-order.title"),
+
+    it("Rename Series has the focus after a rename, and the new name is shown", async () => {
+      vi.mocked(api.renameSeries).mockResolvedValue(createMockSeries({ id: 50, name: "T" }));
+      const { user } = renderShelf(inSeries);
+      await byKey(user, RENAME);
+      const input = await screen.findByRole("textbox");
+      await waitFor(() => expect(input).toHaveFocus());
+      await user.clear(input);
+      await user.type(input, "T{Enter}");
+      await dialogGone();
+      expect(api.renameSeries).toHaveBeenCalledWith(50, "T");
+      await waitFor(() => expect(document.activeElement).toBe(button(RENAME)));
+      expect(
+        within(screen.getByRole("navigation", { name: "Location" })).getByText("T"),
+      ).toBeInTheDocument();
     });
-    act(() => editOrder.focus());
-    await user.keyboard("{Enter}");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await dialogGone();
-    await waitFor(() => expect(document.activeElement).toBe(editOrder));
+
+    it("Edit order has the focus after a new order is saved", async () => {
+      vi.mocked(api.getBooksBySeries).mockResolvedValue(books.filter((b) => b.seriesId === 50));
+      const { user } = renderShelf(inSeries);
+      await byKey(user, ORDER);
+      const save = await screen.findByRole("button", {
+        name: i18n.t("bookshelf.collection.ok-button"),
+      });
+      await waitFor(() => expect(save).toBeEnabled());
+      await user.click(save);
+      await dialogGone();
+      expect(api.setSeriesOrder).toHaveBeenCalledOnce();
+      await waitFor(() => expect(document.activeElement).toBe(button(ORDER)));
+    });
   });
 
   it("after the top bar's Add books dialog closes, its button has the focus", async () => {

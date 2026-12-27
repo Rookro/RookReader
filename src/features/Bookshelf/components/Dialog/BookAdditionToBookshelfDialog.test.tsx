@@ -25,7 +25,12 @@ describe("BookAdditionToBookshelfDialog", () => {
   // Verify that the dialog is not visible when open is false
   it("should not be visible when open is false", () => {
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={false} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={false}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     expect(screen.queryByText(i18n.t("bookshelf.book-addition.title"))).not.toBeInTheDocument();
   });
@@ -33,9 +38,27 @@ describe("BookAdditionToBookshelfDialog", () => {
   // Verify that the dialog is visible when open is true
   it("should be visible when open is true", () => {
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     expect(screen.getByText(i18n.t("bookshelf.book-addition.title"))).toBeInTheDocument();
+  });
+
+  it("tells where the books go", () => {
+    renderWithProviders(
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByText("Adding to: Manga")).toBeVisible();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Adding to: Manga");
   });
 
   // Verify that onAddBooks is called when files are selected and OK is clicked
@@ -43,7 +66,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     vi.mocked(open).mockResolvedValue(["/path/to/book1.epub", "/path/to/book2.zip"]);
 
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     const selectButton = screen.getByText(i18n.t("bookshelf.book-addition.select-file"));
@@ -66,7 +94,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     vi.mocked(open).mockResolvedValue(["/path/to/book1.epub"]);
 
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     const selectButton = screen.getByText(i18n.t("bookshelf.book-addition.select-file"));
@@ -87,7 +120,12 @@ describe("BookAdditionToBookshelfDialog", () => {
   // Verify that onClose is called when the cancel button is clicked
   it("should call onClose when cancel is clicked", async () => {
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     const cancelButton = screen.getByText(i18n.t("bookshelf.book-addition.cancel-button"));
@@ -104,7 +142,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     });
 
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     // Simulate drag enter
@@ -122,7 +165,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     vi.mocked(open).mockRejectedValue(new Error("Open failed"));
 
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     const selectButton = screen.getByText(i18n.t("bookshelf.book-addition.select-file"));
@@ -140,7 +188,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     vi.mocked(open).mockResolvedValue("/path/to/single.epub");
 
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
 
     const selectButton = screen.getByText(i18n.t("bookshelf.book-addition.select-file"));
@@ -154,7 +207,12 @@ describe("BookAdditionToBookshelfDialog", () => {
   it("names each remove button after its file", async () => {
     vi.mocked(open).mockResolvedValue(["/path/a.zip", "/path/b.zip", "/path/c.zip"]);
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
@@ -169,7 +227,12 @@ describe("BookAdditionToBookshelfDialog", () => {
   it("keeps the focus on a remove button, then on Select files, as files are removed", async () => {
     vi.mocked(open).mockResolvedValue(["/path/a.zip", "/path/b.zip", "/path/c.zip"]);
     renderWithProviders(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.book-addition.select-file") }),
@@ -202,12 +265,22 @@ describe("BookAdditionToBookshelfDialog", () => {
 
   it("only enables the window drag-drop listener while open", () => {
     const { rerender } = renderWithProviders(
-      <BookAdditionToBookshelfDialog open={false} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={false}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     expect(vi.mocked(useDragDropEvent).mock.lastCall?.[0].enabled).toBe(false);
 
     rerender(
-      <BookAdditionToBookshelfDialog open={true} onAddBooks={onAddBooks} onClose={onClose} />,
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={true}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />,
     );
     expect(vi.mocked(useDragDropEvent).mock.lastCall?.[0].enabled).toBe(true);
   });
@@ -216,7 +289,12 @@ describe("BookAdditionToBookshelfDialog", () => {
     const FOLDER = "FolderOutlinedIcon";
     const FILE = "InsertDriveFileOutlinedIcon";
     const dialog = (open = true) => (
-      <BookAdditionToBookshelfDialog open={open} onAddBooks={onAddBooks} onClose={onClose} />
+      <BookAdditionToBookshelfDialog
+        destination="Adding to: Manga"
+        open={open}
+        onAddBooks={onAddBooks}
+        onClose={onClose}
+      />
     );
     const press = (key: "select-file" | "select-folder" | "ok-button" | "cancel-button") =>
       user.click(screen.getByRole("button", { name: i18n.t(`bookshelf.book-addition.${key}`) }));

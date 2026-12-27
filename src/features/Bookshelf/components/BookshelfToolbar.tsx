@@ -1,5 +1,6 @@
 import AccessTime from "@mui/icons-material/AccessTime";
 import Add from "@mui/icons-material/Add";
+import Edit from "@mui/icons-material/Edit";
 import Home from "@mui/icons-material/Home";
 import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
 import MenuBook from "@mui/icons-material/MenuBook";
@@ -52,6 +53,14 @@ import { setSelectedSeriesId } from "../seriesSlice";
 import { setSearchText } from "../slice";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import BookAdditionToBookshelfDialog from "./Dialog/BookAdditionToBookshelfDialog";
+import GridSizeControl from "./GridSizeControl";
+
+/** The width of the bar, not of the window, decides: the left pane can be widened. */
+const NARROW = "@container (max-width: 599.95px)";
+const HIDDEN_WHEN_NARROW = { [NARROW]: { display: "none" } };
+const ICON_ONLY_WHEN_NARROW = {
+  [NARROW]: { minWidth: 0, width: 32, paddingX: 0, "& .MuiButton-startIcon": { margin: 0 } },
+};
 
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
 const BookshelfToolbar = memo(function BookshelfToolbar() {
@@ -66,7 +75,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
   const searchText = useAppSelector((state) => state.collection.searchText);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
-  const { openEditSeriesOrderDialog } = useBookshelfActions();
+  const { openEditSeriesOrderDialog, openRenameSeriesDialog } = useBookshelfActions();
   const { registerArea, requestGridFocus, goToReadingBook } = useBookshelfKeyboard();
   const hasReadingBook = useAppSelector(
     (state) => state.reader.book !== null && !state.reader.isLoading,
@@ -144,15 +153,16 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
     [dispatch],
   );
 
+  const handleGridSizeChange = useCallback(
+    (gridSize: number) => {
+      dispatch(updateSettings({ key: "bookshelf", value: { gridSize } }));
+    },
+    [dispatch],
+  );
+
   const handleAddClicked = useCallback((_e: React.MouseEvent) => {
     setIsAddBookDialogOpen(true);
   }, []);
-
-  const handleEditOrderClicked = useCallback(() => {
-    if (selectedSeriesId !== null) {
-      openEditSeriesOrderDialog(selectedSeriesId, { kind: "pointer" });
-    }
-  }, [openEditSeriesOrderDialog, selectedSeriesId]);
 
   const addBooks = useAddBooksToBookshelf();
   const handleAddBooks = useCallback(
@@ -167,9 +177,12 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   // While the Add books dialog is open, it takes the drop itself.
   const takesDrop = !isAddBookDialogOpen;
   const isDragging = useWindowDrop(handleAddBooks, takesDrop);
-  const dropTargetName =
-    collections.find((collection) => collection.id === collectionId)?.name ??
-    t("bookshelf.collection.all-books");
+  // "..." while the name is not known, as in the breadcrumb.
+  const collectionName =
+    collectionId === null
+      ? t("bookshelf.collection.all-books")
+      : (collections.find((collection) => collection.id === collectionId)?.name ?? "...");
+  const seriesName = selectedSeries?.name ?? "...";
 
   const toolbarRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -187,164 +200,227 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
 
   return (
     <Stack ref={toolbarRef}>
-      <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
-        <OutlinedInput
-          type="search"
-          size="small"
-          placeholder={t("bookshelf.search-placeholder")}
-          fullWidth
-          value={searchText}
-          sx={{
-            marginLeft: "16px",
-            marginRight: "4px",
-            paddingLeft: "4px",
-            "& .MuiOutlinedInput-input": {
-              padding: "4px 8px 4px 4px",
-            },
-            backgroundColor: "background.paper",
-          }}
-          startAdornment={
-            <InputAdornment position="start" sx={{ marginRight: "0px" }}>
-              <Search />
-            </InputAdornment>
-          }
-          inputRef={searchInputRef}
-          inputProps={{ "aria-label": t("bookshelf.search-label") }}
-          onKeyDown={handleSearchKeyDown}
-          onChange={handleSearchTextChanged}
-        />
-        <Tooltip title={openSettings.tooltip(t("common.settings"))}>
-          <IconButton
-            onClick={handleSettingsClicked}
-            aria-label={t("common.settings")}
-            aria-keyshortcuts={openSettings.aria}
-          >
-            <Settings />
-          </IconButton>
-        </Tooltip>
-      </Toolbar>
-      <Toolbar variant="dense" disableGutters sx={{ paddingBottom: 1, justifyContent: "flex-end" }}>
-        {selectedSeriesId !== null && (
-          <Breadcrumbs
-            aria-label={t("bookshelf.breadcrumb-label")}
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              marginLeft: "16px",
-              marginRight: 1,
-              "& .MuiBreadcrumbs-ol": {
-                flexWrap: "nowrap",
-              },
-              "& .MuiBreadcrumbs-li:last-of-type": {
-                minWidth: 0,
-              },
-            }}
-          >
-            <Link
-              component="button"
-              type="button"
-              underline="hover"
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                cursor: "pointer",
-                color: "inherit",
-                font: "inherit",
-                whiteSpace: "nowrap",
-              }}
-              onClick={handleBackToBookshelf}
-            >
-              <Home sx={{ marginRight: "4px" }} fontSize="small" />
-              {t("bookshelf.title")}
-            </Link>
-            <Typography color="text.primary" noWrap>
-              {selectedSeries?.name ?? "..."}
-            </Typography>
-          </Breadcrumbs>
-        )}
-        {/* describeChild: the span must not be named; the button has its own name. */}
-        <Tooltip
-          title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
-          describeChild
+      {/* The rows only: a container would hold the overlay below inside itself. */}
+      <Box sx={{ containerType: "inline-size" }}>
+        <Toolbar
+          variant="dense"
+          disableGutters
+          sx={{ minHeight: "40px", paddingLeft: "16px", gap: 1 }}
         >
-          {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
-          <Box component="span" sx={{ flexShrink: 0, marginRight: 1 }}>
-            <Button
-              variant="outlined"
-              size="small"
-              color="secondary"
-              startIcon={<MenuBook />}
-              sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
-              disabled={!hasReadingBook}
-              aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
-              onClick={goToReadingBook}
-            >
-              {t("bookshelf.go-to-reading-book")}
-            </Button>
-          </Box>
-        </Tooltip>
-        {selectedSeriesId === null && (
-          <>
-            <Typography id={sortLabelId} variant="body2" sx={{ alignContent: "center" }}>
-              {t("bookshelf.sort.title")}
-            </Typography>
-            <Select
-              labelId={sortLabelId}
-              size="small"
-              autoWidth
-              sx={{ marginX: 1 }}
-              value={bookshelfSettings.sortOrder}
-              onChange={handleSortOrderChanged}
-            >
-              <MenuItem value="name_asc">
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <SortByAlpha fontSize="small" />
-                  <Typography variant="body2">{t("bookshelf.sort.name-asc")}</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem value="name_desc">
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <SortByAlpha fontSize="small" />
-                  <Typography variant="body2">{t("bookshelf.sort.name-desc")}</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem value="date_asc">
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <AccessTime fontSize="small" />
-                  <Typography variant="body2">{t("bookshelf.sort.date-asc")}</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem value="date_desc">
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <AccessTime fontSize="small" />
-                  <Typography variant="body2">{t("bookshelf.sort.date-desc")}</Typography>
-                </Box>
-              </MenuItem>
-            </Select>
-          </>
-        )}
-        {selectedSeriesId !== null && (
-          <Button
-            variant="outlined"
-            startIcon={<Sort />}
-            sx={{ borderRadius: 50, marginRight: 1 }}
-            onClick={handleEditOrderClicked}
+          <OutlinedInput
+            type="search"
+            size="small"
+            placeholder={t("bookshelf.search-placeholder")}
+            fullWidth
+            value={searchText}
+            sx={{
+              minWidth: 0,
+              paddingLeft: "4px",
+              "& .MuiOutlinedInput-input": {
+                padding: "4px 8px 4px 4px",
+                textOverflow: "ellipsis",
+              },
+              backgroundColor: "background.paper",
+            }}
+            startAdornment={
+              <InputAdornment position="start" sx={{ marginRight: "0px" }}>
+                <Search />
+              </InputAdornment>
+            }
+            inputRef={searchInputRef}
+            inputProps={{ "aria-label": t("bookshelf.search-label") }}
+            onKeyDown={handleSearchKeyDown}
+            onChange={handleSearchTextChanged}
+          />
+          {/* describeChild: the span must not be named; the button has its own name. */}
+          <Tooltip
+            title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
+            describeChild
           >
-            {t("bookshelf.series.edit-order.title")}
-          </Button>
-        )}
-        {selectedSeriesId === null && (
+            {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
+            <Box component="span" sx={{ flexShrink: 0 }}>
+              <Button
+                variant="outlined"
+                size="small"
+                color="secondary"
+                startIcon={<MenuBook />}
+                sx={{
+                  borderRadius: 50,
+                  height: 32,
+                  whiteSpace: "nowrap",
+                  ...ICON_ONLY_WHEN_NARROW,
+                }}
+                aria-label={t("bookshelf.go-to-reading-book")}
+                disabled={!hasReadingBook}
+                aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
+                onClick={goToReadingBook}
+              >
+                <Box component="span" sx={HIDDEN_WHEN_NARROW}>
+                  {t("bookshelf.go-to-reading-book")}
+                </Box>
+              </Button>
+            </Box>
+          </Tooltip>
           <Button
             variant="contained"
+            size="small"
             startIcon={<Add />}
-            sx={{ borderRadius: 50, marginRight: 1 }}
+            sx={{ borderRadius: 50, height: 32, flexShrink: 0, whiteSpace: "nowrap" }}
             onClick={handleAddClicked}
           >
             {t("bookshelf.add-books")}
           </Button>
-        )}
-      </Toolbar>
+          <Tooltip title={openSettings.tooltip(t("common.settings"))}>
+            <IconButton
+              onClick={handleSettingsClicked}
+              aria-label={t("common.settings")}
+              aria-keyshortcuts={openSettings.aria}
+            >
+              <Settings />
+            </IconButton>
+          </Tooltip>
+        </Toolbar>
+        <Toolbar
+          variant="dense"
+          disableGutters
+          sx={{
+            minHeight: "40px",
+            paddingBottom: 1,
+            paddingLeft: "16px",
+            paddingRight: 1,
+            gap: 1,
+            justifyContent: "flex-end",
+          }}
+        >
+          {selectedSeriesId !== null && (
+            <Breadcrumbs
+              aria-label={t("bookshelf.breadcrumb-label")}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                "& .MuiBreadcrumbs-ol": {
+                  flexWrap: "nowrap",
+                },
+                "& .MuiBreadcrumbs-li:last-of-type": {
+                  minWidth: 0,
+                },
+              }}
+            >
+              <Tooltip title={t("bookshelf.title")}>
+                <Link
+                  component="button"
+                  type="button"
+                  underline="hover"
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    cursor: "pointer",
+                    color: "inherit",
+                    font: "inherit",
+                    whiteSpace: "nowrap",
+                  }}
+                  aria-label={t("bookshelf.title")}
+                  onClick={handleBackToBookshelf}
+                >
+                  <Home fontSize="small" />
+                  <Box component="span" sx={{ marginLeft: "4px", ...HIDDEN_WHEN_NARROW }}>
+                    {t("bookshelf.title")}
+                  </Box>
+                </Link>
+              </Tooltip>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                {/* describeChild: a paragraph must not be named. */}
+                <Tooltip title={selectedSeries?.name ?? ""} describeChild>
+                  <Typography noWrap sx={{ color: "text.primary" }}>
+                    {seriesName}
+                  </Typography>
+                </Tooltip>
+                {selectedSeries && (
+                  <Tooltip title={t("bookshelf.series.rename-title")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("bookshelf.series.rename-title")}
+                      sx={{ color: "text.secondary" }}
+                      onClick={() => openRenameSeriesDialog(selectedSeries.id, { kind: "pointer" })}
+                    >
+                      <Edit sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
+            </Breadcrumbs>
+          )}
+          {selectedSeriesId === null && (
+            <>
+              <Typography id={sortLabelId} variant="body2" noWrap sx={{ flexShrink: 0 }}>
+                {t("bookshelf.sort.title")}
+              </Typography>
+              <Select
+                labelId={sortLabelId}
+                size="small"
+                autoWidth
+                sx={{ height: 32, minWidth: 0 }}
+                value={bookshelfSettings.sortOrder}
+                onChange={handleSortOrderChanged}
+              >
+                <MenuItem value="name_asc">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <SortByAlpha fontSize="small" />
+                    <Typography variant="body2" noWrap>
+                      {t("bookshelf.sort.name-asc")}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+                <MenuItem value="name_desc">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <SortByAlpha fontSize="small" />
+                    <Typography variant="body2" noWrap>
+                      {t("bookshelf.sort.name-desc")}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+                <MenuItem value="date_asc">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <AccessTime fontSize="small" />
+                    <Typography variant="body2" noWrap>
+                      {t("bookshelf.sort.date-asc")}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+                <MenuItem value="date_desc">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <AccessTime fontSize="small" />
+                    <Typography variant="body2" noWrap>
+                      {t("bookshelf.sort.date-desc")}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+              </Select>
+            </>
+          )}
+          {selectedSeries && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<Sort />}
+              sx={{ borderRadius: 50, height: 32, flexShrink: 0, whiteSpace: "nowrap" }}
+              onClick={() => openEditSeriesOrderDialog(selectedSeries.id, { kind: "pointer" })}
+            >
+              {t("bookshelf.series.edit-order.button")}
+            </Button>
+          )}
+          <Typography variant="body2" noWrap sx={{ flexShrink: 0, ...HIDDEN_WHEN_NARROW }}>
+            {t("bookshelf.grid-size.title")}
+          </Typography>
+          <GridSizeControl value={bookshelfSettings.gridSize} onChange={handleGridSizeChange} />
+        </Toolbar>
+      </Box>
       <BookAdditionToBookshelfDialog
+        destination={
+          selectedSeriesId !== null
+            ? t("bookshelf.book-addition.destination-series", { name: seriesName })
+            : t("bookshelf.book-addition.destination", { name: collectionName })
+        }
         open={isAddBookDialogOpen}
         onClose={() => setIsAddBookDialogOpen(false)}
         onAddBooks={handleAddBooks}
@@ -353,8 +429,8 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
         open={isDragging}
         message={
           selectedSeriesId !== null
-            ? t("bookshelf.drop-to-add-to-series", { name: selectedSeries?.name ?? "" })
-            : t("bookshelf.drop-to-add", { name: dropTargetName })
+            ? t("bookshelf.drop-to-add-to-series", { name: seriesName })
+            : t("bookshelf.drop-to-add", { name: collectionName })
         }
         icon={LibraryAddOutlined}
         // Sits below the toolbar rows, over the book grid only.

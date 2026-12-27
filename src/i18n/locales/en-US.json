@@ -233,6 +233,7 @@
       }
     },
     "series": {
+      "title": "Series",
       "set-series": "Set series",
       "ungroup-series": "Ungroup series",
       "rename-title": "Rename Series",
@@ -255,6 +256,7 @@
       },
       "edit-order": {
         "title": "Edit Series Order",
+        "button": "Edit order",
         "load-failed": "The books of this series could not be loaded. Close this dialog and open it again.",
         "drag-handle": "Move {{name}}",
         "role-description": "sortable book",
@@ -279,15 +281,22 @@
     "return-to-reader-label": "Return to reader",
     "grid-size-change": "Change grid size",
     "grid-size": {
+      "title": "Size",
+      "option": "Grid size: {{size}}",
       "small": "Small",
       "medium": "Medium",
-      "large": "Large"
+      "large": "Large",
+      "small-short": "S",
+      "medium-short": "M",
+      "large-short": "L"
     },
     "add-books": "Add books",
     "go-to-reading-book": "Go to reading book",
     "go-to-reading-book-tooltip": "Go to reading book",
     "book-addition": {
       "title": "Add books",
+      "destination": "Adding to: {{name}}",
+      "destination-series": "Adding to the series: {{name}}",
       "ok-button": "Add",
       "cancel-button": "Cancel",
       "drag-drop": "Drop files or folders here",
@@ -317,7 +326,8 @@
     },
     "selection": {
       "count": "{{count}} selected",
-      "clear": "Clear selection"
+      "clear": "Clear selection",
+      "remove-short": "Remove"
     },
     "sort": {
       "title": "Sort by",

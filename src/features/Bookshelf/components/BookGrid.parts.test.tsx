@@ -47,9 +47,6 @@ const { count, resetCounts, counted } = vi.hoisted(() => {
 });
 
 vi.mock("./BookshelfToolbar", async (importOriginal) => counted(await importOriginal(), "toolbar"));
-vi.mock("./GridSizeControl", async (importOriginal) =>
-  counted(await importOriginal(), "sizeControl"),
-);
 vi.mock("./SelectionActionBar", async (importOriginal) =>
   counted(await importOriginal(), "selectionBar"),
 );
@@ -103,7 +100,6 @@ describe("BookGrid's surrounding parts", () => {
     });
 
     expect(count("toolbar")).toBe(0);
-    expect(count("sizeControl")).toBe(0);
     expect(count("selectionBar")).toBe(0);
     expect(count("dialogs")).toBe(0);
   });

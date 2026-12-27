@@ -2,7 +2,7 @@ import { useTheme } from "@mui/material";
 import type { RefObject } from "react";
 import { useElementSize } from "../../../hooks/useElementSize";
 
-/** Space below the last row, so the floating buttons and the action bar do not cover it. */
+/** Space below the last row, so the action bar does not cover it. */
 export const GRID_BOTTOM_PADDING = 60;
 
 const GRID_SIZES = [
