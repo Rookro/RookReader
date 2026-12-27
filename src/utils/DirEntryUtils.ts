@@ -1,24 +1,24 @@
-import type { DirEntry } from "../domain/entities";
+import type { DirEntry, DirListing } from "../domain/entities";
 
 /**
- * Converts directory entry data from an ArrayBuffer into an array of DirEntry objects.
- * The ArrayBuffer is expected to be a serialized sequence of directory entries.
- * Each entry is encoded with the following structure:
+ * Decodes the listing of a directory.
+ * It starts with one byte, 1 when images lie directly in the directory, followed by a serialized
+ * sequence of directory entries. Each entry is encoded with the following structure:
  * - isDirectory: 1 byte (1 for directory, 0 for file)
  * - nameLen: 4 bytes (length of the name string)
  * - name: nameLen bytes (UTF-8 encoded name string)
  * - lastModified: 8 bytes (milliseconds since the UNIX epoch, big-endian unsigned)
  *
- * @param entriesData - The ArrayBuffer containing the serialized directory entry data.
- * @returns The decoded entries; an incomplete entry at the end is dropped.
+ * @param data - The ArrayBuffer containing the serialized listing.
+ * @returns The decoded listing; an incomplete entry at the end is dropped.
  */
-export const convertEntriesInDir = (entriesData: ArrayBuffer) => {
-  const buffer = entriesData instanceof Uint8Array ? entriesData : new Uint8Array(entriesData);
+export const decodeDirListing = (data: ArrayBuffer): DirListing => {
+  const buffer = data instanceof Uint8Array ? data : new Uint8Array(data);
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const decoder = new TextDecoder();
 
   const entries: DirEntry[] = [];
-  let offset = 0;
+  let offset = 1;
 
   while (offset + 5 <= buffer.length) {
     // isDirectory (1 byte)
@@ -47,5 +47,5 @@ export const convertEntriesInDir = (entriesData: ArrayBuffer) => {
 
     entries.push({ isDirectory, name, lastModified });
   }
-  return entries;
+  return { hasPages: buffer[0] === 1, entries };
 };

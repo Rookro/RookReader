@@ -84,7 +84,7 @@ const finishLoad = (store: Store, path: string, entries: DirEntry[]) => {
   act(() => {
     store.dispatch({
       type: "fileNavigator/loadDirectory/fulfilled",
-      payload: { path, entries },
+      payload: { path, entries, hasPages: false },
       meta: { requestId: null, arg: { dirPath: path } },
     });
   });
@@ -585,7 +585,7 @@ describe("FileNavigator", () => {
     // mocked in this file, so the action is written out; `requestId` matches the store's.
     const reread = (entries: DirEntry[]) => ({
       type: "fileNavigator/loadDirectory/fulfilled",
-      payload: { path: "/dir", entries },
+      payload: { path: "/dir", entries, hasPages: false },
       meta: { requestId: null, arg: { dirPath: "/dir", background: true } },
     });
 

@@ -5,7 +5,7 @@ import type { DirEntry } from "../../domain/entities";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
 import { handleThunkError } from "../../store/thunkErrorHandler";
 import { ErrorCode } from "../../types/Error";
-import { convertEntriesInDir } from "../../utils/DirEntryUtils";
+import { decodeDirListing } from "../../utils/DirEntryUtils";
 import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigationHistory";
 
 /**
@@ -36,7 +36,7 @@ export const isDirectoryReadyOrPending = (
  * @param args.background - If true, reads the folder on screen again and keeps its list
  * shown meanwhile, instead of the loading indicator. Nothing is dispatched when `dirPath`
  * is not the folder on screen.
- * @returns A thunk that resolves to the directory path and its entries. When the folder is
+ * @returns A thunk that resolves to the directory path and its listing. When the folder is
  * already shown and loaded (with no other load in flight) or already pending, and neither
  * `forceUpdate` nor `background` is set, nothing is dispatched.
  */
@@ -63,9 +63,8 @@ export const loadDirectory = createAppAsyncThunk(
       dispatch(directoryPathOpened(dirPath));
     }
     try {
-      const buffer = await getEntriesInDirFromBackend(dirPath);
-      const entries = convertEntriesInDir(buffer);
-      return { path: dirPath, entries: entries };
+      const listing = decodeDirListing(await getEntriesInDirFromBackend(dirPath));
+      return { path: dirPath, ...listing };
     } catch (e) {
       return handleThunkError(
         e,
@@ -99,6 +98,8 @@ const initialState = {
   history: [] as string[],
   historyIndex: -1,
   entries: [] as DirEntry[],
+  /** Whether images lie directly in the folder `entries` lists. */
+  hasPages: false,
   searchText: "",
   isLoading: false,
   /** The latest listing request; only its answer may change the File Navigator. */
@@ -184,6 +185,7 @@ export const fileNavigatorSlice = createSlice({
         // as the user might have navigated away before the load finished.
         if (state.history[state.historyIndex] === action.payload.path) {
           state.entries = action.payload.entries;
+          state.hasPages = action.payload.hasPages;
           state.loadedPath = action.payload.path;
         }
         state.isLoading = false;
@@ -195,6 +197,7 @@ export const fileNavigatorSlice = createSlice({
         state.pendingPath = null;
         if (state.history[state.historyIndex] === action.meta.arg.dirPath) {
           state.entries = [];
+          state.hasPages = false;
           state.loadedPath = null;
         }
         state.isLoading = false;

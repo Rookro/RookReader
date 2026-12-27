@@ -98,6 +98,7 @@ export function createBasePreloadedState(): RootState {
       history: [],
       historyIndex: -1,
       entries: [],
+      hasPages: false,
       searchText: "",
       isLoading: false,
       requestId: null,

@@ -3,7 +3,7 @@ import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
 import type { BookWithState } from "../../domain/entities";
 import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
-import { createMockBookWithState } from "../../test/factories";
+import { createMockBookWithState, createMockDirEntry, listingBytes } from "../../test/factories";
 import {
   type AppStore,
   createBasePreloadedState,
@@ -1034,20 +1034,12 @@ describe("ReaderReducer", () => {
       // user on the previously opened book: the navigator moves into the dropped path
       // so its folders can be opened from there.
       it("should move the file navigator into the path when it has no readable pages", async () => {
-        // A folder row, so the listing looks like an archive with sub-folders.
-        const name = "ch1";
-        const nameBuffer = new TextEncoder().encode(name);
-        const buffer = new ArrayBuffer(1 + 4 + nameBuffer.byteLength + 8);
-        const view = new DataView(buffer);
-        view.setUint8(0, 1); // isDirectory = true
-        view.setUint32(1, nameBuffer.byteLength);
-        new Uint8Array(buffer).set(nameBuffer, 5);
-        view.setBigUint64(5 + nameBuffer.byteLength, BigInt(0));
-
         vi.mocked(api.openBook).mockRejectedValue(
           new CommandError(ErrorCode.emptyContainer, "Empty Container Error: multi.zip"),
         );
-        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(buffer);
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(
+          listingBytes(false, [createMockDirEntry({ name: "ch1", isDirectory: true })]),
+        );
 
         store.dispatch(bookPathOpened({ path: "multi.zip", origin: null }));
         await store.dispatch(loadBook("multi.zip"));
