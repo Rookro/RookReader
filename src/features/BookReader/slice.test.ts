@@ -1030,6 +1030,18 @@ describe("ReaderReducer", () => {
         ]);
       });
 
+      it("opens the top of a drive, which has no parent folder to list", async () => {
+        const { dirname } = await import("@tauri-apps/api/path");
+        vi.mocked(dirname).mockRejectedValueOnce(new Error("path does not have a parent"));
+        vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"], isDirectory: true }));
+
+        await store.dispatch(openBook({ path: "N:\\", origin: null }));
+
+        expect(store.getState().reader).toMatchObject({ entries: ["p1"], loadFailed: false });
+        expect(store.getState().errorNotification.pending).toEqual([]);
+        expect(binaryApi.getEntriesInDir).not.toHaveBeenCalled();
+      });
+
       // Dropping an archive whose pages all live in sub-folders must not strand the
       // user on the previously opened book: the navigator moves into the dropped path
       // so its folders can be opened from there.

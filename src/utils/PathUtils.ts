@@ -1,4 +1,4 @@
-import { isAbsolute, join, sep } from "@tauri-apps/api/path";
+import { dirname, isAbsolute, join, sep } from "@tauri-apps/api/path";
 
 /** Splits off the first component; `rest` starts after its separator. */
 const nextComponent = (path: string, separators: RegExp): { component: string; rest: string } => {
@@ -113,3 +113,17 @@ export async function toFullPath(input: string): Promise<string | null> {
   const full = await join(path);
   return isWindows ? full.replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : full;
 }
+
+/**
+ * Returns the folder a path lies in.
+ *
+ * @param path - The absolute path.
+ * @returns The folder, or null for the top of a drive, which Tauri's `dirname` rejects.
+ */
+export const parentFolder = async (path: string): Promise<string | null> => {
+  try {
+    return await dirname(path);
+  } catch {
+    return null;
+  }
+};

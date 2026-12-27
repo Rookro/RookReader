@@ -1,5 +1,4 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { dirname } from "@tauri-apps/api/path";
 import { debug, error, info } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
@@ -9,6 +8,7 @@ import { errorReported } from "../../store/errorNotificationSlice";
 import { handleThunkError } from "../../store/thunkErrorHandler";
 import type { Direction } from "../../types/AppSettings";
 import { CommandError, createCommandError, ErrorCode } from "../../types/Error";
+import { parentFolder } from "../../utils/PathUtils";
 import { loadDirectory } from "./fileNavigatorSlice";
 import type { OpenOrigin } from "./types/OpenOrigin";
 import { initialPageIndex } from "./utils/initialPageIndex";
@@ -45,7 +45,7 @@ export const loadBook = createAppAsyncThunk(
     try {
       // The book reopens at whatever position was just recorded for it.
       await extra.readingState.flush();
-      const [opened, dirPath] = await Promise.all([api.openBook(path), dirname(path)]);
+      const [opened, dirPath] = await Promise.all([api.openBook(path), parentFolder(path)]);
       extra.readingState.syncHistoryEpoch(opened.historyEpoch);
 
       const isEpubNovel = opened.isNovel;
@@ -56,7 +56,7 @@ export const loadBook = createAppAsyncThunk(
         debug(`Loaded an EPUB novel.`);
       }
 
-      if (!isSuperseded()) {
+      if (dirPath !== null && !isSuperseded()) {
         dispatch(loadDirectory({ dirPath }));
       }
 

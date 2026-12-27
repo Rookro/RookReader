@@ -278,6 +278,18 @@ describe("resolveAdjacentBook", () => {
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
     });
 
+    it("finds nothing beside the top of a drive", async () => {
+      const { dirname } = await import("@tauri-apps/api/path");
+      vi.mocked(dirname).mockRejectedValueOnce(new Error("path does not have a parent"));
+
+      const result = await resolveAdjacentBook(null, "N:\\", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
+
+      expect(result).toEqual({ kind: "none" });
+    });
+
     it("resolves the previous entry using the File Navigator sort order", async () => {
       const result = await resolveAdjacentBook(current, "/dir/b.zip", origin, "previous", {
         fileNavigator: "name_asc",
