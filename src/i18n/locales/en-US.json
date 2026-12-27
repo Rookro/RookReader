@@ -233,6 +233,7 @@
       }
     },
     "series": {
+      "title": "Series",
       "set-series": "Set series",
       "ungroup-series": "Ungroup series",
       "rename-title": "Rename Series",
@@ -325,7 +326,8 @@
     },
     "selection": {
       "count": "{{count}} selected",
-      "clear": "Clear selection"
+      "clear": "Clear selection",
+      "remove-short": "Remove"
     },
     "sort": {
       "title": "Sort by",

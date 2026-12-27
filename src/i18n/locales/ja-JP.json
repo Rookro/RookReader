@@ -233,6 +233,7 @@
       }
     },
     "series": {
+      "title": "シリーズ",
       "set-series": "シリーズを設定",
       "ungroup-series": "シリーズを解除",
       "rename-title": "シリーズ名を変更",
@@ -325,7 +326,8 @@
     },
     "selection": {
       "count": "{{count}} 冊選択中",
-      "clear": "選択を解除"
+      "clear": "選択を解除",
+      "remove-short": "削除"
     },
     "sort": {
       "title": "並べ替え",
