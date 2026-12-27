@@ -194,8 +194,8 @@ describe("BookGrid with a real store", () => {
     expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1 });
   });
 
-  it("re-renders only the cards a plain click with a selection changes, and opens nothing", () => {
-    const { onBookSelect } = renderGrid();
+  it("a plain click with a selection adds or removes that book, and opens nothing", () => {
+    const { onBookSelect, store } = renderGrid();
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
     fireEvent.click(screen.getByAltText("D"), { ctrlKey: true }); // id 4
     resetCounts();
@@ -204,7 +204,12 @@ describe("BookGrid with a real store", () => {
 
     expect(onBookSelect).not.toHaveBeenCalled();
     expect(toolbarRenders).toBe(0);
-    expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1, 7: 1 });
+    expect(Object.fromEntries(cardRenders)).toEqual({ 7: 1 });
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true, 4: true, 7: true });
+
+    fireEvent.click(screen.getByAltText("F"));
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true, 4: true });
+    expect(onBookSelect).not.toHaveBeenCalled();
   });
 
   it("selects a Shift range in display order, not id order", () => {
@@ -217,6 +222,30 @@ describe("BookGrid with a real store", () => {
     const cardE = screen.getByAltText("E").closest(".MuiCard-root");
     if (!(cardE instanceof HTMLElement)) throw new Error("no card for E");
     expect(within(cardE).queryByTestId("CheckCircleIcon")).toBeNull();
+  });
+
+  it("Shift+click with nothing selected selects the book and opens nothing", () => {
+    const { onBookSelect, store } = renderGrid();
+    fireEvent.click(screen.getByAltText("C"), { shiftKey: true }); // id 9
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 9: true });
+    expect(onBookSelect).not.toHaveBeenCalled();
+  });
+
+  it("Shift+click after the last book was taken out starts from the clicked book", () => {
+    const { store } = renderGrid();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("D"), { shiftKey: true }); // id 4
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 4: true });
+  });
+
+  it("a click opens books again after the last one was taken out", () => {
+    const { onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("A"));
+    expect(onBookSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByAltText("C"));
+    expect(onBookSelect).toHaveBeenCalledExactlyOnceWith(books[2]);
   });
 
   it("opens the book on a plain click with nothing selected", () => {

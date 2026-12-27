@@ -18,7 +18,7 @@ export interface BookshelfSelectionState {
   selectedIds: Record<number, true>;
   /** How many books are selected. */
   selectedCount: number;
-  /** The book a Shift range starts from: the last one toggled or chosen alone. */
+  /** The book a Shift range starts from: the last one toggled, or the first one of a range. */
   anchorBookId: number | null;
   /** The Shift range being extended, until another selection action ends it. */
   shiftRun: ShiftRun | null;
@@ -39,22 +39,16 @@ const clear = (state: BookshelfSelectionState) =>
 
 /**
  * The book a Shift range starts from: the running range's anchor, else the anchor when something
- * is selected and it is listed, else `fallback`.
+ * is selected; `fallback` when there is none or it is no longer listed.
  */
 export const effectiveAnchor = (
   state: BookshelfSelectionState,
   orderedBookIds: number[],
   fallback: number | null,
 ): number | null => {
-  if (state.shiftRun) return state.shiftRun.anchorBookId;
-  if (
-    state.selectedCount > 0 &&
-    state.anchorBookId !== null &&
-    orderedBookIds.includes(state.anchorBookId)
-  ) {
-    return state.anchorBookId;
-  }
-  return fallback;
+  const anchor =
+    state.shiftRun?.anchorBookId ?? (state.selectedCount > 0 ? state.anchorBookId : null);
+  return anchor !== null && orderedBookIds.includes(anchor) ? anchor : fallback;
 };
 
 const selectionSlice = createSlice({
@@ -74,13 +68,18 @@ const selectionSlice = createSlice({
       }
       state.anchorBookId = id;
     },
-    /** Adds the books from the anchor to the clicked one, in the order given. */
+    /**
+     * Adds the books from the anchor to this one, in the order given. Without an anchor, adds this
+     * book and starts ranges from it.
+     */
     selectBookRange(state, action: PayloadAction<{ bookId: number; orderedBookIds: number[] }>) {
       const { bookId, orderedBookIds } = action.payload;
       state.shiftRun = null;
-      const from = state.anchorBookId === null ? -1 : orderedBookIds.indexOf(state.anchorBookId);
       const to = orderedBookIds.indexOf(bookId);
-      if (from === -1 || to === -1) return;
+      if (to === -1) return;
+      const anchor = effectiveAnchor(state, orderedBookIds, null) ?? bookId;
+      state.anchorBookId = anchor;
+      const from = orderedBookIds.indexOf(anchor);
       for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
         const id = orderedBookIds[i];
         if (!state.selectedIds[id]) {
@@ -89,19 +88,11 @@ const selectionSlice = createSlice({
         }
       }
     },
-    /** Selects this book alone and starts ranges from it. */
-    replaceBookSelection(_state, action: PayloadAction<number>) {
-      return {
-        selectedIds: { [action.payload]: true },
-        selectedCount: 1,
-        anchorBookId: action.payload,
-        shiftRun: null,
-      };
-    },
     clearBookSelection: clear,
     /**
      * Sets the selection to the running range's base plus the books from its anchor to
-     * `endBookId`, starting a run from the current selection when there is none.
+     * `endBookId`, starting a run from the current selection when there is none or its anchor is
+     * no longer listed.
      */
     extendBookRange(
       state,
@@ -112,10 +103,11 @@ const selectionSlice = createSlice({
       }>,
     ) {
       const { anchorFallbackId, endBookId, orderedBookIds } = action.payload;
-      const run = state.shiftRun ?? {
-        base: { ...state.selectedIds },
-        anchorBookId: effectiveAnchor(state, orderedBookIds, anchorFallbackId) ?? endBookId,
-      };
+      const anchorBookId = effectiveAnchor(state, orderedBookIds, anchorFallbackId) ?? endBookId;
+      const run =
+        state.shiftRun?.anchorBookId === anchorBookId
+          ? state.shiftRun
+          : { base: { ...state.selectedIds }, anchorBookId };
       const selectedIds = { ...run.base };
       const from = orderedBookIds.indexOf(run.anchorBookId);
       const to = orderedBookIds.indexOf(endBookId);
@@ -157,7 +149,6 @@ const selectionSlice = createSlice({
 export const {
   toggleBookSelection,
   selectBookRange,
-  replaceBookSelection,
   clearBookSelection,
   extendBookRange,
   endShiftRun,

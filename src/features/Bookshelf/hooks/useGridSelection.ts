@@ -6,7 +6,6 @@ import {
   effectiveAnchor,
   endShiftRun,
   extendBookRange,
-  replaceBookSelection,
   selectAllBooks,
   selectBookRange,
   toggleBookSelection,
@@ -27,7 +26,7 @@ export interface GridSelectionOptions {
 
 /** What a click or a key on the grid's items does. */
 export interface GridSelection {
-  /** Opens or selects a clicked book, depending on the keys held and on the selection. */
+  /** Opens a clicked book, or selects it when a key is held or something is selected. */
   handleBookClick: (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => void;
   /** Opens a series and clears the search, which would hide its volumes. */
   handleSeriesClick: (seriesId: number) => void;
@@ -35,7 +34,7 @@ export interface GridSelection {
   handleOpenBook: (book: BookWithState) => void;
   /** Adds a book to the selection or takes it out. */
   handleToggleBook: (book: BookWithState) => void;
-  /** Selects from the anchor to a book, or the book alone when there is no anchor. */
+  /** Selects from the anchor to a book, or adds the book when there is no anchor. */
   handleRangeToBook: (book: BookWithState) => void;
   /** Closes the open series; false when none is open. */
   handleLeaveSeries: () => boolean;
@@ -65,22 +64,32 @@ export function useGridSelection({ items, onBookSelect }: GridSelectionOptions):
     onBookSelectRef.current = onBookSelect;
   });
 
+  const handleToggleBook = useCallback(
+    (book: BookWithState) => {
+      dispatch(toggleBookSelection(book.id));
+    },
+    [dispatch],
+  );
+  const handleRangeToBook = useCallback(
+    (book: BookWithState) => {
+      const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
+      dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
+    },
+    [dispatch, store],
+  );
   const handleBookClick = useCallback(
     (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => {
-      const { selectedCount, anchorBookId } = store.getState().bookshelfSelection;
       if (e.ctrlKey || e.metaKey) {
-        dispatch(toggleBookSelection(book.id));
-      } else if (e.shiftKey && anchorBookId !== null) {
-        const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
-        dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
-      } else if (selectedCount > 0) {
-        // A plain click with an active selection selects this book alone.
-        dispatch(replaceBookSelection(book.id));
+        handleToggleBook(book);
+      } else if (e.shiftKey) {
+        handleRangeToBook(book);
+      } else if (store.getState().bookshelfSelection.selectedCount > 0) {
+        handleToggleBook(book);
       } else {
         onBookSelectRef.current?.(book);
       }
     },
-    [dispatch, store],
+    [handleToggleBook, handleRangeToBook, store],
   );
 
   const handleSeriesClick = useCallback(
@@ -94,23 +103,6 @@ export function useGridSelection({ items, onBookSelect }: GridSelectionOptions):
   const handleOpenBook = useCallback((book: BookWithState) => {
     onBookSelectRef.current?.(book);
   }, []);
-  const handleToggleBook = useCallback(
-    (book: BookWithState) => {
-      dispatch(toggleBookSelection(book.id));
-    },
-    [dispatch],
-  );
-  const handleRangeToBook = useCallback(
-    (book: BookWithState) => {
-      if (store.getState().bookshelfSelection.anchorBookId === null) {
-        dispatch(toggleBookSelection(book.id));
-        return;
-      }
-      const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
-      dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
-    },
-    [dispatch, store],
-  );
   const handleLeaveSeries = useCallback(() => {
     if (store.getState().series.selectedId === null) {
       return false;
