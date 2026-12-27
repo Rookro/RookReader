@@ -1,3 +1,4 @@
+import Edit from "@mui/icons-material/Edit";
 import LinkOff from "@mui/icons-material/LinkOff";
 import Sort from "@mui/icons-material/Sort";
 import { ListItemIcon, ListItemText, MenuItem } from "@mui/material";
@@ -35,10 +36,15 @@ export default function SeriesContextMenu({
   onUngroupRequested,
 }: SeriesContextMenuProps) {
   const { t } = useTranslation();
-  const { openEditSeriesOrderDialog } = useBookshelfActions();
+  const { openEditSeriesOrderDialog, openRenameSeriesDialog } = useBookshelfActions();
 
   const handleRemoveSeriesRequested = () => {
     onUngroupRequested();
+    onClose();
+  };
+
+  const handleRename = () => {
+    openRenameSeriesDialog(series.id, origin);
     onClose();
   };
 
@@ -49,6 +55,12 @@ export default function SeriesContextMenu({
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
+      <MenuItem dense onClick={handleRename}>
+        <ListItemIcon>
+          <Edit />
+        </ListItemIcon>
+        <ListItemText>{t("bookshelf.series.rename-title")}</ListItemText>
+      </MenuItem>
       <MenuItem dense onClick={handleEditOrder}>
         <ListItemIcon>
           <Sort />

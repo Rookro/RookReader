@@ -9,14 +9,17 @@ import {
   IconButton,
   Radio,
   RadioGroup,
-  TextField,
   Typography,
 } from "@mui/material";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
-import { isComposing } from "../../../BookReader/input/guards";
+import type { Collection } from "../../../../domain/entities";
+import { useAppSelector } from "../../../../store/store";
+import { useNameForm } from "../../hooks/useNameForm";
+import { useResetOnOpen } from "../../hooks/useResetOnOpen";
 import { CollectionIcons } from "../CollectionIcons";
+import NameField from "./NameField";
 
 /** Visual swatch for a collection icon radio option. */
 function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) {
@@ -40,44 +43,52 @@ function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) 
   );
 }
 
-/** Props for the CreateCollectionDialog component */
-export interface CreateCollectionDialogProps {
+/** Props for the CollectionDialog component */
+export interface CollectionDialogProps {
   /** Whether the dialog is open or closed. */
   open: boolean;
-  /** Callback to create a collection. */
-  onCreate: (name: string, iconId: string) => void;
+  /** The collection to edit; without one the dialog creates. Kept while the dialog closes. */
+  collection?: Collection;
+  /** Saves the collection; resolves to whether it was saved. The dialog then closes itself. */
+  onSave: (name: string, iconId: string) => Promise<boolean>;
   /** Callback to close the dialog. */
   onClose: () => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
-/** Dialog for creating a collection */
-export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollectionDialogProps) {
+/** Dialog for creating or editing a collection */
+export function CollectionDialog({
+  open,
+  collection,
+  onSave,
+  onClose,
+  disableRestoreFocus,
+}: CollectionDialogProps) {
   const { t } = useTranslation();
-  const [name, setName] = useState("");
-  const [selectedIconKey, setSelectedIconKey] = useState<string>(CollectionIcons[0].key);
-
-  const handleCreate = useCallback(() => {
-    onCreate(name, selectedIconKey);
-    setName("");
-    setSelectedIconKey(CollectionIcons[0].key);
-    onClose();
-  }, [name, onCreate, onClose, selectedIconKey]);
-
-  const handleCancelClicked = useCallback(() => {
-    setName("");
-    setSelectedIconKey(CollectionIcons[0].key);
-    onClose();
-  }, [onClose]);
-
-  const isCreateEnabled = name.trim().length > 0;
+  const collections = useAppSelector((state) => state.collection.collections);
+  const initialIconId = collection?.iconId ?? CollectionIcons[0].key;
+  const [iconId, setIconId] = useState(initialIconId);
+  const form = useNameForm({
+    open,
+    initialName: collection?.name ?? "",
+    items: collections,
+    editedId: collection?.id,
+    onSave: async (name) =>
+      (name === collection?.name && iconId === collection.iconId) || onSave(name, iconId),
+    onClose,
+  });
+  useResetOnOpen(open, () => setIconId(initialIconId));
 
   return (
-    <Dialog open={open} onClose={handleCancelClicked}>
-      <DialogTitle>{t("bookshelf.collection.creation.title")}</DialogTitle>
+    <Dialog open={open} onClose={onClose} disableRestoreFocus={disableRestoreFocus}>
+      <DialogTitle>
+        {t(collection ? "bookshelf.collection.edit-title" : "bookshelf.collection.creation.title")}
+      </DialogTitle>
       <Tooltip title={t("common.close")}>
         <IconButton
           size="small"
-          onClick={handleCancelClicked}
+          onClick={onClose}
           aria-label={t("common.close")}
           sx={{ position: "absolute", right: 8, top: 8, color: "text.secondary" }}
         >
@@ -85,24 +96,10 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
         </IconButton>
       </Tooltip>
       <DialogContent sx={{ paddingTop: 0 }}>
-        <TextField
-          type="text"
-          variant="outlined"
+        <NameField
           label={t("bookshelf.collection.creation.name-placeholder")}
-          autoFocus
-          fullWidth
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (isComposing(e.nativeEvent)) {
-              if (e.key === "Escape") e.stopPropagation();
-              return;
-            }
-            if (e.key === "Enter" && isCreateEnabled) {
-              e.preventDefault();
-              handleCreate();
-            }
-          }}
+          form={form}
+          takenText={t("bookshelf.collection.name-taken")}
           sx={{ marginBottom: 3, marginTop: 1 }}
         />
 
@@ -121,8 +118,8 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
           <RadioGroup
             row
             aria-label={t("bookshelf.collection.creation.icon-selection-title")}
-            value={selectedIconKey}
-            onChange={(_e, value) => setSelectedIconKey(value)}
+            value={iconId}
+            onChange={(_e, value) => setIconId(value)}
             sx={{ gap: 1 }}
           >
             {CollectionIcons.map(({ key, icon }) => (
@@ -159,11 +156,11 @@ export function CreateCollectionDialog({ open, onCreate, onClose }: CreateCollec
       </DialogContent>
 
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={handleCancelClicked} sx={{ color: "text.secondary" }}>
+        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
           {t("bookshelf.collection.creation.cancel-button")}
         </Button>
-        <Button onClick={handleCreate} variant="contained" disabled={!isCreateEnabled}>
-          {t("bookshelf.collection.creation.creation-button")}
+        <Button onClick={form.save} variant="contained" disabled={!form.canSave}>
+          {t(collection ? "bookshelf.save" : "bookshelf.collection.creation.creation-button")}
         </Button>
       </DialogActions>
     </Dialog>

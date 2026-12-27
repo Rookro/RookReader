@@ -7,8 +7,9 @@ import type { Series } from "../../../../domain/entities";
 import i18n from "../../../../i18n/config";
 import { useAppSelector } from "../../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../../test/factories";
-import { renderWithProviders } from "../../../../test/utils";
+import { deferred, renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
+import { fetchSeries } from "../../seriesSlice";
 import SetSeriesDialog, { type SetSeriesDialogProps } from "./SetSeriesDialog";
 
 /** Connects `SetSeriesDialog` to the Redux series list, matching `BookshelfDialogs`. */
@@ -214,6 +215,70 @@ describe("SetSeriesDialog", () => {
     const nameInput = screen.getByPlaceholderText(/Series name/i);
     await user.type(nameInput, "   {Enter}");
     expect(api.createSeries).not.toHaveBeenCalled();
+  });
+
+  it("says that the series name is used and does not create it", async () => {
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    const field = screen.getByRole("textbox", {
+      name: i18n.t("bookshelf.series.creation.name-placeholder"),
+    });
+    const createButton = screen.getByRole("button", {
+      name: i18n.t("bookshelf.series.creation.creation-button"),
+    });
+
+    await user.type(field, " Series A ");
+    expect(field).toBeInvalid();
+    expect(field).toHaveAccessibleDescription("A series with this name already exists.");
+    expect(screen.getByRole("alert")).toHaveTextContent("A series with this name already exists.");
+    expect(createButton).toBeDisabled();
+    await user.keyboard("{Enter}");
+    expect(api.createSeries).not.toHaveBeenCalled();
+
+    await user.type(field, "2");
+    expect(field).toBeValid();
+    expect(createButton).toBeEnabled();
+  });
+
+  // The new series joins the list before the answer closes the field.
+  it("does not call the series being created used, and does so again after a failure", async () => {
+    const creation = deferred<Series>();
+    vi.mocked(api.createSeries).mockReturnValueOnce(creation.promise);
+    const { store } = renderWithProviders(
+      <ConnectedSetSeriesDialog
+        open={true}
+        books={defaultProps.books}
+        onClose={defaultProps.onClose}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    await user.keyboard("New{Enter}");
+    act(() => {
+      store.dispatch(fetchSeries.fulfilled([createMockSeries({ id: 3, name: "New" })], "r1"));
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => creation.reject(new Error("Create failed")));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  // In a low window the dialog's contents end below the field.
+  it("scrolls to the text about a used name when it appears", async () => {
+    // jsdom has no scrollIntoView.
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderWithProviders(<SetSeriesDialog {...defaultProps} />);
+    await user.click(
+      screen.getByRole("button", { name: i18n.t("bookshelf.series.creation.create-new") }),
+    );
+    await user.keyboard("Series A");
+
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("alert"));
   });
 
   it("should create series when Enter key is pressed", async () => {

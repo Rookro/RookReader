@@ -13,6 +13,7 @@ import {
   createMockBookmark,
   createMockBookWithState,
   createMockCollection,
+  createMockSeries,
   createMockTag,
 } from "../../test/factories";
 import {
@@ -27,6 +28,7 @@ import seriesReducer, {
   addSeries,
   fetchSeries,
   removeSeries,
+  renameSeries,
   setSelectedSeriesId,
   updateBooksSeries,
   updateSeriesOrdersThunk,
@@ -41,6 +43,7 @@ import collectionReducer, {
   setCollectionsForBooks,
   setSearchText,
   setSelectedCollection,
+  updateCollection,
 } from "./slice";
 import tagReducer, {
   addTag,
@@ -48,6 +51,7 @@ import tagReducer, {
   removeTag,
   setSelectedTag,
   updateBooksTags,
+  updateTag,
 } from "./tagSlice";
 
 describe("CollectionReducer", () => {
@@ -366,6 +370,39 @@ describe("CollectionReducer", () => {
         const state = store.getState().collection;
         expect(state.status).toBe("idle");
         expect(state.collections).toEqual([mockCollection]);
+      });
+
+      it("updateCollection should replace the collection at its place", async () => {
+        const collections = [
+          createMockCollection({ id: 1, name: "One" }),
+          createMockCollection({ id: 2, name: "Two" }),
+        ];
+        const base = createBasePreloadedState().collection;
+        store = createTestStore({ collection: { ...base, collections, selectedId: 1 } });
+        const changed = createMockCollection({ id: 1, name: "Uno", iconId: "book" });
+        vi.mocked(api.updateCollection).mockResolvedValue(changed);
+
+        await store.dispatch(updateCollection({ id: 1, name: "Uno", iconId: "book" }));
+
+        expect(api.updateCollection).toHaveBeenCalledWith(1, "Uno", "book");
+        expect(store.getState().collection.collections).toEqual([changed, collections[1]]);
+        expect(store.getState().collection.selectedId).toBe(1);
+      });
+
+      it("updateCollection should report a failure and change nothing", async () => {
+        const collections = [createMockCollection({ id: 1, name: "One" })];
+        const base = createBasePreloadedState().collection;
+        store = createTestStore({ collection: { ...base, collections } });
+        vi.mocked(api.updateCollection).mockRejectedValue(
+          new CommandError(ErrorCode.database, "db fail"),
+        );
+
+        await store.dispatch(updateCollection({ id: 1, name: "Uno", iconId: "book" }));
+
+        expect(store.getState().collection.collections).toEqual(collections);
+        expect(store.getState().errorNotification.pending).toEqual([
+          { context: "bookshelf", code: ErrorCode.database },
+        ]);
       });
 
       // Verify handling of CommandError during collection creation
@@ -1080,6 +1117,32 @@ describe("TagReducer", () => {
       expect(state.tags).toEqual([mockTag]);
     });
 
+    it("updateTag should replace the tag at its place", async () => {
+      const tags = [createMockTag({ id: 1, name: "One" }), createMockTag({ id: 2, name: "Two" })];
+      store = createTestStore({ tag: { ...tagInitialState, tags, selectedId: 1 } });
+      const changed = createMockTag({ id: 1, name: "Uno", colorCode: "#00ff00" });
+      vi.mocked(api.updateTag).mockResolvedValue(changed);
+
+      await store.dispatch(updateTag({ id: 1, name: "Uno", colorCode: "#00ff00" }));
+
+      expect(api.updateTag).toHaveBeenCalledWith(1, "Uno", "#00ff00");
+      expect(store.getState().tag.tags).toEqual([changed, tags[1]]);
+      expect(store.getState().tag.selectedId).toBe(1);
+    });
+
+    it("updateTag should report a failure and change nothing", async () => {
+      const tags = [createMockTag({ id: 1, name: "One" })];
+      store = createTestStore({ tag: { ...tagInitialState, tags } });
+      vi.mocked(api.updateTag).mockRejectedValue(new CommandError(ErrorCode.database, "db fail"));
+
+      await store.dispatch(updateTag({ id: 1, name: "Uno", colorCode: "#00ff00" }));
+
+      expect(store.getState().tag.tags).toEqual(tags);
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "tag", code: ErrorCode.database },
+      ]);
+    });
+
     // Verify error handling when tag creation fails
     it("addTag should handle generic failure", async () => {
       vi.mocked(api.createTag).mockRejectedValue(new Error());
@@ -1375,6 +1438,39 @@ describe("SeriesReducer", () => {
         { context: "series", code: ErrorCode.database },
       ]);
       expect(api.getAllSeries).not.toHaveBeenCalled();
+    });
+
+    it("renameSeries should replace the series at its place", async () => {
+      const series = [
+        createMockSeries({ id: 1, name: "One" }),
+        createMockSeries({ id: 2, name: "Two" }),
+      ];
+      const base = createBasePreloadedState().series;
+      store = createTestStore({ series: { ...base, series, selectedId: 1 } });
+      const renamed = createMockSeries({ id: 1, name: "Uno" });
+      vi.mocked(api.renameSeries).mockResolvedValue(renamed);
+
+      await store.dispatch(renameSeries({ id: 1, name: "Uno" }));
+
+      expect(api.renameSeries).toHaveBeenCalledWith(1, "Uno");
+      expect(store.getState().series.series).toEqual([renamed, series[1]]);
+      expect(store.getState().series.selectedId).toBe(1);
+    });
+
+    it("renameSeries should report a failure and change nothing", async () => {
+      const series = [createMockSeries({ id: 1, name: "One" })];
+      const base = createBasePreloadedState().series;
+      store = createTestStore({ series: { ...base, series } });
+      vi.mocked(api.renameSeries).mockRejectedValue(
+        new CommandError(ErrorCode.database, "db fail"),
+      );
+
+      await store.dispatch(renameSeries({ id: 1, name: "Uno" }));
+
+      expect(store.getState().series.series).toEqual(series);
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "series", code: ErrorCode.database },
+      ]);
     });
 
     it("removeSeries should delete the series", async () => {

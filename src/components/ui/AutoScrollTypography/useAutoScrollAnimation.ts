@@ -21,12 +21,14 @@ export interface AutoScrollMetrics {
  * injecting those rules re-runs style resolution across the whole document on
  * WebKitGTK. Keeping the keyframes on the element avoids touching the CSSOM.
  *
+ * @param text The displayed text; it is measured again when it changes.
  * @param enabled Whether scrolling is allowed at all.
  * @param pixelsPerSecond The number of pixels to scroll per second.
  * @param delaySeconds The number of seconds to wait before starting the scroll.
  * @returns The refs to attach, and whether the text is currently animating.
  */
 export function useAutoScrollAnimation(
+  text: string,
   enabled: boolean,
   pixelsPerSecond: number,
   delaySeconds: number,
@@ -40,13 +42,15 @@ export function useAutoScrollAnimation(
   // Measured after paint rather than in a layout effect: reading widths forces a
   // synchronous layout, and doing that during commit for every card scrolling
   // into view is what makes a large bookshelf stutter.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a ResizeObserver never reports the inline text, so a new text has to measure again.
   useEffect(() => {
     const container = containerRef.current;
     const content = contentRef.current;
 
     if (!container || !content) return;
 
-    let measured: AutoScrollMetrics | null = null;
+    // `undefined` until this run has measured, so that a new text that fits is reported too.
+    let measured: AutoScrollMetrics | null | undefined;
 
     const measure = () => {
       const containerWidth = container.clientWidth;
@@ -64,7 +68,7 @@ export function useAutoScrollAnimation(
 
       // Bail out when the width is unchanged so a resize notification neither
       // re-renders the card nor restarts a running animation.
-      if (next?.contentWidth === measured?.contentWidth) return;
+      if (measured !== undefined && next?.contentWidth === measured?.contentWidth) return;
 
       measured = next;
       setMetrics(next);
@@ -79,7 +83,7 @@ export function useAutoScrollAnimation(
       unobserveContainer();
       unobserveContent();
     };
-  }, [pixelsPerSecond, delaySeconds]);
+  }, [text, pixelsPerSecond, delaySeconds]);
 
   const isOverflowing = metrics !== null;
   const shouldAnimate = enabled && isOverflowing && !prefersReducedMotion;

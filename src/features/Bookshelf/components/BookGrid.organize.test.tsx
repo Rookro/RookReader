@@ -14,6 +14,7 @@ import {
 } from "../../../test/utils";
 import { setSettings } from "../../Settings/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
+import { fetchSeries } from "../seriesSlice";
 import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
 import MenuList from "./MenuList";
@@ -366,6 +367,77 @@ describe("BookGrid organize: menus from the keyboard", () => {
     await dialogGone();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
     expect(focusedName()).toBe("B");
+  });
+
+  describe("renaming a series", () => {
+    /** Opens the rename dialog of S from the menu key and types another name for it. */
+    const renameFromKeyboard = async (
+      name: string,
+      { grid, user }: ReturnType<typeof renderFocused>,
+    ) => {
+      vi.mocked(api.renameSeries).mockResolvedValue(createMockSeries({ id: 50, name }));
+      fireEvent.keyDown(grid(), { key: "ContextMenu" });
+      await user.click(screen.getByRole("menuitem", { name: "Rename Series" }));
+      const field = screen.getByRole("textbox", { name: "Series name" });
+      await user.clear(field);
+      await user.type(field, `${name}{Enter}`);
+      expect(api.renameSeries).toHaveBeenCalledWith(50, name);
+      await dialogGone();
+      await waitFor(() => expect(document.activeElement).toBe(grid()));
+    };
+
+    it("focuses the card at its new place in the sort order", async () => {
+      const shelf = renderFocused(4); // S, the last one
+      await renameFromKeyboard("AA", shelf); // A AA B D F
+      expect(focusedName()).toMatch(/^Series: AA/);
+    });
+
+    it("focuses the card now at its index when the search hides it", async () => {
+      const shelf = renderFocused(0, (state) => {
+        state.collection.searchText = "s";
+        state.collection.books = [
+          ...books,
+          createMockBookWithState({ id: 20, displayName: "G", seriesId: 51 }),
+        ];
+        state.series.series = [
+          createMockSeries({ id: 50, name: "S" }),
+          createMockSeries({ id: 51, name: "SA" }),
+        ];
+      });
+      expect(focusedName()).toMatch(/^Series: S,/);
+      await renameFromKeyboard("X", shelf);
+      expect(focusedName()).toMatch(/^Series: SA/);
+    });
+
+    it("returns to the card on Esc", async () => {
+      const { grid, user } = renderFocused(4);
+      fireEvent.keyDown(grid(), { key: "ContextMenu" });
+      await user.click(screen.getByRole("menuitem", { name: "Rename Series" }));
+      await user.keyboard("{Escape}");
+      await dialogGone();
+      await waitFor(() => expect(document.activeElement).toBe(grid()));
+      expect(focusedName()).toMatch(/^Series: S/);
+    });
+
+    it("returns to the grid when the series went away while its menu was open", async () => {
+      const { grid, store, user } = renderFocused(4);
+      fireEvent.keyDown(grid(), { key: "ContextMenu" });
+      act(() => {
+        store.dispatch(fetchSeries.fulfilled([], "r1"));
+      });
+      await user.click(screen.getByRole("menuitem", { name: "Rename Series" }));
+      await menuGone();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await waitFor(() => expect(document.activeElement).toBe(grid()));
+    });
+
+    it("focuses the name after a right-click too", async () => {
+      const { user } = renderFocused(0);
+      fireEvent.contextMenu(screen.getByRole("gridcell", { name: /^Series: S/ }));
+      await user.click(screen.getByRole("menuitem", { name: "Rename Series" }));
+      await menuGone();
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Series name" }));
+    });
   });
 
   it("ungroup confirmed from a keyboard menu focuses the item now at the series' index", async () => {

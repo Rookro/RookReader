@@ -46,6 +46,20 @@ export const addSeries = createCommandThunk(
 );
 
 /**
+ * Renames a series.
+ *
+ * @param params - The parameters for renaming a series.
+ * @param params.id - The ID of the series to rename.
+ * @param params.name - The new name.
+ * @returns A thunk that resolves to the renamed Series entity.
+ */
+export const renameSeries = createCommandThunk(
+  "series/renameSeries",
+  ({ id, name }: { id: number; name: string }) => api.renameSeries(id, name),
+  ({ id, name }) => `Failed to rename series(id: ${id}, name: ${name}).`,
+);
+
+/**
  * Ungroups a series; the backend's `series-changed` and `books-changed` refetches remove it
  * from the grid.
  *
@@ -106,6 +120,9 @@ const seriesSlice = createSlice({
         if (!state.series.some((s) => s.id === action.payload.id)) {
           state.series.push(action.payload);
         }
+      })
+      .addCase(renameSeries.fulfilled, (state, action) => {
+        state.series = state.series.map((s) => (s.id === action.payload.id ? action.payload : s));
       })
       .addCase(fetchSeries.pending, (state) => {
         state.status = "loading";

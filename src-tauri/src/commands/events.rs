@@ -17,15 +17,15 @@ use crate::{
     settings::AppSettings,
 };
 
-/// A collection was created or deleted.
+/// A collection was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct CollectionsChanged;
 
-/// A tag was created or deleted.
+/// A tag was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct TagsChanged;
 
-/// A series was created or deleted.
+/// A series was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct SeriesChanged;
 

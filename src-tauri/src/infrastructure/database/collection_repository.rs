@@ -86,6 +86,25 @@ impl CollectionRepository for SqliteCollectionRepository {
         Ok(collection)
     }
 
+    async fn update(&self, id: i64, name: &str, icon_id: &str) -> Result<Collection> {
+        let collection = sqlx::query_as!(
+            Collection,
+            r#"
+            UPDATE collections
+            SET name = ?, icon_id = ?
+            WHERE id = ?
+            RETURNING id, name, icon_id, created_at as "created_at: chrono::DateTime<chrono::Utc>"
+            "#,
+            name,
+            icon_id,
+            id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(collection)
+    }
+
     async fn get_all(&self) -> Result<Vec<Collection>> {
         let collections = sqlx::query_as!(
             Collection,

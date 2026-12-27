@@ -5,7 +5,7 @@ import type { BookWithState } from "../../../domain/entities";
 export type BookDialogType = "set-collections" | "set-tags" | "set-series" | "delete-books";
 
 /** Every dialog hosted by the book grid. */
-export type BookshelfDialogType = BookDialogType | "edit-series-order" | null;
+export type BookshelfDialogType = BookDialogType | "edit-series-order" | "rename-series" | null;
 
 /** How a book dialog ended. */
 export type DialogOutcome = "confirmed" | "cancelled";
@@ -28,7 +28,7 @@ interface BookshelfDialogState {
   type: BookshelfDialogType;
   /** Target books of a book dialog; kept after close so the closing animation has content. */
   books: BookWithState[];
-  /** Target series of the edit-order dialog. */
+  /** Target series of the edit-order and rename dialogs; kept after close like the books. */
   seriesId: number | null;
   /** Whether the books are the selection; kept after close like the books. */
   onSelection: boolean;
@@ -63,16 +63,30 @@ export function useBookshelfDialogs() {
     [],
   );
 
-  const openEditSeriesOrderDialog = useCallback((seriesId: number, origin: DialogOrigin) => {
-    setState((prev) => ({
-      type: "edit-series-order",
-      books: [],
-      seriesId,
-      onSelection: false,
-      origin,
-      session: prev.session + 1,
-    }));
-  }, []);
+  const openSeriesDialog = useCallback(
+    (type: "edit-series-order" | "rename-series", seriesId: number, origin: DialogOrigin) => {
+      setState((prev) => ({
+        type,
+        books: [],
+        seriesId,
+        onSelection: false,
+        origin,
+        session: prev.session + 1,
+      }));
+    },
+    [],
+  );
+
+  const openEditSeriesOrderDialog = useCallback(
+    (seriesId: number, origin: DialogOrigin) =>
+      openSeriesDialog("edit-series-order", seriesId, origin),
+    [openSeriesDialog],
+  );
+
+  const openRenameSeriesDialog = useCallback(
+    (seriesId: number, origin: DialogOrigin) => openSeriesDialog("rename-series", seriesId, origin),
+    [openSeriesDialog],
+  );
 
   const closeDialog = useCallback(() => {
     setState((prev) => ({ ...prev, type: null }));
@@ -84,12 +98,13 @@ export function useBookshelfDialogs() {
     dialogType: state.type,
     dialogBooks: state.books,
     dialogBookIds,
-    editSeriesOrderSeriesId: state.seriesId,
+    dialogSeriesId: state.seriesId,
     dialogOnSelection: state.onSelection,
     dialogOrigin: state.origin,
     dialogSession: state.session,
     openDialog,
     openEditSeriesOrderDialog,
+    openRenameSeriesDialog,
     closeDialog,
   };
 }

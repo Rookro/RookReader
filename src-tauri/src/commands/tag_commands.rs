@@ -36,6 +36,43 @@ pub async fn create_tag<R: tauri::Runtime>(
     Ok(tag)
 }
 
+/// Changes the name and color of a tag and returns its complete entity.
+///
+/// # Arguments
+///
+/// * `id` - The ID of the tag to change.
+/// * `name` - The new name.
+/// * `color_code` - The new color code.
+/// * `repo` - The managed tag repository state.
+///
+/// # Returns
+///
+/// A `Result` containing the changed `Tag` entity.
+///
+/// # Errors
+///
+/// This function will return an `Err` if the underlying repository operation fails
+/// (e.g., because the name is already used or no tag has this ID).
+#[tauri::command]
+#[specta::specta]
+pub async fn update_tag<R: tauri::Runtime>(
+    id: i64,
+    name: String,
+    color_code: String,
+    repo: State<'_, Arc<dyn TagRepository>>,
+    app: tauri::AppHandle<R>,
+) -> Result<Tag> {
+    log::debug!(
+        "Update tag. (id:{}, name:{}, color_code:{})",
+        id,
+        name,
+        color_code
+    );
+    let tag = repo.update(id, &name, &color_code).await?;
+    emit(&app, &TagsChanged);
+    Ok(tag)
+}
+
 /// Retrieves all tags from the database.
 ///
 /// # Arguments
@@ -153,6 +190,72 @@ mod tests {
         assert_eq!(tag.id, 1);
         assert_eq!(tag.name, "tag1");
         assert_eq!(tag.color_code, "#FF0000");
+    }
+
+    #[tokio::test]
+    async fn test_update_tag() {
+        let mut mock_repo = MockTagRepository::new();
+        mock_repo
+            .expect_update()
+            .with(
+                mockall::predicate::eq(7),
+                mockall::predicate::eq("Drama"),
+                mockall::predicate::eq("#0000FF"),
+            )
+            .times(1)
+            .returning(|id, name, value| {
+                Ok(Tag {
+                    id,
+                    name: name.to_string(),
+                    color_code: value.to_string(),
+                })
+            });
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn TagRepository>);
+        let state = app.state::<Arc<dyn TagRepository>>();
+        let events = record_events(app.handle());
+
+        let tag = update_tag(
+            7,
+            "Drama".to_string(),
+            "#0000FF".to_string(),
+            state,
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(*events.lock().unwrap(), [TagsChanged::NAME]);
+        assert_eq!(tag.id, 7);
+        assert_eq!(tag.name, "Drama");
+        assert_eq!(tag.color_code, "#0000FF");
+    }
+
+    #[tokio::test]
+    async fn test_update_tag_error() {
+        let mut mock_repo = MockTagRepository::new();
+        mock_repo
+            .expect_update()
+            .returning(|_, _, _| Err(sqlx::Error::RowNotFound.into()));
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn TagRepository>);
+        let state = app.state::<Arc<dyn TagRepository>>();
+        let events = record_events(app.handle());
+
+        let result = update_tag(
+            7,
+            "Drama".to_string(),
+            "#0000FF".to_string(),
+            state,
+            app.handle().clone(),
+        )
+        .await;
+
+        let error_code: ErrorCode = (&result.unwrap_err()).into();
+        assert_eq!(error_code.code(), 70001);
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

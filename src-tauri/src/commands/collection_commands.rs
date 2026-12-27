@@ -37,6 +37,43 @@ pub async fn create_collection<R: tauri::Runtime>(
     Ok(collection)
 }
 
+/// Changes the name and icon of a collection and returns its complete entity.
+///
+/// # Arguments
+///
+/// * `id` - The ID of the collection to change.
+/// * `name` - The new name.
+/// * `icon_id` - The string identifier for the new UI icon.
+/// * `repo` - The managed collection repository state.
+///
+/// # Returns
+///
+/// A `Result` containing the changed `Collection` entity.
+///
+/// # Errors
+///
+/// This function will return an `Err` if the underlying repository operation fails
+/// (e.g., because the name is already used or no collection has this ID).
+#[tauri::command]
+#[specta::specta]
+pub async fn update_collection<R: tauri::Runtime>(
+    id: i64,
+    name: String,
+    icon_id: String,
+    repo: State<'_, Arc<dyn CollectionRepository>>,
+    app: tauri::AppHandle<R>,
+) -> Result<Collection> {
+    log::debug!(
+        "Update collection. (id:{}, name:{}, icon_id:{})",
+        id,
+        name,
+        icon_id
+    );
+    let collection = repo.update(id, &name, &icon_id).await?;
+    emit(&app, &CollectionsChanged);
+    Ok(collection)
+}
+
 /// Retrieves all collections from the database.
 ///
 /// # Arguments
@@ -243,6 +280,73 @@ mod tests {
         assert_eq!(collection.id, 1);
         assert_eq!(collection.name, "shelf1");
         assert_eq!(collection.icon_id, "icon1");
+    }
+
+    #[tokio::test]
+    async fn test_update_collection() {
+        let mut mock_repo = MockCollectionRepository::new();
+        mock_repo
+            .expect_update()
+            .with(
+                mockall::predicate::eq(7),
+                mockall::predicate::eq("Best"),
+                mockall::predicate::eq("folder"),
+            )
+            .times(1)
+            .returning(|id, name, value| {
+                Ok(Collection {
+                    id,
+                    name: name.to_string(),
+                    icon_id: value.to_string(),
+                    created_at: None,
+                })
+            });
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
+        let state = app.state::<Arc<dyn CollectionRepository>>();
+        let events = record_events(app.handle());
+
+        let collection = update_collection(
+            7,
+            "Best".to_string(),
+            "folder".to_string(),
+            state,
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(*events.lock().unwrap(), [CollectionsChanged::NAME]);
+        assert_eq!(collection.id, 7);
+        assert_eq!(collection.name, "Best");
+        assert_eq!(collection.icon_id, "folder");
+    }
+
+    #[tokio::test]
+    async fn test_update_collection_error() {
+        let mut mock_repo = MockCollectionRepository::new();
+        mock_repo
+            .expect_update()
+            .returning(|_, _, _| Err(sqlx::Error::RowNotFound.into()));
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn CollectionRepository>);
+        let state = app.state::<Arc<dyn CollectionRepository>>();
+        let events = record_events(app.handle());
+
+        let result = update_collection(
+            7,
+            "Best".to_string(),
+            "folder".to_string(),
+            state,
+            app.handle().clone(),
+        )
+        .await;
+
+        let error_code: ErrorCode = (&result.unwrap_err()).into();
+        assert_eq!(error_code.code(), 70001);
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -130,6 +130,24 @@ impl SeriesRepository for SqliteSeriesRepository {
         Ok(series)
     }
 
+    async fn rename(&self, id: i64, name: &str) -> Result<Series> {
+        let series = sqlx::query_as!(
+            Series,
+            r#"
+            UPDATE series
+            SET name = ?
+            WHERE id = ?
+            RETURNING id, name, created_at as "created_at: chrono::DateTime<chrono::Utc>"
+            "#,
+            name,
+            id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(series)
+    }
+
     async fn get_all(&self) -> Result<Vec<Series>> {
         let series_list = sqlx::query_as!(
             Series,

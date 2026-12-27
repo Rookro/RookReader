@@ -70,6 +70,22 @@ describe("SeriesContextMenu", () => {
     expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id, origin);
   });
 
+  it("offers Rename Series first, which opens its dialog with the origin", async () => {
+    const origin = { kind: "grid", key: "series:1", index: 2 } as const;
+    renderSeriesContextMenu({ ...defaultProps, origin });
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Rename Series",
+      "Edit Series Order",
+      "Ungroup series",
+    ]);
+
+    await user.click(items[0]);
+
+    expect(mockActions.openRenameSeriesDialog).toHaveBeenCalledWith(mockSeries.id, origin);
+    expect(defaultProps.onClose).toHaveBeenCalledWith();
+  });
+
   it("should not render menu when anchor is null", () => {
     renderSeriesContextMenu({ ...defaultProps, anchor: null });
     expect(screen.queryByText(/Ungroup Series/i)).not.toBeInTheDocument();

@@ -4,6 +4,7 @@ import { useAppSelector } from "../../../../store/store";
 import type { BookshelfDialogType, DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import BookDeleteDialog from "./BookDeleteDialog";
 import EditSeriesOrderDialog from "./EditSeriesOrderDialog";
+import RenameSeriesDialog from "./RenameSeriesDialog";
 import SetBookTagsDialog from "./SetBookTagsDialog";
 import SetCollectionsDialog from "./SetCollectionsDialog";
 import SetSeriesDialog from "./SetSeriesDialog";
@@ -16,12 +17,12 @@ export interface BookshelfDialogsProps {
   dialogBooks: BookWithState[];
   /** The IDs of `dialogBooks`. */
   dialogBookIds: number[];
-  /** The series the edit-order dialog acts on. */
-  editSeriesOrderSeriesId: number | null;
+  /** The series the edit-order or the rename dialog acts on. */
+  dialogSeriesId: number | null;
   /** Closes a book dialog, telling whether it was confirmed or cancelled. */
   onBookDialogClose: (outcome: DialogOutcome) => void;
-  /** Closes the edit-order dialog. */
-  onEditSeriesOrderClose: () => void;
+  /** Closes the edit-order or the rename dialog. */
+  onSeriesDialogClose: () => void;
   /** Keeps every dialog from putting the focus back on what opened it. */
   disableRestoreFocus: boolean;
 }
@@ -31,9 +32,9 @@ const BookshelfDialogs = memo(function BookshelfDialogs({
   dialogType,
   dialogBooks,
   dialogBookIds,
-  editSeriesOrderSeriesId,
+  dialogSeriesId,
   onBookDialogClose,
-  onEditSeriesOrderClose,
+  onSeriesDialogClose,
   disableRestoreFocus,
 }: BookshelfDialogsProps) {
   const availableCollections = useAppSelector((state) => state.collection.collections);
@@ -71,8 +72,14 @@ const BookshelfDialogs = memo(function BookshelfDialogs({
       />
       <EditSeriesOrderDialog
         open={dialogType === "edit-series-order"}
-        seriesId={editSeriesOrderSeriesId}
-        onClose={onEditSeriesOrderClose}
+        seriesId={dialogSeriesId}
+        onClose={onSeriesDialogClose}
+        disableRestoreFocus={disableRestoreFocus}
+      />
+      <RenameSeriesDialog
+        open={dialogType === "rename-series"}
+        seriesId={dialogSeriesId}
+        onClose={onSeriesDialogClose}
         disableRestoreFocus={disableRestoreFocus}
       />
     </>

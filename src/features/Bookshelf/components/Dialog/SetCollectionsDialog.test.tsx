@@ -6,7 +6,7 @@ import { api } from "../../../../bindings/api";
 import type { BookCollections } from "../../../../bindings/bindings";
 import type { Collection } from "../../../../domain/entities";
 import { createMockCollection } from "../../../../test/factories";
-import { renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
 import SetCollectionsDialog from "./SetCollectionsDialog";
 
@@ -257,10 +257,23 @@ describe("SetCollectionsDialog", () => {
       await user.click(screen.getByRole("button", { name: "New collection" }));
     };
 
-    const createCollectionFromDialog = async () => {
+    /** Enters the new collection and presses Create; the dialog closes once it is saved. */
+    const submitNewCollection = async () => {
       await clickNewCollection();
       await user.type(screen.getByLabelText("Collection name"), "New Shelf");
       await user.click(screen.getByRole("button", { name: "Create" }));
+    };
+
+    /** Presses Cancel in the create dialog, which hides the dialog behind it from the queries. */
+    const cancelNewCollection = async () => {
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Create a Collection")).not.toBeInTheDocument(),
+      );
+    };
+
+    const createCollectionFromDialog = async () => {
+      await submitNewCollection();
       await waitFor(() =>
         expect(screen.queryByText("Create a Collection")).not.toBeInTheDocument(),
       );
@@ -354,7 +367,8 @@ describe("SetCollectionsDialog", () => {
           onClose={onClose}
         />,
       );
-      await createCollectionFromDialog();
+      await submitNewCollection();
+      await cancelNewCollection();
 
       rerender(
         <SetCollectionsDialog
@@ -494,7 +508,7 @@ describe("SetCollectionsDialog", () => {
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     });
 
-    it("records a failed creation in the collection slice and checks nothing", async () => {
+    it("records a failed creation, keeps what was typed and checks nothing", async () => {
       vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
       vi.mocked(api.createCollection).mockRejectedValue(new Error("Duplicate"));
       const onClose = vi.fn();
@@ -511,16 +525,41 @@ describe("SetCollectionsDialog", () => {
         expect(screen.getByRole("button", { name: /ok|決定/i })).not.toBeDisabled(),
       );
 
-      await createCollectionFromDialog();
+      await submitNewCollection();
 
       await waitFor(() =>
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "bookshelf", code: ErrorCode.other },
         ]),
       );
+      expect(screen.getByLabelText("Collection name")).toHaveValue("New Shelf");
+      await cancelNewCollection();
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
+    });
+
+    it("does not create a collection with a used name", async () => {
+      vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
+      const state = createBasePreloadedState();
+      state.collection.collections = mockCollections;
+      renderWithProviders(
+        <SetCollectionsDialog
+          open={true}
+          bookIds={[10]}
+          availableCollections={mockCollections}
+          onClose={vi.fn()}
+        />,
+        { preloadedState: state },
+      );
+
+      await clickNewCollection();
+      await user.type(screen.getByLabelText("Collection name"), "Shelf 1{Enter}");
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "A collection with this name already exists.",
+      );
+      expect(api.createCollection).not.toHaveBeenCalled();
     });
 
     it("shows the create button when there are no collections", () => {

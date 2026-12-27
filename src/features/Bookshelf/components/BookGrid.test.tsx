@@ -114,19 +114,19 @@ vi.mock("./FloatingActionBar", () => ({
 vi.mock("./Dialog/BookshelfDialogs", () => ({
   default: ({
     dialogType,
-    editSeriesOrderSeriesId,
+    dialogSeriesId,
     onBookDialogClose,
-    onEditSeriesOrderClose,
+    onSeriesDialogClose,
   }: {
     dialogType: string | null;
-    editSeriesOrderSeriesId: number | null;
+    dialogSeriesId: number | null;
     onBookDialogClose: (outcome: "confirmed" | "cancelled") => void;
-    onEditSeriesOrderClose: () => void;
+    onSeriesDialogClose: () => void;
   }) => (
     <div
       data-testid="bookshelf-dialogs"
       data-dialog-type={dialogType ?? ""}
-      data-series-id={editSeriesOrderSeriesId ?? ""}
+      data-series-id={dialogSeriesId ?? ""}
     >
       <button
         type="button"
@@ -142,7 +142,7 @@ vi.mock("./Dialog/BookshelfDialogs", () => ({
       >
         Confirm
       </button>
-      <button type="button" data-testid="edit-series-order-close" onClick={onEditSeriesOrderClose}>
+      <button type="button" data-testid="series-dialog-close" onClick={onSeriesDialogClose}>
         Close
       </button>
     </div>
@@ -206,7 +206,7 @@ describe("BookGrid", () => {
     dialogType: null,
     dialogBooks: [],
     dialogBookIds: [],
-    editSeriesOrderSeriesId: null,
+    dialogSeriesId: null,
     dialogOnSelection: false,
     dialogOrigin: { kind: "pointer" },
     openDialog: mockOpenDialog,
@@ -592,7 +592,7 @@ describe("BookGrid", () => {
     vi.mocked(useBookshelfDialogs).mockReturnValue({
       ...mockDialogsValue,
       dialogType: "edit-series-order",
-      editSeriesOrderSeriesId: 10,
+      dialogSeriesId: 10,
     } as unknown as ReturnType<typeof useBookshelfDialogs>);
 
     render(<BookGrid />);
@@ -622,7 +622,7 @@ describe("BookGrid", () => {
     expect(mockCloseDialog).toHaveBeenCalledTimes(2);
     expect(clears()).toBe(1);
 
-    fireEvent.click(screen.getByTestId("edit-series-order-close"));
+    fireEvent.click(screen.getByTestId("series-dialog-close"));
     expect(mockCloseDialog).toHaveBeenCalledTimes(3);
     expect(clears()).toBe(1);
     unmount();

@@ -23,6 +23,23 @@ pub trait SeriesRepository: Send + Sync {
     /// Returns an `Err` if the database insertion fails (e.g., UNIQUE constraint violation).
     async fn create(&self, name: &str) -> Result<Series>;
 
+    /// Renames a series and returns its complete entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The ID of the series to rename.
+    /// * `name` - The new name. Must be unique.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the changed `Series` entity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the name already exists, no series has this ID, or the
+    /// database execution fails.
+    async fn rename(&self, id: i64, name: &str) -> Result<Series>;
+
     /// Retrieves all series from the database.
     ///
     /// # Returns

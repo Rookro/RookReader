@@ -22,7 +22,7 @@ import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addCollection, setCollectionsForBooks } from "../../slice";
 import { CollectionIcons } from "../CollectionIcons";
 import CheckStateRow from "./CheckStateRow";
-import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import { CollectionDialog } from "./CollectionDialog";
 
 /** Props for the SetCollectionsDialog component */
 export interface SetCollectionsDialogProps {
@@ -88,9 +88,11 @@ export default function SetCollectionsDialog({
     async (name: string, iconId: string) => {
       const result = await dispatch(addCollection({ name, iconId }));
       // The `collections-changed` refetch may list it only later; checking it now still saves it.
-      if (addCollection.fulfilled.match(result) && sessionRef.current === bookIds) {
+      const isSaved = addCollection.fulfilled.match(result);
+      if (isSaved && sessionRef.current === bookIds) {
         toggle(result.payload.id);
       }
+      return isSaved;
     },
     [bookIds, dispatch, toggle],
   );
@@ -161,9 +163,9 @@ export default function SetCollectionsDialog({
           {t("bookshelf.collection.ok-button")}
         </Button>
       </DialogActions>
-      <CreateCollectionDialog
+      <CollectionDialog
         open={isCreateDialogOpen}
-        onCreate={handleCreate}
+        onSave={handleCreate}
         onClose={() => setIsCreateDialogOpen(false)}
       />
     </Dialog>
