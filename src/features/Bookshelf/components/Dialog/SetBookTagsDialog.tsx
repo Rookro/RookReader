@@ -18,8 +18,8 @@ import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addTag, updateBooksTags } from "../../tagSlice";
+import BookTagDialog from "./BookTagDialog";
 import CheckStateRow from "./CheckStateRow";
-import CreateBookTagDialog from "./CreateBookTagDialog";
 
 /** Props for the SetBookTagsDialog component */
 export interface SetBookTagsDialogProps {
@@ -78,9 +78,11 @@ export default function SetBookTagsDialog({
     async (name: string, colorCode: string) => {
       const result = await dispatch(addTag({ name, colorCode }));
       // The `tags-changed` refetch may list the tag only later; checking it now still saves it.
-      if (addTag.fulfilled.match(result) && sessionRef.current === books) {
+      const isSaved = addTag.fulfilled.match(result);
+      if (isSaved && sessionRef.current === books) {
         toggle(result.payload.id);
       }
+      return isSaved;
     },
     [books, dispatch, toggle],
   );
@@ -140,9 +142,9 @@ export default function SetBookTagsDialog({
           {t("bookshelf.tag.set.ok-button")}
         </Button>
       </DialogActions>
-      <CreateBookTagDialog
+      <BookTagDialog
         open={isCreateDialogOpen}
-        onCreate={handleCreate}
+        onSave={handleCreate}
         onClose={() => setIsCreateDialogOpen(false)}
       />
     </Dialog>

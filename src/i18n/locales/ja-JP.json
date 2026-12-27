@@ -130,6 +130,7 @@
         "title": "このコレクションを削除しますか？",
         "description": "「{{name}}」を削除します。中の本は本棚に残ります。この操作は取り消せません。"
       },
+      "name-taken": "同じ名前のコレクションがすでにあります。",
       "creation": {
         "title": "コレクションを作成",
         "name-placeholder": "コレクション名",
@@ -171,6 +172,7 @@
       "title": "タグ",
       "create": "タグを作成",
       "set-tags": "タグを設定",
+      "name-taken": "同じ名前のタグがすでにあります。",
       "creation": {
         "title": "タグを作成",
         "name-placeholder": "タグ名",
@@ -229,6 +231,7 @@
     "series": {
       "set-series": "シリーズを設定",
       "ungroup-series": "シリーズを解除",
+      "name-taken": "同じ名前のシリーズがすでにあります。",
       "creation": {
         "name-placeholder": "シリーズ名",
         "create-new": "新しいシリーズを作成",

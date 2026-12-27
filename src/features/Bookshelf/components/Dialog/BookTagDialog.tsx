@@ -11,21 +11,23 @@ import {
   IconButton,
   Radio,
   RadioGroup,
-  TextField,
   Typography,
 } from "@mui/material";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
+import { useAppSelector } from "../../../../store/store";
 import { getReadableTextColor } from "../../../../utils/ColorUtils";
-import { isComposing } from "../../../BookReader/input/guards";
+import { useNameForm } from "../../hooks/useNameForm";
+import { useResetOnOpen } from "../../hooks/useResetOnOpen";
+import NameField from "./NameField";
 
-/** Props for the CreateTagDialog component */
-export interface CreateTagDialogProps {
+/** Props for the BookTagDialog component */
+export interface BookTagDialogProps {
   /** Whether the dialog is open or closed. */
   open: boolean;
-  /** Callback to create a book tag. */
-  onCreate: (name: string, colorCode: string) => void;
+  /** Saves the tag; resolves to whether it was saved. The dialog then closes itself. */
+  onSave: (name: string, colorCode: string) => Promise<boolean>;
   /** Callback to close the dialog. */
   onClose: () => void;
 }
@@ -101,36 +103,26 @@ function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
 }
 
 /** Dialog for creating a book tag */
-export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDialogProps) {
+export default function BookTagDialog({ open, onSave, onClose }: BookTagDialogProps) {
   const { t } = useTranslation();
-  const [tagName, setTagName] = useState("");
-  const [selectedColorId, setSelectedColorId] = useState<string>(tagColors[0].id);
-
-  const selectedColorCode =
-    tagColors.find((c) => c.id === selectedColorId)?.code ?? tagColors[0].code;
-
-  const handleCreate = useCallback(() => {
-    onCreate(tagName, selectedColorCode);
-    setTagName("");
-    setSelectedColorId(tagColors[0].id);
-    onClose();
-  }, [onCreate, onClose, tagName, selectedColorCode]);
-
-  const handleClose = useCallback(() => {
-    setTagName("");
-    setSelectedColorId(tagColors[0].id);
-    onClose();
-  }, [onClose]);
-
-  const isCreateEnabled = tagName.trim().length > 0;
+  const tags = useAppSelector((state) => state.tag.tags);
+  const [colorCode, setColorCode] = useState<string>(tagColors[0].code);
+  const form = useNameForm({
+    open,
+    initialName: "",
+    items: tags,
+    onSave: (name) => onSave(name, colorCode),
+    onClose,
+  });
+  useResetOnOpen(open, () => setColorCode(tagColors[0].code));
 
   return (
-    <Dialog open={open} onClose={handleClose}>
+    <Dialog open={open} onClose={onClose}>
       <DialogTitle>{t("bookshelf.tag.creation.title")}</DialogTitle>
       <Tooltip title={t("common.close")}>
         <IconButton
           size="small"
-          onClick={handleClose}
+          onClick={onClose}
           aria-label={t("common.close")}
           sx={{ position: "absolute", right: 8, top: 8, color: "text.secondary" }}
         >
@@ -138,24 +130,10 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
         </IconButton>
       </Tooltip>
       <DialogContent sx={{ paddingTop: 0 }}>
-        <TextField
-          type="text"
-          variant="outlined"
+        <NameField
           label={t("bookshelf.tag.creation.name-placeholder")}
-          autoFocus
-          fullWidth
-          value={tagName}
-          onChange={(e) => setTagName(e.target.value)}
-          onKeyDown={(e) => {
-            if (isComposing(e.nativeEvent)) {
-              if (e.key === "Escape") e.stopPropagation();
-              return;
-            }
-            if (e.key === "Enter" && isCreateEnabled) {
-              e.preventDefault();
-              handleCreate();
-            }
-          }}
+          form={form}
+          takenText={t("bookshelf.tag.name-taken")}
           sx={{ marginBottom: 3, marginTop: 1 }}
         />
 
@@ -175,14 +153,14 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
           <RadioGroup
             row
             aria-label={t("bookshelf.tag.creation.color-title")}
-            value={selectedColorId}
-            onChange={(_e, value) => setSelectedColorId(value)}
+            value={colorCode}
+            onChange={(_e, value) => setColorCode(value)}
             sx={{ gap: 1 }}
           >
             {tagColors.map(({ id, code }) => (
               <Radio
                 key={id}
-                value={id}
+                value={code}
                 disableRipple
                 icon={<ColorSwatch code={code} selected={false} />}
                 checkedIcon={<ColorSwatch code={code} selected={true} />}
@@ -210,14 +188,14 @@ export default function CreateTagDialog({ open, onCreate, onClose }: CreateTagDi
           {t("bookshelf.tag.creation.preview-title")}
         </Typography>
         <Box sx={{ display: "flex", justifyContent: "center" }}>
-          <TagPreview name={tagName} color={selectedColorCode} />
+          <TagPreview name={form.name} color={colorCode} />
         </Box>
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
-        <Button onClick={handleClose} sx={{ color: "text.secondary" }}>
+        <Button onClick={onClose} sx={{ color: "text.secondary" }}>
           {t("bookshelf.tag.creation.cancel-button")}
         </Button>
-        <Button onClick={handleCreate} variant="contained" disabled={!isCreateEnabled}>
+        <Button onClick={form.save} variant="contained" disabled={!form.canSave}>
           {t("bookshelf.tag.creation.creation-button")}
         </Button>
       </DialogActions>

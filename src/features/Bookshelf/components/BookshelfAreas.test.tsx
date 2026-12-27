@@ -18,7 +18,7 @@ import { fetchCollections } from "../slice";
 import { fetchTags } from "../tagSlice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
-import { CreateCollectionDialog } from "./Dialog/CreateCollectionDialog";
+import { CollectionDialog } from "./Dialog/CollectionDialog";
 import MenuList from "./MenuList";
 
 // What the left pane and the top bar register for F6 and Ctrl+F, with the real provider.
@@ -109,9 +109,9 @@ function Shelf() {
   return (
     <>
       <MenuList onClickAddCollection={() => setCreating(true)} onClickAddBookTag={() => {}} />
-      <CreateCollectionDialog
+      <CollectionDialog
         open={creating}
-        onCreate={() => {}}
+        onSave={async () => true}
         onClose={() => setCreating(false)}
       />
       <FakeGrid />

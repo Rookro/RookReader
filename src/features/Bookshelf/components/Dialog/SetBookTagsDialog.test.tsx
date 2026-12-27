@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
 import type { Tag } from "../../../../domain/entities";
 import { createMockBookWithState, createMockTag } from "../../../../test/factories";
-import { renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
 import SetBookTagsDialog from "./SetBookTagsDialog";
 
@@ -234,10 +234,21 @@ describe("SetBookTagsDialog", () => {
       await user.click(screen.getByRole("button", { name: "New tag" }));
     };
 
-    const createTagFromDialog = async () => {
+    /** Enters the new tag and presses Create; the dialog closes once it is saved. */
+    const submitNewTag = async () => {
       await clickNewTag();
       await user.type(screen.getByLabelText("Tag name"), "New Tag");
       await user.click(screen.getByRole("button", { name: "Create" }));
+    };
+
+    /** Presses Cancel in the create dialog, which hides the dialog behind it from the queries. */
+    const cancelNewTag = async () => {
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByText("Create a Tag")).not.toBeInTheDocument());
+    };
+
+    const createTagFromDialog = async () => {
+      await submitNewTag();
       await waitFor(() => expect(screen.queryByText("Create a Tag")).not.toBeInTheDocument());
     };
 
@@ -300,7 +311,8 @@ describe("SetBookTagsDialog", () => {
           onClose={onClose}
         />,
       );
-      await createTagFromDialog();
+      await submitNewTag();
+      await cancelNewTag();
 
       rerender(
         <SetBookTagsDialog
@@ -416,7 +428,7 @@ describe("SetBookTagsDialog", () => {
       expect(api.setTagsForBooks).not.toHaveBeenCalled();
     });
 
-    it("reports a failed creation and checks nothing", async () => {
+    it("reports a failed creation, keeps what was typed and checks nothing", async () => {
       vi.mocked(api.createTag).mockRejectedValue(new Error("Duplicate"));
       const onClose = vi.fn();
 
@@ -429,16 +441,38 @@ describe("SetBookTagsDialog", () => {
         />,
       );
 
-      await createTagFromDialog();
+      await submitNewTag();
 
       await waitFor(() =>
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "tag", code: ErrorCode.other },
         ]),
       );
+      expect(screen.getByLabelText("Tag name")).toHaveValue("New Tag");
+      await cancelNewTag();
       await user.click(screen.getByRole("button", { name: /ok/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setTagsForBooks).not.toHaveBeenCalled();
+    });
+
+    it("does not create a tag with a used name", async () => {
+      const state = createBasePreloadedState();
+      state.tag.tags = mockTags;
+      renderWithProviders(
+        <SetBookTagsDialog
+          open={true}
+          books={[bookWithTags(10, [])]}
+          availableTags={mockTags}
+          onClose={vi.fn()}
+        />,
+        { preloadedState: state },
+      );
+
+      await clickNewTag();
+      await user.type(screen.getByLabelText("Tag name"), "Tag 1{Enter}");
+
+      expect(screen.getByRole("alert")).toHaveTextContent("A tag with this name already exists.");
+      expect(api.createTag).not.toHaveBeenCalled();
     });
 
     it("shows the create button when there are no tags", () => {

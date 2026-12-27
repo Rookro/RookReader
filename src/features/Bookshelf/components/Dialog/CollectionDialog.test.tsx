@@ -2,16 +2,17 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../../../i18n/config";
-import { renderWithProviders } from "../../../../test/utils";
+import { createMockCollection } from "../../../../test/factories";
+import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { CollectionIcons } from "../CollectionIcons";
-import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import { CollectionDialog } from "./CollectionDialog";
 
-describe("CreateCollectionDialog", () => {
+describe("CollectionDialog", () => {
   const user = userEvent.setup();
 
   const defaultProps = {
     open: true,
-    onCreate: vi.fn(),
+    onSave: vi.fn(async () => true),
     onClose: vi.fn(),
   };
 
@@ -21,7 +22,7 @@ describe("CreateCollectionDialog", () => {
 
   // Verify that title and name input field are displayed correctly when the dialog is open
   it("should render correctly when open", () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
 
     expect(screen.getByText(i18n.t("bookshelf.collection.creation.title"))).toBeInTheDocument();
     expect(
@@ -31,7 +32,7 @@ describe("CreateCollectionDialog", () => {
 
   // Verify that the create button is enabled only when a name is entered
   it("should enable create button only when name is entered", async () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
 
     const createButton = screen.getByText(i18n.t("bookshelf.collection.creation.creation-button"));
     expect(createButton).toBeDisabled();
@@ -44,10 +45,10 @@ describe("CreateCollectionDialog", () => {
     expect(createButton).not.toBeDisabled();
   });
 
-  // Verify that onCreate is called with the entered name and icon info when the create button is clicked
-  it("should call onCreate with name and icon when create button is clicked", async () => {
-    const onCreate = vi.fn();
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} onCreate={onCreate} />);
+  // Verify that onSave is called with the entered name and icon info when the create button is clicked
+  it("should call onSave with name and icon when create button is clicked", async () => {
+    const onSave = vi.fn(async () => true);
+    renderWithProviders(<CollectionDialog {...defaultProps} onSave={onSave} />);
 
     const nameInput = screen.getByLabelText(
       i18n.t("bookshelf.collection.creation.name-placeholder"),
@@ -57,13 +58,13 @@ describe("CreateCollectionDialog", () => {
     const createButton = screen.getByText(i18n.t("bookshelf.collection.creation.creation-button"));
     await user.click(createButton);
 
-    expect(onCreate).toHaveBeenCalledWith("My Bookshelf", expect.any(String));
+    expect(onSave).toHaveBeenCalledWith("My Bookshelf", expect.any(String));
   });
 
   // Verify that onClose is called when the cancel button is clicked
   it("should call onClose when cancel button is clicked", async () => {
     const onClose = vi.fn();
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} onClose={onClose} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} onClose={onClose} />);
 
     const cancelButton = screen.getByText(i18n.t("bookshelf.collection.creation.cancel-button"));
     await user.click(cancelButton);
@@ -72,32 +73,32 @@ describe("CreateCollectionDialog", () => {
   });
 
   it("creates with Enter in the name field", async () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     await user.type(
       screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
       "Comics{Enter}",
     );
-    expect(defaultProps.onCreate).toHaveBeenCalledWith("Comics", "book");
+    expect(defaultProps.onSave).toHaveBeenCalledWith("Comics", "book");
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
   it("does not create with Enter when the name is blank", async () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
     await user.type(field, "   {Enter}");
-    expect(defaultProps.onCreate).not.toHaveBeenCalled();
+    expect(defaultProps.onSave).not.toHaveBeenCalled();
   });
 
   it("does not create with Enter during IME composition", async () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
     await user.type(field, "Comics");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
-    expect(defaultProps.onCreate).not.toHaveBeenCalled();
+    expect(defaultProps.onSave).not.toHaveBeenCalled();
   });
 
   it("clears its fields when closed with Esc", async () => {
-    const { rerender } = renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    const { rerender } = renderWithProviders(<CollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
     await user.type(field, "Comics");
     await user.tab();
@@ -107,8 +108,8 @@ describe("CreateCollectionDialog", () => {
     ).toBeChecked();
     await user.keyboard("{Escape}");
     expect(defaultProps.onClose).toHaveBeenCalled();
-    rerender(<CreateCollectionDialog {...defaultProps} open={false} />);
-    rerender(<CreateCollectionDialog {...defaultProps} />);
+    rerender(<CollectionDialog {...defaultProps} open={false} />);
+    rerender(<CollectionDialog {...defaultProps} />);
     expect(
       screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
     ).toHaveValue("");
@@ -117,20 +118,80 @@ describe("CreateCollectionDialog", () => {
     ).toBeChecked();
   });
 
+  describe("with a used name", () => {
+    /** Renders the dialog over a store that holds Comics and Manga. */
+    const renderWithItems = () => {
+      const state = createBasePreloadedState();
+      state.collection.collections = [
+        createMockCollection({ id: 1, name: "Comics" }),
+        createMockCollection({ id: 2, name: "Manga" }),
+      ];
+      return renderWithProviders(<CollectionDialog {...defaultProps} />, { preloadedState: state });
+    };
+
+    it("says that the name is used and does not create it", async () => {
+      renderWithItems();
+      const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+      const createButton = screen.getByRole("button", { name: "Create" });
+
+      await user.type(field, "Comics");
+      expect(field).toBeInvalid();
+      expect(field).toHaveAccessibleDescription("A collection with this name already exists.");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "A collection with this name already exists.",
+      );
+      expect(createButton).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(defaultProps.onSave).not.toHaveBeenCalled();
+
+      await user.type(field, "2");
+      expect(field).toBeValid();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(createButton).toBeEnabled();
+    });
+  });
+
+  it("stays open with its contents when saving fails", async () => {
+    const onSave = vi.fn(async () => false);
+    renderWithProviders(<CollectionDialog {...defaultProps} onSave={onSave} />);
+    const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    await user.type(field, "Comics");
+    await user.click(
+      screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.folder") }),
+    );
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("Comics", "folder");
+    expect(defaultProps.onClose).not.toHaveBeenCalled();
+    expect(field).toHaveValue("Comics");
+    expect(
+      screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.folder") }),
+    ).toBeChecked();
+  });
+
+  it("saves the name without the spaces around it", async () => {
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
+    await user.type(
+      screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
+      " Comics {Enter}",
+    );
+    expect(defaultProps.onSave).toHaveBeenCalledWith("Comics", expect.any(String));
+  });
+
   it("ignores Esc in the name field during IME composition", () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
     expect(defaultProps.onClose).not.toHaveBeenCalled();
   });
 
   it("names the close button", () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     expect(screen.getByRole("button", { name: i18n.t("common.close") })).toBeInTheDocument();
   });
 
   it("offers the icons as one labelled radio group moved with arrows", async () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     const group = screen.getByRole("radiogroup", {
       name: i18n.t("bookshelf.collection.creation.icon-selection-title"),
     });
@@ -154,7 +215,7 @@ describe("CreateCollectionDialog", () => {
       screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder")),
       "X{Enter}",
     );
-    expect(defaultProps.onCreate).toHaveBeenCalledWith("X", "menu-book");
+    expect(defaultProps.onSave).toHaveBeenCalledWith("X", "menu-book");
   });
 
   it("has an English and a Japanese name for every icon", () => {
@@ -170,7 +231,7 @@ describe("CreateCollectionDialog", () => {
   });
 
   it("applies hover styles on the radio root rather than the covered swatch", () => {
-    renderWithProviders(<CreateCollectionDialog {...defaultProps} />);
+    renderWithProviders(<CollectionDialog {...defaultProps} />);
     const radioInput = screen.getByRole("radio", {
       name: i18n.t("bookshelf.collection.icons.book"),
     });

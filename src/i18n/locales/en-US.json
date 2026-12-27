@@ -130,6 +130,7 @@
         "title": "Delete this collection?",
         "description": "\"{{name}}\" will be deleted. The books inside it stay in your library. This action cannot be undone."
       },
+      "name-taken": "A collection with this name already exists.",
       "creation": {
         "title": "Create a Collection",
         "name-placeholder": "Collection name",
@@ -171,6 +172,7 @@
       "title": "Tags",
       "create": "New tag",
       "set-tags": "Set tags",
+      "name-taken": "A tag with this name already exists.",
       "creation": {
         "title": "Create a Tag",
         "name-placeholder": "Tag name",
@@ -229,6 +231,7 @@
     "series": {
       "set-series": "Set series",
       "ungroup-series": "Ungroup series",
+      "name-taken": "A series with this name already exists.",
       "creation": {
         "name-placeholder": "Series name",
         "create-new": "Create new series",

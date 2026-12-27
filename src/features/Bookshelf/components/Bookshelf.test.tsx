@@ -3,14 +3,17 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type JSX, type ReactNode, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../bindings/api";
 import type { BookWithState } from "../../../domain/entities";
 import { ViewShownContext } from "../../../hooks/useViewShown";
-import { createMockBookWithState } from "../../../test/factories";
+import {
+  createMockBookWithState,
+  createMockCollection,
+  createMockTag,
+} from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import * as ReadReducer from "../../BookReader/slice";
 import * as ViewReducer from "../../MainView/slice";
-import * as CollectionReducer from "../slice";
-import * as TagReducer from "../tagSlice";
 import Bookshelf from "./Bookshelf";
 
 /** The bookshelf in a view that is shown or hidden, as `MainView` renders it. */
@@ -91,50 +94,58 @@ vi.mock("./MenuList", () => {
   return { default: MenuList };
 });
 
-vi.mock("./Dialog/CreateCollectionDialog", () => {
-  const CreateCollectionDialog = ({
+vi.mock("./Dialog/CollectionDialog", () => {
+  const CollectionDialog = ({
     open,
-    onCreate,
+    onSave,
+    onClose,
   }: {
     open: boolean;
-    onCreate: (name: string, iconId: string) => void;
+    onSave: (name: string, iconId: string) => Promise<boolean>;
+    onClose: () => void;
   }): JSX.Element | null =>
     open ? (
       <div data-testid="create-collection-dialog">
         <button
           type="button"
           data-testid="confirm-create-shelf"
-          onClick={() => onCreate("New Shelf", "icon-1")}
+          onClick={async () => {
+            if (await onSave("New Shelf", "icon-1")) onClose();
+          }}
         >
           Confirm
         </button>
       </div>
     ) : null;
-  CreateCollectionDialog.displayName = "CreateCollectionDialog";
-  return { CreateCollectionDialog };
+  CollectionDialog.displayName = "CollectionDialog";
+  return { CollectionDialog };
 });
 
-vi.mock("./Dialog/CreateBookTagDialog", () => {
-  const CreateBookTagDialog = ({
+vi.mock("./Dialog/BookTagDialog", () => {
+  const BookTagDialog = ({
     open,
-    onCreate,
+    onSave,
+    onClose,
   }: {
     open: boolean;
-    onCreate: (name: string, colorCode: string) => void;
+    onSave: (name: string, colorCode: string) => Promise<boolean>;
+    onClose: () => void;
   }): JSX.Element | null =>
     open ? (
       <div data-testid="create-book-tag-dialog">
         <button
           type="button"
           data-testid="confirm-create-tag"
-          onClick={() => onCreate("New Tag", "#ff0000")}
+          onClick={async () => {
+            if (await onSave("New Tag", "#ff0000")) onClose();
+          }}
         >
           Confirm
         </button>
       </div>
     ) : null;
-  CreateBookTagDialog.displayName = "CreateBookTagDialog";
-  return { default: CreateBookTagDialog };
+  BookTagDialog.displayName = "BookTagDialog";
+  return { default: BookTagDialog };
 });
 
 // Mock hooks
@@ -146,23 +157,8 @@ vi.mock("../slice", async () => {
   const actual = await vi.importActual("../slice");
   return {
     ...actual,
-    addCollection: vi.fn((payload: { name: string; iconId: string }) => ({
-      type: "collection/addCollection",
-      payload,
-    })),
     setGridSize: vi.fn((payload: number) => ({ type: "collection/setGridSize", payload })),
     setSortOrder: vi.fn((payload: string) => ({ type: "collection/setSortOrder", payload })),
-  };
-});
-
-vi.mock("../tagSlice", async () => {
-  const actual = await vi.importActual("../tagSlice");
-  return {
-    ...actual,
-    addTag: vi.fn((payload: { name: string; colorCode: string }) => ({
-      type: "tag/addTag",
-      payload,
-    })),
   };
 });
 
@@ -221,30 +217,38 @@ describe("Bookshelf", () => {
     expect(screen.getByTestId("book-grid")).toBeInTheDocument();
   });
 
-  it("should open create collection dialog and dispatch addCollection", async () => {
+  it("creates a collection from its dialog, which closes once it is saved", async () => {
+    vi.mocked(api.createCollection)
+      .mockRejectedValueOnce(new Error("Duplicate"))
+      .mockResolvedValueOnce(createMockCollection({ id: 4, name: "New Shelf" }));
     renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
 
     await user.click(screen.getByTestId("add-shelf-btn"));
+    await user.click(screen.getByTestId("confirm-create-shelf"));
+    expect(api.createCollection).toHaveBeenCalledWith("New Shelf", "icon-1");
     expect(screen.getByTestId("create-collection-dialog")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("confirm-create-shelf"));
-    expect(CollectionReducer.addCollection).toHaveBeenCalledWith({
-      name: "New Shelf",
-      iconId: "icon-1",
-    });
+    await waitFor(() =>
+      expect(screen.queryByTestId("create-collection-dialog")).not.toBeInTheDocument(),
+    );
   });
 
-  it("should open create tag dialog and dispatch addTag", async () => {
+  it("creates a tag from its dialog, which closes once it is saved", async () => {
+    vi.mocked(api.createTag)
+      .mockRejectedValueOnce(new Error("Duplicate"))
+      .mockResolvedValueOnce(createMockTag({ id: 4, name: "New Tag" }));
     renderWithProviders(<Bookshelf />, { preloadedState: defaultPreloadedState });
 
     await user.click(screen.getByTestId("add-tag-btn"));
+    await user.click(screen.getByTestId("confirm-create-tag"));
+    expect(api.createTag).toHaveBeenCalledWith("New Tag", "#ff0000");
     expect(screen.getByTestId("create-book-tag-dialog")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("confirm-create-tag"));
-    expect(TagReducer.addTag).toHaveBeenCalledWith({
-      name: "New Tag",
-      colorCode: "#ff0000",
-    });
+    await waitFor(() =>
+      expect(screen.queryByTestId("create-book-tag-dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("should handle book selection", async () => {

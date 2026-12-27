@@ -12,8 +12,8 @@ import type { GridScrollPosition } from "../hooks/useGridScrollMemory";
 import { addCollection } from "../slice";
 import { addTag } from "../tagSlice";
 import BookGrid from "./BookGrid";
-import CreateBookTagDialog from "./Dialog/CreateBookTagDialog";
-import { CreateCollectionDialog } from "./Dialog/CreateCollectionDialog";
+import BookTagDialog from "./Dialog/BookTagDialog";
+import { CollectionDialog } from "./Dialog/CollectionDialog";
 import MenuList from "./MenuList";
 
 /**
@@ -100,16 +100,14 @@ export default function Bookshelf({ sx }: BookshelfProps) {
   );
 
   const handleCreateCollection = useCallback(
-    (name: string, iconId: string) => {
-      dispatch(addCollection({ name, iconId }));
-    },
+    async (name: string, iconId: string) =>
+      addCollection.fulfilled.match(await dispatch(addCollection({ name, iconId }))),
     [dispatch],
   );
 
   const handleCreateBookTag = useCallback(
-    (name: string, colorCode: string) => {
-      dispatch(addTag({ name, colorCode }));
-    },
+    async (name: string, colorCode: string) =>
+      addTag.fulfilled.match(await dispatch(addTag({ name, colorCode }))),
     [dispatch],
   );
 
@@ -145,15 +143,15 @@ export default function Bookshelf({ sx }: BookshelfProps) {
             </Box>
           </Allotment.Pane>
         </Allotment>
-        <CreateCollectionDialog
+        <CollectionDialog
           open={isCreateCollectionDialogOpen}
           onClose={handleCloseCreateCollectionDialog}
-          onCreate={handleCreateCollection}
+          onSave={handleCreateCollection}
         />
-        <CreateBookTagDialog
+        <BookTagDialog
           open={isBookTagDialogOpen}
           onClose={handleCloseCreateBookTagDialog}
-          onCreate={handleCreateBookTag}
+          onSave={handleCreateBookTag}
         />
       </Box>
     </BookshelfKeyboardProvider>
