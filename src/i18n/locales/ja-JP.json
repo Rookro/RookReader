@@ -30,6 +30,13 @@
         "date-asc": "日付↑",
         "date-desc": "日付↓"
       },
+      "menu": {
+        "open": "開く",
+        "open-folder": "フォルダーを開く",
+        "open-as-book": "本として開く",
+        "browse-folders": "中のフォルダーを見る"
+      },
+      "open-this-folder": "このフォルダーを本として開く",
       "no-files": "表示可能なファイルがありません。",
       "no-search-results": "\"{{searchText}}\" に一致するファイルはありません。"
     },

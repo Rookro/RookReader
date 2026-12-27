@@ -76,7 +76,11 @@ describe("useFileNavigatorWatcher", () => {
       store.dispatch(FileNavigatorSlice.setSearchText("foo"));
       store.dispatch({
         type: "fileNavigator/loadDirectory/fulfilled",
-        payload: { path: "/a", entries: [createMockDirEntry({ name: "book.zip" })] },
+        payload: {
+          path: "/a",
+          entries: [createMockDirEntry({ name: "book.zip" })],
+          hasPages: false,
+        },
         meta: { requestId: null, arg: { dirPath: "/a", background: true } },
       });
     });

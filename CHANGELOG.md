@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * To select a book with the mouse, point at it and click the checkbox in its corner. Before, this needed the `Ctrl` key.
   * While books are selected, a click on another book now adds it to the selection. Before, it deselected all the others.
   * `Shift+click` with nothing selected now selects the book instead of opening it. Selecting a range also works again when its first book is no longer shown.
+* Improved opening and browsing in the File Navigator. (#540)
+  * A click now acts at once. Before, a click on a folder or an archive waited for a second click.
+  * A click on a folder that holds other folders or books now enters it, without an error message and without closing the book you are reading. A folder that holds only images still opens as a book.
+  * A double-click no longer enters a folder or an archive. To see the folders inside an archive, point at it and click the **>** button, or press `Right Arrow`. To open a folder that also holds other folders or books, use **Open this folder as a book** above its list.
+  * Right-clicking an entry now offers to open it as a book or to look inside.
+  * A drive with images at its top, such as a memory card, can now be opened as a book.
+  * An icon in front of each name now tells folders, archives, PDF documents and EPUB files apart.
 
 ### Fixed
 

@@ -1,11 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { error } from "@tauri-apps/plugin-log";
 import { getEntriesInDir as getEntriesInDirFromBackend } from "../../bindings/binaryApi";
-import type { DirEntry } from "../../domain/entities";
+import type { DirEntry, DirListing } from "../../domain/entities";
 import { createAppAsyncThunk } from "../../store/createCommandThunk";
 import { handleThunkError } from "../../store/thunkErrorHandler";
 import { ErrorCode } from "../../types/Error";
-import { convertEntriesInDir } from "../../utils/DirEntryUtils";
+import { decodeDirListing } from "../../utils/DirEntryUtils";
 import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigationHistory";
 
 /**
@@ -36,14 +36,20 @@ export const isDirectoryReadyOrPending = (
  * @param args.background - If true, reads the folder on screen again and keeps its list
  * shown meanwhile, instead of the loading indicator. Nothing is dispatched when `dirPath`
  * is not the folder on screen.
- * @returns A thunk that resolves to the directory path and its entries. When the folder is
+ * @param args.listing - What the directory holds, when it was read already; it is not read again.
+ * @returns A thunk that resolves to the directory path and its listing. When the folder is
  * already shown and loaded (with no other load in flight) or already pending, and neither
  * `forceUpdate` nor `background` is set, nothing is dispatched.
  */
 export const loadDirectory = createAppAsyncThunk(
   "fileNavigator/loadDirectory",
   async (
-    args: { dirPath: string; forceUpdate?: boolean; background?: boolean },
+    args: {
+      dirPath: string;
+      forceUpdate?: boolean;
+      background?: boolean;
+      listing?: DirListing;
+    },
     { dispatch, getState, rejectWithValue, requestId },
   ) => {
     const { dirPath } = args;
@@ -62,10 +68,15 @@ export const loadDirectory = createAppAsyncThunk(
       dispatch(setIsDirEntriesLoading(true));
       dispatch(directoryPathOpened(dirPath));
     }
+    if (args.listing) {
+      // Lets the loading state be rendered, as for a real read: the panel builds a new list,
+      // scrolled and focused for this folder, only after its old one was taken down.
+      await new Promise((resolve) => setTimeout(resolve));
+      return { path: dirPath, ...args.listing };
+    }
     try {
-      const buffer = await getEntriesInDirFromBackend(dirPath);
-      const entries = convertEntriesInDir(buffer);
-      return { path: dirPath, entries: entries };
+      const listing = decodeDirListing(await getEntriesInDirFromBackend(dirPath));
+      return { path: dirPath, ...listing };
     } catch (e) {
       return handleThunkError(
         e,
@@ -99,6 +110,8 @@ const initialState = {
   history: [] as string[],
   historyIndex: -1,
   entries: [] as DirEntry[],
+  /** Whether images lie directly in the folder `entries` lists. */
+  hasPages: false,
   searchText: "",
   isLoading: false,
   /** The latest listing request; only its answer may change the File Navigator. */
@@ -184,6 +197,7 @@ export const fileNavigatorSlice = createSlice({
         // as the user might have navigated away before the load finished.
         if (state.history[state.historyIndex] === action.payload.path) {
           state.entries = action.payload.entries;
+          state.hasPages = action.payload.hasPages;
           state.loadedPath = action.payload.path;
         }
         state.isLoading = false;
@@ -195,6 +209,7 @@ export const fileNavigatorSlice = createSlice({
         state.pendingPath = null;
         if (state.history[state.historyIndex] === action.meta.arg.dirPath) {
           state.entries = [];
+          state.hasPages = false;
           state.loadedPath = null;
         }
         state.isLoading = false;

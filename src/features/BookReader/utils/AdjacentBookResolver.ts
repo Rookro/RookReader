@@ -1,10 +1,11 @@
-import { basename, dirname, join } from "@tauri-apps/api/path";
+import { basename, join } from "@tauri-apps/api/path";
 import { api } from "../../../bindings/api";
 import { getEntriesInDir } from "../../../bindings/binaryApi";
 import type { BookWithState } from "../../../domain/entities";
 import type { SortOrder } from "../../../types/AppSettings";
 import { sortBooks, sortBySeriesOrder } from "../../../utils/BookSortUtils";
-import { convertEntriesInDir } from "../../../utils/DirEntryUtils";
+import { decodeDirListing } from "../../../utils/DirEntryUtils";
+import { parentFolder } from "../../../utils/PathUtils";
 import type { OpenOrigin } from "../types/OpenOrigin";
 import { sortBy as sortDirEntries } from "./FileNavigatorUtils";
 
@@ -105,10 +106,12 @@ const adjacentInDirectory = async (
   dir: Direction,
   sortOrder: SortOrder,
 ): Promise<AdjacentBook | null> => {
-  const dirPath = await dirname(currentPath);
-  const entries = convertEntriesInDir(await getEntriesInDir(dirPath)).sort((a, b) =>
-    sortDirEntries(a, b, sortOrder),
-  );
+  const dirPath = await parentFolder(currentPath);
+  if (dirPath === null) {
+    return null;
+  }
+  const { entries } = decodeDirListing(await getEntriesInDir(dirPath));
+  entries.sort((a, b) => sortDirEntries(a, b, sortOrder));
   const currentName = await basename(currentPath);
   const idx = entries.findIndex((entry) => entry.name === currentName);
   const target = pickAdjacent(entries, idx, dir);

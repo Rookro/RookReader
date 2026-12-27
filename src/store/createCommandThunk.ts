@@ -12,6 +12,8 @@ export type ThunkRejectValue = {
   details?: SettingsValidationViolation[];
   /** Set when a newer request replaced this one, so its failure is not shown. */
   superseded?: true;
+  /** Set when the thunk dealt with the failure itself, so it is not shown. */
+  handled?: true;
 };
 
 /** What the store hands every thunk besides `dispatch` and `getState`. */

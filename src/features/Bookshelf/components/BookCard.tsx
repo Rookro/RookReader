@@ -14,9 +14,9 @@ import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
 import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Tag } from "../../../domain/entities";
+import { usePointedPart } from "../../../hooks/usePointedPart";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { useAppSelector } from "../../../store/store";
-import { usePointedTag } from "../hooks/usePointedTag";
 import { selectIsBookSelected } from "../selectors";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
@@ -91,14 +91,14 @@ export default function BookCard({
 
   const isSelected = useAppSelector((state) => selectIsBookSelected(state, book.id));
   const tooltip = useRowTooltip(isFocused);
-  const { pointedTag, isPointerIn, onMouseOver, onMouseLeave } = usePointedTag();
+  const { part, isPointerIn, onMouseOver, onMouseLeave } = usePointedPart("data-tag-index");
   const [tagRow, setTagRow] = useState<HTMLElement | null>(null);
 
   let currentContent: TooltipContent = "title";
   if (bookTags.length > 0) {
     // The focused card's tooltip stays open when the pointer leaves, and goes back to the title.
-    if (pointedTag !== null && (isPointerIn || !isFocused)) {
-      currentContent = pointedTag;
+    if (part !== null && (isPointerIn || !isFocused)) {
+      currentContent = Number(part);
     } else if (isFocused && tooltip.slotProps) {
       // Anchored to the card, so opened by the keyboard and not by the pointer.
       currentContent = "titleAndTags";

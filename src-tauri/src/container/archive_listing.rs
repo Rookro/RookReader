@@ -22,7 +22,15 @@ use crate::{
 /// never spin.
 const MAX_DESCEND_DEPTH: usize = 32;
 
-/// Lists the sub-folders that sit directly inside `inner_dir` of `archive`.
+/// What sits directly inside one folder of an archive.
+pub struct ArchiveLevel {
+    /// The naturally-sorted sub-folder names.
+    pub dirs: Vec<String>,
+    /// Whether pages lie at this level, beside the sub-folders.
+    pub has_pages: bool,
+}
+
+/// Lists what sits directly inside `inner_dir` of `archive`.
 ///
 /// Files are never listed: only a folder inside an archive can be opened as a book.
 ///
@@ -33,13 +41,18 @@ const MAX_DESCEND_DEPTH: usize = 32;
 ///
 /// # Returns
 ///
-/// The naturally-sorted child folder names.
+/// The child folders and whether there are pages beside them; neither for a folder that does
+/// not exist.
 ///
 /// # Errors
 ///
 /// Returns an `Err` if the archive is not a browsable format or cannot be read.
-pub fn list_child_dirs(archive: &Path, inner_dir: &str) -> Result<Vec<String>> {
-    Ok(child_dirs(&read_image_entry_names(archive)?, inner_dir))
+pub fn list_level(archive: &Path, inner_dir: &str) -> Result<ArchiveLevel> {
+    let names = read_image_entry_names(archive)?;
+    Ok(ArchiveLevel {
+        dirs: child_dirs(&names, inner_dir),
+        has_pages: has_pages(&names, inner_dir),
+    })
 }
 
 /// Finds the folder that actually holds the pages, starting at `inner_dir`.
@@ -76,10 +89,7 @@ fn descend_to_content(names: &[String], inner_dir: &str) -> String {
     let mut current = inner_dir.to_string();
 
     for _ in 0..MAX_DESCEND_DEPTH {
-        let has_pages = names
-            .iter()
-            .any(|name| archive_path::leaf_in(name, &current).is_some());
-        if has_pages {
+        if has_pages(names, &current) {
             break;
         }
 
@@ -91,6 +101,13 @@ fn descend_to_content(names: &[String], inner_dir: &str) -> String {
     }
 
     current
+}
+
+/// Returns whether an image lies directly inside `inner_dir`.
+fn has_pages(names: &[String], inner_dir: &str) -> bool {
+    names
+        .iter()
+        .any(|name| archive_path::leaf_in(name, inner_dir).is_some())
 }
 
 /// Collects the immediate sub-folders of `inner_dir`, naturally sorted.
@@ -191,7 +208,7 @@ mod tests {
         // Naturally sorted, one row per direct child, no files.
         assert_eq!(
             vec!["ch1".to_string(), "ch2".to_string(), "ch10".to_string()],
-            list_child_dirs(&zip, "").expect("lists")
+            list_level(&zip, "").expect("lists").dirs
         );
     }
 
@@ -202,11 +219,33 @@ mod tests {
 
         assert_eq!(
             vec!["deeper".to_string()],
-            list_child_dirs(&zip, "ch1").expect("lists")
+            list_level(&zip, "ch1").expect("lists").dirs
         );
-        assert!(list_child_dirs(&zip, "ch1/deeper")
+        assert!(list_level(&zip, "ch1/deeper")
             .expect("lists")
+            .dirs
             .is_empty());
+    }
+
+    #[rstest]
+    #[case::with_pages("", &["v1", "v2"], true)]
+    #[case::without_pages("v1", &["deeper"], false)]
+    #[case::without_folders("v2", &[], true)]
+    #[case::missing("v3", &[], false)]
+    fn tells_whether_a_level_holds_pages(
+        #[case] inner_dir: &str,
+        #[case] dirs: &[&str],
+        #[case] has_pages: bool,
+    ) {
+        let dir = tempdir().expect("tempdir");
+        let zip = create_zip(
+            dir.path(),
+            &["cover.png", "v1/deeper/001.png", "v2/001.png", "v2/a.txt"],
+        );
+
+        let level = list_level(&zip, inner_dir).expect("lists");
+
+        assert_eq!((names(dirs), has_pages), (level.dirs, level.has_pages));
     }
 
     #[test]
@@ -219,7 +258,7 @@ mod tests {
 
         assert_eq!(
             vec!["ch1".to_string()],
-            list_child_dirs(&zip, "").expect("lists")
+            list_level(&zip, "").expect("lists").dirs
         );
     }
 
@@ -239,7 +278,7 @@ mod tests {
 
         assert_eq!(
             vec!["ch1".to_string()],
-            list_child_dirs(&zip_path, "").expect("lists")
+            list_level(&zip_path, "").expect("lists").dirs
         );
     }
 
@@ -249,7 +288,7 @@ mod tests {
         let path = dir.path().join("book.rar");
         std::fs::write(&path, bytes).unwrap();
         (
-            list_child_dirs(&path, "").unwrap(),
+            list_level(&path, "").unwrap().dirs,
             resolve_content_dir(&path, "").unwrap(),
         )
     }
@@ -272,7 +311,7 @@ mod tests {
         let pdf = dir.path().join("book.pdf");
         std::fs::write(&pdf, b"not a real pdf").expect("write pdf");
 
-        let Err(err) = list_child_dirs(&pdf, "") else {
+        let Err(err) = list_level(&pdf, "") else {
             panic!("expected an unsupported-container error");
         };
         assert!(err.to_string().contains("Not a browsable archive"));

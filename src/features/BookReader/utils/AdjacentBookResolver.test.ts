@@ -2,16 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { getEntriesInDir } from "../../../bindings/binaryApi";
 import type { DirEntry } from "../../../domain/entities";
-import { createMockBookWithState } from "../../../test/factories";
-import * as DirEntryUtils from "../../../utils/DirEntryUtils";
+import { createMockBookWithState, listingBytes } from "../../../test/factories";
 import type { OpenOrigin } from "../types/OpenOrigin";
 import { resolveAdjacentBook } from "./AdjacentBookResolver";
-
-// convertEntriesInDir is not globally mocked; mock it so directory tests can control
-// the returned entries directly without building binary buffers.
-vi.mock("../../../utils/DirEntryUtils", () => ({
-  convertEntriesInDir: vi.fn(),
-}));
 
 const dirEntry = (name: string, isDir = false): DirEntry => ({
   name,
@@ -147,11 +140,9 @@ describe("resolveAdjacentBook", () => {
       });
 
       beforeEach(() => {
-        vi.mocked(DirEntryUtils.convertEntriesInDir).mockReturnValue([
-          dirEntry("a.zip"),
-          dirEntry("b.zip"),
-          dirEntry("c.zip"),
-        ]);
+        vi.mocked(getEntriesInDir).mockResolvedValue(
+          listingBytes(false, [dirEntry("a.zip"), dirEntry("b.zip"), dirEntry("c.zip")]),
+        );
       });
 
       it.each([
@@ -269,12 +260,14 @@ describe("resolveAdjacentBook", () => {
     beforeEach(() => {
       // Unsorted. "vol3" is a directory book (DirectoryContainer) and must be a candidate.
       // Sorted by name_asc: a.zip, b.zip, c.zip, vol3 (dir).
-      vi.mocked(DirEntryUtils.convertEntriesInDir).mockReturnValue([
-        dirEntry("c.zip"),
-        dirEntry("vol3", true),
-        dirEntry("a.zip"),
-        dirEntry("b.zip"),
-      ]);
+      vi.mocked(getEntriesInDir).mockResolvedValue(
+        listingBytes(false, [
+          dirEntry("c.zip"),
+          dirEntry("vol3", true),
+          dirEntry("a.zip"),
+          dirEntry("b.zip"),
+        ]),
+      );
     });
 
     it("resolves the next entry using the File Navigator sort order", async () => {
@@ -283,6 +276,18 @@ describe("resolveAdjacentBook", () => {
         bookshelf: "name_asc",
       });
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
+    });
+
+    it("finds nothing beside the top of a drive", async () => {
+      const { dirname } = await import("@tauri-apps/api/path");
+      vi.mocked(dirname).mockRejectedValueOnce(new Error("path does not have a parent"));
+
+      const result = await resolveAdjacentBook(null, "N:\\", origin, "next", {
+        fileNavigator: "name_asc",
+        bookshelf: "name_asc",
+      });
+
+      expect(result).toEqual({ kind: "none" });
     });
 
     it("resolves the previous entry using the File Navigator sort order", async () => {

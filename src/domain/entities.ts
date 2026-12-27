@@ -1,7 +1,7 @@
 /**
  * Frontend names for the entities the backend returns.
  *
- * Except `DirEntry`, the types are generated from the Rust entities into
+ * Except `DirEntry` and `DirListing`, the types are generated from the Rust entities into
  * `../bindings/bindings.ts`. Specta splits a type with `Option` fields into `X_Serialize`
  * (every field present, `null` for none) and `X_Deserialize` (those fields optional);
  * commands return the `_Serialize` shape, so these names alias it. The values come from
@@ -39,4 +39,12 @@ export type DirEntry = {
   name: string;
   /** Last modified time as a raw timestamp (ms), as sent by the backend. */
   lastModified: number;
+};
+
+/** What a folder, an archive or a folder inside an archive holds directly. */
+export type DirListing = {
+  /** Whether images that would be pages lie directly in it, so that it can be opened as a book. */
+  hasPages: boolean;
+  /** Its sub-folders and supported books. */
+  entries: DirEntry[];
 };
