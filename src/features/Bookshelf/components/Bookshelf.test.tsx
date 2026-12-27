@@ -2,7 +2,7 @@ import { error } from "@tauri-apps/plugin-log";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type JSX, type ReactNode, useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import type { BookWithState } from "../../../domain/entities";
 import { ViewShownContext } from "../../../hooks/useViewShown";
@@ -329,6 +329,10 @@ describe("Bookshelf", () => {
       vi
         .spyOn(HTMLElement.prototype, "getBoundingClientRect")
         .mockReturnValue({ width, height: 600 } as DOMRect);
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
 
     it("renders no grid while inactive", () => {
       renderWithProviders(inView(false), {

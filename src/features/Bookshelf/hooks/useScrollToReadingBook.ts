@@ -53,7 +53,8 @@ export function useScrollToReadingBook({
     if (alreadyScrolled || !enabled) {
       hasAutoScrolledRef.current = true;
     }
-    if (items.length === 0 || !grid || hasAutoScrolledRef.current || isReaderLoading) {
+    // react-window hands out its handle before it has the element; a scroll then does nothing.
+    if (items.length === 0 || !grid?.element || hasAutoScrolledRef.current || isReaderLoading) {
       return;
     }
 

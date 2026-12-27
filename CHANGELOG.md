@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the app not starting when the path of its data folder contains `%` followed by two hexadecimal digits, such as `%20`, or, on Linux, a `?`. (#528)
 * Fixed the book restored on startup replacing a book you had opened in the meantime, when the app was slow to find the last read book. (#531)
 * Fixed the right-click menu to cut, copy and paste missing in many text fields, such as the names of collections, tags, series and bookmarks. (#536)
+* Fixed the bookshelf scrolling to a series in the collection you had just chosen, when that series was open before and showed no books because of the selected tag. The collection now starts at its top. (#537)
 
 ## [2.9.0] - 2026-12-25
 
