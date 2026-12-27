@@ -100,6 +100,22 @@ describe("useGridScrollMemory", () => {
     expect(memory.current).toEqual({ levelKey: "k", scrollTop: 420 });
   });
 
+  it("keeps the offset through StrictMode when the element arrives after the first render", () => {
+    const memory = { current: { levelKey: "k", scrollTop: 420 } };
+    const { result, rerender, unmount } = renderHook(
+      (props: GridScrollMemoryOptions) => useGridScrollMemory(props),
+      { initialProps: options(memory, { showsGrid: false }), wrapper: StrictMode },
+    );
+    expect(memory.current).toEqual({ levelKey: "k", scrollTop: 420 });
+
+    rerender(options(memory));
+    expect(result.current.defaultScrollTop).toBe(420);
+
+    rerender(options(memory, { element: gridElement(420) }));
+    unmount();
+    expect(memory.current).toEqual({ levelKey: "k", scrollTop: 420 });
+  });
+
   it("targets the given index when it is out of view", () => {
     const memory = { current: null as GridScrollPosition | null };
 

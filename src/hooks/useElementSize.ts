@@ -1,5 +1,5 @@
 import { debounce } from "@mui/material";
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** The size of an element's box, in CSS pixels. */
 export interface ElementSize {
@@ -22,6 +22,9 @@ export type ElementSizeRequirement = "both" | "height";
  * 200 ms the element is visible, debounced after that. A size with an axis of 0 that
  * `requires` needs (a hidden element) is ignored.
  *
+ * The element must have no padding and no border: the first size is of its border box, later ones
+ * are of its content box.
+ *
  * @param ref - The element to measure.
  * @param debounceMs - How long later changes are debounced. Defaults to 100 ms.
  * @param enabled - Whether to measure. While `false`, nothing is observed and the size is
@@ -40,14 +43,13 @@ export function useElementSize(
   // What was last handed to React: a new element of the same size must not cost a render.
   const shown = useRef(EMPTY);
 
-  const debouncedSetSize = useMemo(
-    () =>
-      debounce((next: ElementSize) => {
-        shown.current = next;
-        setSize(next);
-      }, debounceMs),
-    [debounceMs],
-  );
+  const show = useCallback((next: ElementSize) => {
+    if (next.width !== shown.current.width || next.height !== shown.current.height) {
+      shown.current = next;
+      setSize(next);
+    }
+  }, []);
+  const debouncedShow = useMemo(() => debounce(show, debounceMs), [show, debounceMs]);
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -76,13 +78,10 @@ export function useElementSize(
         visibleTime = now;
       }
       if (now - visibleTime < 200) {
-        debouncedSetSize.clear();
-        if (width !== shown.current.width || height !== shown.current.height) {
-          shown.current = { width, height };
-          setSize(shown.current);
-        }
+        debouncedShow.clear();
+        show({ width, height });
       } else {
-        debouncedSetSize({ width, height });
+        debouncedShow({ width, height });
       }
       previous = { width, height };
     };
@@ -100,9 +99,9 @@ export function useElementSize(
 
     return () => {
       observer.disconnect();
-      debouncedSetSize.clear();
+      debouncedShow.clear();
     };
-  }, [ref, debouncedSetSize, enabled, requires]);
+  }, [ref, show, debouncedShow, enabled, requires]);
 
   return size;
 }
