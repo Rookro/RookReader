@@ -15,6 +15,7 @@ import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
 import { installFocusVisibleShim } from "./utils/focusVisibleShim";
+import { suppressNativeContextMenu } from "./utils/nativeContextMenu";
 import { setPerfLogging } from "./utils/perf";
 import "./i18n/config";
 import "allotment/dist/style.css";
@@ -38,8 +39,7 @@ const router = createHashRouter([
   },
 ]);
 
-// Prevent the default behavior of opening a context menu on right-click.
-document.addEventListener("contextmenu", (event) => event.preventDefault());
+suppressNativeContextMenu(document);
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

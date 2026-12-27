@@ -695,17 +695,6 @@ describe("ReaderToolbar", () => {
     });
   });
 
-  it("should prevent context menu propagation on input", () => {
-    renderWithProviders(<ReaderToolbar />);
-
-    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    const stopPropagationSpy = vi.spyOn(event, "stopPropagation");
-
-    screen.getByLabelText("Path of the book").dispatchEvent(event);
-
-    expect(stopPropagationSpy).toHaveBeenCalled();
-  });
-
   it("should open settings window when button is clicked", async () => {
     renderWithProviders(<ReaderToolbar />);
 

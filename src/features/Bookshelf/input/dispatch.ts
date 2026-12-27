@@ -1,3 +1,4 @@
+import { isTypingTarget } from "../../../utils/typingTarget";
 import { type Binding, findAction } from "../../BookReader/input/bindings";
 import { comboOf } from "../../BookReader/input/combo";
 import type { ActionSource } from "../../BookReader/input/dispatch";
@@ -9,7 +10,6 @@ import {
   isModalOpen,
 } from "../../BookReader/input/guards";
 import type { BookshelfAction } from "./bindings";
-import { isTypingTarget } from "./guards";
 
 /** What the bookshelf's input dispatcher needs when a key or mouse button arrives. */
 export interface BookshelfKeyContext {

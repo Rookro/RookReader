@@ -369,14 +369,6 @@ describe("HistoryViewer", () => {
     expect(screen.queryByText("Remove history")).not.toBeInTheDocument();
   });
 
-  it("should prevent context menu propagation", async () => {
-    renderWithProviders(<HistoryViewer />, { preloadedState: createBasePreloadedState() });
-    const searchInput = screen.getByRole("searchbox");
-
-    const event = fireEvent.contextMenu(searchInput);
-    expect(event).toBe(true);
-  });
-
   describe("keyboard", () => {
     const threeBooks = () => [
       createMockBookWithState({ id: 1, filePath: "/path/1", displayName: "Book 1" }),

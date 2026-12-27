@@ -1,4 +1,5 @@
 import { isSyntheticKeyEvent } from "./syntheticKeyEvent";
+import { isTypingTarget } from "./typingTarget";
 
 const NON_INPUT_KEYS = new Set([
   "Control",
@@ -16,29 +17,6 @@ const NON_INPUT_KEYS = new Set([
   "Symbol",
   "SymbolLock",
 ]);
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "hidden",
-  "image",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-]);
-
-const isTextEntry = (el: Element): boolean => {
-  if (el instanceof HTMLTextAreaElement) {
-    return true;
-  }
-  if (el instanceof HTMLInputElement) {
-    return !NON_TEXT_INPUT_TYPES.has(el.type);
-  }
-  return el instanceof HTMLElement && el.isContentEditable === true;
-};
 
 let installed: (() => void) | null = null;
 let activeKeyDown: ((e: KeyboardEvent) => void) | null = null;
@@ -99,7 +77,7 @@ export const installFocusVisibleShim = (): (() => void) => {
       case "none":
         return original.call(this, selectors);
       case "pointer":
-        return isTextEntry(this) && original.call(this, selectors);
+        return isTypingTarget(this) && original.call(this, selectors);
       case "keyboard": {
         if (original.call(this, selectors)) {
           return true;

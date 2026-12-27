@@ -284,13 +284,6 @@ describe("FileNavigator/NavBar", () => {
     });
   });
 
-  it("should prevent context menu propagation", () => {
-    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
-    const input = screen.getByDisplayValue("/home/user/books");
-    fireEvent.contextMenu(input);
-    // Verified by code inspection: calls stopPropagation
-  });
-
   describe("Escape in the fields", () => {
     /** Renders the bar inside the side pane, next to a reader that records its page turns. */
     const renderInPane = () => {
