@@ -18,16 +18,13 @@ import { mouseButtonName } from "../../BookReader/input/combo";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
-import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
 import { useGridFocusReturn } from "../hooks/useGridFocusReturn";
 import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
 import { useGridMenus } from "../hooks/useGridMenus";
-import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
+import type { GridScrollPosition } from "../hooks/useGridScrollMemory";
 import { useGridSelection } from "../hooks/useGridSelection";
-import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
-import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
-import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
+import { useGridVisit } from "../hooks/useGridVisit";
 import { selectGridItems } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
@@ -117,7 +114,6 @@ export default function BookGrid({
     bookshelfSettings.sortOrder,
     bookshelfSettings.gridSize,
   ]);
-  const ownScrollMemory = useRef<GridScrollPosition | null>(null);
 
   // The items of the last commit, for the handlers and the hooks below.
   const itemsRef = useRef(filteredSortedItems);
@@ -126,6 +122,12 @@ export default function BookGrid({
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const layout = useGridLayout({
+    containerRef,
+    isLayoutReady,
+    gridSize: bookshelfSettings.gridSize,
+    itemCount: filteredSortedItems.length,
+  });
   const {
     isGridReady,
     columnWidth,
@@ -136,12 +138,8 @@ export default function BookGrid({
     viewportHeight,
     horizontalOffset,
     pageRows,
-  } = useGridLayout({
-    containerRef,
-    isLayoutReady,
-    gridSize: bookshelfSettings.gridSize,
-    itemCount: filteredSortedItems.length,
-  });
+  } = layout;
+  const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const dialogs = useBookshelfDialogs();
@@ -164,17 +162,20 @@ export default function BookGrid({
   );
 
   const { registerArea, isKeyboardInUse, visitMemory, onUserInput } = useBookshelfKeyboard();
-  // Whether this visit goes to the reading book (it changed while away) or to the item left.
-  const follow = useFollowReadingBook(visitMemory, readingBook?.id ?? null, isReaderLoading);
-  // The visit follows its target until the user's first key, pointer press or wheel: the focus,
-  // and the reveal and scroll that may still be waiting for the reader.
-  const followingRef = useRef(true);
-  const [isFollowing, setIsFollowing] = useState(true);
+  const { follow, readingBookIndex, target, followingRef, stopFollowing, defaultScrollTop } =
+    useGridVisit({
+      items: filteredSortedItems,
+      grid,
+      layout,
+      showsGrid,
+      levelKey,
+      readingBook,
+      isReaderLoading,
+      scrollMemory,
+    });
   useEffect(
     () =>
       onUserInput(() => {
-        followingRef.current = false;
-        setIsFollowing(false);
         // The user moved on: a request still waiting for books must not take the focus back.
         if (requestPendingRef.current) {
           requestPendingRef.current = false;
@@ -183,14 +184,6 @@ export default function BookGrid({
       }),
     [onUserInput],
   );
-  useRevealReadingBook(follow !== false && isFollowing);
-  const readingBookIndex = useReadingBookIndex(readingBook, filteredSortedItems);
-  const restoredKey = visitMemory.current.focusedItemKey;
-  const restoredIndex =
-    restoredKey === null
-      ? -1
-      : filteredSortedItems.findIndex((item) => itemKey(item) === restoredKey);
-  const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
   const showsGridRef = useRef(showsGrid);
   useLayoutEffect(() => {
     showsGridRef.current = showsGrid;
@@ -198,29 +191,6 @@ export default function BookGrid({
       containerRef.current?.removeAttribute("aria-activedescendant");
     }
   }, [showsGrid]);
-  const { defaultScrollTop, alreadyScrolled } = useGridScrollMemory({
-    memory: scrollMemory ?? ownScrollMemory,
-    levelKey,
-    element: grid?.element ?? null,
-    showsGrid,
-    targetIndex: follow === false ? restoredIndex : readingBookIndex,
-    isReaderLoading,
-    columnCount,
-    rowHeight,
-    rowCount,
-    viewportHeight,
-  });
-  useScrollToReadingBook({
-    grid,
-    items: filteredSortedItems,
-    readingBook,
-    readingBookIndex,
-    columnCount,
-    gridWidth,
-    isReaderLoading,
-    alreadyScrolled,
-    enabled: follow !== false && isFollowing,
-  });
 
   const [focus] = useState(createGridFocusStore);
 
@@ -313,27 +283,15 @@ export default function BookGrid({
         },
         focusItem: (key) => {
           // A request is a user action: the entry's follow must not undo it.
-          followingRef.current = false;
-          setIsFollowing(false);
+          stopFollowing();
           pendingFocus.current = null;
           requestPendingRef.current = true;
           setFocusRequest({ key, seriesFixed: false });
         },
       }),
-    [registerArea, focus],
+    [registerArea, focus, stopFollowing],
   );
 
-  // Entering a series focuses its first volume; leaving one focuses its card.
-  const target =
-    follow === null
-      ? -1
-      : follow && readingBookIndex >= 0
-        ? readingBookIndex
-        : restoredIndex >= 0
-          ? restoredIndex
-          : filteredSortedItems.length > 0
-            ? 0
-            : -1;
   useLayoutEffect(() => {
     if (!followingRef.current || target < 0) {
       return;
@@ -344,7 +302,7 @@ export default function BookGrid({
     if (follow === false || readingBookIndex < 0) {
       scrollToIndex(target);
     }
-  }, [target, follow, readingBookIndex, focus, scrollToIndex]);
+  }, [target, follow, readingBookIndex, followingRef, focus, scrollToIndex]);
 
   // DOM focus goes to the grid on entry, by key or by mouse; only the ring depends on the keyboard.
   // Before the first paint, so a keyboard entry paints with the ring at once.
@@ -370,6 +328,7 @@ export default function BookGrid({
   );
   const requestPendingRef = useRef(false);
   const pendingFocus = useRef<{ key: string } | { index: number } | null>(null);
+  // Entering a series focuses its first volume; leaving one focuses its card.
   const previousSeriesId = useRef(seriesId);
   useLayoutEffect(() => {
     const previous = previousSeriesId.current;
@@ -467,7 +426,7 @@ export default function BookGrid({
       focus.setFocusedIndex(index);
       scrollToIndex(index);
     }
-  }, [filteredSortedItems, grid, focus, scrollToIndex]);
+  }, [filteredSortedItems, grid, focus, scrollToIndex, followingRef]);
 
   const {
     handleBookClick,
