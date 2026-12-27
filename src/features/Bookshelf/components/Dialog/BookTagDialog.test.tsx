@@ -157,6 +157,87 @@ describe("BookTagDialog", () => {
     expect(defaultProps.onSave).toHaveBeenCalledWith("Comics", expect.any(String));
   });
 
+  describe("editing", () => {
+    const edited = createMockTag({ id: 1, name: "Comics", colorCode: "#4CAF50" });
+    const nameField = () =>
+      screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"));
+    const saveButton = () => screen.getByRole("button", { name: "Save" });
+
+    /** Renders the dialog editing `item`, over a store that also holds Manga. */
+    const renderEditing = (item = edited) => {
+      const state = createBasePreloadedState();
+      state.tag.tags = [item, createMockTag({ id: 2, name: "Manga" })];
+      return renderWithProviders(<BookTagDialog {...defaultProps} tag={item} />, {
+        preloadedState: state,
+      });
+    };
+
+    it("starts from the values and saves the changed ones", async () => {
+      renderEditing();
+      expect(screen.getByRole("dialog", { name: "Edit Tag" })).toBeInTheDocument();
+      expect(nameField()).toHaveValue("Comics");
+      expect(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.green") }),
+      ).toBeChecked();
+
+      await user.clear(nameField());
+      await user.type(nameField(), "Novels");
+      await user.click(screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.blue") }));
+      await user.click(saveButton());
+
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Novels", "#2196F3");
+      expect(defaultProps.onClose).toHaveBeenCalledOnce();
+    });
+
+    it("keeps its own name", async () => {
+      renderEditing();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.blue") }));
+      await user.click(saveButton());
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Comics", "#2196F3");
+    });
+
+    it("refuses the name of another one", async () => {
+      renderEditing();
+      await user.clear(nameField());
+      await user.type(nameField(), "Manga{Enter}");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(saveButton()).toBeDisabled();
+      expect(defaultProps.onSave).not.toHaveBeenCalled();
+    });
+
+    it("closes without a save when nothing changed", async () => {
+      renderEditing();
+      await user.click(saveButton());
+      expect(defaultProps.onClose).toHaveBeenCalledOnce();
+      expect(defaultProps.onSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps a value that is not offered", async () => {
+      renderEditing({ ...edited, colorCode: "#123456" });
+      for (const radio of screen.getAllByRole("radio")) {
+        expect(radio).not.toBeChecked();
+      }
+      await user.type(nameField(), "2{Enter}");
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Comics2", "#123456");
+    });
+
+    it("starts from another item at the next opening", () => {
+      const { rerender } = renderEditing();
+      rerender(<BookTagDialog {...defaultProps} open={false} tag={edited} />);
+      rerender(
+        <BookTagDialog
+          {...defaultProps}
+          tag={createMockTag({ id: 2, name: "Manga", colorCode: "#2196F3" })}
+        />,
+      );
+      expect(nameField()).toHaveValue("Manga");
+      expect(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.tag.colors.blue") }),
+      ).toBeChecked();
+    });
+  });
+
   it("ignores Esc in the name field during IME composition", () => {
     renderWithProviders(<BookTagDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.tag.creation.name-placeholder"));

@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
 import {
   createMockBookshelfActions,
@@ -143,6 +144,7 @@ const enterLeftPane = () => {
   pressF6();
   expect(document.activeElement).toBe(collectionsList());
 };
+const editItem = () => screen.getByRole("menuitem", { name: "Edit" });
 const deleteItem = () => screen.getByRole("menuitem", { name: "Delete" });
 
 describe("the left pane from the keyboard", () => {
@@ -271,6 +273,72 @@ describe("the left pane from the keyboard", () => {
     enterLeftPane();
     fireEvent.keyDown(collectionsList(), { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "grid" }));
+  });
+
+  it.each([
+    ["Esc", async (user: UserEvent) => user.keyboard("{Escape}")],
+    [
+      "Cancel",
+      async (user: UserEvent) => user.click(screen.getByRole("button", { name: "Cancel" })),
+    ],
+    ["a save", async (user: UserEvent) => user.type(screen.getByRole("textbox"), "2{Enter}")],
+  ])("Edit from the menu key focuses the name; %s returns to the row", async (_how, close) => {
+    vi.mocked(api.updateCollection).mockResolvedValue(
+      createMockCollection({ id: 3, name: "Manga2" }),
+    );
+    const { user } = renderShelf();
+    enterLeftPane();
+    fireEvent.keyDown(collectionsList(), { key: "ArrowDown" });
+    fireEvent.keyDown(collectionsList(), { key: "ContextMenu" });
+    await user.click(editItem());
+    const field = screen.getByRole("textbox", { name: "Collection name" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+
+    await close(user);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(collectionsList()));
+    expect(activeRowOf(collectionsList())).toHaveTextContent("Manga");
+  });
+
+  it("Edit on a tag from the menu key returns to the tag", async () => {
+    const { user } = renderShelf();
+    act(() => tagsList()?.focus());
+    fireEvent.keyDown(tagsList() as HTMLElement, { key: "ContextMenu" });
+    await user.click(editItem());
+    expect(screen.getByRole("textbox", { name: "Tag name" })).toHaveValue("Favourite");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(tagsList()));
+  });
+
+  // The menu entry acts when Enter goes down, so a held key goes on in the name field.
+  it("Enter held on Edit leaves the dialog open", async () => {
+    const { user } = renderShelf();
+    enterLeftPane();
+    fireEvent.keyDown(collectionsList(), { key: "ContextMenu" });
+    fireEvent.keyDown(editItem(), { key: "Enter" });
+    const field = screen.getByRole("textbox", { name: "Collection name" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.keyDown(field, { key: "Enter", repeat: true });
+    await act(async () => {});
+    // Closing would give the focus back to the list.
+    expect(document.activeElement).toBe(field);
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  // The typed text must reach the field, not the list or the grid behind the dialog.
+  it("a right-click Edit focuses the name and does not move the focus into the left pane", async () => {
+    const { user } = renderShelf();
+    act(() => screen.getByRole("button", { name: "grid" }).focus());
+    fireEvent.contextMenu(screen.getByText("Manga"));
+    await user.click(editItem());
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Collection name" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(collectionsList().contains(document.activeElement)).toBe(false);
   });
 
   it("a right-click Delete does not move the focus into the left pane", async () => {

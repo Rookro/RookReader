@@ -14,6 +14,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
+import type { Collection } from "../../../../domain/entities";
 import { useAppSelector } from "../../../../store/store";
 import { useNameForm } from "../../hooks/useNameForm";
 import { useResetOnOpen } from "../../hooks/useResetOnOpen";
@@ -46,29 +47,44 @@ function IconSwatch({ icon, selected }: { icon: ReactNode; selected: boolean }) 
 export interface CollectionDialogProps {
   /** Whether the dialog is open or closed. */
   open: boolean;
+  /** The collection to edit; without one the dialog creates. Kept while the dialog closes. */
+  collection?: Collection;
   /** Saves the collection; resolves to whether it was saved. The dialog then closes itself. */
   onSave: (name: string, iconId: string) => Promise<boolean>;
   /** Callback to close the dialog. */
   onClose: () => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
-/** Dialog for creating a collection */
-export function CollectionDialog({ open, onSave, onClose }: CollectionDialogProps) {
+/** Dialog for creating or editing a collection */
+export function CollectionDialog({
+  open,
+  collection,
+  onSave,
+  onClose,
+  disableRestoreFocus,
+}: CollectionDialogProps) {
   const { t } = useTranslation();
   const collections = useAppSelector((state) => state.collection.collections);
-  const [iconId, setIconId] = useState<string>(CollectionIcons[0].key);
+  const initialIconId = collection?.iconId ?? CollectionIcons[0].key;
+  const [iconId, setIconId] = useState(initialIconId);
   const form = useNameForm({
     open,
-    initialName: "",
+    initialName: collection?.name ?? "",
     items: collections,
-    onSave: (name) => onSave(name, iconId),
+    editedId: collection?.id,
+    onSave: async (name) =>
+      (name === collection?.name && iconId === collection.iconId) || onSave(name, iconId),
     onClose,
   });
-  useResetOnOpen(open, () => setIconId(CollectionIcons[0].key));
+  useResetOnOpen(open, () => setIconId(initialIconId));
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{t("bookshelf.collection.creation.title")}</DialogTitle>
+    <Dialog open={open} onClose={onClose} disableRestoreFocus={disableRestoreFocus}>
+      <DialogTitle>
+        {t(collection ? "bookshelf.collection.edit-title" : "bookshelf.collection.creation.title")}
+      </DialogTitle>
       <Tooltip title={t("common.close")}>
         <IconButton
           size="small"
@@ -144,7 +160,7 @@ export function CollectionDialog({ open, onSave, onClose }: CollectionDialogProp
           {t("bookshelf.collection.creation.cancel-button")}
         </Button>
         <Button onClick={form.save} variant="contained" disabled={!form.canSave}>
-          {t("bookshelf.collection.creation.creation-button")}
+          {t(collection ? "bookshelf.save" : "bookshelf.collection.creation.creation-button")}
         </Button>
       </DialogActions>
     </Dialog>

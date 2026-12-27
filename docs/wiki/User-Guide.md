@@ -184,6 +184,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - **Select several books**: **Ctrl/Cmd+click** toggles a book, **Shift+click** selects a range. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or **Remove books** for the whole selection at once. Closing a dialog with **Cancel** keeps the selection; only a completed action clears it. Switching collection, tag, series or search clears the selection.
 - **Right-click a book** for the same actions on a single book.
 - **Keyboard**: see *Using the bookshelf from the keyboard* below.
+- **Edit a collection or tag** by right-clicking it in the left pane and choosing **Edit**, which changes its name and its icon or color. The books stay assigned.
 - **Delete a collection or tag** by right-clicking it in the left pane and choosing **Delete**. A confirmation dialog is shown first; deleting a collection keeps its books in your library.
 - The book you are currently reading is marked **Reading**. When you open the bookshelf for the first time, or after you started reading another book, the bookshelf goes to that book: it opens its series first if it is in one (a series left open is closed if it is not), and scrolls to it. This only happens when the book is shown in the current collection, tag and search, so going back with the breadcrumb stays put until you return to the reader. Otherwise, the bookshelf shows the book you left, where you left it.
 - **Go to reading book** in the top bar takes you to the book you are reading at any time: it opens its series if it is in one, and if the current collection, tag or search hides the book, it switches to *All Books* and clears the search and tag first.
@@ -208,7 +209,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 | `F6` / `Shift+F6` | Move between the left pane, the top bar, the books and, while books are selected, the action bar |
 | In the left pane: arrow keys, `Home` / `End`, `Page Up` / `Page Down` | Move through the collections or the tags |
 | In the left pane: `Enter` / `Space` | Choose the collection, or turn the tag filter on or off |
-| In the left pane: `Menu` / `Shift+F10` | Open **Delete** for the collection or tag |
+| In the left pane: `Menu` / `Shift+F10` | Open **Edit** and **Delete** for the collection or tag |
 | `Ctrl+F` | Go to the search box |
 | `R` | Go to the book you are reading (opens its series; switches to *All Books* and clears the search and tag if it is hidden) |
 | `Ctrl+,` | Open the settings window (or bring it to the front) |
@@ -221,7 +222,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 
 In the dialogs:
 - **Set series**, collection icons and tag colors: the arrow keys move the choice; `Tab` moves to the next control.
-- `Enter` in a name field creates the collection, tag or series. In **Set series**, `Esc` in the new series field cancels only the new series.
+- `Enter` in a name field creates or saves the collection, tag or series. In **Set series**, `Esc` in the new series field cancels only the new series.
 - **Edit Series Order**: `Tab` to a book's handle, `Space` or `Enter` to pick it up, the arrow keys to move it, `Space` or `Enter` to drop it, `Esc` to cancel the move (a second `Esc` closes the dialog).
 
 ### Series

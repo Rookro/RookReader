@@ -178,6 +178,91 @@ describe("CollectionDialog", () => {
     expect(defaultProps.onSave).toHaveBeenCalledWith("Comics", expect.any(String));
   });
 
+  describe("editing", () => {
+    const edited = createMockCollection({ id: 1, name: "Comics", iconId: "folder" });
+    const nameField = () =>
+      screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));
+    const saveButton = () => screen.getByRole("button", { name: "Save" });
+
+    /** Renders the dialog editing `item`, over a store that also holds Manga. */
+    const renderEditing = (item = edited) => {
+      const state = createBasePreloadedState();
+      state.collection.collections = [item, createMockCollection({ id: 2, name: "Manga" })];
+      return renderWithProviders(<CollectionDialog {...defaultProps} collection={item} />, {
+        preloadedState: state,
+      });
+    };
+
+    it("starts from the values and saves the changed ones", async () => {
+      renderEditing();
+      expect(screen.getByRole("dialog", { name: "Edit Collection" })).toBeInTheDocument();
+      expect(nameField()).toHaveValue("Comics");
+      expect(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.folder") }),
+      ).toBeChecked();
+
+      await user.clear(nameField());
+      await user.type(nameField(), "Novels");
+      await user.click(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.archive") }),
+      );
+      await user.click(saveButton());
+
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Novels", "archive");
+      expect(defaultProps.onClose).toHaveBeenCalledOnce();
+    });
+
+    it("keeps its own name", async () => {
+      renderEditing();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await user.click(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.archive") }),
+      );
+      await user.click(saveButton());
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Comics", "archive");
+    });
+
+    it("refuses the name of another one", async () => {
+      renderEditing();
+      await user.clear(nameField());
+      await user.type(nameField(), "Manga{Enter}");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(saveButton()).toBeDisabled();
+      expect(defaultProps.onSave).not.toHaveBeenCalled();
+    });
+
+    it("closes without a save when nothing changed", async () => {
+      renderEditing();
+      await user.click(saveButton());
+      expect(defaultProps.onClose).toHaveBeenCalledOnce();
+      expect(defaultProps.onSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps a value that is not offered", async () => {
+      renderEditing({ ...edited, iconId: "unknown-icon" });
+      for (const radio of screen.getAllByRole("radio")) {
+        expect(radio).not.toBeChecked();
+      }
+      await user.type(nameField(), "2{Enter}");
+      expect(defaultProps.onSave).toHaveBeenCalledExactlyOnceWith("Comics2", "unknown-icon");
+    });
+
+    it("starts from another item at the next opening", () => {
+      const { rerender } = renderEditing();
+      rerender(<CollectionDialog {...defaultProps} open={false} collection={edited} />);
+      rerender(
+        <CollectionDialog
+          {...defaultProps}
+          collection={createMockCollection({ id: 2, name: "Manga", iconId: "archive" })}
+        />,
+      );
+      expect(nameField()).toHaveValue("Manga");
+      expect(
+        screen.getByRole("radio", { name: i18n.t("bookshelf.collection.icons.archive") }),
+      ).toBeChecked();
+    });
+  });
+
   it("ignores Esc in the name field during IME composition", () => {
     renderWithProviders(<CollectionDialog {...defaultProps} />);
     const field = screen.getByLabelText(i18n.t("bookshelf.collection.creation.name-placeholder"));

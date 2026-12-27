@@ -29,6 +29,23 @@ export const addCollection = createCommandThunk(
 );
 
 /**
+ * Changes the name and the icon of a collection.
+ *
+ * @param params - The parameters for changing a collection.
+ * @param params.id - The ID of the collection to change.
+ * @param params.name - The new name.
+ * @param params.iconId - The string identifier for the new UI icon.
+ * @returns A thunk that resolves to the changed Collection object.
+ */
+export const updateCollection = createCommandThunk(
+  "collection/updateCollection",
+  ({ id, name, iconId }: { id: number; name: string; iconId: string }) =>
+    api.updateCollection(id, name, iconId),
+  ({ id, name, iconId }) =>
+    `Failed to update collection(id: ${id}, name: ${name}, iconId: ${iconId}).`,
+);
+
+/**
  * Fetches all available collections from the database.
  *
  * @returns A thunk that resolves to an array of all Collection objects.
@@ -222,6 +239,11 @@ const collectionSlice = createSlice({
         if (!state.collections.some((c) => c.id === action.payload.id)) {
           state.collections.push(action.payload);
         }
+      })
+      .addCase(updateCollection.fulfilled, (state, action) => {
+        state.collections = state.collections.map((c) =>
+          c.id === action.payload.id ? action.payload : c,
+        );
       })
       // The collection list is not the grid's books, so `status` is left alone.
       .addCase(fetchCollections.fulfilled, (state, action) => {

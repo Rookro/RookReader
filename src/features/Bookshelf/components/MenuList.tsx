@@ -1,6 +1,7 @@
 import Add from "@mui/icons-material/Add";
 import AutoStories from "@mui/icons-material/AutoStories";
 import Delete from "@mui/icons-material/Delete";
+import Edit from "@mui/icons-material/Edit";
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import LocalOffer from "@mui/icons-material/LocalOffer";
 import MenuBook from "@mui/icons-material/MenuBook";
@@ -30,15 +31,18 @@ import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../components/ui/ContextMenu/ContextMenu";
 import Tooltip from "../../../components/ui/Tooltip";
+import type { Collection, Tag } from "../../../domain/entities";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { setActiveView } from "../../MainView/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
-import { removeCollection, setSelectedCollection } from "../slice";
-import { removeTag, setSelectedTag } from "../tagSlice";
+import { removeCollection, setSelectedCollection, updateCollection } from "../slice";
+import { removeTag, setSelectedTag, updateTag } from "../tagSlice";
 import BookAdditionProgress from "./BookAdditionProgress";
 import { CollectionIcons } from "./CollectionIcons";
+import BookTagDialog from "./Dialog/BookTagDialog";
+import { CollectionDialog } from "./Dialog/CollectionDialog";
 import LeftPaneList, { type LeftPaneListHandle, type LeftPaneRow } from "./LeftPaneList";
 
 /** Props for the MenuList of bookshelf component */
@@ -118,6 +122,14 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
   // Apart from `pendingDelete`, which outlives the close so the fading dialog keeps its text.
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  // The collection or the tag being edited, kept while its dialog fades like `pendingDelete`.
+  const [editing, setEditing] = useState<{
+    collection?: Collection;
+    tag?: Tag;
+    fromKeyboard: boolean;
+  } | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+
   const rootRef = useRef<HTMLDivElement>(null);
   const collectionsRef = useRef<LeftPaneListHandle>(null);
   const tagsRef = useRef<LeftPaneListHandle>(null);
@@ -136,7 +148,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
     [registerArea],
   );
 
-  /** Gives the focus back to the list a keyboard menu or deletion came from. */
+  /** Gives the focus back to the list a keyboard menu or its dialog came from. */
   const refocusList = useCallback(
     (type: ItemType) => {
       afterCommit(() => {
@@ -184,10 +196,48 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
 
   const handleMenuClosed = (reason?: ContextMenuCloseReason) => {
     setContextMenu(null);
-    // A keyboard menu that closes itself gives the focus back; Delete hands it to its dialog.
+    // A keyboard menu that closes itself gives the focus back; its entries hand it to their dialogs.
     if (contextMenu?.fromKeyboard && reason !== undefined) {
       refocusList(contextMenu.type);
     }
+  };
+
+  const handleEditRequested = () => {
+    if (contextMenu) {
+      const { type, id } = contextMenu;
+      const fromKeyboard = contextMenu.fromKeyboard === true;
+      const collection =
+        type === "collection" ? collections.find((item) => item.id === id) : undefined;
+      const tag = type === "tag" ? tags.find((item) => item.id === id) : undefined;
+      if (collection || tag) {
+        setEditing({ collection, tag, fromKeyboard });
+        setIsEditOpen(true);
+      } else if (fromKeyboard) {
+        // It went away while its menu was open.
+        refocusList(type);
+      }
+    }
+    setContextMenu(null);
+  };
+
+  const closeEdit = () => {
+    if (!editing || !isEditOpen) return;
+    if (editing.fromKeyboard) {
+      refocusList(editing.collection ? "collection" : "tag");
+    }
+    setIsEditOpen(false);
+  };
+
+  const handleCollectionEdited = async (name: string, iconId: string) => {
+    if (!editing?.collection) return false;
+    const { id } = editing.collection;
+    return updateCollection.fulfilled.match(await dispatch(updateCollection({ id, name, iconId })));
+  };
+
+  const handleTagEdited = async (name: string, colorCode: string) => {
+    if (!editing?.tag) return false;
+    const { id } = editing.tag;
+    return updateTag.fulfilled.match(await dispatch(updateTag({ id, name, colorCode })));
   };
 
   // Deleting a collection or a tag is not undoable, so confirm before dispatching.
@@ -316,6 +366,12 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
       </Box>
       <BookAdditionProgress />
       <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
+        <MenuItem dense onClick={handleEditRequested}>
+          <ListItemIcon>
+            <Edit />
+          </ListItemIcon>
+          <ListItemText>{t("bookshelf.edit")}</ListItemText>
+        </MenuItem>
         <MenuItem dense onClick={handleDeleteRequested}>
           <ListItemIcon>
             <Delete color="error" />
@@ -323,6 +379,20 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           <ListItemText>{t("bookshelf.delete")}</ListItemText>
         </MenuItem>
       </ContextMenu>
+      <CollectionDialog
+        open={isEditOpen && editing?.collection !== undefined}
+        collection={editing?.collection}
+        onSave={handleCollectionEdited}
+        onClose={closeEdit}
+        disableRestoreFocus={editing?.fromKeyboard === true}
+      />
+      <BookTagDialog
+        open={isEditOpen && editing?.tag !== undefined}
+        tag={editing?.tag}
+        onSave={handleTagEdited}
+        onClose={closeEdit}
+        disableRestoreFocus={editing?.fromKeyboard === true}
+      />
       <ConfirmDialog
         open={isDeleteOpen}
         title={t(

@@ -114,6 +114,8 @@
     "title": "本棚",
     "drop-to-add": "ドロップして「{{name}}」に追加",
     "drop-to-add-to-series": "ドロップしてシリーズ「{{name}}」に追加",
+    "edit": "編集",
+    "save": "保存",
     "delete": "削除",
     "remove-book_one": "本を削除",
     "remove-book_other": "本を削除",
@@ -130,6 +132,7 @@
         "title": "このコレクションを削除しますか？",
         "description": "「{{name}}」を削除します。中の本は本棚に残ります。この操作は取り消せません。"
       },
+      "edit-title": "コレクションを編集",
       "name-taken": "同じ名前のコレクションがすでにあります。",
       "creation": {
         "title": "コレクションを作成",
@@ -172,6 +175,7 @@
       "title": "タグ",
       "create": "タグを作成",
       "set-tags": "タグを設定",
+      "edit-title": "タグを編集",
       "name-taken": "同じ名前のタグがすでにあります。",
       "creation": {
         "title": "タグを作成",

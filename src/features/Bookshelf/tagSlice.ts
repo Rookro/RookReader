@@ -19,6 +19,23 @@ export const addTag = createCommandThunk(
 );
 
 /**
+ * Changes the name and the color of a tag.
+ *
+ * @param params - The parameters for changing a tag.
+ * @param params.id - The ID of the tag to change.
+ * @param params.name - The new name.
+ * @param params.colorCode - The new hex color code.
+ * @returns A thunk that resolves to the changed Tag object.
+ */
+export const updateTag = createCommandThunk(
+  "tag/updateTag",
+  ({ id, name, colorCode }: { id: number; name: string; colorCode: string }) =>
+    api.updateTag(id, name, colorCode),
+  ({ id, name, colorCode }) =>
+    `Failed to update tag(id: ${id}, name: ${name}, colorCode: ${colorCode}).`,
+);
+
+/**
  * Fetches all available tags from the database.
  *
  * @returns A thunk that resolves to an array of all Tag objects.
@@ -86,6 +103,9 @@ const tagSlice = createSlice({
         if (!state.tags.some((t) => t.id === action.payload.id)) {
           state.tags.push(action.payload);
         }
+      })
+      .addCase(updateTag.fulfilled, (state, action) => {
+        state.tags = state.tags.map((t) => (t.id === action.payload.id ? action.payload : t));
       })
       .addCase(fetchTags.fulfilled, (state, action) => {
         state.tags = action.payload;

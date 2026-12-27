@@ -114,6 +114,8 @@
     "title": "Bookshelves",
     "drop-to-add": "Drop to add to \"{{name}}\"",
     "drop-to-add-to-series": "Drop to add to the series \"{{name}}\"",
+    "edit": "Edit",
+    "save": "Save",
     "delete": "Delete",
     "remove-book_one": "Remove book",
     "remove-book_other": "Remove books",
@@ -130,6 +132,7 @@
         "title": "Delete this collection?",
         "description": "\"{{name}}\" will be deleted. The books inside it stay in your library. This action cannot be undone."
       },
+      "edit-title": "Edit Collection",
       "name-taken": "A collection with this name already exists.",
       "creation": {
         "title": "Create a Collection",
@@ -172,6 +175,7 @@
       "title": "Tags",
       "create": "New tag",
       "set-tags": "Set tags",
+      "edit-title": "Edit Tag",
       "name-taken": "A tag with this name already exists.",
       "creation": {
         "title": "Create a Tag",

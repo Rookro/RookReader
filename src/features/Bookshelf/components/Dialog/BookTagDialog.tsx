@@ -16,6 +16,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
+import type { Tag } from "../../../../domain/entities";
 import { useAppSelector } from "../../../../store/store";
 import { getReadableTextColor } from "../../../../utils/ColorUtils";
 import { useNameForm } from "../../hooks/useNameForm";
@@ -26,10 +27,14 @@ import NameField from "./NameField";
 export interface BookTagDialogProps {
   /** Whether the dialog is open or closed. */
   open: boolean;
+  /** The tag to edit; without one the dialog creates. Kept while the dialog closes. */
+  tag?: Tag;
   /** Saves the tag; resolves to whether it was saved. The dialog then closes itself. */
   onSave: (name: string, colorCode: string) => Promise<boolean>;
   /** Callback to close the dialog. */
   onClose: () => void;
+  /** Leaves the focus where the closing puts it instead of on the element that opened it. */
+  disableRestoreFocus?: boolean;
 }
 
 /** Colors available for book tags, paired with their i18n key IDs. */
@@ -102,23 +107,34 @@ function ColorSwatch({ code, selected }: { code: string; selected: boolean }) {
   );
 }
 
-/** Dialog for creating a book tag */
-export default function BookTagDialog({ open, onSave, onClose }: BookTagDialogProps) {
+/** Dialog for creating or editing a book tag */
+export default function BookTagDialog({
+  open,
+  tag,
+  onSave,
+  onClose,
+  disableRestoreFocus,
+}: BookTagDialogProps) {
   const { t } = useTranslation();
   const tags = useAppSelector((state) => state.tag.tags);
-  const [colorCode, setColorCode] = useState<string>(tagColors[0].code);
+  const initialColorCode = tag?.colorCode ?? tagColors[0].code;
+  const [colorCode, setColorCode] = useState(initialColorCode);
   const form = useNameForm({
     open,
-    initialName: "",
+    initialName: tag?.name ?? "",
     items: tags,
-    onSave: (name) => onSave(name, colorCode),
+    editedId: tag?.id,
+    onSave: async (name) =>
+      (name === tag?.name && colorCode === tag.colorCode) || onSave(name, colorCode),
     onClose,
   });
-  useResetOnOpen(open, () => setColorCode(tagColors[0].code));
+  useResetOnOpen(open, () => setColorCode(initialColorCode));
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{t("bookshelf.tag.creation.title")}</DialogTitle>
+    <Dialog open={open} onClose={onClose} disableRestoreFocus={disableRestoreFocus}>
+      <DialogTitle>
+        {t(tag ? "bookshelf.tag.edit-title" : "bookshelf.tag.creation.title")}
+      </DialogTitle>
       <Tooltip title={t("common.close")}>
         <IconButton
           size="small"
@@ -196,7 +212,7 @@ export default function BookTagDialog({ open, onSave, onClose }: BookTagDialogPr
           {t("bookshelf.tag.creation.cancel-button")}
         </Button>
         <Button onClick={form.save} variant="contained" disabled={!form.canSave}>
-          {t("bookshelf.tag.creation.creation-button")}
+          {t(tag ? "bookshelf.save" : "bookshelf.tag.creation.creation-button")}
         </Button>
       </DialogActions>
     </Dialog>
