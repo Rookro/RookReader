@@ -6,7 +6,6 @@ import selectionReducer, {
   effectiveAnchor,
   endShiftRun,
   extendBookRange,
-  replaceBookSelection,
   selectAllBooks,
   selectBookRange,
   toggleBookSelection,
@@ -63,20 +62,30 @@ describe("selectionSlice", () => {
     expect(state.anchorBookId).toBe(1);
   });
 
-  it("leaves the selection alone when the anchor or the clicked book is not listed", () => {
-    const start = selected([3], 3);
-    expect(selectionReducer(start, selectBookRange({ bookId: 1, orderedBookIds: [5, 8, 1] }))).toBe(
+  it.each([
+    ["nothing is selected", empty],
+    ["the last book was taken out", selected([], 3)],
+  ])("a range selects the book and starts from it when %s", (_, start) => {
+    const state = selectionReducer(
       start,
+      selectBookRange({ bookId: 8, orderedBookIds: [5, 3, 8, 1] }),
     );
+    expect(state).toEqual(selected([8], 8));
+  });
+
+  it("a range whose start is no longer listed adds the book and starts from it", () => {
+    const state = selectionReducer(
+      selected([3, 5], 3),
+      selectBookRange({ bookId: 1, orderedBookIds: [5, 8, 1] }),
+    );
+    expect(state).toEqual(selected([3, 5, 1], 1));
+  });
+
+  it("a range to a book that is not listed changes nothing", () => {
+    const start = selected([3], 3);
     expect(
       selectionReducer(start, selectBookRange({ bookId: 9, orderedBookIds: [5, 3, 8, 1] })),
     ).toBe(start);
-  });
-
-  it("replaces the selection with one book and anchors on it", () => {
-    expect(selectionReducer(selected([1, 2], 1), replaceBookSelection(7))).toEqual(
-      selected([7], 7),
-    );
   });
 
   it("clears the selection and its anchor, and changes nothing when already empty", () => {
@@ -174,6 +183,20 @@ describe("selectionSlice", () => {
       expect(effectiveAnchor(running, order, 1)).toBe(3);
       expect(effectiveAnchor(selected([2], 2), order, 1)).toBe(2);
       expect(effectiveAnchor(selected([9], 9), order, 1)).toBe(1);
+      expect(effectiveAnchor(running, [1, 2, 4], 1)).toBe(1);
+    });
+
+    it("a run whose start is no longer listed starts anew from the focused book", () => {
+      let s = selectionReducer(
+        empty,
+        extendBookRange({ anchorFallbackId: 1, endBookId: 2, orderedBookIds: order }),
+      );
+      s = selectionReducer(
+        s,
+        extendBookRange({ anchorFallbackId: 3, endBookId: 4, orderedBookIds: [2, 3, 4, 5] }),
+      );
+      expect(ids(s)).toEqual([1, 2, 3, 4]);
+      expect(s.anchorBookId).toBe(3);
     });
 
     it("starts from endBookId when there is no anchor and no fallback", () => {
@@ -196,7 +219,6 @@ describe("selectionSlice", () => {
       expect(all.shiftRun).toBeNull();
       for (const action of [
         toggleBookSelection(1),
-        replaceBookSelection(1),
         clearBookSelection(),
         selectBookRange({ bookId: 3, orderedBookIds: order }),
         selectBookRange({ bookId: 9, orderedBookIds: order }),

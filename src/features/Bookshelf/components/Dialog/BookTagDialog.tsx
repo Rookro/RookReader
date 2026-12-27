@@ -3,7 +3,6 @@ import Close from "@mui/icons-material/Close";
 import {
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -21,6 +20,7 @@ import { useAppSelector } from "../../../../store/store";
 import { getReadableTextColor } from "../../../../utils/ColorUtils";
 import { useNameForm } from "../../hooks/useNameForm";
 import { useResetOnOpen } from "../../hooks/useResetOnOpen";
+import TagChip from "../TagChip";
 import NameField from "./NameField";
 
 /** Props for the BookTagDialog component */
@@ -229,13 +229,10 @@ interface TagPreviewProps {
 export function TagPreview({ name, color }: TagPreviewProps) {
   const { t } = useTranslation();
   return (
-    <Chip
-      label={name || t("bookshelf.tag.creation.preview-name")}
-      sx={(theme) => ({
-        backgroundColor: color,
-        color: getReadableTextColor(theme, color),
-        fontSize: "1rem",
-      })}
+    <TagChip
+      name={name || t("bookshelf.tag.creation.preview-name")}
+      color={color}
+      sx={{ fontSize: "1rem" }}
     />
   );
 }

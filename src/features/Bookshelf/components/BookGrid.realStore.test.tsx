@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
-import { createMockBookWithState, createMockSeries } from "../../../test/factories";
+import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
 import { mockScrollToCell } from "../../../test/mocks/components";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
@@ -186,6 +186,8 @@ describe("BookGrid with a real store", () => {
 
   it("re-renders only the clicked card on a Ctrl+click", () => {
     renderGrid();
+    // The first selected book makes every card's mark appear.
+    fireEvent.click(screen.getByAltText("F"), { ctrlKey: true });
     resetCounts();
 
     fireEvent.click(screen.getByAltText("A"), { ctrlKey: true }); // id 6
@@ -194,8 +196,8 @@ describe("BookGrid with a real store", () => {
     expect(Object.fromEntries(cardRenders)).toEqual({ 6: 1 });
   });
 
-  it("re-renders only the cards a plain click with a selection changes, and opens nothing", () => {
-    const { onBookSelect } = renderGrid();
+  it("a plain click with a selection adds or removes that book, and opens nothing", () => {
+    const { onBookSelect, store } = renderGrid();
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
     fireEvent.click(screen.getByAltText("D"), { ctrlKey: true }); // id 4
     resetCounts();
@@ -204,7 +206,12 @@ describe("BookGrid with a real store", () => {
 
     expect(onBookSelect).not.toHaveBeenCalled();
     expect(toolbarRenders).toBe(0);
-    expect(Object.fromEntries(cardRenders)).toEqual({ 2: 1, 4: 1, 7: 1 });
+    expect(Object.fromEntries(cardRenders)).toEqual({ 7: 1 });
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true, 4: true, 7: true });
+
+    fireEvent.click(screen.getByAltText("F"));
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true, 4: true });
+    expect(onBookSelect).not.toHaveBeenCalled();
   });
 
   it("selects a Shift range in display order, not id order", () => {
@@ -213,10 +220,109 @@ describe("BookGrid with a real store", () => {
     fireEvent.click(screen.getByAltText("D"), { shiftKey: true });
 
     // A, B, C and D are ids 6, 2, 9 and 4.
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(4);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(4);
     const cardE = screen.getByAltText("E").closest(".MuiCard-root");
     if (!(cardE instanceof HTMLElement)) throw new Error("no card for E");
-    expect(within(cardE).queryByTestId("CheckCircleIcon")).toBeNull();
+    expect(within(cardE).queryByTestId("CheckIcon")).toBeNull();
+  });
+
+  it.each([
+    ["small", 0, "+8"],
+    ["medium", 1, "+6"],
+    ["large", 2, "+4"],
+  ])("the cards of the %s grid fit their dots to their size", (_, gridSize, rest) => {
+    const tags = Array.from({ length: 14 }, (_, i) => createMockTag({ id: i + 1 }));
+    renderGrid((state) => {
+      state.settings = {
+        ...state.settings,
+        bookshelf: { ...state.settings.bookshelf, gridSize },
+      };
+      state.tag = { ...state.tag, tags };
+      state.collection = {
+        ...state.collection,
+        books: [{ ...books[0], tagIds: tags.map((tag) => tag.id) }],
+      };
+    });
+    expect(screen.getByText(rest)).toBeInTheDocument();
+  });
+
+  describe("the selection mark", () => {
+    /** The mark of the book with this cover. */
+    const mark = (name: string) => {
+      const card = screen.getByAltText(name).closest(".MuiCard-root");
+      if (!(card instanceof HTMLElement)) throw new Error(`no card for ${name}`);
+      return within(card).getByTestId("selection-mark");
+    };
+
+    it("a click selects the book, another one takes it out, and nothing opens", () => {
+      const { onBookSelect, store } = renderGrid();
+      fireEvent.click(mark("C")); // id 9
+      fireEvent.click(mark("A")); // id 6
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 9: true, 6: true });
+      fireEvent.click(mark("C"));
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 6: true });
+      expect(onBookSelect).not.toHaveBeenCalled();
+    });
+
+    it("Shift+click selects the range, and Ctrl wins over Shift as on the cover", () => {
+      const { store } = renderGrid();
+      fireEvent.click(mark("A"));
+      fireEvent.click(mark("C"), { shiftKey: true });
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({
+        6: true,
+        2: true,
+        9: true,
+      });
+      fireEvent.click(mark("F"), { shiftKey: true, ctrlKey: true }); // id 7
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({
+        6: true,
+        2: true,
+        9: true,
+        7: true,
+      });
+    });
+
+    it("a double click, or a press let go on the cover, opens nothing", async () => {
+      const user = userEvent.setup();
+      const { onBookSelect } = renderGrid();
+      await user.dblClick(mark("A"));
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: mark("B") },
+        { target: screen.getByAltText("B") },
+        { keys: "[/MouseLeft]", target: screen.getByAltText("B") },
+      ]);
+      expect(onBookSelect).not.toHaveBeenCalled();
+    });
+
+    it("a press starts no ripple", () => {
+      const { container } = renderGrid();
+      fireEvent.mouseDown(mark("A"));
+      expect(container.querySelector(".MuiTouchRipple-ripple")).toBeNull();
+    });
+  });
+
+  it("Shift+click with nothing selected selects the book and opens nothing", () => {
+    const { onBookSelect, store } = renderGrid();
+    fireEvent.click(screen.getByAltText("C"), { shiftKey: true }); // id 9
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 9: true });
+    expect(onBookSelect).not.toHaveBeenCalled();
+  });
+
+  it("Shift+click after the last book was taken out starts from the clicked book", () => {
+    const { store } = renderGrid();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("D"), { shiftKey: true }); // id 4
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 4: true });
+  });
+
+  it("a click opens books again after the last one was taken out", () => {
+    const { onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+    fireEvent.click(screen.getByAltText("A"));
+    expect(onBookSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByAltText("C"));
+    expect(onBookSelect).toHaveBeenCalledExactlyOnceWith(books[2]);
   });
 
   it("opens the book on a plain click with nothing selected", () => {
@@ -229,11 +335,11 @@ describe("BookGrid with a real store", () => {
     const { grid } = renderGrid();
     fireEvent.keyDown(grid, { key: "Home" }); // A
     fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(1);
 
     fireEvent.keyDown(grid, { key: "End" }); // F
     fireEvent.keyDown(grid, { key: "Enter", shiftKey: true });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(6);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(6);
   });
 
   it("opens the menu of a selected book on the whole selection, in display order", async () => {
@@ -286,7 +392,7 @@ describe("BookGrid keys", () => {
     const { grid, onBookSelect } = renderGrid();
     fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: " " });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(1);
     expect(onBookSelect).not.toHaveBeenCalled();
   });
 

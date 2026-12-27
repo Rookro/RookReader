@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 import type { CellComponentProps } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +87,7 @@ describe("BookGridCell", () => {
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("Test Series")).toBeInTheDocument();
+    expect(screen.queryByTestId("selection-mark")).toBeNull();
   });
 
   it("returns null when no item is found at the index", () => {
@@ -123,7 +125,22 @@ describe("BookGridCell", () => {
 
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
-    expect(screen.getByText("Tag 1")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Tags: Tag 1" })).toBeInTheDocument();
+  });
+
+  it("a cell that gets another book forgets what was pointed at", async () => {
+    const user = userEvent.setup();
+    const items = (id: number, tagIds: number[]): GridItem[] => [
+      { type: "book", data: createMockBookWithState({ id, displayName: `Book ${id}`, tagIds }) },
+    ];
+    const { container, rerender } = renderCell(
+      <BookGridCell {...defaultProps} items={items(1, [1])} />,
+    );
+    await user.hover(container.querySelector("[data-tag-index]") as HTMLElement);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Tag 1");
+    rerender(<BookGridCell {...defaultProps} items={items(2, [])} />);
+    expect(screen.getByText("Book 2")).toBeInTheDocument();
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("displays selection indicator when book is selected", () => {
@@ -139,7 +156,7 @@ describe("BookGridCell", () => {
       },
     });
 
-    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
+    expect(screen.getByTestId("CheckIcon")).toBeInTheDocument();
   });
 
   it("displays reading indicator for the book being read", () => {
@@ -369,6 +386,10 @@ describe("BookGridCell", () => {
     // A cell kept on a stale handler acts on the selection it was rendered with
     it("returns false when onBookClick changes", () => {
       expect(areEqual(props, { ...props, onBookClick: vi.fn() })).toBe(false);
+    });
+
+    it("returns false when onMarkClick changes", () => {
+      expect(areEqual(props, { ...props, onMarkClick: vi.fn() })).toBe(false);
     });
 
     it("returns false when onSeriesClick changes", () => {

@@ -39,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * **Add books** is now also shown while a series is open and adds to that series, as dropping files does. The dialog tells where the books go.
   * An open series can now be renamed from the top bar, with the pencil next to its name.
   * The line between the collections and the tags in the left pane can now be dragged to give one of them more room.
+* Improved the bookshelf's covers and selecting several books. (#539)
+  * A book's tags are now dots below its title, so they no longer hide the cover. Point at the dots to see the names of the tags.
+  * To select a book with the mouse, point at it and click the checkbox in its corner. Before, this needed the `Ctrl` key.
+  * While books are selected, a click on another book now adds it to the selection. Before, it deselected all the others.
+  * `Shift+click` with nothing selected now selects the book instead of opening it. Selecting a range also works again when its first book is no longer shown.
 
 ### Fixed
 
