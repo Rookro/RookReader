@@ -57,7 +57,7 @@ function TestComponent({
   delaySeconds?: number;
 }) {
   const { containerRef, contentRef, scrollRef, isOverflowing, shouldAnimate } =
-    useAutoScrollAnimation(enabled, pixelsPerSecond, delaySeconds);
+    useAutoScrollAnimation(text, enabled, pixelsPerSecond, delaySeconds);
 
   return (
     <div ref={containerRef} data-testid="container">
@@ -148,6 +148,28 @@ describe("useAutoScrollAnimation", () => {
 
     expect(animate).toHaveBeenCalledTimes(1);
     expect(cancel).not.toHaveBeenCalled();
+  });
+
+  // The measured text is an inline element, whose size a ResizeObserver never reports.
+  it("should measure again when the text changes, without a resize", () => {
+    let contentWidth = 200;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => contentWidth);
+    const { rerender } = render(<TestComponent text="long text" />);
+    expect(animate).toHaveBeenCalledTimes(1);
+
+    contentWidth = 300;
+    rerender(<TestComponent text="even longer text" />);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(animate).toHaveBeenCalledTimes(2);
+    const [keyframes] = animate.mock.calls[1] ?? [];
+    expect(keyframes).toContainEqual({ transform: "translateX(-300px)", offset: 1 });
+
+    contentWidth = 50;
+    rerender(<TestComponent text="short" />);
+    expect(screen.getByTestId("overflow").textContent).toBe("false");
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenCalledTimes(2);
   });
 
   it("should not animate when the content fits", () => {

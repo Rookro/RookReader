@@ -63,6 +63,7 @@ const AutoScrollTypography = memo(function AutoScrollTypography({
   ...props
 }: AutoScrollTypographyProps) {
   const { containerRef, contentRef, scrollRef, shouldAnimate } = useAutoScrollAnimation(
+    text,
     enabled,
     pixelsPerSecond,
     delaySeconds,

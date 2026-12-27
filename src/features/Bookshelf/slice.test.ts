@@ -13,6 +13,7 @@ import {
   createMockBookmark,
   createMockBookWithState,
   createMockCollection,
+  createMockSeries,
   createMockTag,
 } from "../../test/factories";
 import {
@@ -27,6 +28,7 @@ import seriesReducer, {
   addSeries,
   fetchSeries,
   removeSeries,
+  renameSeries,
   setSelectedSeriesId,
   updateBooksSeries,
   updateSeriesOrdersThunk,
@@ -1436,6 +1438,39 @@ describe("SeriesReducer", () => {
         { context: "series", code: ErrorCode.database },
       ]);
       expect(api.getAllSeries).not.toHaveBeenCalled();
+    });
+
+    it("renameSeries should replace the series at its place", async () => {
+      const series = [
+        createMockSeries({ id: 1, name: "One" }),
+        createMockSeries({ id: 2, name: "Two" }),
+      ];
+      const base = createBasePreloadedState().series;
+      store = createTestStore({ series: { ...base, series, selectedId: 1 } });
+      const renamed = createMockSeries({ id: 1, name: "Uno" });
+      vi.mocked(api.renameSeries).mockResolvedValue(renamed);
+
+      await store.dispatch(renameSeries({ id: 1, name: "Uno" }));
+
+      expect(api.renameSeries).toHaveBeenCalledWith(1, "Uno");
+      expect(store.getState().series.series).toEqual([renamed, series[1]]);
+      expect(store.getState().series.selectedId).toBe(1);
+    });
+
+    it("renameSeries should report a failure and change nothing", async () => {
+      const series = [createMockSeries({ id: 1, name: "One" })];
+      const base = createBasePreloadedState().series;
+      store = createTestStore({ series: { ...base, series } });
+      vi.mocked(api.renameSeries).mockRejectedValue(
+        new CommandError(ErrorCode.database, "db fail"),
+      );
+
+      await store.dispatch(renameSeries({ id: 1, name: "Uno" }));
+
+      expect(store.getState().series.series).toEqual(series);
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "series", code: ErrorCode.database },
+      ]);
     });
 
     it("removeSeries should delete the series", async () => {

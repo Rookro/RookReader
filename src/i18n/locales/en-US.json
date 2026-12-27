@@ -235,6 +235,7 @@
     "series": {
       "set-series": "Set series",
       "ungroup-series": "Ungroup series",
+      "rename-title": "Rename Series",
       "name-taken": "A series with this name already exists.",
       "creation": {
         "name-placeholder": "Series name",

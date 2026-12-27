@@ -38,7 +38,7 @@ function renderOverflowing(enabled = true) {
   Object.defineProperty(content, "offsetWidth", { get: () => 200, configurable: true });
 
   return renderHook(() => {
-    const result = useAutoScrollAnimation(enabled, 50, 2);
+    const result = useAutoScrollAnimation("text", enabled, 50, 2);
     result.containerRef.current = container;
     result.contentRef.current = content;
     return result;
@@ -57,7 +57,7 @@ describe("useAutoScrollAnimation", () => {
   });
 
   it("should return idle state before anything is measured", () => {
-    const { result } = renderHook(() => useAutoScrollAnimation(true, 50, 2));
+    const { result } = renderHook(() => useAutoScrollAnimation("text", true, 50, 2));
 
     expect(result.current.isOverflowing).toBe(false);
     expect(result.current.shouldAnimate).toBe(false);
@@ -116,9 +116,9 @@ describe("useAutoScrollAnimation", () => {
     const media = stubMatchMedia(false);
 
     const { unmount } = renderHook(() => {
-      useAutoScrollAnimation(true, 50, 2);
-      useAutoScrollAnimation(true, 50, 2);
-      useAutoScrollAnimation(true, 50, 2);
+      useAutoScrollAnimation("text", true, 50, 2);
+      useAutoScrollAnimation("text", true, 50, 2);
+      useAutoScrollAnimation("text", true, 50, 2);
     });
 
     expect(media.listenerCount).toBe(1);

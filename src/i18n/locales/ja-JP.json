@@ -235,6 +235,7 @@
     "series": {
       "set-series": "シリーズを設定",
       "ungroup-series": "シリーズを解除",
+      "rename-title": "シリーズ名を変更",
       "name-taken": "同じ名前のシリーズがすでにあります。",
       "creation": {
         "name-placeholder": "シリーズ名",

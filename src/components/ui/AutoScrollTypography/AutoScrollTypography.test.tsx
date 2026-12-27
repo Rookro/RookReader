@@ -67,7 +67,7 @@ describe("AutoScrollTypography", () => {
       />,
     );
 
-    expect(autoScrollHook.useAutoScrollAnimation).toHaveBeenCalledWith(false, 40, 5);
+    expect(autoScrollHook.useAutoScrollAnimation).toHaveBeenCalledWith(mockText, false, 40, 5);
   });
 
   it("should keep styles supplied by the caller", () => {

@@ -165,12 +165,13 @@ export default function BookGrid({
     dialogType,
     dialogBooks,
     dialogBookIds,
-    editSeriesOrderSeriesId,
+    dialogSeriesId,
     dialogOnSelection,
     dialogOrigin,
     dialogSession,
     openDialog,
     openEditSeriesOrderDialog,
+    openRenameSeriesDialog,
     closeDialog,
   } = useBookshelfDialogs();
 
@@ -726,7 +727,7 @@ export default function BookGrid({
       requestGridFocus,
     ],
   );
-  const handleCloseEditOrder = useCallback(() => {
+  const handleCloseSeriesDialog = useCallback(() => {
     if (openSessionRef.current !== dialogSession) {
       return;
     }
@@ -871,10 +872,11 @@ export default function BookGrid({
     () => ({
       openDialog,
       openEditSeriesOrderDialog,
+      openRenameSeriesDialog,
       openBookMenu,
       openSeriesMenu,
     }),
-    [openDialog, openEditSeriesOrderDialog, openBookMenu, openSeriesMenu],
+    [openDialog, openEditSeriesOrderDialog, openRenameSeriesDialog, openBookMenu, openSeriesMenu],
   );
 
   const cellProps: BookGridCellProps = useMemo(
@@ -1017,9 +1019,9 @@ export default function BookGrid({
           dialogType={dialogType}
           dialogBooks={dialogBooks}
           dialogBookIds={dialogBookIds}
-          editSeriesOrderSeriesId={editSeriesOrderSeriesId}
+          dialogSeriesId={dialogSeriesId}
           onBookDialogClose={handleCloseDialog}
-          onEditSeriesOrderClose={handleCloseEditOrder}
+          onSeriesDialogClose={handleCloseSeriesDialog}
           disableRestoreFocus={dialogOrigin.kind === "grid"}
         />
 
