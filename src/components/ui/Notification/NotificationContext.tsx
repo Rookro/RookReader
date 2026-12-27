@@ -1,4 +1,8 @@
+import Close from "@mui/icons-material/Close";
 import Alert, { type AlertColor } from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import { lightBlue } from "@mui/material/colors";
+import IconButton from "@mui/material/IconButton";
 import Snackbar, { type SnackbarCloseReason } from "@mui/material/Snackbar";
 import { error } from "@tauri-apps/plugin-log";
 import {
@@ -17,23 +21,36 @@ import { useTranslation } from "react-i18next";
 /** How long a notification stays on screen before it closes by itself. */
 const AUTO_HIDE_MS = 5000;
 
+/** Where a persistent notification starts, in pixels: below the 40 px toolbar, with a gap of 8. */
+const PERSISTENT_TOP = 48;
+
+/** A button on a notification. Pressing it closes the notification. */
+export interface NotificationAction {
+  label: string;
+  onClick: () => void;
+  /** Filled, to stand out as the main one. */
+  primary?: boolean;
+}
+
 /** A notification on screen or waiting for its turn. */
 interface QueuedNotification {
   /** Tells one notification from the next, so each gets its own snackbar and timer. */
   id: number;
   message: string;
   severity: AlertColor;
+  actions?: NotificationAction[];
 }
 
-/** How a notification is shown. */
-export interface NotificationOptions {
-  /**
-   * Show the notification at the top center, apart from the ordinary ones, until its close
-   * button is pressed: it does not close by itself, on Escape or on a click elsewhere.
-   * Defaults to false.
-   */
-  persist?: boolean;
-}
+/**
+ * How a notification is shown.
+ *
+ * With `persist`, it shows below the toolbar, apart from the ordinary ones, until its close button
+ * or one of its `actions` is pressed: it does not close by itself, on Escape or on a click
+ * elsewhere. `persist` defaults to false.
+ */
+export type NotificationOptions =
+  | { persist?: false }
+  | { persist: true; actions?: NotificationAction[] };
 
 /**
  * Interface defining the type of the notification context.
@@ -45,8 +62,8 @@ interface NotificationContextType {
    * queued one is already closing. An information notification or an error replaces the
    * information notifications requested before it: the one on screen closes and those waiting
    * are dropped. An information notification never closes an error, warning or success, and
-   * waits behind it, the newest only. Persistent notifications are queued on their own, at the
-   * top center, beside the ordinary ones, in the order requested; nothing else closes them.
+   * waits behind it, the newest only. Persistent notifications are queued on their own, below
+   * the toolbar, beside the ordinary ones, in the order requested; nothing else closes them.
    */
   showNotification: (message: string, severity?: AlertColor, options?: NotificationOptions) => void;
 }
@@ -140,7 +157,7 @@ interface NotificationProviderProps {
 interface NotificationSnackbarProps {
   notification: QueuedNotification;
   open: boolean;
-  /** Shown at the top center until the close button is pressed, instead of at the bottom center. */
+  /** Shown below the toolbar until it is closed by hand, instead of at the bottom center. */
   persist: boolean;
   onClose: (event: SyntheticEvent | Event, reason?: SnackbarCloseReason) => void;
   onExited: () => void;
@@ -155,6 +172,7 @@ function NotificationSnackbar({
   onExited,
 }: NotificationSnackbarProps) {
   const { t } = useTranslation();
+  const { actions } = notification;
 
   return (
     <Snackbar
@@ -164,14 +182,73 @@ function NotificationSnackbar({
       onClose={persist ? undefined : onClose}
       slotProps={{ transition: { onExited } }}
       anchorOrigin={{ vertical: persist ? "top" : "bottom", horizontal: "center" }}
-      sx={{ maxWidth: "50%" }}
+      sx={{
+        // More specific than MUI's own `top`, which differs per breakpoint.
+        ...(persist && { "&.MuiSnackbar-root": { top: PERSISTENT_TOP } }),
+        // Below `sm` the Snackbar spans the window by itself.
+        ...(actions
+          ? { width: { sm: "max-content" }, maxWidth: { sm: "95%" } }
+          : { maxWidth: "50%" }),
+      }}
     >
       <Alert
         onClose={onClose}
         closeText={t("common.close")}
         severity={notification.severity}
         variant="filled"
-        sx={{ width: "100%", overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}
+        // An `action` replaces the Alert's own close button.
+        action={
+          actions && (
+            <>
+              {actions.map(({ label, onClick, primary }) => (
+                <Button
+                  key={label}
+                  size="small"
+                  color="inherit"
+                  variant={primary ? "contained" : "text"}
+                  disableElevation
+                  onClick={(e) => {
+                    // The buttons can still be pressed while the notification leaves.
+                    if (open) {
+                      onClose(e);
+                      onClick();
+                    }
+                  }}
+                  sx={{
+                    textTransform: "none",
+                    whiteSpace: "nowrap",
+                    // The same in both themes, as the notification's own color is.
+                    ...(primary && {
+                      bgcolor: "common.white",
+                      color: lightBlue[900],
+                      fontWeight: "bold",
+                      "&:hover": { bgcolor: lightBlue[50] },
+                    }),
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+              <IconButton
+                size="small"
+                color="inherit"
+                aria-label={t("common.close")}
+                onClick={onClose}
+              >
+                <Close fontSize="small" />
+              </IconButton>
+            </>
+          )
+        }
+        sx={{
+          width: "100%",
+          overflowWrap: "anywhere",
+          whiteSpace: "pre-wrap",
+          ...(actions && {
+            alignItems: "center",
+            "& .MuiAlert-action": { alignItems: "center", flexShrink: 0, gap: 1, paddingTop: 0 },
+          }),
+        }}
       >
         {notification.message}
       </Alert>
@@ -182,7 +259,7 @@ function NotificationSnackbar({
 /**
  * A provider component that wraps the application (or a part of it) to enable global notifications.
  * It renders the `Snackbar` components at the root level: one ordinary notification at a time at the
- * bottom center and, beside it, one persistent notification at a time at the top center.
+ * bottom center and, beside it, one persistent notification at a time below the toolbar.
  *
  * @param props The provider props.
  * @returns The provider component with the global Snackbars.
@@ -201,10 +278,11 @@ export default function NotificationProvider({ children }: NotificationProviderP
     (message: string, severity: AlertColor = "info", options?: NotificationOptions) => {
       const id = nextId.current++;
       if (options?.persist) {
+        const { actions } = options;
         setPersistentQueue((queued) =>
           queued.some((n) => n.message === message && n.severity === severity)
             ? queued
-            : [...queued, { id, message, severity }],
+            : [...queued, { id, message, severity, actions }],
         );
         return;
       }
