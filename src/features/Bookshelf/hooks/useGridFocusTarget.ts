@@ -1,8 +1,14 @@
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import type { GridImperativeAPI } from "react-window";
 import { type RootState, useAppDispatch, useAppStore } from "../../../store/store";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import type { GridFocusStore } from "../components/GridFocusContext";
+import {
+  nextPendingFocusStep,
+  PENDING_FOCUS_RULES,
+  type PendingFocus,
+  type PendingFocusEvent,
+} from "../pendingFocus";
 import { setSelectedSeriesId } from "../seriesSlice";
 import type { GridItem } from "../utils/BookshelfUtils";
 import { itemKey } from "./useGridKeyboardNavigation";
@@ -24,6 +30,8 @@ export interface GridFocusTargetOptions {
   status: RootState["collection"]["status"];
   /** Whether the books in the store belong to the selected collection. */
   booksAreCurrent: boolean;
+  /** The selected collection, or null for all books. */
+  collectionId: number | null;
   /** The open series, or null at the top level. */
   seriesId: number | null;
   /** The grid's focus. */
@@ -42,8 +50,8 @@ export interface GridFocusTargetOptions {
  * for by key. Registers the grid as an area of the bookshelf, and stores the item left in the visit
  * memory, where `useGridVisit` reads it on the next visit.
  *
- * Called after `useGridFocusRing`: these effects move the focus, and the ring's effects must have
- * taken over the state of the render by then.
+ * Called after `useGridFocusRing`: these effects move the focus, and by then the ring must know
+ * whether this render shows the grid and whether the keyboard is in use.
  *
  * @param options - The items, the grid, its focus and the visit.
  * @returns `scrollToIndex`, which scrolls the cell at an index into view, if any.
@@ -56,6 +64,7 @@ export function useGridFocusTarget({
   columnCount,
   status,
   booksAreCurrent,
+  collectionId,
   seriesId,
   focus,
   isKeyboardInUseRef,
@@ -66,23 +75,17 @@ export function useGridFocusTarget({
   const store = useAppStore();
   const { registerArea, visitMemory, onUserInput } = useBookshelfKeyboard();
 
-  // A focus request by key (`focusItem`) decides where the focus goes while it is pending.
-  const [focusRequest, setFocusRequest] = useState<{ key: string; seriesFixed: boolean } | null>(
-    null,
-  );
-  const requestPendingRef = useRef(false);
-  const pendingFocus = useRef<{ key: string } | { index: number } | null>(null);
-  useEffect(
-    () =>
-      onUserInput(() => {
-        // The user moved on: a request still waiting for books must not take the focus back.
-        if (requestPendingRef.current) {
-          requestPendingRef.current = false;
-          setFocusRequest(null);
-        }
-      }),
-    [onUserInput],
-  );
+  // Where the focus goes next, until the grid can show it. A ref: setting it must not render the
+  // grid. What drops it is in PENDING_FOCUS_RULES.
+  const pendingRef = useRef<PendingFocus | null>(null);
+  const dropPendingOn = useCallback((event: PendingFocusEvent) => {
+    if (pendingRef.current && PENDING_FOCUS_RULES[pendingRef.current.kind].droppedBy[event]) {
+      pendingRef.current = null;
+    }
+  }, []);
+  useEffect(() => onUserInput(() => dropPendingOn("userInput")), [onUserInput, dropPendingOn]);
+  // A request comes from outside a render, and nothing else may have changed.
+  const [, renderForRequest] = useReducer((count: number) => count + 1, 0);
 
   // Scrolls the cell at `index` into view, if any.
   const scrollToIndex = useCallback(
@@ -124,9 +127,8 @@ export function useGridFocusTarget({
         focusItem: (key) => {
           // A request is a user action: the entry's follow must not undo it.
           stopFollowing();
-          pendingFocus.current = null;
-          requestPendingRef.current = true;
-          setFocusRequest({ key, seriesFixed: false });
+          pendingRef.current = { kind: "item", key, isSeriesChecked: false };
+          renderForRequest();
         },
       }),
     [registerArea, focus, isKeyboardInUseRef, stopFollowing, containerRef, itemsRef],
@@ -162,104 +164,59 @@ export function useGridFocusTarget({
     [focus, visitMemory, itemsRef],
   );
 
-  // Entering a series focuses its first volume; leaving one focuses its card.
-  const previousSeriesId = useRef(seriesId);
+  // Entering a series focuses its first volume; leaving one focuses its card. A new collection
+  // closes the series too, but starts at its top.
+  const previous = useRef({ collectionId, seriesId });
   useLayoutEffect(() => {
-    const previous = previousSeriesId.current;
-    previousSeriesId.current = seriesId;
-    // A focus request by key decides where the focus goes.
-    if (previous === seriesId || requestPendingRef.current) {
-      return;
-    }
-    pendingFocus.current = seriesId === null ? { key: `series:${previous}` } : { index: 0 };
-  }, [seriesId]);
-  // A focus request by key waits for the selected collection's books, then for the item.
-  useLayoutEffect(() => {
-    if (!focusRequest) {
-      return;
-    }
-    const done = () => {
-      requestPendingRef.current = false;
-      setFocusRequest(null);
-    };
-    if (status === "failed") {
-      containerRef.current?.focus({ preventScroll: true });
-      done();
-      return;
-    }
-    if (!booksAreCurrent) {
-      return;
-    }
-    const index = items.findIndex((item) => itemKey(item) === focusRequest.key);
-    if (index >= 0) {
-      if (!grid) {
-        return;
-      }
-      focus.setFocusedIndex(index);
-      containerRef.current?.focus({ preventScroll: true });
-      scrollToIndex(index);
-      done();
-      return;
-    }
-    // The series comes from the loaded books once: the reader's copy may be stale, and a book
-    // gone from the library has no series to open.
-    if (!focusRequest.seriesFixed) {
-      const book = store
-        .getState()
-        .collection.books.find((b) => `book:${b.id}` === focusRequest.key);
-      const wanted = book?.seriesId ?? null;
-      if (wanted !== seriesId) {
-        setFocusRequest({ ...focusRequest, seriesFixed: true });
-        dispatch(setSelectedSeriesId(wanted));
-        return;
+    const { collectionId: previousCollectionId, seriesId: previousSeriesId } = previous.current;
+    previous.current = { collectionId, seriesId };
+    if (previousCollectionId !== collectionId) {
+      dropPendingOn("collectionChange");
+    } else if (previousSeriesId !== seriesId) {
+      dropPendingOn("seriesChange");
+      // While following, the visit's target owns the focus (the reveal also changes the series).
+      if (!pendingRef.current && !followingRef.current) {
+        pendingRef.current =
+          previousSeriesId !== null && seriesId === null
+            ? { kind: "seriesCard", seriesId: previousSeriesId }
+            : { kind: "firstVolume" };
       }
     }
-    if (items.length > 0) {
-      if (!grid) {
-        return;
-      }
-      focus.setFocusedIndex(0);
-      containerRef.current?.focus({ preventScroll: true });
-      scrollToIndex(0);
-    } else {
-      containerRef.current?.focus({ preventScroll: true });
-    }
-    done();
-  }, [
-    focusRequest,
-    status,
-    booksAreCurrent,
-    items,
-    grid,
-    focus,
-    scrollToIndex,
-    seriesId,
-    store,
-    dispatch,
-    containerRef,
-  ]);
+  }, [collectionId, seriesId, dropPendingOn, followingRef]);
+
+  // After every commit, since anything may be what the target waits for.
   useLayoutEffect(() => {
-    const pending = pendingFocus.current;
-    if (requestPendingRef.current) {
-      pendingFocus.current = null;
+    const pending = pendingRef.current;
+    if (!pending) {
       return;
     }
-    // Waits for the grid too: leaving a series that showed nothing mounts it a render later.
-    if (!pending || items.length === 0 || !grid) {
+    const step = nextPendingFocusStep(pending, {
+      items,
+      hasGrid: Boolean(grid?.element),
+      status,
+      booksAreCurrent,
+      seriesId,
+      getBooks: () => store.getState().collection.books,
+    });
+    if (step.type === "wait") {
       return;
     }
-    pendingFocus.current = null;
-    // While following, the target owns the focus (the reveal also changes the series).
-    if (followingRef.current) {
+    if (step.type === "changeSeries") {
+      pendingRef.current = step.next;
+      dispatch(setSelectedSeriesId(step.seriesId));
       return;
     }
-    const index =
-      "index" in pending ? pending.index : items.findIndex((item) => itemKey(item) === pending.key);
-    if (index >= 0) {
-      focus.setFocusedIndex(index);
-      scrollToIndex(index);
+    pendingRef.current = null;
+    if (step.index !== null) {
+      focus.setFocusedIndex(step.index);
     }
-  }, [items, grid, focus, scrollToIndex, followingRef]);
+    if (PENDING_FOCUS_RULES[pending.kind].takesDomFocus) {
+      containerRef.current?.focus({ preventScroll: true });
+    }
+    if (step.index !== null) {
+      scrollToIndex(step.index);
+    }
+  });
 
   return { scrollToIndex };
 }

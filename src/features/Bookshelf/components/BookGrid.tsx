@@ -183,6 +183,7 @@ export default function BookGrid({
     columnCount,
     status,
     booksAreCurrent,
+    collectionId,
     seriesId,
     focus,
     isKeyboardInUseRef,

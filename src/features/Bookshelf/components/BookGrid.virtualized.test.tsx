@@ -1,13 +1,17 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { setSettings } from "../../Settings/slice";
-import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
-import { fetchBooksInSelectedCollection } from "../slice";
+import {
+  type BookshelfKeyboardApi,
+  BookshelfKeyboardProvider,
+  useBookshelfKeyboard,
+} from "../BookshelfKeyboardContext";
+import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
 
@@ -32,6 +36,13 @@ const books = Array.from({ length: 200 }, (_, i) =>
 );
 const ROW_HEIGHT = 300;
 
+let keyboard: BookshelfKeyboardApi | null = null;
+/** Hands the bookshelf's keyboard API to the test. */
+const Probe = () => {
+  keyboard = useBookshelfKeyboard();
+  return null;
+};
+
 const renderGrid = () => {
   const state: RootState = createBasePreloadedState();
   state.collection = { ...state.collection, books, status: "succeeded" };
@@ -42,6 +53,7 @@ const renderGrid = () => {
   state.view = { ...state.view, activeView: "bookshelf" };
   const utils = renderWithProviders(
     <BookshelfKeyboardProvider isActive>
+      <Probe />
       <BookGrid />
     </BookshelfKeyboardProvider>,
     { preloadedState: state },
@@ -95,6 +107,31 @@ describe("BookGrid with the real react-window", () => {
 
     expect(screen.queryByAltText("B000")).toBeNull();
     expect(grid).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("a request scrolls to its item in the grid that mounts after another collection loaded", () => {
+    const { store } = renderGrid();
+    const scrolledTo: (number | undefined)[] = [];
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: unknown) {
+      scrolledTo.push((options as ScrollToOptions).top);
+    } as typeof HTMLElement.prototype.scrollTo;
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+    });
+    act(() => {
+      store.dispatch(setSelectedCollection(3));
+      keyboard?.requestGridFocusOnItem("book:150"); // index 149: row 29
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", 3));
+    });
+    scrolledTo.length = 0;
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", 3));
+    });
+
+    // Scrolled so far that row 29 is within the 800 px shown.
+    expect(scrolledTo.at(-1)).toBeGreaterThan(29 * ROW_HEIGHT - 800);
   });
 
   describe("the menu key on a card scrolled out of view", () => {

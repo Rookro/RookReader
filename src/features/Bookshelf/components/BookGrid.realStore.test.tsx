@@ -1122,6 +1122,89 @@ describe("BookGrid focus requests by item key", () => {
     expect(focusedName()).toBe("F");
   });
 
+  it("choosing another collection while an open series shows nothing starts at its top", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+      state.tag = { ...state.tag, selectedId: 7 }; // hides every book
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    act(() => {
+      store.dispatch(setSelectedCollection(3));
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", 3));
+    });
+    mockScrollToCell.mockClear();
+    act(() => {
+      const listed = store.getState().collection.books.map((b) => ({ ...b, tagIds: [7] }));
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(listed, "r1", 3));
+    });
+
+    expect(screen.getByRole("gridcell", { name: "Series: S, 2 books" })).toBeInTheDocument();
+    expect(mockScrollToCell).not.toHaveBeenCalled();
+    expect(focusedName()).toBeNull();
+  });
+
+  it("the user's next input drops the target left by a closed series", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+      state.tag = { ...state.tag, selectedId: 7 }; // hides every book
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null)); // its card waits for the focus
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => {
+      store.dispatch(setSelectedTag(null));
+    });
+
+    expect(screen.getByRole("gridcell", { name: "Series: S, 2 books" })).toBeInTheDocument();
+    expect(focusedName()).toBeNull();
+  });
+
+  it("a new collection drops the target left by a closed series", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+      state.tag = { ...state.tag, selectedId: 7 }; // hides every book
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null)); // its card waits for the focus
+    });
+    act(() => {
+      store.dispatch(setSelectedCollection(3));
+      store.dispatch(setSelectedTag(null));
+    });
+
+    expect(screen.getByRole("gridcell", { name: "Series: S, 2 books" })).toBeInTheDocument();
+    expect(focusedName()).toBeNull();
+  });
+
+  it("opening and closing a series from elsewhere leaves the DOM focus there", () => {
+    const { store } = renderRequests(withSeries);
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    onTestFinished(() => outside.remove());
+    act(() => outside.focus());
+
+    act(() => {
+      store.dispatch(setSelectedSeriesId(50));
+    });
+    expect(focusedName()).toBe("C");
+    expect(document.activeElement).toBe(outside);
+
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null));
+    });
+    expect(focusedName()).toBe("Series: S, 2 books");
+    expect(document.activeElement).toBe(outside);
+  });
+
   it("focusing the grid with nothing focused starts at the first card", () => {
     const { store } = renderRequests((state) => {
       state.collection = { ...state.collection, books: [], status: "loading" };
