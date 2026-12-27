@@ -24,34 +24,16 @@ import {
   useBookshelfDialogs,
 } from "../hooks/useBookshelfDialogs";
 import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
-import {
-  itemKey,
-  shiftRangeEnd,
-  useGridKeyboardNavigation,
-} from "../hooks/useGridKeyboardNavigation";
+import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
+import { useGridSelection } from "../hooks/useGridSelection";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
-import {
-  clearBookSelection,
-  effectiveAnchor,
-  endShiftRun,
-  extendBookRange,
-  replaceBookSelection,
-  selectAllBooks,
-  selectBookRange,
-  toggleBookSelection,
-} from "../selectionSlice";
-import {
-  selectGridItems,
-  selectIsBookSelected,
-  selectOrderedBooks,
-  selectSelectedBooks,
-} from "../selectors";
+import { clearBookSelection, endShiftRun } from "../selectionSlice";
+import { selectGridItems, selectIsBookSelected, selectSelectedBooks } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
-import { setSearchText } from "../slice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfContextMenus, { type BookshelfContextMenusHandle } from "./BookshelfContextMenus";
@@ -177,37 +159,6 @@ export default function BookGrid({
   const handleGridSizeChange = useCallback(
     (newValue: number) => {
       dispatch(updateSettings({ key: "bookshelf", value: { gridSize: newValue } }));
-    },
-    [dispatch],
-  );
-
-  const onBookSelectRef = useRef(onBookSelect);
-  useLayoutEffect(() => {
-    onBookSelectRef.current = onBookSelect;
-  });
-
-  const handleBookClick = useCallback(
-    (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => {
-      const { selectedCount, anchorBookId } = store.getState().bookshelfSelection;
-      if (e.ctrlKey || e.metaKey) {
-        dispatch(toggleBookSelection(book.id));
-      } else if (e.shiftKey && anchorBookId !== null) {
-        const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
-        dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
-      } else if (selectedCount > 0) {
-        // A plain click with an active selection selects this book alone.
-        dispatch(replaceBookSelection(book.id));
-      } else {
-        onBookSelectRef.current?.(book);
-      }
-    },
-    [dispatch, store],
-  );
-
-  const handleSeriesClick = useCallback(
-    (seriesId: number) => {
-      dispatch(setSelectedSeriesId(seriesId));
-      dispatch(setSearchText(""));
     },
     [dispatch],
   );
@@ -564,61 +515,18 @@ export default function BookGrid({
     }
   }, [filteredSortedItems, grid, focus, scrollToIndex]);
 
-  const handleOpenBook = useCallback((book: BookWithState) => {
-    onBookSelectRef.current?.(book);
-  }, []);
-  const handleToggleBook = useCallback(
-    (book: BookWithState) => {
-      dispatch(toggleBookSelection(book.id));
-    },
-    [dispatch],
-  );
-  const handleRangeToBook = useCallback(
-    (book: BookWithState) => {
-      if (store.getState().bookshelfSelection.anchorBookId === null) {
-        dispatch(toggleBookSelection(book.id));
-        return;
-      }
-      const orderedBookIds = selectOrderedBooks(store.getState()).map((b) => b.id);
-      dispatch(selectBookRange({ bookId: book.id, orderedBookIds }));
-    },
-    [dispatch, store],
-  );
-  const handleLeaveSeries = useCallback(() => {
-    if (store.getState().series.selectedId === null) {
-      return false;
-    }
-    dispatch(setSelectedSeriesId(null));
-    return true;
-  }, [dispatch, store]);
-  const handleEscape = useCallback(() => {
-    if (store.getState().bookshelfSelection.selectedCount > 0) {
-      dispatch(clearBookSelection());
-      return true;
-    }
-    return handleLeaveSeries();
-  }, [dispatch, store, handleLeaveSeries]);
-
-  const handleShiftMove = useCallback(
-    (from: number, to: number) => {
-      const state = store.getState();
-      const orderedBookIds = selectOrderedBooks(state).map((b) => b.id);
-      const fromItem = filteredSortedItems[from];
-      const fromBookId = fromItem?.type === "book" ? fromItem.data.id : null;
-      const anchor = effectiveAnchor(state.bookshelfSelection, orderedBookIds, fromBookId);
-      const end = shiftRangeEnd(filteredSortedItems, to, anchor);
-      if (end !== null) {
-        dispatch(extendBookRange({ anchorFallbackId: fromBookId, endBookId: end, orderedBookIds }));
-      }
-    },
-    [dispatch, store, filteredSortedItems],
-  );
-  const handleSelectAll = useCallback(() => {
-    dispatch(selectAllBooks(selectOrderedBooks(store.getState()).map((b) => b.id)));
-  }, [dispatch, store]);
-  const handleEndShiftRun = useCallback(() => {
-    dispatch(endShiftRun());
-  }, [dispatch]);
+  const {
+    handleBookClick,
+    handleSeriesClick,
+    handleOpenBook,
+    handleToggleBook,
+    handleRangeToBook,
+    handleLeaveSeries,
+    handleEscape,
+    handleShiftMove,
+    handleSelectAll,
+    handleEndShiftRun,
+  } = useGridSelection({ items: filteredSortedItems, onBookSelect });
 
   // The focus goes back to the item a dialog came from, found again by its key.
   const afterCommit = useAfterCommit();
