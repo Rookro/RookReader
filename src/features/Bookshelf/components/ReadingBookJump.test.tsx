@@ -204,22 +204,28 @@ describe("going to the reading book", () => {
     expect(shadowOf(cardOf("A"))).toBe(readingRing);
   });
 
-  it("Tab order in the top bar: search, settings, Go to reading book, Sort by, Add books", async () => {
+  it("Tab order in the top bar: search, Go to reading book, Add books, settings, Sort by, size", async () => {
     const user = userEvent.setup();
     renderShelf(reading(bookA));
     const search = screen.getByRole("searchbox", { name: "Search books" });
     act(() => search.focus());
     const stops: Element[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await user.tab();
       stops.push(document.activeElement as Element);
     }
-    expect(stops).toEqual([
-      screen.getByRole("button", { name: "Settings" }),
+    expect(stops.slice(0, 4)).toEqual([
       screen.getByRole("button", { name: "Go to reading book" }),
-      screen.getByRole("combobox"),
       screen.getByRole("button", { name: "Add books" }),
+      screen.getByRole("button", { name: "Settings" }),
+      screen.getByRole("combobox"),
     ]);
+
+    // The size buttons are one stop.
+    const sizes = screen.getByRole("group", { name: "Change grid size" });
+    expect(sizes).toContainElement(stops[4] as HTMLElement);
+    await user.tab();
+    expect(sizes).not.toContainElement(document.activeElement as HTMLElement);
   });
 
   /** Collection 3 shows A and B only; the reading book C is not in it. */

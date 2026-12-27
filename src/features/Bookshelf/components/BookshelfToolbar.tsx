@@ -57,6 +57,9 @@ import GridSizeControl from "./GridSizeControl";
 /** The width of the bar, not of the window, decides: the left pane can be widened. */
 const NARROW = "@container (max-width: 599.95px)";
 const HIDDEN_WHEN_NARROW = { [NARROW]: { display: "none" } };
+const ICON_ONLY_WHEN_NARROW = {
+  [NARROW]: { minWidth: 0, width: 32, paddingX: 0, "& .MuiButton-startIcon": { margin: 0 } },
+};
 
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
 const BookshelfToolbar = memo(function BookshelfToolbar() {
@@ -179,9 +182,12 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   // While the Add books dialog is open, it takes the drop itself.
   const takesDrop = !isAddBookDialogOpen;
   const isDragging = useWindowDrop(handleAddBooks, takesDrop);
-  const dropTargetName =
-    collections.find((collection) => collection.id === collectionId)?.name ??
-    t("bookshelf.collection.all-books");
+  // "..." while the name is not known, as in the breadcrumb.
+  const collectionName =
+    collectionId === null
+      ? t("bookshelf.collection.all-books")
+      : (collections.find((collection) => collection.id === collectionId)?.name ?? "...");
+  const seriesName = selectedSeries?.name ?? "...";
 
   const toolbarRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -201,7 +207,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
     <Stack ref={toolbarRef}>
       {/* The rows only: a container would hold the overlay below inside itself. */}
       <Box sx={{ containerType: "inline-size" }}>
-        <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
+        <Toolbar
+          variant="dense"
+          disableGutters
+          sx={{ minHeight: "40px", paddingLeft: "16px", gap: 1 }}
+        >
           <OutlinedInput
             type="search"
             size="small"
@@ -209,11 +219,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             fullWidth
             value={searchText}
             sx={{
-              marginLeft: "16px",
-              marginRight: "4px",
+              minWidth: 0,
               paddingLeft: "4px",
               "& .MuiOutlinedInput-input": {
                 padding: "4px 8px 4px 4px",
+                textOverflow: "ellipsis",
               },
               backgroundColor: "background.paper",
             }}
@@ -227,6 +237,44 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             onKeyDown={handleSearchKeyDown}
             onChange={handleSearchTextChanged}
           />
+          {/* describeChild: the span must not be named; the button has its own name. */}
+          <Tooltip
+            title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
+            describeChild
+          >
+            {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
+            <Box component="span" sx={{ flexShrink: 0 }}>
+              <Button
+                variant="outlined"
+                size="small"
+                color="secondary"
+                startIcon={<MenuBook />}
+                sx={{
+                  borderRadius: 50,
+                  height: 32,
+                  whiteSpace: "nowrap",
+                  ...ICON_ONLY_WHEN_NARROW,
+                }}
+                aria-label={t("bookshelf.go-to-reading-book")}
+                disabled={!hasReadingBook}
+                aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
+                onClick={goToReadingBook}
+              >
+                <Box component="span" sx={HIDDEN_WHEN_NARROW}>
+                  {t("bookshelf.go-to-reading-book")}
+                </Box>
+              </Button>
+            </Box>
+          </Tooltip>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<Add />}
+            sx={{ borderRadius: 50, height: 32, flexShrink: 0, whiteSpace: "nowrap" }}
+            onClick={handleAddClicked}
+          >
+            {t("bookshelf.add-books")}
+          </Button>
           <Tooltip title={openSettings.tooltip(t("common.settings"))}>
             <IconButton
               onClick={handleSettingsClicked}
@@ -281,31 +329,10 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
                 {t("bookshelf.title")}
               </Link>
               <Typography color="text.primary" noWrap>
-                {selectedSeries?.name ?? "..."}
+                {seriesName}
               </Typography>
             </Breadcrumbs>
           )}
-          {/* describeChild: the span must not be named; the button has its own name. */}
-          <Tooltip
-            title={goToReading.tooltip(t("bookshelf.go-to-reading-book-tooltip"))}
-            describeChild
-          >
-            {/* A disabled button gets no pointer events, so the span shows the tooltip. */}
-            <Box component="span" sx={{ flexShrink: 0 }}>
-              <Button
-                variant="outlined"
-                size="small"
-                color="secondary"
-                startIcon={<MenuBook />}
-                sx={{ borderRadius: 50, whiteSpace: "nowrap" }}
-                disabled={!hasReadingBook}
-                aria-keyshortcuts={hasReadingBook ? goToReading.aria : undefined}
-                onClick={goToReadingBook}
-              >
-                {t("bookshelf.go-to-reading-book")}
-              </Button>
-            </Box>
-          </Tooltip>
           {selectedSeriesId === null && (
             <>
               <Typography id={sortLabelId} variant="body2" noWrap sx={{ flexShrink: 0 }}>
@@ -364,16 +391,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               {t("bookshelf.series.edit-order.title")}
             </Button>
           )}
-          {selectedSeriesId === null && (
-            <Button
-              variant="contained"
-              startIcon={<Add />}
-              sx={{ borderRadius: 50 }}
-              onClick={handleAddClicked}
-            >
-              {t("bookshelf.add-books")}
-            </Button>
-          )}
           <Typography variant="body2" noWrap sx={{ flexShrink: 0, ...HIDDEN_WHEN_NARROW }}>
             {t("bookshelf.grid-size.title")}
           </Typography>
@@ -381,6 +398,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
         </Toolbar>
       </Box>
       <BookAdditionToBookshelfDialog
+        destination={
+          selectedSeriesId !== null
+            ? t("bookshelf.book-addition.destination-series", { name: seriesName })
+            : t("bookshelf.book-addition.destination", { name: collectionName })
+        }
         open={isAddBookDialogOpen}
         onClose={() => setIsAddBookDialogOpen(false)}
         onAddBooks={handleAddBooks}
@@ -389,8 +411,8 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
         open={isDragging}
         message={
           selectedSeriesId !== null
-            ? t("bookshelf.drop-to-add-to-series", { name: selectedSeries?.name ?? "" })
-            : t("bookshelf.drop-to-add", { name: dropTargetName })
+            ? t("bookshelf.drop-to-add-to-series", { name: seriesName })
+            : t("bookshelf.drop-to-add", { name: collectionName })
         }
         icon={LibraryAddOutlined}
         // Sits below the toolbar rows, over the book grid only.

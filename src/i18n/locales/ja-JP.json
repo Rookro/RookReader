@@ -293,6 +293,8 @@
     "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
       "title": "本を追加",
+      "destination": "追加先: {{name}}",
+      "destination-series": "追加先: シリーズ「{{name}}」",
       "ok-button": "追加",
       "cancel-button": "キャンセル",
       "drag-drop": "ファイルやフォルダーをここにドラッグ＆ドロップ",
