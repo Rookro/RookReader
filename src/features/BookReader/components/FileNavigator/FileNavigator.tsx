@@ -1,4 +1,5 @@
-import { Box, CircularProgress, Stack, Typography } from "@mui/material";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
+import { Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
 import { basename, dirname } from "@tauri-apps/api/path";
 import { error } from "@tauri-apps/plugin-log";
@@ -24,6 +25,7 @@ import {
   useAppStore,
 } from "../../../../store/store";
 import { fileName, isDirectlyInFolder } from "../../../../utils/PathUtils";
+import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
@@ -32,6 +34,7 @@ import {
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
 import { isDirectoryReadyOrPending, loadDirectory } from "../../fileNavigatorSlice";
+import { openBook } from "../../slice";
 import { andSearch, sortBy } from "../../utils/FileNavigatorUtils";
 import { ItemRow } from "./ItemRow";
 import NavBar from "./NavBar";
@@ -119,6 +122,7 @@ export default function FileListViewer() {
   const historyIndex = useAppSelector((state) => state.fileNavigator.historyIndex);
   const searchText = useAppSelector((state) => state.fileNavigator.searchText);
   const isLoading = useAppSelector((state) => state.fileNavigator.isLoading);
+  const hasPages = useAppSelector((state) => state.fileNavigator.hasPages);
   const currentBookPath = useAppSelector(
     (state) => state.reader.history[state.reader.historyIndex],
   );
@@ -146,6 +150,7 @@ export default function FileListViewer() {
     [setList],
   );
   const panelRef = useRef<HTMLDivElement>(null);
+  const openFolderRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
@@ -232,9 +237,12 @@ export default function FileListViewer() {
     [cancel, dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
   );
 
-  // The search field while a search hides every entry, so that it can be changed.
+  // The search field while a search hides every entry, so that it can be changed; else what
+  // there is to do in a folder of images.
   const focusEmptyTarget = () => {
-    (searchText !== "" ? searchInputRef.current : panelRef.current)?.focus();
+    const target =
+      searchText !== "" ? searchInputRef.current : (openFolderRef.current ?? panelRef.current);
+    target?.focus();
   };
   const rowKeys = useMemo(() => filteredSortedEntries.map((e) => e.name), [filteredSortedEntries]);
   const scrollToIndex = useCallback((index: number) => {
@@ -406,8 +414,8 @@ export default function FileListViewer() {
   }, [folderTarget, dirPath, isKeyboardInPane, isPanelReady]);
 
   const { setActiveKey, rowId, isKeyboardActive } = nav;
-  // A row acts on the first click, so the second one of a habitual double click would hit a row of
-  // the folder just entered. Compared by time and place: what `detail` counts once the list was
+  // A row acts on the first click, so the second one of a habitual double click would hit what the
+  // folder just entered shows there: a row, or the line above the list. Compared by time and place: what `detail` counts once the list was
   // replaced is up to the web view. It is 0 for a click by assistive technology.
   const isSecondHalf = useCallback((e: React.MouseEvent) => {
     if (e.detail === 0) {
@@ -483,11 +491,24 @@ export default function FileListViewer() {
     ],
   );
 
-  // The panel has focus only as the target of an empty folder, which ← leaves.
+  const handleOpenFolderClicked = (e: React.MouseEvent<HTMLElement>) => {
+    releaseMouseFocus(e);
+    if (isSecondHalf(e)) {
+      return;
+    }
+    cancel();
+    if (e.detail === 0) {
+      returnToReader();
+    }
+    dispatch(openBook({ path: dirPath, origin: { kind: "fileNavigator" } }));
+  };
+
+  // The panel and the line above the list have focus as the target of an empty folder, which ←
+  // leaves.
   const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       e.key === "ArrowLeft" &&
-      e.target === e.currentTarget &&
+      (e.target === e.currentTarget || e.target === openFolderRef.current) &&
       !e.ctrlKey &&
       !e.altKey &&
       !e.metaKey
@@ -511,6 +532,32 @@ export default function FileListViewer() {
     >
       <SidePanelHeader title={t("book-reader.file-navigator.title")} />
       <NavBar searchInputRef={searchInputRef} pathInputRef={pathInputRef} />
+      {hasPages && !isLoading && (
+        // Outside the box, whose whole height the list takes.
+        <Button
+          ref={openFolderRef}
+          startIcon={<MenuBookOutlined fontSize="small" />}
+          onClick={handleOpenFolderClicked}
+          // The ripple is a circle, which a line this wide cuts off.
+          focusRipple={false}
+          sx={{
+            flexShrink: 0,
+            minHeight: 36,
+            justifyContent: "flex-start",
+            padding: "2px 8px",
+            borderRadius: 0,
+            borderBottom: 1,
+            borderColor: "divider",
+            textAlign: "left",
+            textTransform: "none",
+            lineHeight: 1.3,
+            "& .MuiButton-startIcon": { marginLeft: 0 },
+            "&.Mui-focusVisible": { bgcolor: "action.focus" },
+          }}
+        >
+          {t("book-reader.file-navigator.open-this-folder")}
+        </Button>
+      )}
       <Box ref={boxRef} sx={{ flexGrow: 1, overflow: "auto" }}>
         {isLoading ? (
           <Box

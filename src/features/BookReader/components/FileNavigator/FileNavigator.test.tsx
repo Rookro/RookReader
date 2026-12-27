@@ -1777,4 +1777,110 @@ describe("FileNavigator", () => {
       expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe("the line that opens the folder shown", () => {
+    const line = () => screen.queryByRole("button", { name: "Open this folder as a book" });
+    const withImages = (entries: DirEntry[]) => {
+      const preloadedState = dirWithOpenBook(entries, "/books/open.zip");
+      preloadedState.fileNavigator.hasPages = true;
+      return preloadedState;
+    };
+
+    it("stands above the list of a folder with images", () => {
+      renderWithProviders(<FileNavigator />, { preloadedState: withImages([fileRow("a.zip")]) });
+
+      const box = vi.mocked(useElementSize).mock.calls[0][0].current;
+      expect(line()?.nextElementSibling).toBe(box);
+      expect(box).toContainElement(screen.getByRole("listbox"));
+    });
+
+    it("stands above the 'no files' text, and above a search without results", () => {
+      const { store } = renderWithProviders(<FileNavigator />, { preloadedState: withImages([]) });
+      expect(line()).toBeInTheDocument();
+      expect(screen.getByText("No supported files.")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch({ type: "fileNavigator/setSearchText", payload: "zzz" });
+      });
+      expect(line()).toBeInTheDocument();
+    });
+
+    it("is not there without images, nor while the folder loads", () => {
+      const { store } = renderWithProviders(<FileNavigator />, {
+        preloadedState: withImages([fileRow("a.zip")]),
+      });
+
+      act(() => {
+        store.dispatch(FileNavigatorSlice.setIsDirEntriesLoading(true));
+      });
+      expect(line()).not.toBeInTheDocument();
+      finishLoad(store, "/dir", [fileRow("a.zip")]);
+      expect(line()).not.toBeInTheDocument();
+    });
+
+    // It stands where the first row was, or the first row comes where it was.
+    it.each([
+      [
+        "a row",
+        "it",
+        () => screen.getAllByRole("option")[0],
+        () => line() as HTMLElement,
+        ["/dir/a.zip"],
+      ],
+      [
+        "it",
+        "a row",
+        () => line() as HTMLElement,
+        () => screen.getAllByRole("option")[0],
+        ["/dir"],
+      ],
+    ])(
+      "takes a double click that starts on %s and ends on %s for one click",
+      async (_, _end, first, second, opened) => {
+        renderWithProviders(<FileNavigator />, { preloadedState: withImages([fileRow("a.zip")]) });
+
+        fireEvent.click(first(), { detail: 1, clientX: 50, clientY: 150 });
+        fireEvent.click(second(), { detail: 2, clientX: 50, clientY: 150 });
+        await act(async () => {});
+
+        expect(vi.mocked(ReadReducer.openBook).mock.calls.map(([{ path }]) => path)).toEqual(
+          opened,
+        );
+      },
+    );
+
+    it("opens the folder shown on a click and drops a folder being looked into", async () => {
+      const look = deferred<ArrayBuffer>();
+      vi.mocked(getEntriesInDir).mockReturnValue(look.promise);
+      const actions = createReaderActionSpies();
+      renderWithProviders(
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <FileNavigator />
+          </div>
+        </ReaderInputProvider>,
+        { preloadedState: withImages([{ name: "sub", isDirectory: true, lastModified: 0 }]) },
+      );
+
+      await user.click(screen.getByRole("option", { name: "sub" }));
+      // Elsewhere, so that it is no second half of a double click on the row.
+      await user.pointer({
+        keys: "[MouseLeft]",
+        target: line() as HTMLElement,
+        coords: { clientX: 50, clientY: 150 },
+      });
+      look.resolve(listingBytes(false, []));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith({
+        path: "/dir",
+        origin: { kind: "fileNavigator" },
+      });
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      await user.keyboard(" ");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(1);
+    });
+  });
 });

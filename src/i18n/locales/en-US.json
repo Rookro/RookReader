@@ -36,6 +36,7 @@
         "open-as-book": "Open as book",
         "browse-folders": "Browse folders"
       },
+      "open-this-folder": "Open this folder as a book",
       "no-files": "No supported files.",
       "no-search-results": "No results for \"{{searchText}}\"."
     },

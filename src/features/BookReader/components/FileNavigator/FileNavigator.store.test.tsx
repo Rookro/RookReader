@@ -260,4 +260,38 @@ describe("FileNavigator with the real store", () => {
     expect(option("v1")).toBeInTheDocument();
     expect(store.getState().errorNotification.pending).toEqual([]);
   });
+
+  describe("the line in a folder of images, by key", () => {
+    const line = () => screen.getByRole("button", { name: "Open this folder as a book" });
+
+    it("takes the keyboard and opens the folder with Enter", async () => {
+      const { store, actions } = renderIn("/dir");
+
+      await user.keyboard("{F6}{End}{ArrowUp}{ArrowRight}");
+      await shows(store, "/dir/z-images");
+      expect(line()).toHaveFocus();
+      expect(api.openBook).not.toHaveBeenCalled();
+
+      await user.keyboard("{Enter}");
+      await shows(store, "/dir");
+      expect(api.openBook).toHaveBeenCalledExactlyOnceWith("/dir/z-images");
+      expect(option("z-images")).toHaveAttribute("aria-selected", "true");
+      expect(listbox()).not.toHaveFocus();
+      await user.keyboard(" ");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+      expect(api.openBook).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes back to the folder's row with Left", async () => {
+      const { store } = renderIn("/dir");
+
+      await user.keyboard("{F6}{End}{ArrowUp}{ArrowRight}");
+      await shows(store, "/dir/z-images");
+      await user.keyboard("{ArrowLeft}");
+      await shows(store, "/dir");
+
+      expect(listbox()).toHaveFocus();
+      expect(activeOption()).toBe(option("z-images"));
+    });
+  });
 });

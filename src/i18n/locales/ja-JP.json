@@ -36,6 +36,7 @@
         "open-as-book": "本として開く",
         "browse-folders": "中のフォルダーを見る"
       },
+      "open-this-folder": "このフォルダーを本として開く",
       "no-files": "表示可能なファイルがありません。",
       "no-search-results": "\"{{searchText}}\" に一致するファイルはありません。"
     },
