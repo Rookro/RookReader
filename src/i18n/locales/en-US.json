@@ -30,6 +30,12 @@
         "date-asc": "Date↑",
         "date-desc": "Date↓"
       },
+      "menu": {
+        "open": "Open",
+        "open-folder": "Open folder",
+        "open-as-book": "Open as book",
+        "browse-folders": "Browse folders"
+      },
       "no-files": "No supported files.",
       "no-search-results": "No results for \"{{searchText}}\"."
     },

@@ -29,6 +29,8 @@ export interface EntryActions {
    * opens a folder that holds only images as a book.
    */
   activateEntry: (entry: DirEntry) => void;
+  /** Opens an entry as a book, also one that holds none, which shows the error. */
+  openAsBook: (entry: DirEntry) => void;
   /** Enters a folder or an archive; nothing for any other book. */
   enterEntry: (entry: DirEntry) => void;
   /** Drops a folder still being looked into, so that its answer does nothing. */
@@ -64,7 +66,14 @@ export function useEntryActions({
     setBusyName(null);
   }, []);
 
-  // Drops a look as the panel shows another folder, is hidden or shown again, and unmounts.
+  /** Starts an action; the function it returns tells whether it is still the latest one. */
+  const begin = useCallback(() => {
+    cancel();
+    const action = latestAction.current;
+    return () => latestAction.current === action;
+  }, [cancel]);
+
+  // Drops an action as the panel shows another folder, is hidden or shown again, and unmounts.
   // biome-ignore lint/correctness/useExhaustiveDependencies: cleans up on each change of them.
   useEffect(() => cancel, [cancel, dirPath, isShown]);
 
@@ -82,20 +91,18 @@ export function useEntryActions({
       if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
         return;
       }
-      cancel();
+      const isLatest = begin();
       const path = await join(dirPath, entry.name);
-      const { history, historyIndex } = store.getState().fileNavigator;
-      if (history[historyIndex] === dirPath) {
+      if (isLatest()) {
         enter(path);
       }
     },
-    [cancel, dirPath, enter, store],
+    [begin, dirPath, enter],
   );
 
   const lookInto = useCallback(
     async (entry: DirEntry) => {
-      cancel();
-      const action = latestAction.current;
+      const isLatest = begin();
       const opening = () => {
         const { history, historyIndex, loadRequestId } = store.getState().reader;
         return `${loadRequestId} ${history[historyIndex]}`;
@@ -104,12 +111,13 @@ export function useEntryActions({
       // Assistive technology clicks a row while the focus stays in a text field.
       const wasTyping = isTyping();
       const isWanted = () =>
-        latestAction.current === action &&
-        opening() === openingBefore &&
-        (wasTyping || !isTyping());
+        isLatest() && opening() === openingBefore && (wasTyping || !isTyping());
       setBusyName(entry.name);
       try {
         const path = await join(dirPath, entry.name);
+        if (!isWanted()) {
+          return;
+        }
         const listing = decodeDirListing(await getEntriesInDir(path));
         if (!isWanted()) {
           return;
@@ -129,32 +137,36 @@ export function useEntryActions({
           }
         });
       } finally {
-        if (latestAction.current === action) {
+        if (isLatest()) {
           setBusyName(null);
         }
       }
     },
-    [cancel, dirPath, dispatch, enter, isKeyboardInPaneNow, isTyping, returnToReader, store],
+    [begin, dirPath, dispatch, enter, isKeyboardInPaneNow, isTyping, returnToReader, store],
   );
+
+  const open = useCallback(
+    async (entry: DirEntry, options?: { entersWhenEmpty: true }) => {
+      const isLatest = begin();
+      const path = await join(dirPath, entry.name);
+      if (isLatest()) {
+        dispatch(openBook({ path, origin: { kind: "fileNavigator" }, ...options }));
+      }
+    },
+    [begin, dirPath, dispatch],
+  );
+  const openAsBook = useCallback((entry: DirEntry) => open(entry), [open]);
 
   const activateEntry = useCallback(
-    async (entry: DirEntry) => {
+    (entry: DirEntry) => {
       if (entry.isDirectory) {
         lookInto(entry);
-        return;
+      } else {
+        open(entry, isNavigableArchiveName(entry.name) ? { entersWhenEmpty: true } : undefined);
       }
-      cancel();
-      const path = await join(dirPath, entry.name);
-      dispatch(
-        openBook({
-          path,
-          origin: { kind: "fileNavigator" },
-          ...(isNavigableArchiveName(entry.name) && { entersWhenEmpty: true as const }),
-        }),
-      );
     },
-    [cancel, dirPath, dispatch, lookInto],
+    [lookInto, open],
   );
 
-  return { activateEntry, enterEntry, cancel, busyName };
+  return { activateEntry, openAsBook, enterEntry, cancel, busyName };
 }

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
@@ -22,8 +22,8 @@ vi.mock("../../../../hooks/useElementSize");
 
 const file = (name: string): DirEntry => ({ name, isDirectory: false, lastModified: 0 });
 const folder = (name: string): DirEntry => ({ name, isDirectory: true, lastModified: 0 });
-/** `a01.zip` … `a50.zip`. */
-const files = Array.from({ length: 50 }, (_, i) => file(`a${String(i + 1).padStart(2, "0")}.zip`));
+/** `a01.zip` … `a20.zip`. */
+const files = Array.from({ length: 20 }, (_, i) => file(`a${String(i + 1).padStart(2, "0")}.zip`));
 
 /** What lies on the disk; the `z-` folders come last in `/dir`. */
 const disk: Record<string, DirListing> = {
@@ -60,7 +60,7 @@ describe("FileNavigator with the real store", () => {
   });
 
   /** Shows `path` in the pane, beside a reader that records its page turns. */
-  const renderIn = (path: string, openBookPath = "/dir/a41.zip") => {
+  const renderIn = (path: string, openBookPath = "/dir/a15.zip") => {
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.history = [path];
     preloadedState.fileNavigator.historyIndex = 0;
@@ -123,7 +123,7 @@ describe("FileNavigator with the real store", () => {
   });
 
   it("does not jump to the open book on Escape after entering its folder", async () => {
-    const { store } = renderIn("/dir", "/dir/z-sub/a41.zip");
+    const { store } = renderIn("/dir", "/dir/z-sub/a15.zip");
 
     await user.keyboard("{F6}{End}{Enter}");
     await shows(store, "/dir/z-sub");
@@ -173,5 +173,91 @@ describe("FileNavigator with the real store", () => {
     await act(async () => older.resolve(listingBytes(true, [file("late.zip")])));
 
     expect(store.getState().fileNavigator).toMatchObject({ hasPages: false, entries: files });
+  });
+
+  describe("the menu opened by key", () => {
+    it("returns to the row on Escape", async () => {
+      renderIn("/dir");
+
+      await user.keyboard("{F6}{End}{ContextMenu}");
+      expect(screen.getByRole("menuitem", { name: "Open folder" })).toHaveFocus();
+      await user.keyboard("{ArrowDown}{Escape}");
+
+      await waitFor(() => expect(listbox()).toHaveFocus());
+      expect(activeOption()).toBe(option("z-sub"));
+    });
+
+    it("puts the keyboard on the first row of the folder it opens", async () => {
+      const { store, actions } = renderIn("/dir");
+
+      await user.keyboard("{F6}{End}{ContextMenu}{Enter}");
+      await shows(store, "/dir/z-sub");
+
+      await waitFor(() => expect(listbox()).toHaveFocus());
+      expect(activeOption()).toBe(option("a01.zip"));
+      await user.keyboard("{ArrowDown}");
+      expect(activeOption()).toBe(option("a02.zip"));
+      expect(actions.nextPage).not.toHaveBeenCalled();
+    });
+
+    it("opens a folder of images as a book and returns the keys to the reader", async () => {
+      const { store, actions } = renderIn("/dir");
+
+      await user.keyboard("{F6}{End}{ArrowUp}{ContextMenu}{ArrowDown}");
+      expect(screen.getByRole("menuitem", { name: "Open as book" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(store.getState().reader.entries).toEqual(["1.jpg"]));
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+      expect(option("z-images")).toHaveAttribute("aria-selected", "true");
+      await user.keyboard(" ");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["a folder without images", "{End}{ContextMenu}{ArrowDown}{Enter}", "/dir/z-sub"],
+      ["an archive without pages of its own", "{Home}{ContextMenu}{Enter}", "/dir/a01.zip"],
+    ])("shows the error for %s opened as a book", async (_, keys, path) => {
+      vi.mocked(api.openBook).mockRejectedValue(
+        new CommandError(ErrorCode.emptyContainer, "Empty Container Error"),
+      );
+      vi.mocked(getEntriesInDir).mockResolvedValue(listingBytes(false, [folder("v1")]));
+      const { store } = renderIn("/dir");
+
+      await user.keyboard(`{F6}${keys}`);
+      await shows(store, path);
+
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "open-container", code: ErrorCode.emptyContainer },
+      ]);
+    });
+  });
+
+  it("returns the keys to the reader after a right click's menu, also from the search box", async () => {
+    const { actions } = renderIn("/dir");
+
+    await user.type(screen.getByRole("searchbox"), "z-im");
+    // Where the menu opens on the press, as on Linux, the search box still has the focus.
+    fireEvent.contextMenu(option("z-images"));
+    await user.click(screen.getByRole("menuitem", { name: "Open as book" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    expect(screen.getByRole("searchbox")).not.toHaveFocus();
+    await user.keyboard(" ");
+    expect(actions.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("enters an archive that holds only folders without an error when its row was clicked", async () => {
+    vi.mocked(api.openBook).mockRejectedValue(
+      new CommandError(ErrorCode.emptyContainer, "Empty Container Error"),
+    );
+    vi.mocked(getEntriesInDir).mockResolvedValue(listingBytes(false, [folder("v1")]));
+    const { store } = renderIn("/dir");
+
+    await user.click(option("a01.zip"));
+    await shows(store, "/dir/a01.zip");
+
+    expect(option("v1")).toBeInTheDocument();
+    expect(store.getState().errorNotification.pending).toEqual([]);
   });
 });

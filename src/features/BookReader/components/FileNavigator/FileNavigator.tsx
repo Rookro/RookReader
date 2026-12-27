@@ -10,6 +10,7 @@ import {
   type RowComponentProps,
   useListCallbackRef,
 } from "react-window";
+import { useContextMenuRegistry } from "../../../../components/ui/ContextMenu/useContextMenuRegistry";
 import type { DirEntry } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useElementSize } from "../../../../hooks/useElementSize";
@@ -61,7 +62,11 @@ const DOUBLE_CLICK_PX = 5;
 interface RowProps {
   entries: DirEntry[];
   selectedIndex: number;
-  onClick: (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry) => void;
+  onClick: (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => void;
+  onBrowse: (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => void;
+  onEnter: (entry: DirEntry) => void;
+  onOpenAsBook: (entry: DirEntry) => void;
+  registerMenu: (key: string, openAt: (row: HTMLElement) => void) => () => void;
   busyName: string | null;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
@@ -74,6 +79,10 @@ function Row({
   style,
   selectedIndex,
   onClick,
+  onBrowse,
+  onEnter,
+  onOpenAsBook,
+  registerMenu,
   busyName,
   rowId,
   isKeyboardActive,
@@ -90,6 +99,10 @@ function Row({
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
+      onBrowse={onBrowse}
+      onEnter={onEnter}
+      onOpenAsBook={onOpenAsBook}
+      registerMenu={registerMenu}
       isBusy={busyName === entry.name}
       style={style}
     />
@@ -183,7 +196,7 @@ export default function FileListViewer() {
     },
     [isKeyboardInPaneNow, requestPanelFocus],
   );
-  const { activateEntry, enterEntry, cancel, busyName } = useEntryActions({
+  const { activateEntry, openAsBook, enterEntry, cancel, busyName } = useEntryActions({
     dirPath,
     isTyping,
     onEntered: handleEntered,
@@ -231,6 +244,7 @@ export default function FileListViewer() {
       error(`Failed to scroll to row ${index}: ${e}`);
     }
   }, []);
+  const { register: registerMenu, open: openMenu } = useContextMenuRegistry<string>();
   const nav = useListKeyboardNavigation({
     rowKeys,
     currentKey: selectedIndex === -1 ? null : selectedName,
@@ -247,6 +261,7 @@ export default function FileListViewer() {
     },
     onEnterRow: (_key, index) => enterEntry(filteredSortedEntries[index]),
     onLeave: leaveFolder,
+    onOpenMenu: openMenu,
     onBecameEmpty: focusEmptyTarget,
     isKeyboardInUse: isKeyboardInPane,
   });
@@ -412,7 +427,7 @@ export default function FileListViewer() {
     return false;
   }, []);
   const handleRowClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry) => {
+    (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => {
       if (isSecondHalf(e)) {
         return;
       }
@@ -421,17 +436,51 @@ export default function FileListViewer() {
     },
     [activateEntry, isSecondHalf, setActiveKey],
   );
+  const handleBrowse = useCallback(
+    (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => {
+      if (!isSecondHalf(e)) {
+        enterEntry(entry);
+      }
+    },
+    [enterEntry, isSecondHalf],
+  );
+  // The menu's entries: a menu opened by key keeps the keyboard in the pane, a press ends that.
+  const handleOpenAsBook = useCallback(
+    (entry: DirEntry) => {
+      setActiveKey(entry.name);
+      if (isKeyboardInPaneNow()) {
+        returnToReader();
+      }
+      openAsBook(entry);
+    },
+    [isKeyboardInPaneNow, openAsBook, returnToReader, setActiveKey],
+  );
 
   const rowData: RowProps = useMemo(
     () => ({
       entries: filteredSortedEntries,
       selectedIndex,
       onClick: handleRowClick,
+      onBrowse: handleBrowse,
+      onEnter: enterEntry,
+      onOpenAsBook: handleOpenAsBook,
+      registerMenu,
       busyName,
       rowId,
       isKeyboardActive,
     }),
-    [filteredSortedEntries, selectedIndex, handleRowClick, busyName, rowId, isKeyboardActive],
+    [
+      filteredSortedEntries,
+      selectedIndex,
+      handleRowClick,
+      handleBrowse,
+      enterEntry,
+      handleOpenAsBook,
+      registerMenu,
+      busyName,
+      rowId,
+      isKeyboardActive,
+    ],
   );
 
   // The panel has focus only as the target of an empty folder, which ← leaves.

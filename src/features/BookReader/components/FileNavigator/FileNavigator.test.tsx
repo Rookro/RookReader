@@ -1523,12 +1523,14 @@ describe("FileNavigator", () => {
       expectNothingDone();
     });
 
-    it("counts only on the last of two folders, whichever answers first", async () => {
-      const first = deferred<ArrayBuffer>();
-      const second = deferred<ArrayBuffer>();
+    it.each([
+      ["first", [0, 1]],
+      ["last", [1, 0]],
+    ])("counts only on the last of two folders when the other one answers %s", async (_, order) => {
+      const looks = [deferred<ArrayBuffer>(), deferred<ArrayBuffer>()];
       vi.mocked(getEntriesInDir)
-        .mockReturnValueOnce(first.promise)
-        .mockReturnValueOnce(second.promise);
+        .mockReturnValueOnce(looks[0].promise)
+        .mockReturnValueOnce(looks[1].promise);
       renderDir();
 
       click("sub");
@@ -1536,15 +1538,48 @@ describe("FileNavigator", () => {
       expect(busyRow()).toBe(row("sub"));
       click("sub2");
       await settle();
-      expect(busyRow()).toBe(row("sub2"));
-      second.resolve(WITH_FOLDER);
-      first.resolve(WITH_FOLDER);
+      for (const index of order) {
+        expect(busyRow()).toBe(row("sub2"));
+        looks[index].resolve(WITH_FOLDER);
+        await settle();
+        if (index === 1) {
+          break;
+        }
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      }
+      looks[0].resolve(WITH_FOLDER);
       await settle();
 
       expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ dirPath: "/dir/sub2" }),
       );
       expect(busyRow()).toBeNull();
+    });
+
+    it.each([
+      [
+        "Entering an archive",
+        () => fireEvent.click(screen.getByTestId("browse-button"), { detail: 0 }),
+      ],
+      ["Opening a book", () => click("a.zip", { detail: 0 })],
+      ["Looking into a folder", () => click("sub", { detail: 0 })],
+    ])("%s gives way to the next click, also while its path is made", async (_, act1) => {
+      const { join } = await import("@tauri-apps/api/path");
+      const path = deferred<string>();
+      vi.mocked(join).mockReturnValueOnce(path.promise);
+      renderDir();
+
+      act1();
+      click("b.pdf", { detail: 0 });
+      await settle();
+      path.resolve("/dir/late");
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ path: "/dir/b.pdf" }),
+      );
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(getEntriesInDir).not.toHaveBeenCalled();
     });
 
     type Rendered = ReturnType<typeof renderDir>;
@@ -1672,10 +1707,45 @@ describe("FileNavigator", () => {
       expect(ReadReducer.openBook).not.toHaveBeenCalled();
     });
 
+    it("on the browse button enters the archive, once for a double click", async () => {
+      renderDir();
+      const browse = screen.getByTestId("browse-button");
+
+      fireEvent.click(browse, { detail: 1, clientX: 290, clientY: 90 });
+      fireEvent.click(browse, { detail: 2, clientX: 290, clientY: 90 });
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledExactlyOnceWith({
+        dirPath: "/dir/a.zip",
+      });
+      expect(ReadReducer.openBook).not.toHaveBeenCalled();
+    });
+
+    it("on an entry of the menu is never taken for a second half", async () => {
+      renderDir();
+
+      click("a.zip", { clientX: 50, clientY: 50 });
+      await settle();
+      fireEvent.contextMenu(row("b.pdf"));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }), {
+        detail: 1,
+        clientX: 50,
+        clientY: 50,
+      });
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
+      expect(ReadReducer.openBook).toHaveBeenLastCalledWith({
+        path: "/dir/b.pdf",
+        origin: { kind: "fileNavigator" },
+      });
+    });
+
     it("acts right after another one elsewhere", async () => {
       renderDir();
 
       click("a.zip", { clientX: 50, clientY: 50 });
+      await settle();
       click("b.pdf", { clientX: 50, clientY: 56 });
       await settle();
 
@@ -1690,8 +1760,8 @@ describe("FileNavigator", () => {
       for (const time of [1000, 1499, 1500]) {
         now.mockReturnValue(time);
         click("a.zip", { clientX: 50, clientY: 50 });
+        await settle();
       }
-      await settle();
 
       expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
     });
@@ -1700,6 +1770,7 @@ describe("FileNavigator", () => {
       renderDir();
 
       click("a.zip", { detail: 0, clientX: 0, clientY: 0 });
+      await settle();
       click("b.pdf", { detail: 0, clientX: 0, clientY: 0 });
       await settle();
 
