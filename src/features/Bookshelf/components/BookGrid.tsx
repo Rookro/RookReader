@@ -13,17 +13,13 @@ import {
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
-import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { mouseButtonName } from "../../BookReader/input/combo";
 import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
-import {
-  type DialogOutcome,
-  type GridOrigin,
-  useBookshelfDialogs,
-} from "../hooks/useBookshelfDialogs";
+import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
+import { useGridFocusReturn } from "../hooks/useGridFocusReturn";
 import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
@@ -31,7 +27,7 @@ import { useGridSelection } from "../hooks/useGridSelection";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
-import { clearBookSelection, endShiftRun } from "../selectionSlice";
+import { endShiftRun } from "../selectionSlice";
 import { selectGridItems, selectIsBookSelected, selectSelectedBooks } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
@@ -123,6 +119,12 @@ export default function BookGrid({
   ]);
   const ownScrollMemory = useRef<GridScrollPosition | null>(null);
 
+  // The items of the last commit, for the handlers and the hooks below.
+  const itemsRef = useRef(filteredSortedItems);
+  useLayoutEffect(() => {
+    itemsRef.current = filteredSortedItems;
+  });
+
   const containerRef = useRef<HTMLDivElement>(null);
   const {
     isGridReady,
@@ -142,19 +144,17 @@ export default function BookGrid({
   });
 
   const [grid, setGrid] = useGridCallbackRef(null);
+  const dialogs = useBookshelfDialogs();
   const {
     dialogType,
     dialogBooks,
     dialogBookIds,
     dialogSeriesId,
-    dialogOnSelection,
     dialogOrigin,
-    dialogSession,
     openDialog,
     openEditSeriesOrderDialog,
     openRenameSeriesDialog,
-    closeDialog,
-  } = useBookshelfDialogs();
+  } = dialogs;
 
   const handleGridSizeChange = useCallback(
     (newValue: number) => {
@@ -163,15 +163,12 @@ export default function BookGrid({
     [dispatch],
   );
 
-  const { registerArea, isKeyboardInUse, visitMemory, onUserInput, requestGridFocus } =
-    useBookshelfKeyboard();
+  const { registerArea, isKeyboardInUse, visitMemory, onUserInput } = useBookshelfKeyboard();
   // Whether this visit goes to the reading book (it changed while away) or to the item left.
   const follow = useFollowReadingBook(visitMemory, readingBook?.id ?? null, isReaderLoading);
   // The visit follows its target until the user's first key, pointer press or wheel: the focus,
   // and the reveal and scroll that may still be waiting for the reader.
   const followingRef = useRef(true);
-  // The item a dialog or menu came from; a later refetch finds it again until the next input.
-  const restoredOriginRef = useRef<GridOrigin | null>(null);
   const [isFollowing, setIsFollowing] = useState(true);
   useEffect(
     () =>
@@ -179,7 +176,6 @@ export default function BookGrid({
         followingRef.current = false;
         setIsFollowing(false);
         // The user moved on: a request still waiting for books must not take the focus back.
-        restoredOriginRef.current = null;
         if (requestPendingRef.current) {
           requestPendingRef.current = false;
           setFocusRequest(null);
@@ -244,10 +240,8 @@ export default function BookGrid({
     [grid, columnCount],
   );
 
-  const itemCountRef = useRef(filteredSortedItems.length);
   const scrollToIndexRef = useRef(scrollToIndex);
   useLayoutEffect(() => {
-    itemCountRef.current = filteredSortedItems.length;
     scrollToIndexRef.current = scrollToIndex;
   });
 
@@ -344,7 +338,7 @@ export default function BookGrid({
         focus: (index) => {
           if (index !== undefined) {
             focus.setFocusedIndex(index);
-          } else if (focus.getFocusedIndex() === -1 && itemCountRef.current > 0) {
+          } else if (focus.getFocusedIndex() === -1 && itemsRef.current.length > 0) {
             focus.setFocusedIndex(0);
           }
           containerRef.current?.focus();
@@ -396,10 +390,6 @@ export default function BookGrid({
 
   // The item left is remembered for the next visit. Read at unmount, so a re-sort is honoured;
   // nothing focused (still loading, or empty) keeps the previous one.
-  const itemsRef = useRef(filteredSortedItems);
-  useLayoutEffect(() => {
-    itemsRef.current = filteredSortedItems;
-  });
   useEffect(
     () => () => {
       const item = itemsRef.current[focus.getFocusedIndex()];
@@ -528,99 +518,8 @@ export default function BookGrid({
     handleEndShiftRun,
   } = useGridSelection({ items: filteredSortedItems, onBookSelect });
 
-  // The focus goes back to the item a dialog came from, found again by its key.
-  const afterCommit = useAfterCommit();
-  const gridOrigin = useCallback(
-    (index: number): GridOrigin => ({ kind: "grid", key: itemKey(itemsRef.current[index]), index }),
-    [],
-  );
-  /** Where the origin's item is now: its key, else for a book the series card that holds it. */
-  const findOrigin = useCallback(
-    (origin: GridOrigin) => {
-      const items = itemsRef.current;
-      const found = items.findIndex((item) => itemKey(item) === origin.key);
-      if (found !== -1 || !origin.key.startsWith("book:")) {
-        return found;
-      }
-      const book = store.getState().collection.books.find((b) => `book:${b.id}` === origin.key);
-      return book?.seriesId == null
-        ? -1
-        : items.findIndex((item) => itemKey(item) === `series:${book.seriesId}`);
-    },
-    [store],
-  );
-  const restoreGridFocus = useCallback(
-    (origin: GridOrigin) => {
-      afterCommit(() => {
-        restoredOriginRef.current = origin;
-        const items = itemsRef.current;
-        if (items.length === 0) {
-          requestGridFocus();
-          return;
-        }
-        const found = findOrigin(origin);
-        requestGridFocus(found !== -1 ? found : Math.min(origin.index, items.length - 1));
-      });
-    },
-    [afterCommit, requestGridFocus, findOrigin],
-  );
-  // The books-changed refetch lands after the restore: the focus follows the item.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-resolved whenever the items change.
-  useEffect(() => {
-    const origin = restoredOriginRef.current;
-    if (!origin) {
-      return;
-    }
-    const found = findOrigin(origin);
-    if (found !== -1 && found !== focus.getFocusedIndex()) {
-      focus.setFocusedIndex(found);
-      scrollToIndex(found);
-    }
-  }, [filteredSortedItems, findOrigin, focus, scrollToIndex]);
-
-  // A save that finishes after its dialog was cancelled, or replaced, is not that dialog's close.
-  const openSessionRef = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    openSessionRef.current = dialogType === null ? null : dialogSession;
-  });
-  // A confirmed book dialog has acted on the selection; a cancelled one has not.
-  const handleCloseDialog = useCallback(
-    (outcome: DialogOutcome) => {
-      if (openSessionRef.current !== dialogSession) {
-        return;
-      }
-      closeDialog();
-      const clearsSelection = outcome === "confirmed" && dialogOnSelection;
-      if (clearsSelection) {
-        dispatch(clearBookSelection());
-      }
-      if (dialogOrigin.kind === "grid") {
-        restoreGridFocus(dialogOrigin);
-      } else if (dialogOrigin.kind === "actionBar" && clearsSelection) {
-        // The bar goes away with the selection.
-        afterCommit(() => requestGridFocus());
-      }
-    },
-    [
-      dialogSession,
-      closeDialog,
-      dispatch,
-      dialogOnSelection,
-      dialogOrigin,
-      restoreGridFocus,
-      afterCommit,
-      requestGridFocus,
-    ],
-  );
-  const handleCloseSeriesDialog = useCallback(() => {
-    if (openSessionRef.current !== dialogSession) {
-      return;
-    }
-    closeDialog();
-    if (dialogOrigin.kind === "grid") {
-      restoreGridFocus(dialogOrigin);
-    }
-  }, [dialogSession, closeDialog, dialogOrigin, restoreGridFocus]);
+  const { gridOrigin, restoreGridFocus, handleCloseDialog, handleCloseSeriesDialog } =
+    useGridFocusReturn({ items: filteredSortedItems, itemsRef, focus, scrollToIndex, dialogs });
 
   // The menus live in one host; the cards open them through stable callbacks.
   const menusRef = useRef<BookshelfContextMenusHandle>(null);
