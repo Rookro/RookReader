@@ -86,6 +86,7 @@ describe("BookGridCell", () => {
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
     expect(screen.getByText("Test Series")).toBeInTheDocument();
+    expect(screen.queryByTestId("selection-mark")).toBeNull();
   });
 
   it("returns null when no item is found at the index", () => {
@@ -139,7 +140,7 @@ describe("BookGridCell", () => {
       },
     });
 
-    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
+    expect(screen.getByTestId("CheckIcon")).toBeInTheDocument();
   });
 
   it("displays reading indicator for the book being read", () => {
@@ -369,6 +370,10 @@ describe("BookGridCell", () => {
     // A cell kept on a stale handler acts on the selection it was rendered with
     it("returns false when onBookClick changes", () => {
       expect(areEqual(props, { ...props, onBookClick: vi.fn() })).toBe(false);
+    });
+
+    it("returns false when onMarkClick changes", () => {
+      expect(areEqual(props, { ...props, onMarkClick: vi.fn() })).toBe(false);
     });
 
     it("returns false when onSeriesClick changes", () => {

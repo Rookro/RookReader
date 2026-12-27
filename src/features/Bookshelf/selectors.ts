@@ -32,6 +32,10 @@ export const selectSelectedBooks = createSelector(
 export const selectIsBookSelected = (state: RootState, bookId: number): boolean =>
   state.bookshelfSelection.selectedIds[bookId] === true;
 
+/** Whether any book is selected. */
+export const selectHasSelection = (state: RootState): boolean =>
+  state.bookshelfSelection.selectedCount > 0;
+
 /** How many books are selected. */
 export const selectSelectionCount = (state: RootState): number =>
   state.bookshelfSelection.selectedCount;

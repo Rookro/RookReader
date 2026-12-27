@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
@@ -9,14 +9,28 @@ import {
 } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { toggleBookSelection } from "../selectionSlice";
 import BookCard, { type BookCardProps } from "./BookCard";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
+import type { CoverImageProps } from "./CoverImage";
 import { focusRingShadow } from "./focusRing";
 
 /** The element's box-shadow, with the separators emotion drops normalized away. */
 const shadowOf = (element: HTMLElement) =>
   getComputedStyle(element).boxShadow.replace(/,\s*/g, ",");
 const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
+
+/** How often a card rendered: it renders its cover each time. */
+let cardRenders = 0;
+vi.mock("./CoverImage", async (importOriginal) => {
+  const { default: RealCoverImage } = await importOriginal<typeof import("./CoverImage")>();
+  return {
+    default: (props: CoverImageProps) => {
+      cardRenders += 1;
+      return <RealCoverImage {...props} />;
+    },
+  };
+});
 
 describe("BookCard", () => {
   const user = userEvent.setup();
@@ -106,7 +120,7 @@ describe("BookCard", () => {
 
   it("should display a checkmark only when selected", () => {
     const { unmount } = renderBookCard();
-    expect(screen.queryByTestId("CheckCircleIcon")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("CheckIcon")).not.toBeInTheDocument();
     unmount();
 
     renderWithProviders(bookCardElement(), {
@@ -119,7 +133,17 @@ describe("BookCard", () => {
         },
       },
     });
-    expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
+    expect(screen.getByTestId("CheckIcon")).toBeInTheDocument();
+  });
+
+  it("shows its mark without rendering when another book is selected first", () => {
+    const { store } = renderBookCard();
+    cardRenders = 0;
+    act(() => {
+      store.dispatch(toggleBookSelection(99));
+    });
+    expect(screen.getByTestId("selection-mark")).toHaveStyle({ opacity: "1" });
+    expect(cardRenders).toBe(0);
   });
 
   it("should render the thumbnail with correct src", () => {

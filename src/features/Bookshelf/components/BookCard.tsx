@@ -1,4 +1,3 @@
-import CheckCircle from "@mui/icons-material/CheckCircle";
 import MenuBook from "@mui/icons-material/MenuBook";
 import { alpha, Box, Card, CardContent, Chip, LinearProgress, Stack } from "@mui/material";
 import { useMemo } from "react";
@@ -14,6 +13,7 @@ import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
 import CoverImage from "./CoverImage";
 import { focusRingShadow } from "./focusRing";
+import SelectionMark from "./SelectionMark";
 
 export interface BookCardProps {
   /** The book to display */
@@ -26,6 +26,8 @@ export interface BookCardProps {
   enableAutoScroll: boolean;
   /** Callback for when a book is selected/clicked */
   onBookClick?: (book: BookWithState, event: React.MouseEvent | React.KeyboardEvent) => void;
+  /** Callback for when the book's selection mark is clicked */
+  onMarkClick?: (book: BookWithState, event: React.MouseEvent) => void;
   /** Styling for the container */
   style?: React.CSSProperties;
   /** Whether the card shows the keyboard focus (the ring and its tooltip). */
@@ -54,6 +56,7 @@ export default function BookCard({
   size,
   enableAutoScroll,
   onBookClick,
+  onMarkClick,
   style,
   isFocused = false,
   onPointerDown,
@@ -128,20 +131,7 @@ export default function BookCard({
               }}
             />
           )}
-          {isSelected && (
-            <CheckCircle
-              color="primary"
-              sx={{
-                position: "absolute",
-                top: 4,
-                // Left, so it never sits under the "Reading" chip in the right corner.
-                left: 4,
-                zIndex: 2,
-                backgroundColor: "background.paper",
-                borderRadius: "50%",
-              }}
-            />
-          )}
+          <SelectionMark bookId={book.id} onClick={(e) => onMarkClick?.(book, e)} />
           <CardClickArea
             onClick={(e) => onBookClick?.(book, e)}
             sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}

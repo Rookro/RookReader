@@ -182,6 +182,7 @@ export default function BookGrid({
 
   const {
     handleBookClick,
+    handleMarkClick,
     handleSeriesClick,
     handleOpenBook,
     handleToggleBook,
@@ -300,6 +301,7 @@ export default function BookGrid({
       size: (bookshelfSettings.gridSize === 0 ? "small" : "medium") as "small" | "medium",
       columnCount,
       onBookClick: handleBookClick,
+      onMarkClick: handleMarkClick,
       onSeriesClick: handleSeriesClick,
       onCellPointerDown: handleCellPointerDown,
       enableAutoScroll: bookshelfSettings.enableAutoScroll,
@@ -313,6 +315,7 @@ export default function BookGrid({
       bookshelfSettings.gridSize,
       columnCount,
       handleBookClick,
+      handleMarkClick,
       handleSeriesClick,
       handleCellPointerDown,
       bookshelfSettings.enableAutoScroll,

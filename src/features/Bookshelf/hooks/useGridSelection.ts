@@ -28,6 +28,8 @@ export interface GridSelectionOptions {
 export interface GridSelection {
   /** Opens a clicked book, or selects it when a key is held or something is selected. */
   handleBookClick: (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => void;
+  /** Selects a book by its mark, or the range to it with Shift. */
+  handleMarkClick: (book: BookWithState, e: React.MouseEvent) => void;
   /** Opens a series and clears the search, which would hide its volumes. */
   handleSeriesClick: (seriesId: number) => void;
   /** Opens a book whatever is selected. */
@@ -92,6 +94,17 @@ export function useGridSelection({ items, onBookSelect }: GridSelectionOptions):
     [handleToggleBook, handleRangeToBook, store],
   );
 
+  const handleMarkClick = useCallback(
+    (book: BookWithState, e: React.MouseEvent) => {
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        handleRangeToBook(book);
+      } else {
+        handleToggleBook(book);
+      }
+    },
+    [handleToggleBook, handleRangeToBook],
+  );
+
   const handleSeriesClick = useCallback(
     (seriesId: number) => {
       dispatch(setSelectedSeriesId(seriesId));
@@ -141,6 +154,7 @@ export function useGridSelection({ items, onBookSelect }: GridSelectionOptions):
 
   return {
     handleBookClick,
+    handleMarkClick,
     handleSeriesClick,
     handleOpenBook,
     handleToggleBook,

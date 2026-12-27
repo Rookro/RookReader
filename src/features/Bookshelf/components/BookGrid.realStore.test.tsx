@@ -186,6 +186,8 @@ describe("BookGrid with a real store", () => {
 
   it("re-renders only the clicked card on a Ctrl+click", () => {
     renderGrid();
+    // The first selected book makes every card's mark appear.
+    fireEvent.click(screen.getByAltText("F"), { ctrlKey: true });
     resetCounts();
 
     fireEvent.click(screen.getByAltText("A"), { ctrlKey: true }); // id 6
@@ -218,10 +220,65 @@ describe("BookGrid with a real store", () => {
     fireEvent.click(screen.getByAltText("D"), { shiftKey: true });
 
     // A, B, C and D are ids 6, 2, 9 and 4.
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(4);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(4);
     const cardE = screen.getByAltText("E").closest(".MuiCard-root");
     if (!(cardE instanceof HTMLElement)) throw new Error("no card for E");
-    expect(within(cardE).queryByTestId("CheckCircleIcon")).toBeNull();
+    expect(within(cardE).queryByTestId("CheckIcon")).toBeNull();
+  });
+
+  describe("the selection mark", () => {
+    /** The mark of the book with this cover. */
+    const mark = (name: string) => {
+      const card = screen.getByAltText(name).closest(".MuiCard-root");
+      if (!(card instanceof HTMLElement)) throw new Error(`no card for ${name}`);
+      return within(card).getByTestId("selection-mark");
+    };
+
+    it("a click selects the book, another one takes it out, and nothing opens", () => {
+      const { onBookSelect, store } = renderGrid();
+      fireEvent.click(mark("C")); // id 9
+      fireEvent.click(mark("A")); // id 6
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 9: true, 6: true });
+      fireEvent.click(mark("C"));
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 6: true });
+      expect(onBookSelect).not.toHaveBeenCalled();
+    });
+
+    it("Shift+click selects the range, and Ctrl wins over Shift as on the cover", () => {
+      const { store } = renderGrid();
+      fireEvent.click(mark("A"));
+      fireEvent.click(mark("C"), { shiftKey: true });
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({
+        6: true,
+        2: true,
+        9: true,
+      });
+      fireEvent.click(mark("F"), { shiftKey: true, ctrlKey: true }); // id 7
+      expect(store.getState().bookshelfSelection.selectedIds).toEqual({
+        6: true,
+        2: true,
+        9: true,
+        7: true,
+      });
+    });
+
+    it("a double click, or a press let go on the cover, opens nothing", async () => {
+      const user = userEvent.setup();
+      const { onBookSelect } = renderGrid();
+      await user.dblClick(mark("A"));
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: mark("B") },
+        { target: screen.getByAltText("B") },
+        { keys: "[/MouseLeft]", target: screen.getByAltText("B") },
+      ]);
+      expect(onBookSelect).not.toHaveBeenCalled();
+    });
+
+    it("a press starts no ripple", () => {
+      const { container } = renderGrid();
+      fireEvent.mouseDown(mark("A"));
+      expect(container.querySelector(".MuiTouchRipple-ripple")).toBeNull();
+    });
   });
 
   it("Shift+click with nothing selected selects the book and opens nothing", () => {
@@ -258,11 +315,11 @@ describe("BookGrid with a real store", () => {
     const { grid } = renderGrid();
     fireEvent.keyDown(grid, { key: "Home" }); // A
     fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(1);
 
     fireEvent.keyDown(grid, { key: "End" }); // F
     fireEvent.keyDown(grid, { key: "Enter", shiftKey: true });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(6);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(6);
   });
 
   it("opens the menu of a selected book on the whole selection, in display order", async () => {
@@ -315,7 +372,7 @@ describe("BookGrid keys", () => {
     const { grid, onBookSelect } = renderGrid();
     fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: " " });
-    expect(screen.getAllByTestId("CheckCircleIcon")).toHaveLength(1);
+    expect(screen.getAllByTestId("CheckIcon")).toHaveLength(1);
     expect(onBookSelect).not.toHaveBeenCalled();
   });
 
