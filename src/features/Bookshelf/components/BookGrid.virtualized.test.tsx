@@ -5,6 +5,7 @@ import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { setSettings } from "../../Settings/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
 import { fetchBooksInSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
@@ -164,6 +165,43 @@ describe("BookGrid with the real react-window", () => {
       fireEvent.pointerDown(grid);
       scrollToRow(scroller as HTMLElement, 0);
       expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("drops the waiting menu when another collection loads", () => {
+      const { grid, store } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      act(() => {
+        store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      });
+      act(() => {
+        store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", null));
+      });
+      expect(screen.getByAltText("B000")).toBeInTheDocument();
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("opens the waiting menu when a new order brings its card into view", () => {
+      const { grid, scroller, store } = scrolledAway();
+      for (let i = 0; i < 17; i++) {
+        fireEvent.keyDown(grid, { key: "ArrowDown" }); // to B085, row 17; row 20 stays shown
+      }
+      scrollToRow(scroller as HTMLElement, 20);
+      expect(screen.queryByAltText("B085")).toBeNull();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      expect(screen.queryByRole("menu")).toBeNull();
+
+      const { settings } = store.getState();
+      act(() => {
+        // B085 moves to row 22.
+        store.dispatch(
+          setSettings({
+            ...settings,
+            bookshelf: { ...settings.bookshelf, sortOrder: "name_desc" },
+          }),
+        );
+      });
+      expect(screen.getByAltText("B085")).toBeInTheDocument();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
     });
 
     it("drops the waiting menu when its item goes", () => {

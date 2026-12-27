@@ -18,6 +18,7 @@ import {
 } from "../BookshelfKeyboardContext";
 import { setSelectedSeriesId } from "../seriesSlice";
 import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
+import { setSelectedTag } from "../tagSlice";
 import type { BookCardProps } from "./BookCard";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
@@ -503,6 +504,13 @@ describe("BookGrid focus ring", () => {
     expect(onBookSelect).toHaveBeenCalledWith(books[0]);
   });
 
+  it("entering by keyboard shows the ring without another key", () => {
+    renderGrid((state) => {
+      state.view = { ...state.view, enteredByKeyboard: true };
+    });
+    expect(shadowOf(cardOf("A"))).toBe(ring);
+  });
+
   it("the ring appears after a key and disappears when focus leaves the grid", () => {
     const { grid } = renderGrid();
     act(() => grid.focus());
@@ -598,6 +606,13 @@ describe("BookGrid for screen readers", () => {
       store.dispatch(fetchBooksInSelectedCollection.pending("r2", null));
     });
     expect(grid).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("the first key after entering renders BookGrid once", () => {
+    const { grid } = renderGrid();
+    gridRenders = 0;
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(gridRenders).toBe(1);
   });
 
   it("moving the focus does not re-render BookGrid", () => {
@@ -1052,7 +1067,13 @@ describe("BookGrid focus requests by item key", () => {
   it("a request stops the entry follow, so a late reveal does not move the focus", () => {
     const { store } = renderRequests((state) => {
       withSeries(state);
-      state.reader = { ...state.reader, book: null, isLoading: true };
+      state.reader = {
+        ...state.reader,
+        book: null,
+        isLoading: true,
+        history: ["/current"],
+        historyIndex: 0,
+      };
     });
     act(() => request("book:7"));
     expect(focusedName()).toBe("F");
@@ -1075,6 +1096,45 @@ describe("BookGrid focus requests by item key", () => {
     });
     expect(store.getState().series.selectedId).toBeNull();
     expect(focusedName()).toBe("F");
+  });
+
+  it("a request drops the target left by a closed series", () => {
+    const { store } = renderRequests((state) => {
+      withSeries(state);
+      state.series.selectedId = 50;
+      state.tag = { ...state.tag, selectedId: 7 }; // hides every book
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    act(() => {
+      store.dispatch(setSelectedSeriesId(null)); // its card waits for the focus
+    });
+    act(() => {
+      store.dispatch(setSelectedTag(null));
+      request("book:7");
+    });
+    expect(focusedName()).toBe("F");
+
+    const { books: listed } = store.getState().collection;
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled([...listed], "r1", null));
+    });
+    expect(focusedName()).toBe("F");
+  });
+
+  it("focusing the grid with nothing focused starts at the first card", () => {
+    const { store } = renderRequests((state) => {
+      state.collection = { ...state.collection, books: [], status: "loading" };
+    });
+    fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", null));
+    });
+    expect(focusedName()).toBeNull();
+
+    act(() => keyboard?.requestGridFocus());
+    expect(focusedName()).toBe("A");
   });
 
   it("requesting the already focused key again re-focuses the grid", () => {

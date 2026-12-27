@@ -57,6 +57,19 @@ vi.mock("./Dialog/BookshelfDialogs", async (importOriginal) =>
   counted(await importOriginal(), "dialogs"),
 );
 vi.mock("../../../hooks/useElementSize");
+// Collects each `onCellsRendered` the grid is given: react-window reports the cells again for a new
+// one.
+const { cellsRenderedCallbacks } = vi.hoisted(() => ({ cellsRenderedCallbacks: new Set() }));
+vi.mock("react-window", async () => {
+  const { useState } = await import("react");
+  return {
+    Grid: ({ onCellsRendered }: { onCellsRendered: unknown }) => {
+      cellsRenderedCallbacks.add(onCellsRendered);
+      return null;
+    },
+    useGridCallbackRef: (initial: unknown) => useState(initial),
+  };
+});
 
 const books = [1, 2, 3].map((id) =>
   createMockBookWithState({ id, displayName: `Book ${id}`, filePath: `/b/${id}.zip` }),
@@ -65,6 +78,7 @@ const books = [1, 2, 3].map((id) =>
 describe("BookGrid's surrounding parts", () => {
   beforeEach(() => {
     resetCounts();
+    cellsRenderedCallbacks.clear();
     vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
   });
 
@@ -92,5 +106,26 @@ describe("BookGrid's surrounding parts", () => {
     expect(count("sizeControl")).toBe(0);
     expect(count("selectionBar")).toBe(0);
     expect(count("dialogs")).toBe(0);
+  });
+
+  it("react-window gets the same onCellsRendered when only the items change", () => {
+    const state = createBasePreloadedState();
+    state.view.activeView = "bookshelf";
+    state.collection = { ...state.collection, books, status: "succeeded" };
+    const { store } = renderWithProviders(<BookGrid />, { preloadedState: state });
+
+    act(() => {
+      store.dispatch(
+        readingProgressChanged({
+          bookId: 2,
+          lastReadPageIndex: 5,
+          cfi: null,
+          progress: null,
+          lastOpenedAt: null,
+        }),
+      );
+    });
+
+    expect(cellsRenderedCallbacks.size).toBe(1);
   });
 });

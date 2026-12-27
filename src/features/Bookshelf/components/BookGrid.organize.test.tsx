@@ -340,6 +340,25 @@ describe("BookGrid organize: menus from the keyboard", () => {
     expect(removeItem(2)).toBeInTheDocument();
   });
 
+  it("the menu opens where the card is after the scroll", () => {
+    const { grid } = renderFocused(1); // B
+    const cell = document.getElementById(
+      grid().getAttribute("aria-activedescendant") ?? "",
+    ) as HTMLElement;
+    let bottom = 700;
+    vi.spyOn(cell, "getBoundingClientRect").mockImplementation(
+      () => ({ left: 100, bottom }) as DOMRect,
+    );
+    mockScrollToCell.mockImplementationOnce(() => {
+      bottom = 320;
+    });
+
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+
+    const paper = screen.getByRole("menu").closest(".MuiPaper-root") as HTMLElement;
+    expect(paper.style.top).toBe("320px");
+  });
+
   it("Shift+F10 on a series card opens the series menu", () => {
     const { grid } = renderFocused(4); // S
     fireEvent.keyDown(grid(), { key: "F10", shiftKey: true });
