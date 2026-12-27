@@ -27,16 +27,21 @@ If you encounter startup issues on Linux (such as missing WebKit2GTK dependencie
 ### Opening Files
 
 You can open comic archives (**zip, cbz, rar, cbr**), PDF documents, EPUB files, and **directories (folders) containing image sequences** by:
-- **Single-clicking** a file or folder in the File Navigator (left pane). A folder of images opens as a book.
+- **Clicking** it in the File Navigator (left pane).
 - **Dragging and dropping** a file or a folder directly onto the application window while the reader is shown (on the bookshelf, a drop adds the book instead; see *Bookshelf Management*). This is especially useful for quickly viewing a folder full of downloaded manga or comic images without needing to archive them first. While you drag, the window shows that the drop opens the book in the reader.
 
-**Double-clicking** a folder in the File Navigator enters it instead of opening it. The same works for zip/cbz/rar/cbr archives: double-click an archive to step into it like a folder and browse the folders inside. The File Navigator's own **Back**, **Forward**, **Up one level** buttons and path box all work across the archive boundary.
+In the File Navigator, one click acts at once:
+- A **file** opens as a book.
+- A **folder that holds other folders or books** is entered, and the book you are reading stays open. If it also holds images, **Open this folder as a book** above the list opens them.
+- A **folder that holds only images** opens as a book.
+
+To see the folders inside a zip/cbz/rar/cbr archive instead of opening it, point at the archive and click the **>** button at the end of its row (**Browse folders**). Right-clicking a folder or an archive offers both: **Open folder** or **Browse folders**, and **Open as book**. The File Navigator's own **Back**, **Forward**, **Up one level** buttons and path box all work across the archive boundary.
 
 #### Folders inside archives
 
 Each folder inside a zip/cbz/rar/cbr archive is treated as a **book of its own**. Opening the archive itself shows only the pages sitting directly inside it; archives without folders behave as before. Two related behaviors:
 - **Open the folder inside an archive automatically** (Settings → Reader, on by default): when an archive holds no pages of its own and wraps them in a single folder (`comic.zip` → `Comic/`), that folder is opened in one click. Nested single folders are followed all the way down.
-- A folder or archive with **no readable pages** is not recorded as a book. The message "The book contains no readable pages." is shown and the File Navigator moves into it so you can pick a folder inside.
+- A folder or archive with **no readable pages** is not recorded as a book. The File Navigator moves into it so you can pick a folder inside. The message "The book contains no readable pages." is shown as well, except when you clicked an archive in the File Navigator and it has folders to pick from.
 
 Password-protected files inside a zip/cbz/rar/cbr archive are skipped: the rest of the archive opens without them. In a *solid* rar/cbr archive the files after the first protected one cannot be read either and are skipped too.
 
@@ -55,7 +60,7 @@ The reader is made up of four areas:
   - **Direction toggle** — switch the current book between **Right-to-Left** (for Japanese comics) and **Left-to-Right**. The choice is remembered **for that book**. Disabled for EPUB novels, which follow their own writing direction (see *Novels (EPUB)* below).
   - **Settings** — open the settings window.
 - **Side panels** (left): switch between them with the side tabs (from top to bottom). Click a tab to open its panel. Clicking the **active tab** again collapses the panel, and clicking once more reopens it — useful for maximizing the reading area. The panels can also be used from the keyboard (see *Keyboard Shortcuts & Controls*).
-  - **File Navigator** — browse folders and archives, and open files. Its own bar has **Home folder**, **Back**, **Forward**, **Up one level** and **Refresh** buttons, a **sort order** menu (Name↑/↓, Date↑/↓), a path box for the folder being shown, and a search box that filters the list.
+  - **File Navigator** — browse folders and archives, and open files (see *Opening Files*). An icon in front of each name tells folders, archives, PDF documents and EPUB files apart. Its own bar has **Home folder**, **Back**, **Forward**, **Up one level** and **Refresh** buttons, a **sort order** menu (Name↑/↓, Date↑/↓), a path box for the folder being shown, and a search box that filters the list.
   - **Pages** — lists the pages of the current book by file name; click one to jump to it. For EPUB novels it lists the sections, named after the table of contents. In two-page view both pages currently on screen are highlighted.
   - **History** — recently read books (shown only when reading history is enabled). Click an entry to open it; a search box filters the list, and right-clicking an entry offers **Open** and **Remove history**. **Clear all history** in the panel's header removes every entry after a confirmation; this also resets the saved reading positions and the progress shown on bookshelf covers, while books, bookmarks, collections, tags and series are kept. The same action is in **Settings → Reader**, where it is available while reading history is off.
   - **Bookmarks** — the bookmarks saved in the current book (see *Bookmarks* below).
@@ -108,10 +113,10 @@ A click with `Ctrl`, `Alt`, `Shift` or `Meta` held that has no shortcut of its o
 
 In the side panel:
 
-- `Up Arrow` / `Down Arrow`, `Home` / `End` and `Page Up` / `Page Down` move through the panel's list. `Enter` does what a click on the entry does (open the book, or go to the page or bookmark) and returns to the reader.
-- In the File Navigator, `Right Arrow` enters a folder or a zip/cbz/rar/cbr archive, like a double-click, and `Left Arrow` goes up to the parent folder.
+- `Up Arrow` / `Down Arrow`, `Home` / `End` and `Page Up` / `Page Down` move through the panel's list. `Enter` does what a click on the entry does (open the book, or go to the page or bookmark) and returns to the reader. When it enters a folder, you stay in the list.
+- In the File Navigator, `Right Arrow` always enters a folder or a zip/cbz/rar/cbr archive, and `Left Arrow` goes up to the parent folder. In a folder that holds only images, `Right Arrow` leads to **Open this folder as a book**: `Enter` opens it, and `Left Arrow` goes back.
 - In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader. Leaving the File Navigator's path box with `F6` / `Shift+F6`, `Shift+Esc` or `Ctrl+Tab` also discards an unsubmitted edit.
-- In History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list, except after **Open** or **Jump**, which return to the reader; a click on the menu or outside it also returns to the reader. The **Rename** dialog, used from the keyboard, also brings you back to the bookmark.
+- In the File Navigator, History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list, except after **Open**, **Open as book** or **Jump**, which return to the reader; a click on the menu or outside it also returns to the reader. The **Rename** dialog, used from the keyboard, also brings you back to the bookmark.
 - In the File Navigator, Pages, History and Bookmarks, the highlighted entry shows the same tooltip as when you point at it.
 - The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page. `L` still switches to the bookshelf (except while you type in a search or path box), and `Ctrl+,` still opens the settings window.
 - The File Navigator has commands for the parent folder, the home folder, back, forward, refresh and the path box. They have no key by default; bind them in **Settings → Shortcuts**. They work only while the File Navigator is the shown panel.
