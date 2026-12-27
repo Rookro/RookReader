@@ -1,4 +1,4 @@
-import { Box, CircularProgress, Stack, Typography, useTheme } from "@mui/material";
+import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
 import {
   type RefObject,
@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState, Series } from "../../../domain/entities";
 import { useAfterCommit } from "../../../hooks/useAfterCommit";
-import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { mouseButtonName } from "../../BookReader/input/combo";
 import { updateSettings } from "../../Settings/slice";
@@ -30,6 +29,7 @@ import {
   shiftRangeEnd,
   useGridKeyboardNavigation,
 } from "../hooks/useGridKeyboardNavigation";
+import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
@@ -71,15 +71,6 @@ const SCROLLER_ONLY = {
   "aria-rowcount": undefined,
   tabIndex: -1,
 } as const;
-
-/** Space below the last row, so the floating buttons and the action bar do not cover it. */
-const GRID_BOTTOM_PADDING = 60;
-
-const GRID_SIZES = [
-  { width: 140, height: 220 },
-  { width: 190, height: 300 },
-  { width: 240, height: 380 },
-];
 
 const selectBookGridState = createSelector(
   [
@@ -151,14 +142,22 @@ export default function BookGrid({
   const ownScrollMemory = useRef<GridScrollPosition | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const { width: containerWidth, height: containerHeight } = useElementSize(
+  const {
+    isGridReady,
+    columnWidth,
+    rowHeight,
+    columnCount,
+    rowCount,
+    gridWidth,
+    viewportHeight,
+    horizontalOffset,
+    pageRows,
+  } = useGridLayout({
     containerRef,
-    100,
     isLayoutReady,
-  );
-  // react-window measures its content box, which the bottom padding is not part of.
-  const viewportHeight = Math.max(containerHeight - GRID_BOTTOM_PADDING, 0);
-  const isGridReady = isLayoutReady && containerWidth > 0 && viewportHeight > 0;
+    gridSize: bookshelfSettings.gridSize,
+    itemCount: filteredSortedItems.length,
+  });
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const {
@@ -174,11 +173,6 @@ export default function BookGrid({
     openRenameSeriesDialog,
     closeDialog,
   } = useBookshelfDialogs();
-
-  const currentGridSize = useMemo(
-    () => GRID_SIZES[bookshelfSettings.gridSize],
-    [bookshelfSettings.gridSize],
-  );
 
   const handleGridSizeChange = useCallback(
     (newValue: number) => {
@@ -217,23 +211,6 @@ export default function BookGrid({
     },
     [dispatch],
   );
-
-  const columnWidth = currentGridSize.width;
-  const rowHeight = currentGridSize.height;
-
-  const theme = useTheme();
-
-  const gridWidth = Math.max(containerWidth - theme.customScrollbar.width, 0);
-
-  const columnCount = gridWidth > 0 ? Math.max(1, Math.floor(gridWidth / columnWidth)) : 1;
-  const rowCount =
-    filteredSortedItems.length === 0 ? 0 : Math.ceil(filteredSortedItems.length / columnCount);
-
-  // Offset used to center the cells horizontally. Applied per cell (via the cell
-  // style) rather than as padding/margin on the Grid, because react-window's
-  // cells are absolutely positioned and the scroll container must stay full
-  // width so the wheel scrolls everywhere, including the empty side strips.
-  const horizontalOffset = Math.max((gridWidth - columnWidth * columnCount) / 2, 0);
 
   const { registerArea, isKeyboardInUse, visitMemory, onUserInput, requestGridFocus } =
     useBookshelfKeyboard();
@@ -820,7 +797,6 @@ export default function BookGrid({
     [scrollToIndex, tryOpenPendingMenu],
   );
 
-  const pageRows = Math.max(1, Math.floor(viewportHeight / rowHeight));
   const { handleKeyDown: handleGridKeyDown } = useGridKeyboardNavigation({
     items: filteredSortedItems,
     columnCount,
