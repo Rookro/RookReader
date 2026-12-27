@@ -451,6 +451,29 @@ describe("FileNavigatorReducer", () => {
         ]);
       });
 
+      it("shows a listing that was read already without reading it again", async () => {
+        const entries = [createMockDirEntry({ name: "v1", isDirectory: true })];
+
+        const loading = store.dispatch(
+          loadDirectory({ dirPath: "/a", listing: { hasPages: true, entries } }),
+        );
+        for (let i = 0; i < 20; i++) {
+          await Promise.resolve();
+        }
+        // The loading state lasts for a task, not only for microtasks, so that it is rendered.
+        expect(store.getState().fileNavigator).toMatchObject({ isLoading: true, entries: [] });
+        await loading;
+
+        expect(store.getState().fileNavigator).toMatchObject({
+          history: ["/a"],
+          isLoading: false,
+          loadedPath: "/a",
+          hasPages: true,
+          entries,
+        });
+        expect(binaryApi.getEntriesInDir).not.toHaveBeenCalled();
+      });
+
       it("forgets the images of the folder before when a listing fails", async () => {
         vi.mocked(binaryApi.getEntriesInDir)
           .mockResolvedValueOnce(listingBytes(true, []))

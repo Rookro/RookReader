@@ -1,6 +1,6 @@
 import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { basename, dirname, join } from "@tauri-apps/api/path";
+import { basename, dirname } from "@tauri-apps/api/path";
 import { error } from "@tauri-apps/plugin-log";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,6 @@ import {
   useAppSelector,
   useAppStore,
 } from "../../../../store/store";
-import { isNavigableArchiveName } from "../../../../utils/ArchivePathUtils";
 import { fileName, isDirectlyInFolder } from "../../../../utils/PathUtils";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
@@ -31,11 +30,11 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
-import { isDirectoryReadyOrPending, loadDirectory, setSearchText } from "../../fileNavigatorSlice";
-import { openBook } from "../../slice";
+import { isDirectoryReadyOrPending, loadDirectory } from "../../fileNavigatorSlice";
 import { andSearch, sortBy } from "../../utils/FileNavigatorUtils";
 import { ItemRow } from "./ItemRow";
 import NavBar from "./NavBar";
+import { useEntryActions } from "./useEntryActions";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 const selectSortedEntries = createSelector(
@@ -54,11 +53,16 @@ interface FolderTarget {
   rowKey: string | null;
 }
 
+/** A second click this soon after one that acted, and this near to it, belongs to a double click. */
+const DOUBLE_CLICK_MS = 500;
+const DOUBLE_CLICK_PX = 5;
+
 /** Props for the row component. */
 interface RowProps {
   entries: DirEntry[];
   selectedIndex: number;
-  onClick: (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, index: number) => void;
+  onClick: (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry) => void;
+  busyName: string | null;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
 }
@@ -70,6 +74,7 @@ function Row({
   style,
   selectedIndex,
   onClick,
+  busyName,
   rowId,
   isKeyboardActive,
   ...others
@@ -85,6 +90,7 @@ function Row({
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
+      isBusy={busyName === entry.name}
       style={style}
     />
   );
@@ -140,9 +146,7 @@ export default function FileListViewer() {
   const scrolledFor = useRef<string | null>(null);
   // Set with the focus request of a keyboard folder move, whose row runs after the list paints.
   const [folderTarget, setFolderTarget] = useState<FolderTarget | null>(null);
-  const clickTimer = useRef<number | null>(null);
-  const pendingIndex = useRef<number | null>(null);
-  const doubleClickIntervalMs = 200;
+  const lastClick = useRef<{ time: number; x: number; y: number } | null>(null);
 
   const filteredSortedEntries = useMemo(() => {
     return andSearch(sortedEntries, searchText);
@@ -156,14 +160,6 @@ export default function FileListViewer() {
     [filteredSortedEntries, selectedName],
   );
 
-  const openEntry = useCallback(
-    async (entry: DirEntry) => {
-      const path = await join(history[historyIndex], entry.name);
-      dispatch(openBook({ path, origin: { kind: "fileNavigator" } }));
-    },
-    [dispatch, history, historyIndex],
-  );
-
   // A request that came when the folder had started loading but this panel had not re-rendered,
   // and so still counted as ready; made again once it has, so that it waits for the listing.
   const focusAfterLoad = useRef<PanelFocusRequest | null>(null);
@@ -174,29 +170,28 @@ export default function FileListViewer() {
     }
   }, [isLoading, requestPanelFocus]);
 
-  const enterFolder = useCallback(
-    async (entry: DirEntry) => {
-      if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
-        return;
-      }
-      const current = history[historyIndex];
-      const path = await join(current, entry.name);
-      const latest = store.getState().fileNavigator;
-      if (latest.history[latest.historyIndex] !== current) {
-        return;
-      }
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath: path }));
+  const isTyping = useCallback(() => {
+    const focused = document.activeElement;
+    return focused instanceof HTMLInputElement && panelRef.current?.contains(focused) === true;
+  }, []);
+  const handleEntered = useCallback(
+    (path: string) => {
       if (isKeyboardInPaneNow()) {
         setFolderTarget({ dirPath: path, rowKey: null });
         requestPanelFocus("first");
       }
     },
-    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
+    [isKeyboardInPaneNow, requestPanelFocus],
   );
+  const { activateEntry, enterEntry, cancel, busyName } = useEntryActions({
+    dirPath,
+    isTyping,
+    onEntered: handleEntered,
+  });
 
   const leaveFolder = useCallback(
     async (beforeLeave?: () => void) => {
+      cancel();
       const current = history[historyIndex];
       let parent: string;
       let left: string;
@@ -221,7 +216,7 @@ export default function FileListViewer() {
         requestPanelFocus({ rowKey: left });
       }
     },
-    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
+    [cancel, dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
   );
 
   // The search field while a search hides every entry, so that it can be changed.
@@ -243,10 +238,14 @@ export default function FileListViewer() {
     scrollToIndex,
     pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
     onOpen: (_key, index) => {
-      returnToReader();
-      openEntry(filteredSortedEntries[index]);
+      const entry = filteredSortedEntries[index];
+      // A folder may be entered instead, which keeps the keys in the list.
+      if (!entry.isDirectory) {
+        returnToReader();
+      }
+      activateEntry(entry);
     },
-    onEnterRow: (_key, index) => enterFolder(filteredSortedEntries[index]),
+    onEnterRow: (_key, index) => enterEntry(filteredSortedEntries[index]),
     onLeave: leaveFolder,
     onBecameEmpty: focusEmptyTarget,
     isKeyboardInUse: isKeyboardInPane,
@@ -391,78 +390,48 @@ export default function FileListViewer() {
     }
   }, [folderTarget, dirPath, isKeyboardInPane, isPanelReady]);
 
-  const handleListItemClicked = useCallback(
-    (_e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, _index: number) => {
-      openEntry(entry);
-    },
-    [openEntry],
-  );
-
-  // Only folders and browsable archives wait for a double-click; it enters them like a
-  // folder, and a single click still opens them as a book.
-  const handleListItemDoubleClicked = useCallback(
-    async (entry: DirEntry) => {
-      const path = await join(history[historyIndex], entry.name);
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath: path }));
-    },
-    [dispatch, history, historyIndex],
-  );
-
   const { setActiveKey, rowId, isKeyboardActive } = nav;
-  const handleListItemClickedWrapper = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, index: number) => {
-      setActiveKey(entry.name);
-      // A file with no double-click action opens at once.
-      if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
-        if (clickTimer.current) {
-          clearTimeout(clickTimer.current);
-          clickTimer.current = null;
-          pendingIndex.current = null;
-        }
-        handleListItemClicked(e, entry, index);
+  // A row acts on the first click, so the second one of a habitual double click would hit a row of
+  // the folder just entered. Compared by time and place: what `detail` counts once the list was
+  // replaced is up to the web view. It is 0 for a click by assistive technology.
+  const isSecondHalf = useCallback((e: React.MouseEvent) => {
+    if (e.detail === 0) {
+      return false;
+    }
+    const click = { time: performance.now(), x: e.clientX, y: e.clientY };
+    const last = lastClick.current;
+    if (
+      last &&
+      click.time - last.time < DOUBLE_CLICK_MS &&
+      Math.abs(click.x - last.x) <= DOUBLE_CLICK_PX &&
+      Math.abs(click.y - last.y) <= DOUBLE_CLICK_PX
+    ) {
+      return true;
+    }
+    lastClick.current = click;
+    return false;
+  }, []);
+  const handleRowClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry) => {
+      if (isSecondHalf(e)) {
         return;
       }
-      // Only treat a second click as a double-click when it lands on the same row;
-      // a click on a different row restarts the single-click timer for that row.
-      if (clickTimer.current && pendingIndex.current === index) {
-        clearTimeout(clickTimer.current);
-        clickTimer.current = null;
-        pendingIndex.current = null;
-        handleListItemDoubleClicked(entry);
-      } else {
-        if (clickTimer.current) {
-          clearTimeout(clickTimer.current);
-        }
-        pendingIndex.current = index;
-        clickTimer.current = window.setTimeout(() => {
-          clickTimer.current = null;
-          pendingIndex.current = null;
-          handleListItemClicked(e, entry, index);
-        }, doubleClickIntervalMs);
-      }
+      setActiveKey(entry.name);
+      activateEntry(entry);
     },
-    [handleListItemClicked, handleListItemDoubleClicked, setActiveKey],
+    [activateEntry, isSecondHalf, setActiveKey],
   );
-
-  // Cancel any pending single-click callback when the component unmounts.
-  useEffect(() => {
-    return () => {
-      if (clickTimer.current) {
-        clearTimeout(clickTimer.current);
-      }
-    };
-  }, []);
 
   const rowData: RowProps = useMemo(
     () => ({
       entries: filteredSortedEntries,
       selectedIndex,
-      onClick: handleListItemClickedWrapper,
+      onClick: handleRowClick,
+      busyName,
       rowId,
       isKeyboardActive,
     }),
-    [filteredSortedEntries, selectedIndex, handleListItemClickedWrapper, rowId, isKeyboardActive],
+    [filteredSortedEntries, selectedIndex, handleRowClick, busyName, rowId, isKeyboardActive],
   );
 
   // The panel has focus only as the target of an empty folder, which ← leaves.

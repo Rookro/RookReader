@@ -35,20 +35,23 @@ describe("FileNavigator/ItemRow", () => {
 
   it("should call onClick with correct arguments when clicked", async () => {
     const onClick = vi.fn();
-    renderWithProviders(<ItemRow entry={mockFile} index={5} selected={false} onClick={onClick} />);
+    renderWithProviders(<ItemRow entry={mockFile} index={0} selected={false} onClick={onClick} />);
 
     await user.click(screen.getByRole("option"));
-    expect(onClick).toHaveBeenCalledWith(expect.anything(), mockFile, 5);
+    expect(onClick).toHaveBeenCalledWith(expect.anything(), mockFile);
   });
 
-  it("should call onDoubleClick with correct arguments when double-clicked", async () => {
-    const onDoubleClick = vi.fn();
-    renderWithProviders(
-      <ItemRow entry={mockDir} index={0} selected={false} onDoubleClick={onDoubleClick} />,
+  it("shows a spinner over its end while the folder is looked into", () => {
+    const { rerender } = renderWithProviders(
+      <ItemRow entry={mockDir} index={0} selected={false} />,
     );
+    expect(screen.queryByRole("progressbar", { hidden: true })).not.toBeInTheDocument();
 
-    await user.dblClick(screen.getByRole("option"));
-    expect(onDoubleClick).toHaveBeenCalledWith(expect.anything(), mockDir);
+    rerender(<ItemRow entry={mockDir} index={0} selected={false} isBusy />);
+
+    const spinner = screen.getByRole("progressbar", { hidden: true });
+    expect(spinner.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getByRole("option", { name: "test-folder" })).not.toContainElement(spinner);
   });
 
   it("is a listbox option that only the listbox focuses", () => {
