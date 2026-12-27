@@ -279,9 +279,14 @@
     "return-to-reader-label": "Return to reader",
     "grid-size-change": "Change grid size",
     "grid-size": {
+      "title": "Size",
+      "option": "Grid size: {{size}}",
       "small": "Small",
       "medium": "Medium",
-      "large": "Large"
+      "large": "Large",
+      "small-short": "S",
+      "medium-short": "M",
+      "large-short": "L"
     },
     "add-books": "Add books",
     "go-to-reading-book": "Go to reading book",

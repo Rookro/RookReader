@@ -28,13 +28,6 @@ vi.mock("../tagSlice", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../tagSlice")>();
   return { ...actual, fetchTags: vi.fn(() => ({ type: "fetchTags" })) };
 });
-vi.mock("../../Settings/slice", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../Settings/slice")>();
-  return {
-    ...actual,
-    updateSettings: vi.fn((payload) => ({ type: "settings/updateSettings", payload })),
-  };
-});
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   Trans: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -63,7 +56,6 @@ vi.mock("react-window", () => ({
 
 // Child components that are irrelevant to this suite.
 vi.mock("./BookshelfToolbar", () => ({ default: () => <div data-testid="bookshelf-toolbar" /> }));
-vi.mock("./GridSizeControl", () => ({ default: () => <div data-testid="grid-size-control" /> }));
 vi.mock("./FloatingActionBar", () => ({
   default: () => <div data-testid="floating-action-bar" />,
 }));

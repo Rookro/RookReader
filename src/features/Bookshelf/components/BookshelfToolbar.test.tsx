@@ -84,6 +84,16 @@ describe("BookshelfToolbar", () => {
     </BookshelfActionsContext.Provider>
   );
 
+  const inSeries = () => {
+    const state = createBasePreloadedState();
+    state.series = {
+      series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
+      selectedId: 1,
+      status: "idle",
+    };
+    return state;
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockSettingsCommands();
@@ -251,15 +261,6 @@ describe("BookshelfToolbar", () => {
         ...state.collection,
         books: [createMockBookWithState({ id: 1, displayName: "A" })],
         status: "succeeded",
-      };
-      return state;
-    };
-    const inSeries = () => {
-      const state = createBasePreloadedState();
-      state.series = {
-        series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
-        selectedId: 1,
-        status: "idle",
       };
       return state;
     };
@@ -541,6 +542,17 @@ describe("BookshelfToolbar", () => {
     );
   });
 
+  it.each([
+    ["at the top level", createBasePreloadedState],
+    ["in an open series", inSeries],
+  ])("the grid size buttons save the size %s", async (_where, state) => {
+    const { store } = renderWithProviders(navigationBar, { preloadedState: state() });
+
+    await user.click(screen.getByRole("button", { name: "Grid size: Large" }));
+
+    await waitFor(() => expect(store.getState().settings.bookshelf.gridSize).toBe(2));
+  });
+
   describe("dropping books", () => {
     const onBookshelf = (collectionId: number | null = 3) => {
       const preloadedState = createBasePreloadedState();
@@ -584,6 +596,18 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("leave");
       expect(screen.queryByText('Drop to add to "Manga"')).not.toBeInTheDocument();
+    });
+
+    // The box measures the width for the narrow look, and would hold an absolute child inside it.
+    it("the drop overlay lies outside the box around the two rows", async () => {
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
+      await windowEvent("over");
+
+      const rows = screen
+        .getByPlaceholderText(i18n.t("bookshelf.search-placeholder"))
+        .closest(".MuiToolbar-root")?.parentElement;
+      expect(rows).toContainElement(screen.getByRole("combobox"));
+      expect(rows).not.toContainElement(screen.getByText('Drop to add to "Manga"'));
     });
 
     it("names All Books as the target when no collection is chosen", async () => {

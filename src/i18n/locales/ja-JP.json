@@ -279,9 +279,14 @@
     "return-to-reader-label": "読書に戻る",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
+      "title": "サイズ",
+      "option": "グリッドサイズ: {{size}}",
       "small": "小",
       "medium": "中",
-      "large": "大"
+      "large": "大",
+      "small-short": "小",
+      "medium-short": "中",
+      "large-short": "大"
     },
     "add-books": "本を追加",
     "go-to-reading-book": "読書中の本へ",

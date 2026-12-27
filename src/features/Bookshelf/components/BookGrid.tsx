@@ -4,9 +4,8 @@ import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "r
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
-import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
+import { type RootState, useAppSelector } from "../../../store/store";
 import { mouseButtonName } from "../../BookReader/input/combo";
-import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useGridFocusReturn } from "../hooks/useGridFocusReturn";
@@ -25,7 +24,6 @@ import BookshelfContextMenus from "./BookshelfContextMenus";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { GridFocusContext } from "./GridFocusContext";
-import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
 
 /**
@@ -81,7 +79,6 @@ export default function BookGrid({
   scrollMemory,
 }: BookGridProps) {
   const { t } = useTranslation();
-  const dispatch = useAppDispatch();
 
   const { bookshelfSettings, searchText, status, availableTags, readingBook, isReaderLoading } =
     useAppSelector(selectBookGridState);
@@ -143,13 +140,6 @@ export default function BookGrid({
     openEditSeriesOrderDialog,
     openRenameSeriesDialog,
   } = dialogs;
-
-  const handleGridSizeChange = useCallback(
-    (newValue: number) => {
-      dispatch(updateSettings({ key: "bookshelf", value: { gridSize: newValue } }));
-    },
-    [dispatch],
-  );
 
   const { isKeyboardInUse } = useBookshelfKeyboard();
 
@@ -432,9 +422,6 @@ export default function BookGrid({
             </Box>
           ) : null}
         </Box>
-
-        {/* Grid Size Control */}
-        <GridSizeControl value={bookshelfSettings.gridSize} onChange={handleGridSizeChange} />
 
         {/* Floating Action Bar for Selection */}
         <SelectionActionBar />

@@ -28,13 +28,6 @@ vi.mock("../../../hooks/useElementSize");
 vi.mock("../slice", async (importOriginal) => {
   return await importOriginal<typeof import("../slice")>();
 });
-vi.mock("../../Settings/slice", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../Settings/slice")>();
-  return {
-    ...actual,
-    updateSettings: vi.fn((payload) => ({ type: "settings/updateSettings", payload })),
-  };
-});
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { searchText?: string }) => {
@@ -63,15 +56,6 @@ vi.mock("./BookshelfToolbar", () => ({
       </div>
     );
   },
-}));
-vi.mock("./GridSizeControl", () => ({
-  default: ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
-    <div data-testid="grid-size-control">
-      <button type="button" onClick={() => onChange(value + 1)}>
-        Increase
-      </button>
-    </div>
-  ),
 }));
 vi.mock("./FloatingActionBar", () => ({
   default: ({
@@ -339,18 +323,6 @@ describe("BookGrid", () => {
     render(<BookGrid />);
 
     expect(screen.getByText("bookshelf.no-search-results:nothing")).toBeInTheDocument();
-  });
-
-  it("handles grid size change", () => {
-    render(<BookGrid />);
-
-    fireEvent.click(screen.getByText("Increase"));
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: expect.stringContaining("updateSettings"),
-        payload: { key: "bookshelf", value: expect.objectContaining({ gridSize: 2 }) },
-      }),
-    );
   });
 
   it("drills down into a series when clicked", () => {
