@@ -1,5 +1,6 @@
 import AccessTime from "@mui/icons-material/AccessTime";
 import Add from "@mui/icons-material/Add";
+import Edit from "@mui/icons-material/Edit";
 import Home from "@mui/icons-material/Home";
 import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
 import MenuBook from "@mui/icons-material/MenuBook";
@@ -74,7 +75,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
   const searchText = useAppSelector((state) => state.collection.searchText);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
-  const { openEditSeriesOrderDialog } = useBookshelfActions();
+  const { openEditSeriesOrderDialog, openRenameSeriesDialog } = useBookshelfActions();
   const { registerArea, requestGridFocus, goToReadingBook } = useBookshelfKeyboard();
   const hasReadingBook = useAppSelector(
     (state) => state.reader.book !== null && !state.reader.isLoading,
@@ -162,12 +163,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const handleAddClicked = useCallback((_e: React.MouseEvent) => {
     setIsAddBookDialogOpen(true);
   }, []);
-
-  const handleEditOrderClicked = useCallback(() => {
-    if (selectedSeriesId !== null) {
-      openEditSeriesOrderDialog(selectedSeriesId, { kind: "pointer" });
-    }
-  }, [openEditSeriesOrderDialog, selectedSeriesId]);
 
   const addBooks = useAddBooksToBookshelf();
   const handleAddBooks = useCallback(
@@ -291,6 +286,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           sx={{
             minHeight: "40px",
             paddingBottom: 1,
+            paddingLeft: "16px",
             paddingRight: 1,
             gap: 1,
             justifyContent: "flex-end",
@@ -302,7 +298,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               sx={{
                 flex: 1,
                 minWidth: 0,
-                marginLeft: "16px",
                 "& .MuiBreadcrumbs-ol": {
                   flexWrap: "nowrap",
                 },
@@ -311,26 +306,48 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
                 },
               }}
             >
-              <Link
-                component="button"
-                type="button"
-                underline="hover"
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  cursor: "pointer",
-                  color: "inherit",
-                  font: "inherit",
-                  whiteSpace: "nowrap",
-                }}
-                onClick={handleBackToBookshelf}
-              >
-                <Home sx={{ marginRight: "4px" }} fontSize="small" />
-                {t("bookshelf.title")}
-              </Link>
-              <Typography color="text.primary" noWrap>
-                {seriesName}
-              </Typography>
+              <Tooltip title={t("bookshelf.title")}>
+                <Link
+                  component="button"
+                  type="button"
+                  underline="hover"
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    cursor: "pointer",
+                    color: "inherit",
+                    font: "inherit",
+                    whiteSpace: "nowrap",
+                  }}
+                  aria-label={t("bookshelf.title")}
+                  onClick={handleBackToBookshelf}
+                >
+                  <Home fontSize="small" />
+                  <Box component="span" sx={{ marginLeft: "4px", ...HIDDEN_WHEN_NARROW }}>
+                    {t("bookshelf.title")}
+                  </Box>
+                </Link>
+              </Tooltip>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                {/* describeChild: a paragraph must not be named. */}
+                <Tooltip title={selectedSeries?.name ?? ""} describeChild>
+                  <Typography noWrap sx={{ color: "text.primary" }}>
+                    {seriesName}
+                  </Typography>
+                </Tooltip>
+                {selectedSeries && (
+                  <Tooltip title={t("bookshelf.series.rename-title")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("bookshelf.series.rename-title")}
+                      sx={{ color: "text.secondary" }}
+                      onClick={() => openRenameSeriesDialog(selectedSeries.id, { kind: "pointer" })}
+                    >
+                      <Edit sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
             </Breadcrumbs>
           )}
           {selectedSeriesId === null && (
@@ -381,14 +398,15 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
               </Select>
             </>
           )}
-          {selectedSeriesId !== null && (
+          {selectedSeries && (
             <Button
               variant="outlined"
+              size="small"
               startIcon={<Sort />}
-              sx={{ borderRadius: 50 }}
-              onClick={handleEditOrderClicked}
+              sx={{ borderRadius: 50, height: 32, flexShrink: 0, whiteSpace: "nowrap" }}
+              onClick={() => openEditSeriesOrderDialog(selectedSeries.id, { kind: "pointer" })}
             >
-              {t("bookshelf.series.edit-order.title")}
+              {t("bookshelf.series.edit-order.button")}
             </Button>
           )}
           <Typography variant="body2" noWrap sx={{ flexShrink: 0, ...HIDDEN_WHEN_NARROW }}>

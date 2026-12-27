@@ -255,6 +255,7 @@
       },
       "edit-order": {
         "title": "シリーズの並べ替え",
+        "button": "並べ替え",
         "load-failed": "シリーズの本を読み込めませんでした。閉じてから、もう一度開いてください。",
         "drag-handle": "{{name}} を移動",
         "role-description": "並べ替えできる本",

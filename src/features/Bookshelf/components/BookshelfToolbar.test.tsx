@@ -214,7 +214,7 @@ describe("BookshelfToolbar", () => {
     expect(screen.getByText("Selected Series")).toBeInTheDocument();
   });
 
-  it("should render breadcrumbs in the row of the edit order button, below the search box", () => {
+  it("should render breadcrumbs in the row of the grid size buttons, below the search box", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
@@ -227,15 +227,15 @@ describe("BookshelfToolbar", () => {
     const breadcrumbRow = screen
       .getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") })
       .closest(".MuiToolbar-root");
-    const editOrderRow = screen
-      .getByRole("button", { name: i18n.t("bookshelf.series.edit-order.title") })
+    const sizeRow = screen
+      .getByRole("group", { name: i18n.t("bookshelf.grid-size-change") })
       .closest(".MuiToolbar-root");
     const searchRow = screen
       .getByPlaceholderText(i18n.t("bookshelf.search-placeholder"))
       .closest(".MuiToolbar-root");
 
     expect(breadcrumbRow).not.toBeNull();
-    expect(breadcrumbRow).toBe(editOrderRow);
+    expect(breadcrumbRow).toBe(sizeRow);
     expect(breadcrumbRow).not.toBe(searchRow);
   });
 
@@ -253,6 +253,48 @@ describe("BookshelfToolbar", () => {
     await user.click(bookshelfLink);
 
     expect(store.getState().series.selectedId).toBeNull();
+  });
+
+  it("an open series shows its name with Rename Series, and Edit order beside the size", () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+
+    const breadcrumb = screen.getByRole("navigation", {
+      name: i18n.t("bookshelf.breadcrumb-label"),
+    });
+    const row = breadcrumb.closest(".MuiToolbar-root") as HTMLElement;
+    expect(within(breadcrumb).getByText("Selected Series")).toBeInTheDocument();
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .slice(0, 4)
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Bookshelves", "Rename Series", "Edit order", "Grid size: Small"]);
+  });
+
+  it("the open series' whole name is in a tooltip", async () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+    await user.hover(screen.getByText("Selected Series"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Selected Series");
+  });
+
+  it("a series that is not loaded yet cannot be renamed or reordered", () => {
+    const state = inSeries();
+    state.series.series = [];
+    renderWithProviders(navigationBar, { preloadedState: state });
+
+    expect(
+      screen.getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") }),
+    ).toHaveTextContent("...");
+    expect(screen.queryByRole("button", { name: "Rename Series" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit order" })).not.toBeInTheDocument();
+  });
+
+  it("the way back keeps its name, also as a tooltip, where only its icon is shown", async () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+    const back = screen.getByRole("button", { name: i18n.t("bookshelf.title") });
+    expect(back).toHaveAttribute("aria-label", i18n.t("bookshelf.title"));
+    await user.hover(back);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(i18n.t("bookshelf.title"));
   });
 
   describe("keyboard", () => {
@@ -491,21 +533,6 @@ describe("BookshelfToolbar", () => {
     expect(screen.getByRole("button", { name: i18n.t("bookshelf.add-books") })).toBeEnabled();
   });
 
-  it("should open edit series order dialog when 'Edit Order' button is clicked", async () => {
-    const preloadedState = createBasePreloadedState();
-    preloadedState.series = {
-      series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
-      selectedId: 1,
-      status: "idle",
-    };
-
-    renderWithProviders(navigationBar, { preloadedState });
-
-    const editOrderButton = screen.getByText(i18n.t("bookshelf.series.edit-order.title"));
-    await user.click(editOrderButton);
-
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1, { kind: "pointer" });
-  });
   it("should reflect the stored sort order rather than only its initial value", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.bookshelf.sortOrder = "date_desc";

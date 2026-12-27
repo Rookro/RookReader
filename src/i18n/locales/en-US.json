@@ -255,6 +255,7 @@
       },
       "edit-order": {
         "title": "Edit Series Order",
+        "button": "Edit order",
         "load-failed": "The books of this series could not be loaded. Close this dialog and open it again.",
         "drag-handle": "Move {{name}}",
         "role-description": "sortable book",
