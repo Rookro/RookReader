@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
-import type { BookWithState, Series } from "../../../domain/entities";
+import type { BookWithState } from "../../../domain/entities";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { mouseButtonName } from "../../BookReader/input/combo";
 import { updateSettings } from "../../Settings/slice";
@@ -22,17 +22,17 @@ import { useFollowReadingBook } from "../hooks/useFollowReadingBook";
 import { useGridFocusReturn } from "../hooks/useGridFocusReturn";
 import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
+import { useGridMenus } from "../hooks/useGridMenus";
 import { type GridScrollPosition, useGridScrollMemory } from "../hooks/useGridScrollMemory";
 import { useGridSelection } from "../hooks/useGridSelection";
 import { useReadingBookIndex } from "../hooks/useReadingBookIndex";
 import { useRevealReadingBook } from "../hooks/useRevealReadingBook";
 import { useScrollToReadingBook } from "../hooks/useScrollToReadingBook";
-import { endShiftRun } from "../selectionSlice";
-import { selectGridItems, selectIsBookSelected, selectSelectedBooks } from "../selectors";
+import { selectGridItems } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
-import BookshelfContextMenus, { type BookshelfContextMenusHandle } from "./BookshelfContextMenus";
+import BookshelfContextMenus from "./BookshelfContextMenus";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
@@ -265,31 +265,6 @@ export default function BookGrid({
     },
     [syncRing],
   );
-  // The item whose menu key was pressed before its card was rendered; its menu opens once it is.
-  const pendingMenuKeyRef = useRef<string | null>(null);
-  const tryOpenPendingMenuRef = useRef(() => {});
-  const handleContainerBlur = useCallback(
-    (e: React.FocusEvent) => {
-      if (e.target === e.currentTarget) {
-        containerHasFocus.current = false;
-        syncRing();
-        dispatch(endShiftRun());
-        pendingMenuKeyRef.current = null;
-      }
-    },
-    [syncRing, dispatch],
-  );
-  const handleContainerPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      // A bindable mouse button is the window's, not the grid's.
-      if (mouseButtonName(e.button) !== null) {
-        return;
-      }
-      dispatch(endShiftRun());
-      pendingMenuKeyRef.current = null;
-    },
-    [dispatch],
-  );
   // A focus that lands on the scroller itself (a click on its empty space) goes to the grid.
   const handleScrollerFocus = useCallback((e: React.FocusEvent) => {
     if (e.target === e.currentTarget) {
@@ -319,17 +294,6 @@ export default function BookGrid({
     }
   }, [focus, idPrefix]);
   useEffect(() => focus.subscribe(updateActiveDescendant), [focus, updateActiveDescendant]);
-  const handleCellsRendered = useCallback(
-    (visible: { rowStartIndex: number; rowStopIndex: number }) => {
-      focus.setVisibleRange(
-        visible.rowStartIndex * columnCount,
-        (visible.rowStopIndex + 1) * columnCount - 1,
-      );
-      updateActiveDescendant();
-      tryOpenPendingMenuRef.current();
-    },
-    [focus, columnCount, updateActiveDescendant],
-  );
 
   useLayoutEffect(
     () =>
@@ -521,87 +485,57 @@ export default function BookGrid({
   const { gridOrigin, restoreGridFocus, handleCloseDialog, handleCloseSeriesDialog } =
     useGridFocusReturn({ items: filteredSortedItems, itemsRef, focus, scrollToIndex, dialogs });
 
-  // The menus live in one host; the cards open them through stable callbacks.
-  const menusRef = useRef<BookshelfContextMenusHandle>(null);
-
-  const handleDelete = useCallback(
-    (index: number) => {
-      const item = itemsRef.current[index];
-      if (!item) {
-        return;
-      }
-      const origin = gridOrigin(index);
-      // The focused series wins over a selection, as with the menu key.
-      if (item.type === "series") {
-        menusRef.current?.confirmUngroup(item.data, origin);
-        return;
-      }
-      const state = store.getState();
-      if (state.bookshelfSelection.selectedCount > 0) {
-        openDialog("delete-books", selectSelectedBooks(state), { onSelection: true, origin });
-      } else {
-        openDialog("delete-books", [item.data], { onSelection: false, origin });
-      }
-    },
-    [store, gridOrigin, openDialog],
-  );
-  /** Opens the menu of the item at `index` at its rendered cell. */
-  const openMenuAtCell = useCallback(
-    (index: number, cell: HTMLElement) => {
-      const item = itemsRef.current[index];
-      const origin = gridOrigin(index);
-      if (item.type === "series") {
-        menusRef.current?.openSeriesMenuAt(item.data, cell, origin);
-        return;
-      }
-      // From the keyboard, the menu acts on the selection whenever there is one.
-      const state = store.getState();
-      const target =
-        state.bookshelfSelection.selectedCount > 0
-          ? { books: selectSelectedBooks(state), onSelection: true }
-          : { books: [item.data], onSelection: false };
-      menusRef.current?.openBookMenuAt(target, cell, origin);
-    },
-    [store, gridOrigin],
-  );
-  const tryOpenPendingMenu = useCallback(() => {
-    const key = pendingMenuKeyRef.current;
-    if (key === null) {
-      return;
-    }
-    const index = itemsRef.current.findIndex((item) => itemKey(item) === key);
-    if (index === -1) {
-      pendingMenuKeyRef.current = null;
-      return;
-    }
-    const cell = document.getElementById(`${idPrefix}-${index}`);
-    if (!cell) {
-      return;
-    }
-    pendingMenuKeyRef.current = null;
-    openMenuAtCell(index, cell);
-  }, [idPrefix, openMenuAtCell]);
-  useLayoutEffect(() => {
-    tryOpenPendingMenuRef.current = tryOpenPendingMenu;
+  const {
+    menusRef,
+    openBookMenu,
+    openSeriesMenu,
+    targetsOf,
+    handleDelete,
+    handleOpenMenu,
+    openWaitingMenu,
+    cancelWaitingMenu,
+  } = useGridMenus({
+    items: filteredSortedItems,
+    itemsRef,
+    status,
+    idPrefix,
+    scrollToIndex,
+    gridOrigin,
+    openDialog,
   });
-  // A menu asked for before another collection began to load belongs to the books left.
-  useEffect(() => {
-    if (status === "loading") {
-      pendingMenuKeyRef.current = null;
-    }
-  }, [status]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry whenever the items change.
-  useEffect(() => {
-    tryOpenPendingMenu();
-  }, [filteredSortedItems, tryOpenPendingMenu]);
-  const handleOpenMenu = useCallback(
-    (index: number) => {
-      // Scrolled first, so a rendered card's menu opens at its new position.
-      scrollToIndex(index);
-      pendingMenuKeyRef.current = itemKey(itemsRef.current[index]);
-      tryOpenPendingMenu();
+
+  const handleContainerBlur = useCallback(
+    (e: React.FocusEvent) => {
+      if (e.target === e.currentTarget) {
+        containerHasFocus.current = false;
+        syncRing();
+        handleEndShiftRun();
+        cancelWaitingMenu();
+      }
     },
-    [scrollToIndex, tryOpenPendingMenu],
+    [syncRing, handleEndShiftRun, cancelWaitingMenu],
+  );
+  const handleContainerPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      // A bindable mouse button is the window's, not the grid's.
+      if (mouseButtonName(e.button) !== null) {
+        return;
+      }
+      handleEndShiftRun();
+      cancelWaitingMenu();
+    },
+    [handleEndShiftRun, cancelWaitingMenu],
+  );
+  const handleCellsRendered = useCallback(
+    (visible: { rowStartIndex: number; rowStopIndex: number }) => {
+      focus.setVisibleRange(
+        visible.rowStartIndex * columnCount,
+        (visible.rowStopIndex + 1) * columnCount - 1,
+      );
+      updateActiveDescendant();
+      openWaitingMenu();
+    },
+    [focus, columnCount, updateActiveDescendant, openWaitingMenu],
   );
 
   const { handleKeyDown: handleGridKeyDown } = useGridKeyboardNavigation({
@@ -627,28 +561,11 @@ export default function BookGrid({
     (e: React.KeyboardEvent) => {
       // A held key repeats; the press it repeats may be the one that asked for the menu.
       if (!e.repeat) {
-        pendingMenuKeyRef.current = null;
+        cancelWaitingMenu();
       }
       handleGridKeyDown(e);
     },
-    [handleGridKeyDown],
-  );
-
-  const openBookMenu = useCallback((book: BookWithState, e: React.MouseEvent) => {
-    menusRef.current?.openBookMenu(book, e);
-  }, []);
-  const openSeriesMenu = useCallback((series: Series, e: React.MouseEvent) => {
-    menusRef.current?.openSeriesMenu(series, e);
-  }, []);
-  const targetsOf = useCallback(
-    (book: BookWithState) => {
-      const state = store.getState();
-      // Acting on a selected book means acting on the whole selection.
-      return selectIsBookSelected(state, book.id)
-        ? { books: selectSelectedBooks(state), onSelection: true }
-        : { books: [book], onSelection: false };
-    },
-    [store],
+    [handleGridKeyDown, cancelWaitingMenu],
   );
 
   const bookshelfActions = useMemo(
