@@ -279,20 +279,24 @@
     "go-to-reading-book": "読書中の本へ",
     "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
-      "title": "追加したいファイルを選択してください",
-      "ok-button": "決定",
+      "title": "本を追加",
+      "ok-button": "追加",
       "cancel-button": "キャンセル",
-      "drag-drop": "ファイルをここにドラッグ＆ドロップ",
+      "drag-drop": "ファイルやフォルダーをここにドラッグ＆ドロップ",
       "or": "または",
-      "select-file": "ファイルを選択する",
-      "selected-files": "選択されたファイル ({{count}}):",
+      "select-file": "ファイルを選択",
+      "select-folder": "フォルダーを選択",
+      "folder-hint": "画像のフォルダーは、1 つのフォルダーが 1 冊になります。",
+      "selected-items": "追加するもの ({{count}}):",
+      "progress": "本を追加中",
       "remove-file": "{{name}} を外す",
       "result": {
         "added_one": "{{count}} 冊を追加しました。",
         "added_other": "{{count}} 冊を追加しました。",
-        "partly-added": "{{total}} 件中 {{added}} 件を追加しました。残りは追加できませんでした:",
-        "none-added_one": "追加できませんでした:",
-        "none-added_other": "{{count}} 件を追加できませんでした:"
+        "already-there_one": "{{count}} 冊は追加済みです。",
+        "already-there_other": "{{count}} 冊は追加済みです。",
+        "not-added_one": "{{count}} 件を追加できませんでした:",
+        "not-added_other": "{{count}} 件を追加できませんでした:"
       }
     },
     "book-deletion": {

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT COUNT(*)\n            FROM books AS b\n            WHERE b.file_path IN (SELECT value FROM json_each(?1))\n                AND (?2 IS NULL OR EXISTS (\n                    SELECT 1\n                    FROM collection_items AS ci\n                    WHERE ci.collection_id = ?2 AND ci.book_id = b.id\n                ))\n                AND (?3 IS NULL OR b.series_id = ?3)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "COUNT(*)",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "75c4aa9b948dff18a6d47d8d6506e1b30932a1da3d6f899d9c98285519cc9fa9"
+}

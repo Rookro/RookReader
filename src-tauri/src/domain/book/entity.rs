@@ -157,6 +157,16 @@ pub struct NewBook {
     pub thumbnail_path: Option<String>,
 }
 
+/// Summary returned by batch book registration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredBatch {
+    /// The registered book IDs in input order.
+    pub book_ids: Vec<i64>,
+    /// How many of the books were already where the batch puts them: in the library and, if
+    /// given, in the collection and in the series.
+    pub already_present: i64,
+}
+
 /// Summary returned by batch book deletion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeletedBooks {

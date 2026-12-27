@@ -2,7 +2,7 @@ use crate::error::Result;
 use async_trait::async_trait;
 
 use super::entity::{
-    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState, RegisteredBatch,
 };
 
 /// Defines the data access operations for the `Book` aggregate.
@@ -78,7 +78,8 @@ pub trait BookRepository: Send + Sync {
     ///
     /// # Returns
     ///
-    /// A `Result` containing the registered book IDs in input order.
+    /// A `Result` containing the registered book IDs in input order, and how many of the books
+    /// were already in the library and, if given, in the collection and the series.
     ///
     /// # Errors
     ///
@@ -88,7 +89,7 @@ pub trait BookRepository: Send + Sync {
         books: &[NewBook],
         collection_id: Option<i64>,
         series_id: Option<i64>,
-    ) -> Result<Vec<i64>>;
+    ) -> Result<RegisteredBatch>;
 
     /// Records the event of a book being opened, updating its last opened time.
     ///

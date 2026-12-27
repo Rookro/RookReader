@@ -1,4 +1,5 @@
 import DeleteOutlined from "@mui/icons-material/DeleteOutlined";
+import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import InsertDriveFileOutlined from "@mui/icons-material/InsertDriveFileOutlined";
 import LibraryAddOutlined from "@mui/icons-material/LibraryAddOutlined";
 import {
@@ -20,6 +21,7 @@ import { open as openFilePicker } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { api } from "../../../../bindings/api";
 import { dropTargetActiveSx } from "../../../../components/ui/DropOverlay";
 import { useDragDropEvent } from "../../../../hooks/useDragDropEvent";
 
@@ -41,6 +43,8 @@ export default function BookAdditionToBookshelfDialog({
 }: BookAdditionToBookshelfProps) {
   const { t } = useTranslation();
   const [filePaths, setFilePaths] = useState<string[]>([]);
+  /** The listed paths known to be folders. */
+  const [folders, setFolders] = useState<ReadonlySet<string>>(new Set());
   const [isDragActive, setIsDragActive] = useState(false);
   const selectButtonRef = useRef<HTMLButtonElement>(null);
   const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -58,22 +62,27 @@ export default function BookAdditionToBookshelfDialog({
     removeButtonRefs.current.get(filePaths[nextIndex])?.focus();
   }, [filePaths]);
 
-  const handleOpenDialog = useCallback(async () => {
-    try {
-      const selected = await openFilePicker({
-        multiple: true,
-        directory: false,
-      });
-
-      if (Array.isArray(selected)) {
-        setFilePaths((prev) => [...new Set([...prev, ...selected])]);
-      } else if (typeof selected === "string") {
-        setFilePaths((prev) => [...new Set([...prev, selected])]);
-      }
-    } catch (e) {
-      error(`Failed to open the file selection dialog: ${e}`);
+  const markFolders = useCallback((paths: string[]) => {
+    if (paths.length > 0) {
+      setFolders((prev) => new Set([...prev, ...paths]));
     }
   }, []);
+
+  const handleOpenDialog = useCallback(
+    async (directory: boolean) => {
+      try {
+        const selected = await openFilePicker({ multiple: true, directory });
+        const paths = typeof selected === "string" ? [selected] : (selected ?? []);
+        setFilePaths((prev) => [...new Set([...prev, ...paths])]);
+        if (directory) {
+          markFolders(paths);
+        }
+      } catch (e) {
+        error(`Failed to open the file selection dialog: ${e}`);
+      }
+    },
+    [markFolders],
+  );
 
   const handleDragged = useCallback(() => {
     if (open) {
@@ -87,10 +96,14 @@ export default function BookAdditionToBookshelfDialog({
         setIsDragActive(false);
         if (paths && paths.length > 0) {
           setFilePaths((prev) => [...new Set([...prev, ...paths])]);
+          api
+            .filterDirectories(paths)
+            .then(markFolders)
+            .catch((e) => error(`Failed to tell the dropped folders from the files: ${e}`));
         }
       }
     },
-    [open],
+    [open, markFolders],
   );
 
   const handleLeft = useCallback(() => {
@@ -109,6 +122,7 @@ export default function BookAdditionToBookshelfDialog({
   const handleClose = useCallback(() => {
     pendingFocusIndexRef.current = null;
     setFilePaths([]);
+    setFolders(new Set());
     setIsDragActive(false);
     onClose();
   }, [onClose]);
@@ -152,21 +166,35 @@ export default function BookAdditionToBookshelfDialog({
           <Typography variant="body2" color="textSecondary">
             {t("bookshelf.book-addition.or")}
           </Typography>
-          <Button
-            ref={selectButtonRef}
-            variant="contained"
-            onClick={handleOpenDialog}
-            disableElevation
-            sx={{ marginTop: 1 }}
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: 1,
+              marginTop: 1,
+            }}
           >
-            {t("bookshelf.book-addition.select-file")}
-          </Button>
+            <Button
+              ref={selectButtonRef}
+              variant="outlined"
+              onClick={() => void handleOpenDialog(false)}
+            >
+              {t("bookshelf.book-addition.select-file")}
+            </Button>
+            <Button variant="outlined" onClick={() => void handleOpenDialog(true)}>
+              {t("bookshelf.book-addition.select-folder")}
+            </Button>
+          </Box>
+          <Typography variant="caption" color="textSecondary">
+            {t("bookshelf.book-addition.folder-hint")}
+          </Typography>
         </Box>
 
         {filePaths.length > 0 && (
           <Box sx={{ marginTop: 2 }}>
             <Typography variant="subtitle2" color="textSecondary" gutterBottom>
-              {t("bookshelf.book-addition.selected-files", { count: filePaths.length })}
+              {t("bookshelf.book-addition.selected-items", { count: filePaths.length })}
             </Typography>
             <Paper
               variant="outlined"
@@ -202,7 +230,11 @@ export default function BookAdditionToBookshelfDialog({
                       }
                     >
                       <ListItemIcon sx={{ minWidth: 36 }}>
-                        <InsertDriveFileOutlined fontSize="small" />
+                        {folders.has(path) ? (
+                          <FolderOutlined fontSize="small" />
+                        ) : (
+                          <InsertDriveFileOutlined fontSize="small" />
+                        )}
                       </ListItemIcon>
                       <ListItemText
                         primary={fileName}

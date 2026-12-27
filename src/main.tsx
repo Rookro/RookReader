@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
 import { platform } from "@tauri-apps/plugin-os";
@@ -54,7 +55,7 @@ const initializeAndRender = async () => {
     // nor `window.__ROOKREADER_E2E__` ships to production.
     if (import.meta.env.VITE_E2E === "true") {
       await import("@wdio/tauri-plugin");
-      window.__ROOKREADER_E2E__ = { api, events };
+      window.__ROOKREADER_E2E__ = { api, events, Channel };
     }
 
     const windowLabel = getCurrentWindow().label;

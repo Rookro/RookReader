@@ -50,6 +50,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
             commands::container_commands::get_novel_entry_sizes,
+            commands::directory_commands::filter_directories,
             commands::font_commands::get_fonts,
             commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,

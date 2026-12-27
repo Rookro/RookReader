@@ -1,9 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { setActiveView } from "../../MainView/slice";
-import { removeCollection } from "../slice";
+import { addBooksToBookshelf, removeCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
 import MenuList from "./MenuList";
 
@@ -232,5 +232,28 @@ describe("MenuList", () => {
     const addButtons = screen.getAllByTestId("AddIcon");
     await user.click(addButtons[1]);
     expect(defaultProps.onClickAddBookTag).toHaveBeenCalled();
+  });
+
+  it("shows the progress of an addition below both lists", () => {
+    vi.useFakeTimers();
+    try {
+      const { store } = renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+      act(() => {
+        store.dispatch(
+          addBooksToBookshelf.pending("a", {
+            collectionId: null,
+            seriesId: null,
+            paths: ["/a.zip"],
+          }),
+        );
+      });
+      act(() => vi.advanceTimersByTime(500));
+
+      const bar = screen.getByRole("progressbar", { name: "Adding books" });
+      const tags = screen.getByText("Tag 1");
+      expect(tags.compareDocumentPosition(bar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

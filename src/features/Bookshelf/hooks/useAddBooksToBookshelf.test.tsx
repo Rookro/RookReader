@@ -19,26 +19,43 @@ describe("useAddBooksToBookshelf", () => {
   };
 
   it("reports how many books were added", async () => {
-    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [1, 2], failures: [] });
+    vi.mocked(api.registerBooks).mockResolvedValue({
+      bookIds: [1, 2],
+      alreadyPresent: 0,
+      failures: [],
+    });
     const addBooks = renderAddBooks();
 
     await act(() => addBooks.current(["/a.zip", "/b.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b.zip"], null, null);
+    expect(api.registerBooks).toHaveBeenCalledWith(
+      ["/a.zip", "/b.zip"],
+      null,
+      null,
+      expect.anything(),
+    );
     expect(await screen.findByText("Added 2 books.")).toBeInTheDocument();
   });
 
   it("adds to the collection shown", async () => {
-    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+    vi.mocked(api.registerBooks).mockResolvedValue({
+      bookIds: [7],
+      alreadyPresent: 0,
+      failures: [],
+    });
     const addBooks = renderAddBooks(5);
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 5, null);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 5, null, expect.anything());
   });
 
   it("puts the books in the series shown", async () => {
-    vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [3], failures: [] });
+    vi.mocked(api.registerBooks).mockResolvedValue({
+      bookIds: [3],
+      alreadyPresent: 0,
+      failures: [],
+    });
     const preloadedState = createBasePreloadedState();
     preloadedState.series.selectedId = 7;
     const addBooks = renderHook(() => useAddBooksToBookshelf(), {
@@ -47,50 +64,53 @@ describe("useAddBooksToBookshelf", () => {
 
     await act(() => addBooks.current(["/a.zip"]));
 
-    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], null, 7);
+    expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], null, 7, expect.anything());
   });
 
-  it("lists why the others could not be added", async () => {
-    vi.mocked(api.registerBooks).mockResolvedValue({
-      bookIds: [1],
-      failures: [
-        {
-          path: "/zips",
-          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
-        },
-        {
-          path: "/more-zips",
-          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
-        },
-      ],
-    });
-    const addBooks = renderAddBooks();
+  describe("says for each kind how many there were", () => {
+    const empty = { code: ErrorCode.emptyContainer, message: "empty", details: null };
+    const reason = "The book contains no readable pages.";
 
-    await act(() => addBooks.current(["/a.zip", "/zips", "/more-zips"]));
+    it.each([
+      { added: 2, there: 0, failed: 0, lines: ["Added 2 books."] },
+      { added: 3, there: 2, failed: 0, lines: ["Added 3 books.", "2 books were already here."] },
+      { added: 0, there: 1, failed: 0, lines: ["1 book was already here."] },
+      {
+        added: 1,
+        there: 0,
+        failed: 2,
+        // Each reason once, however many paths failed for it.
+        lines: ["Added 1 book.", "2 items could not be added:", reason],
+      },
+      { added: 0, there: 0, failed: 1, lines: ["1 item could not be added:", reason] },
+      {
+        added: 0,
+        there: 1,
+        failed: 1,
+        lines: ["1 book was already here.", "1 item could not be added:", reason],
+      },
+      {
+        added: 1,
+        there: 1,
+        failed: 1,
+        lines: ["Added 1 book.", "1 book was already here.", "1 item could not be added:", reason],
+      },
+    ])(
+      "$added added, $there already there, $failed failed",
+      async ({ added, there, failed, lines }) => {
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: Array.from({ length: added + there }, (_, i) => i + 1),
+          alreadyPresent: there,
+          failures: Array.from({ length: failed }, (_, i) => ({ path: `/${i}`, error: empty })),
+        });
+        const addBooks = renderAddBooks();
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Added 1 of 3. The others could not be added:");
-    // Each reason once, however many paths failed for it.
-    expect(alert.textContent?.match(/The book contains no readable pages\./g)).toHaveLength(1);
-  });
+        await act(() => addBooks.current(["/a.zip"]));
 
-  it("says when nothing could be added", async () => {
-    vi.mocked(api.registerBooks).mockResolvedValue({
-      bookIds: [],
-      failures: [
-        {
-          path: "/zips",
-          error: { code: ErrorCode.emptyContainer, message: "empty", details: null },
-        },
-      ],
-    });
-    const addBooks = renderAddBooks();
-
-    await act(() => addBooks.current(["/zips"]));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      // toHaveTextContent collapses the line break into a space.
-      "The item could not be added: The book contains no readable pages.",
+        const alert = await screen.findByRole("alert");
+        expect(alert.querySelector(".MuiAlert-message")?.textContent).toBe(lines.join("\n"));
+        expect(alert).toHaveClass(failed > 0 ? "MuiAlert-colorError" : "MuiAlert-colorInfo");
+      },
     );
   });
 
@@ -98,6 +118,7 @@ describe("useAddBooksToBookshelf", () => {
   it("says in Japanese when the one item could not be added", async () => {
     vi.mocked(api.registerBooks).mockResolvedValueOnce({
       bookIds: [],
+      alreadyPresent: 0,
       failures: [
         {
           path: "/zips",

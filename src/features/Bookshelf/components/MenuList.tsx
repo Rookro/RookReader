@@ -37,6 +37,7 @@ import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { removeCollection, setSelectedCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
+import BookAdditionProgress from "./BookAdditionProgress";
 import { CollectionIcons } from "./CollectionIcons";
 import LeftPaneList, { type LeftPaneListHandle, type LeftPaneRow } from "./LeftPaneList";
 
@@ -313,6 +314,7 @@ export default function MenuList({ onClickAddCollection, onClickAddBookTag }: Me
           />
         </Box>
       </Box>
+      <BookAdditionProgress />
       <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
         <MenuItem dense onClick={handleDeleteRequested}>
           <ListItemIcon>

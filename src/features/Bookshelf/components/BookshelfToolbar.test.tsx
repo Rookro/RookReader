@@ -197,7 +197,9 @@ describe("BookshelfToolbar", () => {
     await user.click(addButton);
 
     // Check if dialog title is present
-    expect(screen.getByText(i18n.t("bookshelf.book-addition.title"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: i18n.t("bookshelf.book-addition.title") }),
+    ).toBeInTheDocument();
   });
 
   it("should render breadcrumbs when a series is selected", () => {
@@ -562,12 +564,18 @@ describe("BookshelfToolbar", () => {
     };
 
     it("adds books dropped on the bookshelf to the collection shown", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null, expect.anything()),
+      );
       expect(await screen.findByText("Added 1 book.")).toBeInTheDocument();
     });
 
@@ -600,7 +608,11 @@ describe("BookshelfToolbar", () => {
     });
 
     it("adds books dropped while a series is open to that series", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       const preloadedState = onBookshelf();
       preloadedState.series = {
         series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],
@@ -614,7 +626,9 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5, expect.anything()),
+      );
     });
   });
 });

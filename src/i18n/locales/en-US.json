@@ -279,20 +279,24 @@
     "go-to-reading-book": "Go to reading book",
     "go-to-reading-book-tooltip": "Go to reading book",
     "book-addition": {
-      "title": "Select files to add",
-      "ok-button": "OK",
+      "title": "Add books",
+      "ok-button": "Add",
       "cancel-button": "Cancel",
-      "drag-drop": "Drop files here to add",
+      "drag-drop": "Drop files or folders here",
       "or": "or",
       "select-file": "Select files",
-      "selected-files": "Selected files ({{count}}):",
+      "select-folder": "Select folders",
+      "folder-hint": "Each folder of images becomes one book.",
+      "selected-items": "To add ({{count}}):",
+      "progress": "Adding books",
       "remove-file": "Remove {{name}}",
       "result": {
         "added_one": "Added {{count}} book.",
         "added_other": "Added {{count}} books.",
-        "partly-added": "Added {{added}} of {{total}}. The others could not be added:",
-        "none-added_one": "The item could not be added:",
-        "none-added_other": "None of the {{count}} items could be added:"
+        "already-there_one": "{{count}} book was already here.",
+        "already-there_other": "{{count}} books were already here.",
+        "not-added_one": "{{count}} item could not be added:",
+        "not-added_other": "{{count}} items could not be added:"
       }
     },
     "book-deletion": {

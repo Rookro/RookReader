@@ -1019,7 +1019,8 @@ async fn test_register_batch_inserts_upserts_and_assigns_collection_and_series()
             Some(series.id),
         )
         .await
-        .unwrap();
+        .unwrap()
+        .book_ids;
 
     assert_eq!(ids.len(), 3);
     assert_eq!(ids[1], existing_id);
@@ -1057,6 +1058,67 @@ async fn test_register_batch_inserts_upserts_and_assigns_collection_and_series()
         let b = repository.get_by_id(*id).await.unwrap().unwrap();
         assert_eq!(b.series_id, Some(series.id));
         assert_eq!(b.series_order, Some((idx + 1) as i64));
+    }
+}
+
+#[tokio::test]
+async fn test_register_batch_counts_books_already_in_the_target() {
+    let books: Vec<NewBook> = ["library", "collection", "series", "both", "new"]
+        .iter()
+        .map(|name| NewBook {
+            file_path: format!("/in/{name}.zip"),
+            item_type: ItemType::File,
+            display_name: name.to_string(),
+            total_pages: 1,
+            thumbnail_path: None,
+        })
+        .collect();
+
+    for (to_collection, to_series, expected) in [
+        (false, false, 4),
+        (true, false, 2),
+        (false, true, 2),
+        (true, true, 1),
+    ] {
+        let pool = setup_db().await;
+        let repository = SqliteBookRepository::new(pool.clone());
+        let collection_id = SqliteCollectionRepository::new(pool.clone())
+            .create("Shelf", "star")
+            .await
+            .unwrap()
+            .id;
+        let series_id = SqliteSeriesRepository::new(pool.clone())
+            .create("Saga")
+            .await
+            .unwrap()
+            .id;
+        for (book, collection, series) in [
+            (&books[0], None, None),
+            (&books[1], Some(collection_id), None),
+            (&books[2], None, Some(series_id)),
+            (&books[3], Some(collection_id), Some(series_id)),
+        ] {
+            let batch = repository
+                .register_batch(std::slice::from_ref(book), collection, series)
+                .await
+                .unwrap();
+            assert_eq!(batch.already_present, 0, "a new book is not already there");
+        }
+
+        let batch = repository
+            .register_batch(
+                &books,
+                to_collection.then_some(collection_id),
+                to_series.then_some(series_id),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(batch.book_ids.len(), 5);
+        assert_eq!(
+            batch.already_present, expected,
+            "to_collection: {to_collection}, to_series: {to_series}"
+        );
     }
 }
 

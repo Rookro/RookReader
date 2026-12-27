@@ -47,3 +47,11 @@ export const bookThumbnailUpdated = createAction<{ bookId: number; thumbnailPath
  * so slices holding a reference to a deleted book can detach it immediately.
  */
 export const booksDeleted = createAction<number[]>("app/booksDeleted");
+
+/**
+ * Dispatched when more books of a running `addBooksToBookshelf` are finished, whether they
+ * could be added or not; `requestId` is the thunk's.
+ */
+export const bookAdditionProgressed = createAction<{ requestId: string; done: number }>(
+  "app/bookAdditionProgressed",
+);

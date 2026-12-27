@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection, Series, Tag } from "../../domain/entities";
@@ -21,6 +22,7 @@ import {
   deferred,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { selectBookAdditionProgress } from "./additionSlice";
 import seriesReducer, {
   addSeries,
   fetchSeries,
@@ -504,18 +506,34 @@ describe("CollectionReducer", () => {
       });
 
       it("addBooksToBookshelf calls registerBooks once with collectionId and seriesId", async () => {
-        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [10, 11],
+          alreadyPresent: 1,
+          failures: [],
+        });
 
         const action = await store.dispatch(
           addBooksToBookshelf({ collectionId: 1, seriesId: 7, paths: ["/a.zip", "/b"] }),
         );
 
-        expect(action.payload).toEqual({ added: 2, failures: [] });
+        expect(action.payload).toEqual({ added: 1, alreadyThere: 1, failures: [] });
         expect(api.registerBooks).toHaveBeenCalledTimes(1);
-        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7);
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip", "/b"], 1, 7, expect.anything());
         // Opening would install the book, which closes the reader threads of the book on
         // screen. Registering must never do that.
         expect(api.openBook).not.toHaveBeenCalled();
+      });
+
+      it("addBooksToBookshelf passes on the progress the backend reports", async () => {
+        vi.mocked(api.registerBooks).mockReturnValue(new Promise(() => {}));
+
+        store.dispatch(
+          addBooksToBookshelf({ collectionId: null, seriesId: null, paths: ["/a.zip", "/b.zip"] }),
+        );
+        await waitFor(() => expect(api.registerBooks).toHaveBeenCalled());
+        vi.mocked(api.registerBooks).mock.lastCall?.[3].onmessage(1);
+
+        expect(selectBookAdditionProgress(store.getState())).toEqual({ done: 1, total: 2 });
       });
 
       it("addBooksToBookshelf moves the added books into the series it adds to", async () => {
@@ -526,7 +544,11 @@ describe("CollectionReducer", () => {
           createMockBookWithState({ id: 11, seriesId: null }),
         ];
         store = createTestStore(preloadedState);
-        vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10, 11], failures: [] });
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [10, 11],
+          alreadyPresent: 0,
+          failures: [],
+        });
 
         await store.dispatch(
           addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: ["/a.zip", "/b.zip"] }),
@@ -546,7 +568,11 @@ describe("CollectionReducer", () => {
         });
 
         it("addBooksToBookshelf does not update the series without one", async () => {
-          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [10], failures: [] });
+          vi.mocked(api.registerBooks).mockResolvedValue({
+            bookIds: [10],
+            alreadyPresent: 0,
+            failures: [],
+          });
 
           await store.dispatch(
             addBooksToBookshelf({ collectionId: 1, seriesId: null, paths: ["/a.zip"] }),
@@ -556,7 +582,11 @@ describe("CollectionReducer", () => {
         });
 
         it("addBooksToBookshelf does not update the series when nothing was added", async () => {
-          vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [], failures: [] });
+          vi.mocked(api.registerBooks).mockResolvedValue({
+            bookIds: [],
+            alreadyPresent: 0,
+            failures: [],
+          });
 
           await store.dispatch(addBooksToBookshelf({ collectionId: null, seriesId: 7, paths: [] }));
 
@@ -577,6 +607,7 @@ describe("CollectionReducer", () => {
       it("addBooksToBookshelf maps per-path failures from registerBooks without error notifications", async () => {
         vi.mocked(api.registerBooks).mockResolvedValue({
           bookIds: [10],
+          alreadyPresent: 0,
           failures: [
             {
               path: "/zips",
@@ -596,6 +627,7 @@ describe("CollectionReducer", () => {
 
         expect(action.payload).toEqual({
           added: 1,
+          alreadyThere: 0,
           failures: [ErrorCode.emptyContainer, ErrorCode.other],
         });
         expect(store.getState().errorNotification.pending).toEqual([]);

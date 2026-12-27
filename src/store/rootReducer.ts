@@ -3,6 +3,7 @@ import AdjacentBookReducer from "../features/BookReader/adjacentBook/adjacentBoo
 import BookmarkReducer from "../features/BookReader/bookmarkSlice";
 import FileNavigatorReducer from "../features/BookReader/fileNavigatorSlice";
 import ReaderReducer from "../features/BookReader/slice";
+import BookAdditionReducer from "../features/Bookshelf/additionSlice";
 import BookshelfSelectionReducer from "../features/Bookshelf/selectionSlice";
 import SeriesReducer from "../features/Bookshelf/seriesSlice";
 import CollectionReducer from "../features/Bookshelf/slice";
@@ -23,6 +24,7 @@ export const rootReducer = combineReducers({
   tag: TagReducer,
   series: SeriesReducer,
   bookshelfSelection: BookshelfSelectionReducer,
+  bookAddition: BookAdditionReducer,
   settings: SettingsReducer,
   errorNotification: ErrorNotificationReducer,
 });

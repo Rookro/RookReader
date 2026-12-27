@@ -11,7 +11,7 @@ vi.mock("../../bindings/api", async () => {
   const passThrough = new Set<string>(["getSettings", "setSettings"]);
   // What a command resolves to when an empty list does not suit.
   const defaultResults = {
-    registerBooks: () => ({ bookIds: [], failures: [] }),
+    registerBooks: () => ({ bookIds: [], alreadyPresent: 0, failures: [] }),
     openBook: () => ({
       entries: [],
       isDirectory: false,
