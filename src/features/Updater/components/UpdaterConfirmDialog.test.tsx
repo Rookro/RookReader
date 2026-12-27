@@ -21,6 +21,7 @@ describe("UpdaterConfirmDialog", () => {
       <UpdaterConfirmDialog
         open
         update={{ ...mockUpdate, body } as Update}
+        canInstall
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -31,6 +32,7 @@ describe("UpdaterConfirmDialog", () => {
       <UpdaterConfirmDialog
         open={false}
         update={mockUpdate}
+        canInstall
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -40,7 +42,13 @@ describe("UpdaterConfirmDialog", () => {
 
   it("should not render when update is null", () => {
     renderWithProviders(
-      <UpdaterConfirmDialog open={true} update={null} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <UpdaterConfirmDialog
+        open={true}
+        update={null}
+        canInstall
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -50,6 +58,7 @@ describe("UpdaterConfirmDialog", () => {
       <UpdaterConfirmDialog
         open={true}
         update={mockUpdate}
+        canInstall
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -68,6 +77,7 @@ describe("UpdaterConfirmDialog", () => {
       <UpdaterConfirmDialog
         open={true}
         update={mockUpdate}
+        canInstall
         onConfirm={handleConfirm}
         onCancel={vi.fn()}
       />,
@@ -87,6 +97,7 @@ describe("UpdaterConfirmDialog", () => {
       <UpdaterConfirmDialog
         open={true}
         update={mockUpdate}
+        canInstall
         onConfirm={vi.fn()}
         onCancel={handleCancel}
       />,
@@ -96,6 +107,35 @@ describe("UpdaterConfirmDialog", () => {
     // "No" is the first button in the actions list
     await user.click(noButtons[0]);
     expect(handleCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      canInstall: true,
+      text: /Would you like to download and install it now\?/,
+      button: "Update Now",
+    },
+    {
+      canInstall: false,
+      text: /Download it from the release page to update\./,
+      button: "Open Release Page",
+    },
+  ])("offers $button when canInstall is $canInstall", async ({ canInstall, text, button }) => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    renderWithProviders(
+      <UpdaterConfirmDialog
+        open
+        update={mockUpdate}
+        canInstall={canInstall}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("opens release-note links in the browser", async () => {

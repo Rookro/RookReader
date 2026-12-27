@@ -738,22 +738,26 @@
     "open-log-folder": "Open log folder"
   },
   "updater": {
+    "available": "A new version ({{version}}) is available.",
+    "details": "Details",
     "not-available": "Your application is up to date.",
     "already-open": "The update dialog is already open in the other window.",
     "downloading": "Downloading…",
     "installing": "Installing…",
     "restart": "The application will automatically restart to apply the update.",
     "checking-error": "An error occurred while checking for updates.\n{{error}}",
-    "unsupported-platform": "Auto-updater is not supported on this platform.\nPlease update using your package manager.",
     "installing-error": "An error occurred while installing the update.\n{{error}}",
     "dialog-error-copy": "Copy error details",
     "dialog-error-copied": "Copied to clipboard",
     "dialog-error-title": "Failed to update",
     "dialog-title": "Application Update",
     "dialog-content": "A new version of RookReader ({{version}}) is available.\nWould you like to download and install it now?",
+    "dialog-content-release-page": "A new version of RookReader ({{version}}) is available.\nDownload it from the release page to update.",
     "dialog-release-notes": "Release Notes:",
     "dialog-close-label": "Close",
     "dialog-update-label": "Update Now",
+    "open-release-page": "Open Release Page",
+    "open-release-page-error": "The release page could not be opened. Open this address in your browser:\n{{url}}",
     "dialog-update-cancel-label": "Later"
   }
 }

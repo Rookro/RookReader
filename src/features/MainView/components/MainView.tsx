@@ -1,5 +1,5 @@
 import { Box, Button, type SxProps, type Theme } from "@mui/material";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import ErrorBoundary from "../../../components/ui/ErrorBoundary/ErrorBoundary";
 import ErrorScreen from "../../../components/ui/ErrorBoundary/ErrorScreen";
@@ -46,6 +46,7 @@ export default function MainContent({ sx }: MainContentProps) {
     updateStatus,
     confirmDialogOpen,
     currentUpdate,
+    canInstall,
     handleConfirmUpdate,
     handleCancelUpdate,
     messageDialogOpen,
@@ -55,8 +56,15 @@ export default function MainContent({ sx }: MainContentProps) {
     closeMessageDialog,
   } = useUpdater();
 
+  // StrictMode runs the effect twice in development.
+  const startupCheckDone = useRef(false);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: Call once on startup.
   useEffect(() => {
+    if (startupCheckDone.current) {
+      return;
+    }
+    startupCheckDone.current = true;
     if (checkUpdateOnStartup ?? true) {
       checkForUpdates(false);
     }
@@ -111,6 +119,7 @@ export default function MainContent({ sx }: MainContentProps) {
       <UpdaterConfirmDialog
         open={confirmDialogOpen}
         update={currentUpdate}
+        canInstall={canInstall}
         onConfirm={handleConfirmUpdate}
         onCancel={handleCancelUpdate}
       />

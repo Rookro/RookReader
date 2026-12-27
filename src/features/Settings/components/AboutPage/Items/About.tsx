@@ -24,6 +24,7 @@ export default function About() {
     updateStatus,
     confirmDialogOpen,
     currentUpdate,
+    canInstall,
     handleConfirmUpdate,
     handleCancelUpdate,
     messageDialogOpen,
@@ -101,6 +102,7 @@ export default function About() {
       <UpdaterConfirmDialog
         open={confirmDialogOpen}
         update={currentUpdate}
+        canInstall={canInstall}
         onConfirm={handleConfirmUpdate}
         onCancel={handleCancelUpdate}
       />
