@@ -426,6 +426,26 @@ export const commands = {
 	 */
 	createCollection: (name: string, iconId: string) => typedError<Collection_Serialize, CommandError_Serialize>(__TAURI_INVOKE("create_collection", { name, iconId })),
 	/**
+	 *  Changes the name and icon of a collection and returns its complete entity.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `id` - The ID of the collection to change.
+	 *  * `name` - The new name.
+	 *  * `icon_id` - The string identifier for the new UI icon.
+	 *  * `repo` - The managed collection repository state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  A `Result` containing the changed `Collection` entity.
+	 * 
+	 *  # Errors
+	 * 
+	 *  This function will return an `Err` if the underlying repository operation fails
+	 *  (e.g., because the name is already used or no collection has this ID).
+	 */
+	updateCollection: (id: number, name: string, iconId: string) => typedError<Collection_Serialize, CommandError_Serialize>(__TAURI_INVOKE("update_collection", { id, name, iconId })),
+	/**
 	 *  Retrieves all collections from the database.
 	 * 
 	 *  # Arguments
@@ -536,6 +556,25 @@ export const commands = {
 	 */
 	createSeries: (name: string) => typedError<Series, CommandError_Serialize>(__TAURI_INVOKE("create_series", { name })),
 	/**
+	 *  Renames a series and returns its complete entity.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `id` - The ID of the series to rename.
+	 *  * `name` - The new name.
+	 *  * `repo` - The managed series repository state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  A `Result` containing the changed `Series` entity.
+	 * 
+	 *  # Errors
+	 * 
+	 *  This function will return an `Err` if the underlying repository operation fails
+	 *  (e.g., because the name is already used or no series has this ID).
+	 */
+	renameSeries: (id: number, name: string) => typedError<Series, CommandError_Serialize>(__TAURI_INVOKE("rename_series", { id, name })),
+	/**
 	 *  Retrieves all series from the database.
 	 * 
 	 *  # Arguments
@@ -629,6 +668,26 @@ export const commands = {
 	 *  (e.g., due to a database error, connection issue, or query execution failure).
 	 */
 	createTag: (name: string, colorCode: string) => typedError<Tag, CommandError_Serialize>(__TAURI_INVOKE("create_tag", { name, colorCode })),
+	/**
+	 *  Changes the name and color of a tag and returns its complete entity.
+	 * 
+	 *  # Arguments
+	 * 
+	 *  * `id` - The ID of the tag to change.
+	 *  * `name` - The new name.
+	 *  * `color_code` - The new color code.
+	 *  * `repo` - The managed tag repository state.
+	 * 
+	 *  # Returns
+	 * 
+	 *  A `Result` containing the changed `Tag` entity.
+	 * 
+	 *  # Errors
+	 * 
+	 *  This function will return an `Err` if the underlying repository operation fails
+	 *  (e.g., because the name is already used or no tag has this ID).
+	 */
+	updateTag: (id: number, name: string, colorCode: string) => typedError<Tag, CommandError_Serialize>(__TAURI_INVOKE("update_tag", { id, name, colorCode })),
 	/**
 	 *  Retrieves all tags from the database.
 	 * 
@@ -1143,7 +1202,7 @@ export type Collection_Serialize = {
 	createdAt: string | null,
 };
 
-/**  A collection was created or deleted. */
+/**  A collection was created, changed or deleted. */
 export type CollectionsChanged = null;
 
 /**  Configuration for image caching and preloading. */
@@ -1777,7 +1836,7 @@ export type Series = {
 	createdAt: string,
 };
 
-/**  A series was created or deleted. */
+/**  A series was created, changed or deleted. */
 export type SeriesChanged = null;
 
 /**
@@ -2022,7 +2081,7 @@ export type Tag = {
 	colorCode: string,
 };
 
-/**  A tag was created or deleted. */
+/**  A tag was created, changed or deleted. */
 export type TagsChanged = null;
 
 /**  The category of a [`SettingsValidationViolation`]. */

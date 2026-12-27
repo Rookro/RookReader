@@ -40,6 +40,55 @@ async fn test_create_duplicate_tag() {
 }
 
 #[tokio::test]
+async fn test_update_tag_changes_only_that_tag() {
+    let repository = SqliteTagRepository::new(setup_db().await);
+    let action = repository.create("Action", "#ff0000").await.unwrap();
+    let comedy = repository.create("Comedy", "#00ff00").await.unwrap();
+
+    let updated = repository
+        .update(action.id, "Drama", "#0000ff")
+        .await
+        .unwrap();
+
+    assert_eq!(updated.id, action.id);
+    assert_eq!(updated.name, "Drama");
+    assert_eq!(updated.color_code, "#0000ff");
+    let tags: Vec<_> = repository
+        .get_all()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|tag| (tag.id, tag.name, tag.color_code))
+        .collect();
+    assert_eq!(
+        tags,
+        [
+            (action.id, "Drama".to_string(), "#0000ff".to_string()),
+            (comedy.id, "Comedy".to_string(), "#00ff00".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_update_tag_refuses_a_used_name_and_a_missing_id() {
+    let repository = SqliteTagRepository::new(setup_db().await);
+    let action = repository.create("Action", "#ff0000").await.unwrap();
+    repository.create("Comedy", "#00ff00").await.unwrap();
+
+    assert!(repository
+        .update(action.id, "Comedy", "#ff0000")
+        .await
+        .is_err());
+    assert_eq!(repository.get_all().await.unwrap()[0].name, "Action");
+    assert!(repository.update(999, "Drama", "#ff0000").await.is_err());
+    // Its own name again, with another color.
+    assert!(repository
+        .update(action.id, "Action", "#0000ff")
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
 async fn test_set_tags_for_books_replaces_multiple_and_tolerates_duplicates() {
     let pool = setup_db().await;
     let tags = SqliteTagRepository::new(pool.clone());
