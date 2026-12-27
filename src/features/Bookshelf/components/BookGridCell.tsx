@@ -6,6 +6,7 @@ import type { GridItem } from "../utils/BookshelfUtils";
 import BookCard from "./BookCard";
 import { useIsGridCellFocused } from "./GridFocusContext";
 import SeriesCard from "./SeriesCard";
+import type { CardSize } from "./TagDots";
 
 export type { GridItem } from "../utils/BookshelfUtils";
 
@@ -16,7 +17,7 @@ export interface BookGridCellProps {
   /** The list of tags for books. */
   tags: Tag[];
   /** The size of the card. */
-  size: "small" | "medium";
+  size: CardSize;
   /** The number of columns in the grid. */
   columnCount: number;
   /** Whether to enable automatic horizontal scrolling for overflowing text. */
@@ -95,6 +96,8 @@ function BookGridCellInner({
 
   return (
     <BookCard
+      // Another book in this cell starts anew, so no tooltip of the one before is left.
+      key={item.data.id}
       book={item.data}
       tags={tags}
       size={size}

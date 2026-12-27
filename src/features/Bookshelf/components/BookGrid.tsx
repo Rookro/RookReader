@@ -25,6 +25,7 @@ import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { GridFocusContext } from "./GridFocusContext";
 import SelectionActionBar from "./SelectionActionBar";
+import type { CardSize } from "./TagDots";
 
 /**
  * Overrides react-window's own grid role and counts; the container carries them instead. Not a
@@ -36,6 +37,9 @@ const SCROLLER_ONLY = {
   "aria-rowcount": undefined,
   tabIndex: -1,
 } as const;
+
+/** The card size of each value of the size setting. */
+const CARD_SIZES: readonly CardSize[] = ["small", "medium", "large"];
 
 const selectBookGridState = createSelector(
   [
@@ -298,7 +302,7 @@ export default function BookGrid({
     () => ({
       items: filteredSortedItems,
       tags: availableTags,
-      size: (bookshelfSettings.gridSize === 0 ? "small" : "medium") as "small" | "medium",
+      size: CARD_SIZES[bookshelfSettings.gridSize],
       columnCount,
       onBookClick: handleBookClick,
       onMarkClick: handleMarkClick,

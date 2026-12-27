@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { readingProgressChanged } from "../../../store/actions";
 import type { RootState } from "../../../store/store";
-import { createMockBookWithState, createMockSeries } from "../../../test/factories";
+import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
 import { mockScrollToCell } from "../../../test/mocks/components";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
@@ -224,6 +224,26 @@ describe("BookGrid with a real store", () => {
     const cardE = screen.getByAltText("E").closest(".MuiCard-root");
     if (!(cardE instanceof HTMLElement)) throw new Error("no card for E");
     expect(within(cardE).queryByTestId("CheckIcon")).toBeNull();
+  });
+
+  it.each([
+    ["small", 0, "+8"],
+    ["medium", 1, "+6"],
+    ["large", 2, "+4"],
+  ])("the cards of the %s grid fit their dots to their size", (_, gridSize, rest) => {
+    const tags = Array.from({ length: 14 }, (_, i) => createMockTag({ id: i + 1 }));
+    renderGrid((state) => {
+      state.settings = {
+        ...state.settings,
+        bookshelf: { ...state.settings.bookshelf, gridSize },
+      };
+      state.tag = { ...state.tag, tags };
+      state.collection = {
+        ...state.collection,
+        books: [{ ...books[0], tagIds: tags.map((tag) => tag.id) }],
+      };
+    });
+    expect(screen.getByText(rest)).toBeInTheDocument();
   });
 
   describe("the selection mark", () => {

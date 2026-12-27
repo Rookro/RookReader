@@ -269,6 +269,10 @@
     },
     "search-placeholder": "タイトルで検索…",
     "search-label": "本を検索",
+    "card": {
+      "tags": "タグ：{{tags}}",
+      "more-tags": "ほか {{count}} 個"
+    },
     "grid": {
       "label": "本の一覧",
       "series-label_one": "シリーズ：{{name}}（{{count}} 冊）",
