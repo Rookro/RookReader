@@ -1,7 +1,7 @@
 import { homeDir, join } from "@tauri-apps/api/path";
 import * as dialog from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockTauri } from "../../../../../test/mocks/tauri";
@@ -122,19 +122,6 @@ describe("HomeDirSetting", () => {
     await waitFor(() => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining("Picker failed"));
     });
-  });
-
-  it("should stop propagation on context menu", async () => {
-    const preloadedState = createBasePreloadedState();
-    renderWithProviders(<HomeDirSetting />, { preloadedState });
-
-    const input = screen.getByRole("textbox");
-    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    vi.spyOn(event, "stopPropagation");
-
-    fireEvent(input, event);
-
-    expect(event.stopPropagation).toHaveBeenCalled();
   });
 
   describe("pending edits", () => {

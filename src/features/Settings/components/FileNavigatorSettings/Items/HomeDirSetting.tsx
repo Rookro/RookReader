@@ -124,10 +124,6 @@ export default function HomeDirSetting() {
     setDraft(e.target.value);
   }, []);
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   return (
     <SettingRow
       icon={<HomeOutlined />}
@@ -147,7 +143,6 @@ export default function HomeDirSetting() {
               inputRef={inputRef}
               value={draft}
               onChange={handleChange}
-              onContextMenu={handleContextMenu}
               onBlur={commitDraft}
               error={isRefused}
               helperText={

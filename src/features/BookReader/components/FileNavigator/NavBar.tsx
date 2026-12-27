@@ -194,10 +194,6 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     }
   }, []);
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const sortOrderLabel = t("book-reader.file-navigator.sort-order.label");
 
   return (
@@ -209,7 +205,6 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           name="path"
           inputRef={pathInputRef}
           defaultValue={currentPath}
-          onContextMenu={handleContextMenu}
           onKeyDown={handlePathKeyDown}
           onBlur={handleBlur}
           size="small"
@@ -325,7 +320,6 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}
-        onContextMenu={handleContextMenu}
         size="small"
         fullWidth
         sx={{

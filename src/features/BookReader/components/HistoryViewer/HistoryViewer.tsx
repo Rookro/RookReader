@@ -185,10 +185,6 @@ export default function HistoryViewer() {
     [searchText],
   );
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const handleClearAllConfirmed = useCallback(() => {
     setIsClearAllDialogOpen(false);
     dispatch(clearAllHistory());
@@ -245,7 +241,6 @@ export default function HistoryViewer() {
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}
-        onContextMenu={handleContextMenu}
         size="small"
         fullWidth
         sx={{

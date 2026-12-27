@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTypingTarget } from "./guards";
+import { isTypingTarget } from "./typingTarget";
 
 const input = (type: string) => {
   const element = document.createElement("input");

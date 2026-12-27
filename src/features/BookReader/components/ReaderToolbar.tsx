@@ -143,10 +143,6 @@ export default function ReaderToolbar() {
     [t, theme],
   );
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const shiftSpreadLabel = isSpreadShifted
     ? t("book-reader.reset-spread")
     : t("book-reader.shift-spread");
@@ -198,7 +194,6 @@ export default function ReaderToolbar() {
           key={currentPath}
           name="path"
           defaultValue={currentPath}
-          onContextMenu={handleContextMenu}
           onKeyDown={handlePathKeyDown}
           onBlur={handleBlur}
           size="small"

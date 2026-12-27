@@ -171,10 +171,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
     collections.find((collection) => collection.id === collectionId)?.name ??
     t("bookshelf.collection.all-books");
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const toolbarRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   useEffect(
@@ -216,7 +212,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
           inputProps={{ "aria-label": t("bookshelf.search-label") }}
           onKeyDown={handleSearchKeyDown}
           onChange={handleSearchTextChanged}
-          onContextMenu={handleContextMenu}
         />
         <Tooltip title={openSettings.tooltip(t("common.settings"))}>
           <IconButton

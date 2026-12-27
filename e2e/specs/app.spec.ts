@@ -19,6 +19,21 @@ describe("RookReader Application E2E Tests", () => {
     await expect(settingsButton).toExist();
   });
 
+  it("should leave the browser's context menu to text fields only", async () => {
+    await $('[data-testid="reader-path"]').waitForExist();
+    const showsNativeMenu = (selector: string) =>
+      browser.execute(
+        (s) =>
+          document
+            .querySelector(s)
+            ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+        selector,
+      );
+
+    expect(await showsNativeMenu('[data-testid="reader-path"]')).toBe(true);
+    expect(await showsNativeMenu('[data-testid="reader-settings"]')).toBe(false);
+  });
+
   it("should open settings when settings button is clicked", async () => {
     const settingsButton = $('[data-testid="reader-settings"]');
     await settingsButton.waitForExist();
