@@ -66,7 +66,7 @@ export function useUpdater() {
       isCheckingGlobal = true;
 
       try {
-        const supported = await api.isUpdaterSupported();
+        const supported = await api.canInstallUpdates();
         if (!supported) {
           if (manualCheck) {
             showMessage(t("updater.dialog-title"), t("updater.unsupported-platform"), false);

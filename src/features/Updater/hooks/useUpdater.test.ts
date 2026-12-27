@@ -23,7 +23,7 @@ vi.mock("react-i18next", () => ({
 describe("useUpdater", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    vi.mocked(api.isUpdaterSupported).mockResolvedValue(true);
+    vi.mocked(api.canInstallUpdates).mockResolvedValue(true);
     vi.mocked(api.claimUpdatePrompt).mockResolvedValue(true);
     vi.mocked(api.releaseUpdatePrompt).mockResolvedValue();
     // we need to reset the global state to allow multiple act checks
@@ -121,9 +121,9 @@ describe("useUpdater", () => {
     expect(result.current.messageDialogText).toContain(errorMsg);
   });
 
-  it("should handle error when isUpdaterSupported throws", async () => {
+  it("should handle error when canInstallUpdates throws", async () => {
     const errorMsg = "Platform check failed";
-    vi.mocked(api.isUpdaterSupported).mockRejectedValue(new Error(errorMsg));
+    vi.mocked(api.canInstallUpdates).mockRejectedValue(new Error(errorMsg));
 
     const { result } = renderHook(() => useUpdater());
 
@@ -157,7 +157,7 @@ describe("useUpdater", () => {
     });
 
     // Only one check should have been initiated
-    expect(api.isUpdaterSupported).toHaveBeenCalledTimes(1);
+    expect(api.canInstallUpdates).toHaveBeenCalledTimes(1);
     expect(check).toHaveBeenCalledTimes(1);
 
     // Resolve first check
@@ -171,7 +171,7 @@ describe("useUpdater", () => {
       await result.current.checkForUpdates(true);
     });
 
-    expect(api.isUpdaterSupported).toHaveBeenCalledTimes(2);
+    expect(api.canInstallUpdates).toHaveBeenCalledTimes(2);
     expect(check).toHaveBeenCalledTimes(2);
   });
 
@@ -211,7 +211,7 @@ describe("useUpdater", () => {
       await result.current.checkForUpdates(true);
     });
 
-    expect(api.isUpdaterSupported).toHaveBeenCalled();
+    expect(api.canInstallUpdates).toHaveBeenCalled();
     expect(check).toHaveBeenCalled();
     expect(result.current.messageDialogOpen).toBe(true);
     expect(result.current.messageDialogText).toBe("updater.not-available");
@@ -226,13 +226,13 @@ describe("useUpdater", () => {
       await result.current.checkForUpdates(false);
     });
 
-    expect(api.isUpdaterSupported).toHaveBeenCalled();
+    expect(api.canInstallUpdates).toHaveBeenCalled();
     expect(check).toHaveBeenCalled();
     expect(result.current.messageDialogOpen).toBe(false);
   });
 
   it("should handle unsupported platform (manual check)", async () => {
-    vi.mocked(api.isUpdaterSupported).mockResolvedValue(false);
+    vi.mocked(api.canInstallUpdates).mockResolvedValue(false);
 
     const { result } = renderHook(() => useUpdater());
 
@@ -240,14 +240,14 @@ describe("useUpdater", () => {
       await result.current.checkForUpdates(true);
     });
 
-    expect(api.isUpdaterSupported).toHaveBeenCalled();
+    expect(api.canInstallUpdates).toHaveBeenCalled();
     expect(check).not.toHaveBeenCalled();
     expect(result.current.messageDialogOpen).toBe(true);
     expect(result.current.messageDialogText).toBe("updater.unsupported-platform");
   });
 
   it("should handle unsupported platform (auto check)", async () => {
-    vi.mocked(api.isUpdaterSupported).mockResolvedValue(false);
+    vi.mocked(api.canInstallUpdates).mockResolvedValue(false);
 
     const { result } = renderHook(() => useUpdater());
 
@@ -255,7 +255,7 @@ describe("useUpdater", () => {
       await result.current.checkForUpdates(false);
     });
 
-    expect(api.isUpdaterSupported).toHaveBeenCalled();
+    expect(api.canInstallUpdates).toHaveBeenCalled();
     expect(check).not.toHaveBeenCalled();
     expect(result.current.messageDialogOpen).toBe(false);
   });
@@ -340,7 +340,7 @@ describe("useUpdater", () => {
   });
 
   it("should close message dialog", async () => {
-    vi.mocked(api.isUpdaterSupported).mockResolvedValue(false);
+    vi.mocked(api.canInstallUpdates).mockResolvedValue(false);
     const { result } = renderHook(() => useUpdater());
 
     await act(async () => {
