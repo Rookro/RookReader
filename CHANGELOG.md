@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Comics can now have BMP, TIFF, PNM, QOI, DDS and farbfeld pages. (#529)
   * A book that already contains such files gains pages, so its reading position and bookmarks may point to another page.
   * An archive with such a file next to its only folder now opens with that file as its page, as it already did with a JPEG. Open the folder from the File Navigator to read it.
+* Collections, tags and series can now be edited. (#535)
+  * Right-click a collection or a tag and choose **Edit** to change its name and its icon or color, or right-click a series and choose **Rename Series**. The books stay assigned.
+  * A name that is already used is now reported under the name field, both when creating and when editing. Before, creating one only showed a general error, and the name entered for a collection or a tag was lost.
 
 ### Changed
 
