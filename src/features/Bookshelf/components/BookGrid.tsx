@@ -4,7 +4,6 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -19,6 +18,7 @@ import { updateSettings } from "../../Settings/slice";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import { useBookshelfDialogs } from "../hooks/useBookshelfDialogs";
 import { useGridFocusReturn } from "../hooks/useGridFocusReturn";
+import { useGridFocusRing } from "../hooks/useGridFocusRing";
 import { itemKey, useGridKeyboardNavigation } from "../hooks/useGridKeyboardNavigation";
 import { GRID_BOTTOM_PADDING, useGridLayout } from "../hooks/useGridLayout";
 import { useGridMenus } from "../hooks/useGridMenus";
@@ -32,7 +32,7 @@ import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfContextMenus from "./BookshelfContextMenus";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
-import { createGridFocusStore, GridFocusContext } from "./GridFocusContext";
+import { GridFocusContext } from "./GridFocusContext";
 import GridSizeControl from "./GridSizeControl";
 import SelectionActionBar from "./SelectionActionBar";
 
@@ -184,15 +184,16 @@ export default function BookGrid({
       }),
     [onUserInput],
   );
-  const showsGridRef = useRef(showsGrid);
-  useLayoutEffect(() => {
-    showsGridRef.current = showsGrid;
-    if (!showsGrid) {
-      containerRef.current?.removeAttribute("aria-activedescendant");
-    }
-  }, [showsGrid]);
 
-  const [focus] = useState(createGridFocusStore);
+  const {
+    focus,
+    idPrefix,
+    isKeyboardInUseRef,
+    setContainerFocused,
+    handleScrollerFocus,
+    handleCellPointerDown,
+    reportVisibleRows,
+  } = useGridFocusRing({ containerRef, showsGrid, columnCount });
 
   // Scrolls the cell at `index` into view, if any.
   const scrollToIndex = useCallback(
@@ -214,56 +215,6 @@ export default function BookGrid({
   useLayoutEffect(() => {
     scrollToIndexRef.current = scrollToIndex;
   });
-
-  // The ring shows while the keyboard is in use and the container itself has DOM focus. Kept out
-  // of React state, so a focus change renders only the focused cell.
-  const containerHasFocus = useRef(false);
-  const isKeyboardInUseRef = useRef(isKeyboardInUse);
-  const syncRing = useCallback(() => {
-    focus.setRingShown(isKeyboardInUseRef.current && containerHasFocus.current);
-  }, [focus]);
-  useLayoutEffect(() => {
-    isKeyboardInUseRef.current = isKeyboardInUse;
-    syncRing();
-  }, [isKeyboardInUse, syncRing]);
-  const handleContainerFocus = useCallback(
-    (e: React.FocusEvent) => {
-      if (e.target === e.currentTarget) {
-        containerHasFocus.current = true;
-        syncRing();
-      }
-    },
-    [syncRing],
-  );
-  // A focus that lands on the scroller itself (a click on its empty space) goes to the grid.
-  const handleScrollerFocus = useCallback((e: React.FocusEvent) => {
-    if (e.target === e.currentTarget) {
-      containerRef.current?.focus({ preventScroll: true });
-    }
-  }, []);
-  const handleCellPointerDown = useCallback(
-    (index: number) => {
-      focus.setFocusedIndex(index);
-      containerRef.current?.focus({ preventScroll: true });
-    },
-    [focus],
-  );
-  // Screen readers follow the focused cell through `aria-activedescendant`, set here rather than
-  // as a prop so a move does not render the grid; it is dropped while that cell is not rendered.
-  const idPrefix = useId();
-  const updateActiveDescendant = useCallback(() => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-    const id = `${idPrefix}-${focus.getFocusedIndex()}`;
-    if (showsGridRef.current && document.getElementById(id)) {
-      container.setAttribute("aria-activedescendant", id);
-    } else {
-      container.removeAttribute("aria-activedescendant");
-    }
-  }, [focus, idPrefix]);
-  useEffect(() => focus.subscribe(updateActiveDescendant), [focus, updateActiveDescendant]);
 
   useLayoutEffect(
     () =>
@@ -289,7 +240,7 @@ export default function BookGrid({
           setFocusRequest({ key, seriesFixed: false });
         },
       }),
-    [registerArea, focus, stopFollowing],
+    [registerArea, focus, isKeyboardInUseRef, stopFollowing],
   );
 
   useLayoutEffect(() => {
@@ -463,16 +414,23 @@ export default function BookGrid({
     openDialog,
   });
 
+  const handleContainerFocus = useCallback(
+    (e: React.FocusEvent) => {
+      if (e.target === e.currentTarget) {
+        setContainerFocused(true);
+      }
+    },
+    [setContainerFocused],
+  );
   const handleContainerBlur = useCallback(
     (e: React.FocusEvent) => {
       if (e.target === e.currentTarget) {
-        containerHasFocus.current = false;
-        syncRing();
+        setContainerFocused(false);
         handleEndShiftRun();
         cancelWaitingMenu();
       }
     },
-    [syncRing, handleEndShiftRun, cancelWaitingMenu],
+    [setContainerFocused, handleEndShiftRun, cancelWaitingMenu],
   );
   const handleContainerPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -487,14 +445,10 @@ export default function BookGrid({
   );
   const handleCellsRendered = useCallback(
     (visible: { rowStartIndex: number; rowStopIndex: number }) => {
-      focus.setVisibleRange(
-        visible.rowStartIndex * columnCount,
-        (visible.rowStopIndex + 1) * columnCount - 1,
-      );
-      updateActiveDescendant();
+      reportVisibleRows(visible);
       openWaitingMenu();
     },
-    [focus, columnCount, updateActiveDescendant, openWaitingMenu],
+    [reportVisibleRows, openWaitingMenu],
   );
 
   const { handleKeyDown: handleGridKeyDown } = useGridKeyboardNavigation({
