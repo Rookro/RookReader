@@ -2,6 +2,7 @@ import { createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../store/actions";
+import { patchReadingState, patchThumbnail } from "../../store/bookPatches";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { bookPathOpened, historyMovedBack, historyMovedForward } from "../BookReader/slice";
 
@@ -145,21 +146,12 @@ const historySlice = createSlice({
         }
       })
       .addCase(bookThumbnailUpdated, (state, action) => {
-        const book = state.recentlyReadBooks.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.thumbnailPath = action.payload.thumbnailPath;
-        }
+        patchThumbnail(state.recentlyReadBooks, action.payload);
       })
       .addCase(readingProgressChanged, (state, action) => {
         // Patch a book already in the list; one not listed yet is added by the
         // history refetch, not here.
-        const book = state.recentlyReadBooks.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.lastReadPageIndex = action.payload.lastReadPageIndex;
-          book.cfi = action.payload.cfi;
-          book.progress = action.payload.progress;
-          book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
-        }
+        patchReadingState(state.recentlyReadBooks, action.payload);
       });
   },
 });
