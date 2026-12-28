@@ -3,6 +3,7 @@ import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
+import { bookPathOpened, historyMovedBack, historyMovedForward } from "../BookReader/slice";
 
 /**
  * Fetches the list of recently read books from the database.
@@ -45,13 +46,42 @@ export const clearAllHistory = createCommandThunk<void>(
   () => "Failed to clear all history.",
 );
 
+const openedAt = (book: BookWithState) => Date.parse(book.lastOpenedAt ?? "") || 0;
+
+/** Sorts in place, the book opened last first; books opened at the same time keep their order. */
+const sortNewestFirst = (books: BookWithState[]) => books.sort((a, b) => openedAt(b) - openedAt(a));
+
+/** Puts `fetched` in the order of `listed`, with the books not listed there first. */
+const inOrderOf = (listed: BookWithState[], fetched: BookWithState[]) => {
+  const places = new Map(listed.map((book, index) => [book.id, index]));
+  const placeOf = (book: BookWithState) => places.get(book.id) ?? -1;
+  return [...fetched].sort((a, b) => placeOf(a) - placeOf(b));
+};
+
 const historySlice = createSlice({
   name: "history",
   initialState: {
     recentlyReadBooks: [] as BookWithState[],
     status: "idle" as "idle" | "loading" | "succeeded" | "failed",
+    /**
+     * Whether the listed books keep their places: the last book was opened from the list, which
+     * must not move under the user. Without it the list may still be out of order until the next
+     * book is recorded or the list leaves the screen.
+     */
+    holdsOrder: false,
   },
-  reducers: {},
+  reducers: {
+    /**
+     * Puts the list in order, the book opened last first. The panel tells this way that it left
+     * the screen.
+     *
+     * @param state - The current Redux state slice.
+     */
+    historyListHidden: (state) => {
+      state.holdsOrder = false;
+      sortNewestFirst(state.recentlyReadBooks);
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchRecentlyReadBooks.pending, (state) => {
@@ -59,7 +89,9 @@ const historySlice = createSlice({
       })
       .addCase(fetchRecentlyReadBooks.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.recentlyReadBooks = action.payload;
+        state.recentlyReadBooks = state.holdsOrder
+          ? inOrderOf(state.recentlyReadBooks, action.payload)
+          : action.payload;
       })
       .addCase(fetchRecentlyReadBooks.rejected, (state) => {
         state.status = "failed";
@@ -84,17 +116,33 @@ const historySlice = createSlice({
       .addCase(clearAllHistory.rejected, (state) => {
         state.status = "failed";
       })
+      .addCase(bookPathOpened, (state, action) => {
+        state.holdsOrder = action.payload.fromHistoryList ?? false;
+      })
+      .addCase(historyMovedBack, (state) => {
+        state.holdsOrder = false;
+      })
+      .addCase(historyMovedForward, (state) => {
+        state.holdsOrder = false;
+      })
       .addCase(bookOpened, (state, action) => {
         if (!action.payload.updateHistory) {
           return;
         }
         const { book } = action.payload;
-        const books = state.recentlyReadBooks.filter((b) => b.id !== book.id);
-        // By time, not at the top: two quick opens can report out of order.
-        const at = Date.parse(book.lastOpenedAt ?? "");
-        const index = books.findIndex((b) => !(Date.parse(b.lastOpenedAt ?? "") > at));
-        books.splice(index === -1 ? books.length : index, 0, book);
-        state.recentlyReadBooks = books;
+        const index = state.recentlyReadBooks.findIndex((b) => b.id === book.id);
+        if (state.holdsOrder && index !== -1) {
+          state.recentlyReadBooks[index] = book;
+          return;
+        }
+        if (index !== -1) {
+          state.recentlyReadBooks.splice(index, 1);
+        }
+        state.recentlyReadBooks.unshift(book);
+        if (!state.holdsOrder) {
+          // By time, not only at the top: two quick opens can report out of order.
+          sortNewestFirst(state.recentlyReadBooks);
+        }
       })
       .addCase(bookThumbnailUpdated, (state, action) => {
         const book = state.recentlyReadBooks.find((b) => b.id === action.payload.bookId);
@@ -116,4 +164,5 @@ const historySlice = createSlice({
   },
 });
 
+export const { historyListHidden } = historySlice.actions;
 export default historySlice.reducer;

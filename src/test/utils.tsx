@@ -125,7 +125,7 @@ export function createBasePreloadedState(): RootState {
     },
     bookshelfSelection: { selectedIds: {}, selectedCount: 0, anchorBookId: null, shiftRun: null },
     bookAddition: { batches: {} },
-    history: { recentlyReadBooks: [], status: "idle" },
+    history: { recentlyReadBooks: [], status: "idle", holdsOrder: false },
     errorNotification: { pending: [] },
     adjacentBook: structuredClone(initialAdjacentBookState),
   };

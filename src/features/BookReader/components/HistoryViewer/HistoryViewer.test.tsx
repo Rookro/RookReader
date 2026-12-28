@@ -277,6 +277,7 @@ describe("HistoryViewer", () => {
     expect(ReadReducer.openBook).toHaveBeenCalledWith({
       path: "/path/1",
       origin: { kind: "history" },
+      fromHistoryList: true,
     });
   });
 
@@ -454,6 +455,7 @@ describe("HistoryViewer", () => {
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/path/3",
         origin: { kind: "history" },
+        fromHistoryList: true,
       });
       expect(screen.getByRole("listbox")).not.toHaveFocus();
 
@@ -771,6 +773,7 @@ describe("HistoryViewer", () => {
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/path/2",
         origin: { kind: "history" },
+        fromHistoryList: true,
       });
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
       expect(screen.getByRole("listbox")).not.toHaveFocus();

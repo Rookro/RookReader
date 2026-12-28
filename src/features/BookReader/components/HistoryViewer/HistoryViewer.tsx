@@ -2,7 +2,7 @@ import DeleteSweep from "@mui/icons-material/DeleteSweep";
 import Search from "@mui/icons-material/Search";
 import { Box, IconButton, InputAdornment, OutlinedInput, Stack, Typography } from "@mui/material";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -21,7 +21,7 @@ import { useViewShown } from "../../../../hooks/useViewShown";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
-import { clearAllHistory } from "../../../History/slice";
+import { clearAllHistory, historyListHidden } from "../../../History/slice";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
   type PanelFocusRequest,
@@ -103,6 +103,8 @@ export default function HistoryViewer() {
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
+  const isPaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isListShown = isReaderShown && !isPaneHidden;
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
@@ -128,6 +130,14 @@ export default function HistoryViewer() {
       error(`Failed to scroll to row ${index}: ${e}`);
     }
   }, []);
+  const openFromList = useCallback(
+    (entry: BookWithState) => {
+      dispatch(
+        openBook({ path: entry.filePath, origin: { kind: "history" }, fromHistoryList: true }),
+      );
+    },
+    [dispatch],
+  );
   const nav = useListKeyboardNavigation({
     rowKeys,
     currentKey: filteredEntries[selectedIndex]?.id ?? null,
@@ -137,7 +147,7 @@ export default function HistoryViewer() {
       Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / ROW_HEIGHT)),
     onOpen: (_key, index) => {
       returnToReader();
-      dispatch(openBook({ path: filteredEntries[index].filePath, origin: { kind: "history" } }));
+      openFromList(filteredEntries[index]);
     },
     onOpenMenu: openMenu,
     onBecameEmpty: focusEmptyTarget,
@@ -154,9 +164,26 @@ export default function HistoryViewer() {
     filteredEntries.length === 0 || list?.element != null,
   );
 
-  // Scroll to make the selected item visible before the browser paints.
+  // The list keeps its order only while it is on screen; closing the panel hides it too.
+  useEffect(() => {
+    if (!isListShown) {
+      return;
+    }
+    return () => {
+      dispatch(historyListHidden());
+    };
+  }, [isListShown, dispatch]);
+
+  // Scroll to make the selected item visible before the browser paints. A hidden list does not
+  // scroll, and it may have been put in order meanwhile, so it scrolls when it is shown again.
   useLayoutEffect(() => {
-    if (selectedIndex === -1 || filteredEntries.length === 0 || !list?.element || keyboardHasList) {
+    if (
+      !isListShown ||
+      selectedIndex === -1 ||
+      filteredEntries.length === 0 ||
+      !list?.element ||
+      keyboardHasList
+    ) {
       return;
     }
     try {
@@ -166,15 +193,15 @@ export default function HistoryViewer() {
         `Failed to scroll to row ${selectedIndex} (List length: ${filteredEntries.length}): ${e}`,
       );
     }
-  }, [selectedIndex, filteredEntries.length, list, keyboardHasList]);
+  }, [isListShown, selectedIndex, filteredEntries.length, list, keyboardHasList]);
 
   const { setActiveKey, rowId, isKeyboardActive } = nav;
   const handleListItemClicked = useCallback(
     async (_e: React.MouseEvent<HTMLElement>, entry: BookWithState, _index: number) => {
       setActiveKey(entry.id);
-      dispatch(openBook({ path: entry.filePath, origin: { kind: "history" } }));
+      openFromList(entry);
     },
-    [dispatch, setActiveKey],
+    [openFromList, setActiveKey],
   );
 
   const handleSearchTextChanged = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
