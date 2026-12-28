@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import type { BookWithState } from "../../../bindings/bindings";
 import type { AppDispatch } from "../../../store/store";
 import { setSpreadDisplayed } from "../slice";
@@ -126,11 +126,11 @@ export const useViewerController = ({
     showLayout(displayedLayout);
   }, [displayedLayout, showLayout]);
 
-  // Publish what is actually on screen so the page list can highlight both pages of a
-  // spread. Driven by the resolved layout rather than the unit decision, so a spread
-  // that degraded to a single page is reported as one page.
-  const isSpreadDisplayed = displayedLayout?.isSpread ?? false;
-  useEffect(() => {
+  // Taken from the pairing, not from the layout, which follows only once the pages have
+  // loaded: the page number, the slider's keys and the saved position need it with the index.
+  // A layout effect, so the new index is never drawn with the old flag.
+  const isSpreadDisplayed = pairing?.units.get(snapTarget ?? index)?.isSpread ?? false;
+  useLayoutEffect(() => {
     dispatch(setSpreadDisplayed(isSpreadDisplayed));
   }, [isSpreadDisplayed, dispatch]);
 

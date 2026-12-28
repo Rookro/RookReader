@@ -185,7 +185,7 @@ const initialState = {
    * cover setting, to line up an archive whose pages are offset.
    */
   isSpreadShifted: false,
-  /** Whether the reader is currently showing two pages side by side. */
+  /** Whether two pages stand side by side at `index`, also while they still load. */
   isSpreadDisplayed: false,
   /**
    * Page-turn direction of the open comic, restored with the book and seeded from
@@ -245,6 +245,15 @@ const initialState = {
 
 /** The reader's state: the open book, its pages and position, and the book history. */
 export type ReaderState = typeof initialState;
+
+/**
+ * Tells the last page on screen: the second one of a spread.
+ *
+ * @param reader - The reader's state.
+ * @returns The page's index.
+ */
+export const lastShownPageIndex = ({ index, isSpreadDisplayed, entries }: ReaderState): number =>
+  isSpreadDisplayed && index + 1 < entries.length ? index + 1 : index;
 
 /** Clears what the reader shows of a book, before the next one loads or after one fails to. */
 const resetBookView = (state: ReaderState) => {
@@ -353,8 +362,8 @@ export const readerSlice = createSlice({
       state.readingDirection = action.payload;
     },
     /**
-     * Records whether the reader is currently showing a two-page spread, so the page
-     * list can highlight both displayed pages.
+     * Records whether the current index shows a two-page spread, for everything that
+     * tells which pages are on screen.
      *
      * @param state - The current Redux state slice.
      * @param action - Payload containing whether two pages are on screen.

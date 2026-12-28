@@ -36,6 +36,9 @@ const stateFor = (
     index,
     cfi,
     book,
+    entries: Array.from({ length: 30 }, (_, i) => `p${i}`),
+    isSpreadDisplayed: false,
+    isNovel: false,
   },
 });
 

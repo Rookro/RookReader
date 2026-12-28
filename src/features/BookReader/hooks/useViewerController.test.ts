@@ -574,6 +574,118 @@ describe("useViewerController", () => {
     await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(setSpreadDisplayed(false)));
   });
 
+  describe("the spread flag belongs to the index, whatever has loaded", () => {
+    /** Two single pages, a spread, then a single page: [0] [1] [2,3] [4]. */
+    const mixedChain = () => ({
+      starts: [0, 1, 2, 4],
+      units: new Map<number, ImageUtils.UnitDecision>([
+        [0, { isSpread: false, nextIndexIncrement: 1 }],
+        [1, { isSpread: false, nextIndexIncrement: 1 }],
+        [2, { isSpread: true, nextIndexIncrement: 2 }],
+        [4, { isSpread: false, nextIndexIncrement: 1 }],
+      ]),
+    });
+    const entries = ["p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg", "p5.jpg"];
+    const paired = { ...mockSettings, isTwoPagedView: true };
+
+    /** The flags published so far, in order. */
+    const flags = () =>
+      mockDispatch.mock.calls
+        .map(([action]) => action)
+        .filter((action) => action.type === setSpreadDisplayed.type)
+        .map((action) => action.payload);
+
+    /** Renders at `index` and waits for its page; later pages never load. */
+    const renderShown = async (index: number, extra: Partial<ViewerControllerOptions> = {}) => {
+      mockScan(entries.length);
+      mockedFetchImageBlob.mockResolvedValue({} as Image);
+      mockedCreateImageCacheItem.mockReturnValue({
+        fullUrl: "url",
+        url: "url",
+      } as ImageUtils.ImageCacheItem);
+      const view = renderHook(
+        (props: Partial<ViewerControllerOptions>) =>
+          useViewerController({
+            containerPath: "path",
+            displaySize: VIEWPORT,
+            entries,
+            index,
+            isSpreadShifted: false,
+            settings: paired,
+            dispatch: mockDispatch,
+            hasPreviews: false,
+            ...props,
+          }),
+        { initialProps: extra },
+      );
+      await waitFor(() => expect(view.result.current.displayedLayout).not.toBeNull());
+      mockedFetchImageBlob.mockReturnValue(new Promise(() => {}));
+      mockDispatch.mockClear();
+      return view;
+    };
+
+    it("turns off with the move from a spread to a single page", async () => {
+      mockedBuildUnitChain.mockImplementation(mixedChain);
+      const { rerender } = await renderShown(2);
+
+      rerender({ index: 4 });
+
+      expect(flags()).toEqual([false]);
+    });
+
+    it("turns on with the move from a single page to a spread", async () => {
+      mockedBuildUnitChain.mockImplementation(mixedChain);
+      const { rerender } = await renderShown(1);
+
+      rerender({ index: 2 });
+
+      expect(flags()).toEqual([true]);
+    });
+
+    it("follows two-page view being switched at the same page", async () => {
+      mockedBuildUnitChain.mockImplementation((landscape, settings) =>
+        settings.isTwoPagedView ? spreadPairs(landscape) : singlePages(landscape),
+      );
+      const { rerender } = await renderShown(0);
+
+      rerender({ settings: mockSettings });
+      expect(flags()).toEqual([false]);
+
+      rerender({ settings: paired });
+      expect(flags()).toEqual([false, true]);
+    });
+
+    it("follows a shift that keeps the page", async () => {
+      // [0] [1,2] [3,4] with a cover, [0,1] [2,3] [4] without.
+      mockedBuildUnitChain.mockImplementation(realBuildUnitChain);
+      const withCover = { ...paired, isFirstPageSingleView: true };
+      const { rerender } = await renderShown(0, { settings: withCover });
+
+      rerender({ settings: withCover, isSpreadShifted: true });
+
+      expect(flags()).toEqual([true]);
+    });
+
+    it("is that of the spread an index inside it moves to", async () => {
+      mockedBuildUnitChain.mockImplementation(mixedChain);
+      const { rerender } = await renderShown(1);
+
+      rerender({ index: 3 });
+
+      expect(mockDispatch).toHaveBeenCalledWith(spreadStartShown(2));
+      expect(flags()).toEqual([true]);
+    });
+
+    it("is off without pages", async () => {
+      mockedBuildUnitChain.mockImplementation(mixedChain);
+      const { rerender } = await renderShown(2);
+
+      rerender({ entries: [], index: 0 });
+
+      expect(flags()).toEqual([false]);
+    });
+  });
+
   // Verify that fetching is not performed for images that are already cached
   it("should handle already cached images", async () => {
     mockedFetchImageBlob.mockResolvedValue({} as Image);
