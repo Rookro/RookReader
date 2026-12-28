@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Improved the **History** tab. (#543)
   * Each book now shows its cover, how far you read it and when you last opened it, and its title can take two lines.
   * A book opened from the list now keeps its place in it, so that you can open one after the other without losing yours. It moves to the top when the list is shown again.
+* The reader's **Pages** and **Bookmarks** tabs now show pictures of the pages of comics and PDF documents. (#545)
+  * The **Pages** tab shows the pages side by side, with their number and file name. More of them fit side by side when you make the side pane wider. The sections of an EPUB novel are still listed as text.
+  * In the **Bookmarks** tab each bookmark has a picture of its page.
+  * While a book is opening, both tabs now show that they are loading. Before, they said that there were no pages or bookmarks.
+  * After you enter one of the two tabs with `F6` while a book is still opening, or open another book while you use the tab from the keyboard, the arrow keys now work. Before, you had to enter the tab again.
 
 ### Fixed
 
