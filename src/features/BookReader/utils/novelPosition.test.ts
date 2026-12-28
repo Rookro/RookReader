@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCfiOnScreen } from "./novelPosition";
+import { isCfiOnScreen, jumpTarget } from "./novelPosition";
 
 const TEXT = "epubcfi(/6/4!/4,/10/1:0,/14/1:20)";
 const PARAGRAPH = "epubcfi(/6/4!/4,/10,/14/1:20)";
@@ -47,5 +47,30 @@ describe("isCfiOnScreen", () => {
     ["a range, on the point it starts at", PICTURE, "epubcfi(/6/4!/4/8)", true],
   ])("%s", (_name, cfi, screen, expected) => {
     expect(isCfiOnScreen(cfi, screen)).toBe(expected);
+  });
+});
+
+describe("jumpTarget", () => {
+  it.each([
+    ["a picture alone on its screen", "epubcfi(/6/4!/4/42,,/2)", "epubcfi(/6/4!/4/42)"],
+    [
+      "a picture in an element with an id",
+      "epubcfi(/6/4!/4/42[f1],,/2)",
+      "epubcfi(/6/4!/4/42[f1])",
+    ],
+  ])("gives the start of %s", (_name, cfi, target) => {
+    expect(jumpTarget(cfi)).toBe(target);
+  });
+
+  // A point in text can bring foliate-js to the character before it, on the screen before.
+  it.each([
+    ["a range of text", TEXT],
+    ["a range from an element to text", PARAGRAPH],
+    ["a range from an element to text inside it", "epubcfi(/6/4!/4/2,,/6/1:9)"],
+    ["a range with a whole element", "epubcfi(/6/4!/4,/42,/44)"],
+    ["a range from text to a picture", "epubcfi(/6/4!/4,/4/1:9,/8/2)"],
+    ["a point", "epubcfi(/6/4!/4/2)"],
+  ])("keeps %s", (_name, cfi) => {
+    expect(jumpTarget(cfi)).toBe(cfi);
   });
 });

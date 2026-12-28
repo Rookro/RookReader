@@ -24,6 +24,7 @@ import { trackRightClicks } from "../input/rightClick";
 import { novelLoadFailed, novelRelocated, setEntries, setNovelDirection } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { NovelEntryLoader } from "../utils/novelLoader";
+import { jumpTarget } from "../utils/novelPosition";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import { usePageNavigation } from "./usePageNavigation";
 
@@ -532,7 +533,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
         const isCfiInBook = !!cfi && (view.resolveNavigation(cfi)?.index ?? -1) >= 0;
         const start = novelStart === "last" ? { fraction: 1 } : section;
         try {
-          await view.init({ lastLocation: isCfiInBook ? cfi : start });
+          await view.init({ lastLocation: isCfiInBook ? jumpTarget(cfi) : start });
         } catch (e) {
           // The CFI's section is in the book, but no longer the place in it.
           if (!isCfiInBook || loader.lastError || !isMounted) {
@@ -587,7 +588,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     const currentIndex = sectionIndexOf(viewRef.current.lastLocation);
 
     if (cfi && cfi !== currentCfi) {
-      jumperRef.current?.jump(cfi);
+      jumperRef.current?.jump(jumpTarget(cfi));
     } else if (index !== undefined && index !== currentIndex) {
       jumperRef.current?.jump(index);
     }

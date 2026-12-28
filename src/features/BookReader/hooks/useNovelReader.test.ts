@@ -135,6 +135,9 @@ if (!customElements.get("foliate-view")) {
   customElements.define("foliate-view", MockView);
 }
 
+/** The text on a screen. */
+const TEXT_CFI = "epubcfi(/6/12!/4,/10/1:0,/14/1:20)";
+
 const mockTheme = createTheme({
   palette: {
     mode: "light",
@@ -1468,7 +1471,12 @@ describe("useNovelReader", () => {
     vi.mocked(novelRelocated).mock.calls.map(([{ index, isSaved }]) => [index, isSaved]);
 
   it.each([
-    ["its CFI", { index: 5, cfi: "cfi" }, "cfi"],
+    ["its CFI", { index: 5, cfi: TEXT_CFI }, TEXT_CFI],
+    [
+      "the start of its CFI, when only a picture was on the screen",
+      { index: 5, cfi: "epubcfi(/6/12!/4/42,,/2)" },
+      "epubcfi(/6/12!/4/42)",
+    ],
     [
       "its CFI, once it has one, though it opened at its end",
       { cfi: "cfi", novelStart: "last" },
@@ -1829,6 +1837,12 @@ describe("useNovelReader", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
   });
 
+  interface ReaderProps {
+    index: number;
+    cfi?: string | null;
+    filePath: string;
+  }
+
   /** Renders the hook at `index` (no CFI) and opens `filePath`; returns the views made. */
   const renderAtIndex = async () => {
     const views: MockView[] = [];
@@ -1837,17 +1851,17 @@ describe("useNovelReader", () => {
     };
     novel.open.mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
     const hook = renderHook(
-      ({ index, filePath }) => {
+      ({ index, cfi = null, filePath }: ReaderProps) => {
         vi.mocked(useAppSelector).mockImplementation(
           <T>(selector: (state: RootState) => T): T =>
             selector({
               ...defaultState,
-              reader: { ...defaultState.reader, index, cfi: null },
+              reader: { ...defaultState.reader, index, cfi },
             } as RootState),
         );
         return useNovelReader({ filePath });
       },
-      { initialProps: { index: 0, filePath: "" } },
+      { initialProps: { index: 0, filePath: "" } as ReaderProps },
     );
     hook.result.current.viewerRef.current = document.createElement("div");
     hook.rerender({ index: 0, filePath: "a.epub" });
@@ -1855,6 +1869,21 @@ describe("useNovelReader", () => {
     await act(async () => {});
     return { ...hook, views };
   };
+
+  it.each([
+    [
+      "the text of a bookmark",
+      "epubcfi(/6/4!/4,/10/1:0,/14/1:20)",
+      "epubcfi(/6/4!/4,/10/1:0,/14/1:20)",
+    ],
+    ["the start of a bookmarked picture", "epubcfi(/6/4!/4/42,,/2)", "epubcfi(/6/4!/4/42)"],
+  ])("jumps to %s", async (_name, cfi, target) => {
+    const { rerender, views } = await renderAtIndex();
+
+    rerender({ index: 1, cfi, filePath: "a.epub" });
+
+    expect(views[0].goTo.mock.calls).toEqual([[target]]);
+  });
 
   it("sends only the latest of the section jumps made while one is in flight", async () => {
     const { rerender, views } = await renderAtIndex();

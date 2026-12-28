@@ -42,3 +42,20 @@ export const isCfiOnScreen = (cfi: string, screen: string): boolean => {
   const toEnd = compare(place, end);
   return toEnd < 0 || (toEnd === 0 && isElement(end));
 };
+
+/**
+ * Where to send foliate-js for a stored CFI.
+ *
+ * It scrolls to the rectangles of the range, and a range from an element to a picture inside it,
+ * as on a screen with only that picture, has none. The start alone brings it to the element. Any
+ * other range stays: from a single point in text, foliate-js can go to the character before it.
+ *
+ * @param cfi - The stored CFI.
+ * @returns The CFI to go to.
+ */
+export const jumpTarget = (cfi: string): string => {
+  const range = parse(cfi);
+  const isIntoElement =
+    "parent" in range && range.start.flat().length === 0 && isElement(collapse(range, true));
+  return isIntoElement ? collapse(cfi) : cfi;
+};
