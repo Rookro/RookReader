@@ -157,6 +157,23 @@ describe("HistoryViewer/ItemRow", () => {
     expect(screen.getByText("Remove history")).toBeInTheDocument();
   });
 
+  // On Linux the menu opens on the press, before a text field has lost the focus.
+  it("does not give the focus back to a text field when its menu closes", async () => {
+    renderWithProviders(
+      <>
+        <input aria-label="Search" />
+        <ItemRow entry={mockBook} index={0} selected={false} />
+      </>,
+      { preloadedState },
+    );
+    screen.getByRole("textbox", { name: "Search" }).focus();
+    fireEvent.contextMenu(screen.getByText("Test Book"));
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Search" })).not.toHaveFocus();
+  });
+
   it("does not focus the row on a right-button mousedown", () => {
     renderWithProviders(<ItemRow entry={mockBook} index={0} selected={false} />, {
       preloadedState,
