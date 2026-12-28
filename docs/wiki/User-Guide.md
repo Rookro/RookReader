@@ -17,7 +17,7 @@ Download the `RookReader_x.x.x_x64-setup.exe` from the Releases page and run the
 We provide various packages on the Releases page depending on your distribution:
 - **Debian/Ubuntu/Mint**: Download the `.deb` file and install via `sudo dpkg -i <filename>`.
 - **Fedora/RHEL/openSUSE**: Download the `.rpm` file and install via `sudo dnf install <filename>`.
-- **Arch Linux/Manjaro**: Download `PKGBUILD` from the `PKGBUILD/` directory of the repository (nothing else is needed) and run `makepkg -si` in the directory containing it.
+- **Arch Linux/Manjaro**: Download `PKGBUILD` (nothing else is needed) and run `makepkg -si` in the directory containing it.
 - **Universal**: Download the `.AppImage` file, make it executable (`chmod +x <filename>`), and run it.
 
 If you encounter startup issues on Linux (such as missing WebKit2GTK dependencies or a blank AppImage window on Wayland), see [FAQ & Troubleshooting](FAQ-&-Troubleshooting#troubleshooting).
@@ -273,7 +273,7 @@ From the keyboard, `Ctrl+,` opens the settings window or brings it to the front.
 - **Theme**: System, Light or Dark.
 - **Initial view on startup**: Reader or Bookshelf.
 - **Restore last read book on startup** (ignored when reading history is off).
-- **Check for updates on startup**.
+- **Check for updates on startup**: when a new version is available, a notification below the toolbar says so and stays until you use or close it. **Details** shows the release notes. On Windows and with the AppImage, **Update Now** downloads and installs the new version and restarts the app. With a deb, rpm or Arch package, **Open Release Page** opens the page to download it from instead. After you close the notification, it appears again the next time you start the app.
 
 ### Bookshelf
 - **Auto-scroll text**: scroll long titles in the bookshelf. Turn it off if the bookshelf feels slow.
@@ -323,7 +323,7 @@ Pages may be PNG, JPEG, GIF, APNG, WebP, AVIF (still images; AVIF image sequence
 - **Experimental features**: where switches for features under development appear. There are none at the moment.
 
 ### About
-Version, project page, **Check for updates**, and the third-party licenses of the bundled libraries.
+Version, project page, **Check for updates** (shows the release notes of a new version, with the same **Update Now** or **Open Release Page** as the notification at startup), and the third-party licenses of the bundled libraries.
 
 > [!NOTE]
 > Numeric settings are validated against their valid range. An out-of-range or non-integer value is rejected and the valid range is shown right below the field.

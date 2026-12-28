@@ -88,7 +88,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::bookmark_commands::get_bookmarks_by_book_id,
             commands::bookmark_commands::rename_bookmark,
             commands::bookmark_commands::delete_bookmark,
-            commands::updater_commands::is_updater_supported,
+            commands::updater_commands::can_install_updates,
             commands::updater_commands::claim_update_prompt,
             commands::updater_commands::release_update_prompt,
         ])

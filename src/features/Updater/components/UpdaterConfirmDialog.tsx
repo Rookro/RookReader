@@ -17,6 +17,8 @@ import ExternalLink from "./ExternalLink";
 export interface UpdaterConfirmDialogProps {
   open: boolean;
   update: Update | null;
+  /** Whether the app can install the update; if not, the main button opens the release page. */
+  canInstall: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,6 +26,7 @@ export interface UpdaterConfirmDialogProps {
 export default function UpdaterConfirmDialog({
   open,
   update,
+  canInstall,
   onConfirm,
   onCancel,
 }: UpdaterConfirmDialogProps) {
@@ -63,7 +66,9 @@ export default function UpdaterConfirmDialog({
 
       <DialogContent sx={{ display: "flex", flexDirection: "column" }}>
         <Typography variant="body1" sx={{ color: "text.primary", whiteSpace: "pre-wrap" }}>
-          {t("updater.dialog-content", { version: update.version })}
+          {t(canInstall ? "updater.dialog-content" : "updater.dialog-content-release-page", {
+            version: update.version,
+          })}
         </Typography>
 
         {update.body && (
@@ -112,7 +117,7 @@ export default function UpdaterConfirmDialog({
           onClick={onConfirm}
           sx={{ textTransform: "none" }}
         >
-          {t("updater.dialog-update-label")}
+          {t(canInstall ? "updater.dialog-update-label" : "updater.open-release-page")}
         </Button>
       </DialogActions>
     </Dialog>

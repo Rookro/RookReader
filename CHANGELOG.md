@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Right-clicking an entry now offers to open it as a book or to look inside.
   * A drive with images at its top, such as a memory card, can now be opened as a book.
   * An icon in front of each name now tells folders, archives, PDF documents and EPUB files apart.
+* Improved how the app tells you about a new version. (#541)
+  * At startup, a notification below the toolbar now tells you about it, instead of a dialog over the book you are reading. Its buttons show the release notes or update at once.
+  * RookReader installed from a deb, rpm or Arch package now tells you about new versions as well, with a button that opens the release page to download them from.
+  * The release page now also has the `PKGBUILD` for Arch Linux.
+  * A deb or rpm installation started from an AppImage program is no longer taken for an AppImage. Before, it offered **Update Now**.
 
 ### Fixed
 

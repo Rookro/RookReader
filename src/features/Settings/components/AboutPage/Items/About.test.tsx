@@ -1,10 +1,14 @@
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../../../bindings/api";
 import { renderWithProviders } from "../../../../../test/utils";
 import About from "./About";
+
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
 
 describe("About", () => {
   const user = userEvent.setup();
@@ -36,5 +40,15 @@ describe("About", () => {
     }
 
     expect(openUrl).toHaveBeenCalledWith("https://github.com/Rookro/RookReader");
+  });
+
+  it("opens the dialog with the release page when the app cannot install updates", async () => {
+    vi.mocked(api.canInstallUpdates).mockResolvedValueOnce(false);
+    vi.mocked(check).mockResolvedValueOnce({ version: "2.0.0" } as unknown as Update);
+    renderWithProviders(<About />);
+
+    await user.click(screen.getByRole("button", { name: "Check for updates" }));
+
+    expect(await screen.findByRole("button", { name: "Open Release Page" })).toBeInTheDocument();
   });
 });

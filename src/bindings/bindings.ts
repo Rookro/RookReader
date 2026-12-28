@@ -798,14 +798,14 @@ export const commands = {
 	 */
 	deleteBookmark: (id: number) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("delete_bookmark", { id })),
 	/**
-	 *  Checks if the auto-updater is supported on the current platform/environment.
+	 *  Tells whether this installation can install updates itself.
 	 * 
-	 *  Returns `true` if the updater is supported, `false` otherwise.
-	 *  - Windows: Always supported.
-	 *  - macOS: Always supported.
-	 *  - Linux: Supported only if running as an AppImage (checked via `APPIMAGE` environment variable).
+	 *  # Returns
+	 * 
+	 *  `true` outside Linux. On Linux `true` only for a running AppImage; a deb, an rpm, the
+	 *  Arch package and an unbundled binary are updated by the user.
 	 */
-	isUpdaterSupported: () => __TAURI_INVOKE<boolean>("is_updater_supported"),
+	canInstallUpdates: () => __TAURI_INVOKE<boolean>("can_install_updates"),
 	/**
 	 *  Claims the update dialog for the calling window.
 	 * 

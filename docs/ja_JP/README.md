@@ -48,7 +48,7 @@ RookReader は、**Windows** および **Linux** 向けの高速でモダンな�
 
 #### Arch Linux 向け手順
 
-1. リポジトリの `PKGBUILD/` ディレクトリから `PKGBUILD` をダウンロードします。
+1. [Releases](https://github.com/Rookro/RookReader/releases) ページから `PKGBUILD` をダウンロードします。
 2. ダウンロードしたディレクトリで以下を実行し、ビルド・インストールします。
 
    ```bash
