@@ -75,6 +75,8 @@
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",
     "path-label": "本のパス",
+    "path-placeholder": "パスを入力して本を開く",
+    "edit-path-hint": "クリックするとパスを編集できます",
     "side-panel-label": "サイドパネル",
     "page-slider": "ページ位置",
     "page-image": {

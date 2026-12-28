@@ -75,6 +75,8 @@
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
     "path-label": "Path of the book",
+    "path-placeholder": "Enter a path to open a book",
+    "edit-path-hint": "Click to edit the path",
     "side-panel-label": "Side panel",
     "page-slider": "Page position",
     "page-image": {

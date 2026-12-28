@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "@tauri-apps/api/path";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -497,11 +497,11 @@ describe("ReaderToolbar", () => {
 
       await user.type(input, "/half");
       fireEvent.keyDown(input, { key: "Escape", isComposing: true });
-      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveValue("/half");
       expect(input).toHaveFocus();
 
       fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
-      expect(input).toHaveValue("/path/old/half");
+      expect(input).toHaveValue("/half");
       expect(input).toHaveFocus();
     });
 
@@ -691,7 +691,7 @@ describe("ReaderToolbar", () => {
       await user.type(input, "/more");
       await answer(false);
 
-      expect(input).toHaveValue("books/more");
+      expect(input).toHaveValue("/more");
     });
   });
 
@@ -934,6 +934,34 @@ describe("ReaderToolbar", () => {
       renderWithProviders(<ReaderToolbar />, { preloadedState });
 
       expect(screen.getByTestId(testId)).toBeInTheDocument();
+    });
+  });
+
+  describe("page view icons", () => {
+    const renderWith = (enableSpread: boolean, isSpreadShifted: boolean) => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.settings.reader.comic.enableSpread = enableSpread;
+      preloadedState.reader.isSpreadShifted = isSpreadShifted;
+      renderWithProviders(<ReaderToolbar />, { preloadedState });
+    };
+
+    it("shows one page, and pairs that are not shifted", () => {
+      renderWith(false, false);
+      expect(screen.getByTestId("Spread-off")).toBeInTheDocument();
+      expect(screen.getByTestId("SpreadShift-off")).toBeInTheDocument();
+    });
+
+    it("shows two pages, and shifted pairs", () => {
+      renderWith(true, true);
+      expect(screen.getByTestId("Spread-on")).toBeInTheDocument();
+      expect(screen.getByTestId("SpreadShift-on")).toBeInTheDocument();
+    });
+
+    it("shows a bookshelf on the way to it", () => {
+      renderWith(true, false);
+      expect(
+        within(screen.getByTestId("reader-to-bookshelf")).getByTestId("Bookshelf"),
+      ).toBeInTheDocument();
     });
   });
 
