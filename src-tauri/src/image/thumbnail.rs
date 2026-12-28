@@ -43,6 +43,13 @@ pub const COVER: ThumbnailSpec = ThumbnailSpec {
     min_embedded_size: 600,
 };
 
+/// A page in the reader's page list. The list draws it up to 140 CSS px tall, and a landscape
+/// page up to about 160 wide, which is 320 device px at 200% display scaling.
+pub const PAGE_THUMBNAIL: ThumbnailSpec = ThumbnailSpec {
+    max_size: 320,
+    ..COVER
+};
+
 /// Generates an upright JPEG thumbnail from raw image data.
 ///
 /// # Arguments

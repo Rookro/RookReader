@@ -208,6 +208,17 @@ describe("SidePaneFocusProvider", () => {
     expect(focus).toHaveBeenCalledWith("active");
   });
 
+  it("keeps a request that waits for the panel when it recovers", () => {
+    const { api, focus, rerenderPanel } = setup({ ready: false });
+
+    act(() => api().enterPane());
+    act(() => api().recoverFocus());
+    rerenderPanel(focus, true);
+
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledWith("current");
+  });
+
   it("sets the flag on a keydown inside the pane", () => {
     const { api } = setup();
 

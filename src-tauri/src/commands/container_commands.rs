@@ -320,6 +320,47 @@ pub async fn get_image_preview(
     Ok(image_response(&image))
 }
 
+/// Retrieves a small image of a page for the reader's page list.
+///
+/// It is made after every other read of the book, so the frontend asks for one at a time.
+///
+/// # Arguments
+///
+/// * `path` - The path of the container the caller believes is open.
+/// * `entry_name` - The name of the image entry.
+/// * `state` - The managed container state.
+///
+/// # Returns
+///
+/// A `Result` which is `Ok` with a `tauri::ipc::Response` in the same binary format as
+/// [`get_image`]. The body is empty when the image cannot be made without reading the book in
+/// order, which a page in the image cache does not need.
+///
+/// # Errors
+///
+/// This function will return an `Err` if:
+/// * The book it names is not the book that is open, or it was closed meanwhile.
+/// * The requested image entry cannot be found or decoded.
+#[tauri::command]
+pub async fn get_page_thumbnail(
+    path: &str,
+    entry_name: &str,
+    state: tauri::State<'_, RwLock<ContainerState>>,
+) -> Result<Response> {
+    log::debug!("Get the thumbnail of {} in {}", entry_name, path);
+
+    let service = {
+        let state_lock = state.read().await;
+        state_lock.service_for(path)
+    }
+    .ok_or_else(|| stale(path, entry_name))?;
+
+    Ok(match service.page_thumbnail(entry_name).await? {
+        Some(image) => image_response(&image),
+        None => Response::new(Vec::new()),
+    })
+}
+
 /// Runs `read` on the open novel's archive on a blocking thread, or answers `BookChanged`
 /// when `path` is not the open book or the open book is not a novel.
 async fn with_open_novel<T: Send + 'static>(
@@ -827,6 +868,63 @@ mod tests {
         assert!(!body.ends_with(DUMMY_PNG_DATA));
         // The width and height header: a preview smaller than PREVIEW is not upscaled.
         assert_eq!(&body[..8], &[0, 0, 0, 1, 0, 0, 0, 1]);
+    }
+
+    /// The bytes of a binary command's answer.
+    fn body_of(response: Response) -> Vec<u8> {
+        match response.body().unwrap() {
+            Raw(bytes) => bytes,
+            _ => panic!("Unexpected response body type"),
+        }
+    }
+
+    #[tokio::test]
+    async fn get_page_thumbnail_sends_a_framed_image() {
+        let app = tauri::test::mock_app();
+        let mut container = MockContainer::new();
+        container
+            .expect_get_entries()
+            .return_const(vec!["test1.png".to_string()]);
+        container.expect_max_readers().return_const(1usize);
+        container.expect_reads_in_order().return_const(false);
+        container.expect_open_reader().returning(|| {
+            let mut reader = MockPageReader::new();
+            reader.expect_read_cover().returning(|_| Ok(None));
+            reader
+                .expect_read_page()
+                .returning(|_| Ok(PageData::Encoded(dummy_page())));
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        let _watch = manage_service(&app, "dummy_book_id", container);
+
+        let body = body_of(
+            get_page_thumbnail("dummy_book_id", "test1.png", app.state())
+                .await
+                .unwrap(),
+        );
+
+        // 320 x 240, big-endian.
+        assert_eq!(&body[..8], &[0, 0, 1, 64, 0, 0, 0, 240]);
+        assert!(body.ends_with(&[0xFF, 0xD9]), "a JPEG");
+
+        let stale = get_page_thumbnail("stale_book_id", "test1.png", app.state()).await;
+        assert!(matches!(stale, Err(Error::BookChanged(_))));
+    }
+
+    #[tokio::test]
+    async fn get_page_thumbnail_is_empty_when_the_book_has_to_be_read_in_order() {
+        let app = tauri::test::mock_app();
+        let mut container = page_container(&["test1.png"]);
+        container.expect_reads_in_order().return_const(true);
+        let _watch = manage_service(&app, "dummy_book_id", container);
+
+        let body = body_of(
+            get_page_thumbnail("dummy_book_id", "test1.png", app.state())
+                .await
+                .unwrap(),
+        );
+
+        assert!(body.is_empty());
     }
 
     #[tokio::test]

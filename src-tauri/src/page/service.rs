@@ -48,12 +48,17 @@ pub enum Priority {
     PreloadBehind,
     /// Measuring every page of the book.
     Scan,
+    /// A small image for the page list.
+    Thumbnail,
 }
 
 impl Priority {
-    /// Whether this class is preload, which is queued apart and bounded by the reserve.
-    fn is_preload(self) -> bool {
-        matches!(self, Priority::PreloadAhead | Priority::PreloadBehind)
+    /// Whether this class reads pages nobody is waiting to read, which the reserve bounds.
+    fn is_background(self) -> bool {
+        matches!(
+            self,
+            Priority::PreloadAhead | Priority::PreloadBehind | Priority::Thumbnail
+        )
     }
 }
 
@@ -71,7 +76,7 @@ type Taken<'a> = (Job, Option<(Cache, u64)>, DiskSlot<'a>);
 #[cfg(test)]
 type DecodeHook = Arc<dyn Fn(&str) + Send + Sync>;
 
-/// The answer to one preview request, and the caller's end of it.
+/// The answer to one preview or thumbnail request, and the caller's end of it.
 type PreviewReply = oneshot::Sender<Result<Option<Arc<Image>>>>;
 type PreviewRx = oneshot::Receiver<Result<Option<Arc<Image>>>>;
 
@@ -82,6 +87,12 @@ enum Reply {
     /// completion order and [`PageService::dimensions`] has to return them in entry order.
     Dimensions(usize, mpsc::Sender<(usize, Result<ImageDimensions>)>),
     Preview(PreviewReply),
+    /// A small image for the page list; with `cached_only`, `None` when the page has left the
+    /// cache.
+    Thumbnail {
+        tx: PreviewReply,
+        cached_only: bool,
+    },
     /// Preload: the result only has to reach the cache.
     None,
 }
@@ -167,7 +178,8 @@ impl Ord for Job {
 
 /// The queue itself, plus what is needed to keep two workers off the same page.
 struct Queue {
-    /// The jobs a worker may always take: foreground, preview, and the scan.
+    /// Every job but preload: foreground, preview, the scan, and thumbnails. A worker the
+    /// reserve keeps out of a thumbnail misses nothing here, since it is the last class.
     jobs: BinaryHeap<Job>,
     /// Preload, held in its own heap.
     ///
@@ -182,9 +194,9 @@ struct Queue {
     /// Keyed by entry *and* fit: the same page at two different boxes is two different
     /// reads, and joining them would hand one caller the other's pixels.
     in_flight: HashMap<ReadKey, Waiters>,
-    /// How many workers are inside a preload job right now.
+    /// How many workers are inside a preload or thumbnail job right now.
     ///
-    /// Preload may not take the last [`Shared::reserve`] workers, so a page the reader
+    /// Those may not take the last [`Shared::reserve`] workers, so a page the reader
     /// asks for always finds one free. Counted rather than dedicated because which worker
     /// is idle does not matter, only that one is.
     preloading: usize,
@@ -198,7 +210,12 @@ struct Queue {
     /// Monotonic generation bumped by [`PageService::set_rendering`] so new requests do not
     /// coalesce onto in-flight workers started under earlier rendering settings.
     rendering_generation: u64,
+    /// Whether the queue takes and hands out no more jobs: the book was closed, or its last
+    /// reader is gone.
     closed: bool,
+    /// Whether [`PageService::close`] was called, so that a book whose readers are gone can be
+    /// told from a closed one.
+    book_closed: bool,
     /// Whether a hard-disk book has its one disk job out of the queue.
     ///
     /// Only ever set when [`Shared::serialize_disk_reads`] holds; [`DiskSlot`] clears it.
@@ -230,7 +247,7 @@ impl Queue {
                     Reply::Page(tx) => {
                         let _ = tx.send(Err(cancelled()));
                     }
-                    Reply::Preview(tx) => {
+                    Reply::Preview(tx) | Reply::Thumbnail { tx, .. } => {
                         let _ = tx.send(Err(cancelled()));
                     }
                     Reply::Dimensions(_, _) | Reply::None => {}
@@ -300,6 +317,27 @@ impl Shared {
             .get(&self.book_id, entry, fit)
     }
 
+    fn latest(&self, entry: &str) -> Option<Arc<Image>> {
+        self.cache
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .latest(&self.book_id, entry)
+    }
+
+    /// Runs the hook a test set to hold a worker before it decodes `entry`.
+    #[cfg(test)]
+    fn run_decode_hook(&self, entry: &str) {
+        // Bound first: a guard in the `if let` would be held while the hook runs.
+        let hook = self
+            .before_decode
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(hook) = hook {
+            hook(entry);
+        }
+    }
+
     fn cache_snapshot(&self) -> (Cache, u64) {
         let cache = self.cache.read().unwrap_or_else(|e| e.into_inner()).clone();
         let generation = cache.generation();
@@ -310,6 +348,18 @@ impl Shared {
 /// The error every blocked caller gets once its book is closed.
 fn closed() -> Error {
     Error::BookClosed("The book was closed while a page was being read".to_string())
+}
+
+/// The error for a thumbnail that no worker answers.
+///
+/// Only a closed book gives [`Error::BookClosed`]: the frontend then asks again, which in an open
+/// book whose worker panicked would cost another worker, or never end once all are gone.
+fn no_thumbnail(queue: &Queue, entry: &str) -> Error {
+    if queue.book_closed {
+        closed()
+    } else {
+        Error::Other(format!("The reader of {entry} stopped"))
+    }
 }
 
 /// The error a caller gets when a newer display generation supersedes its request.
@@ -513,6 +563,7 @@ impl PageService {
                 latest_generation: 0,
                 rendering_generation: 0,
                 closed: false,
+                book_closed: false,
                 disk_busy: false,
                 #[cfg(test)]
                 disk_waits: 0,
@@ -711,6 +762,15 @@ impl PageService {
         slot: Fit,
     ) -> Result<Option<Arc<Image>>> {
         match self.enqueue_preview(entry, slot, Some(generation))? {
+            Some(rx) => reply_within(rx, TEST_REPLY_TIMEOUT),
+            None => Ok(None),
+        }
+    }
+
+    /// [`PageService::page_thumbnail`] for a test running on a plain thread.
+    #[cfg(test)]
+    pub fn page_thumbnail_blocking(&self, entry: &str) -> Result<Option<Arc<Image>>> {
+        match self.enqueue_thumbnail(entry)? {
             Some(rx) => reply_within(rx, TEST_REPLY_TIMEOUT),
             None => Ok(None),
         }
@@ -920,6 +980,70 @@ impl PageService {
         Ok(Some(rx))
     }
 
+    /// Makes a small image of one page for the page list, after everything else.
+    ///
+    /// Made from the cached page when there is one, at whatever size. The caller asks for one
+    /// at a time: two at once slow down a page turn on a slow disk or network.
+    ///
+    /// # Arguments
+    ///
+    /// * `entry` - The entry name, as listed by the container.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(None)` when the page is not cached and the book has to be read in order
+    /// ([`Container::reads_in_order`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the entry is not part of this book, the book is closed, or the
+    /// page cannot be read or decoded.
+    pub async fn page_thumbnail(&self, entry: &str) -> Result<Option<Arc<Image>>> {
+        let span = Span::start();
+        let thumbnail = match self.enqueue_thumbnail(entry)? {
+            Some(rx) => rx
+                .await
+                .unwrap_or_else(|_| Err(no_thumbnail(&self.shared.lock(), entry))),
+            None => Ok(None),
+        };
+        let made = matches!(thumbnail, Ok(Some(_)));
+        perf!(span, "thumbnail", "entry={entry} made={made}");
+        thumbnail
+    }
+
+    /// Queues one thumbnail.
+    ///
+    /// # Returns
+    ///
+    /// `None` when it could only be made by reading the book in order.
+    fn enqueue_thumbnail(&self, entry: &str) -> Result<Option<PreviewRx>> {
+        let index = self.index_of(entry)?;
+        let cached_only = self.container.reads_in_order();
+        if cached_only && self.shared.latest(entry).is_none() {
+            return Ok(None);
+        }
+
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut queue = self.shared.lock();
+            if queue.closed {
+                return Err(no_thumbnail(&queue, entry));
+            }
+            queue.jobs.push(Job {
+                priority: Priority::Thumbnail,
+                order: (index, 1),
+                entry: entry.to_string(),
+                // The pipeline fits it to PAGE_THUMBNAIL, so no box bounds it here.
+                fit: Fit::UNBOUNDED,
+                generation: None,
+                rendering_generation: 0,
+                reply: Reply::Thumbnail { tx, cached_only },
+            });
+        }
+        self.shared.wake.notify_one();
+        Ok(Some(rx))
+    }
+
     /// Replaces the queued preload with these pages, skipping entries already cached.
     ///
     /// `ahead` goes in as [`Priority::PreloadAhead`] and `behind` as
@@ -1107,7 +1231,11 @@ impl PageService {
     /// while a page is still being read.
     pub fn close(&self) {
         let span = Span::start();
-        let (queued, inflight) = shutdown(&mut self.shared.lock());
+        let (queued, inflight) = {
+            let mut queue = self.shared.lock();
+            queue.book_closed = true;
+            shutdown(&mut queue)
+        };
         self.shared.wake.notify_all();
         if let Some(novel) = &self.novel {
             novel.close();
@@ -1207,7 +1335,7 @@ fn worker(shared: Arc<Shared>, container: Arc<dyn Container>) {
         let Some((mut job, cache_snapshot, mut disk)) = next_job(&shared) else {
             return;
         };
-        let _slot = PreloadSlot(job.priority.is_preload().then_some(&*shared));
+        let _slot = PreloadSlot(job.priority.is_background().then_some(&*shared));
         // Armed for the length of this job: whatever ends it — a delivery, an early
         // return, an unwind out of the decoder — the callers attached to this entry are
         // let go rather than left waiting on a read that is no longer running.
@@ -1230,6 +1358,16 @@ fn worker(shared: Arc<Shared>, container: Arc<dyn Container>) {
             if let Some(image) = shared.cached(&job.entry, job.fit) {
                 deliver_page(&shared, &mut job, Ok(image));
                 delivery.done();
+                continue;
+            }
+        }
+
+        if let Reply::Thumbnail { cached_only, .. } = &job.reply {
+            let page = shared.latest(&job.entry);
+            if page.is_some() || *cached_only {
+                disk.release();
+                let thumbnail = page.map(|page| Pipeline::thumbnail_of(&page)).transpose();
+                deliver_small(&mut job, thumbnail);
                 continue;
             }
         }
@@ -1293,9 +1431,9 @@ fn next_job(shared: &Shared) -> Option<Taken<'_>> {
                 queue.disk_waits += 1;
             }
 
-            // Preload is taken only while it would leave the reader a worker to be
-            // served by; the rest of the queue is taken as before, so the reserve costs
-            // preload throughput and never correctness.
+            // Preload and thumbnails are taken only while they would leave the reader a
+            // worker to be served by; the rest of the queue is taken as before, so the
+            // reserve costs their throughput and never correctness.
             let may_preload = queue.preloading + shared.reserve < shared.workers;
             let take_preload = disk_free
                 && match (queue.jobs.peek(), queue.preload.peek()) {
@@ -1310,6 +1448,13 @@ fn next_job(shared: &Shared) -> Option<Taken<'_>> {
                 None
             } else if take_preload {
                 queue.preload.pop()
+            } else if !may_preload
+                && queue
+                    .jobs
+                    .peek()
+                    .is_some_and(|job| job.priority.is_background())
+            {
+                None
             } else {
                 queue.jobs.pop()
             };
@@ -1338,7 +1483,7 @@ fn next_job(shared: &Shared) -> Option<Taken<'_>> {
                         }
                     }
                 }
-                if take_preload {
+                if job.priority.is_background() {
                     queue.preloading += 1;
                 }
                 queue.disk_busy = shared.serialize_disk_reads;
@@ -1378,7 +1523,7 @@ impl Drop for DiskSlot<'_> {
     }
 }
 
-/// Holds a worker's preload slot, and gives it back however the job ends.
+/// Holds a worker's preload or thumbnail slot, and gives it back however the job ends.
 ///
 /// A slot leaked by an early return would shrink the pool for the life of the book, so
 /// releasing it is a `Drop` rather than a line at each exit.
@@ -1420,9 +1565,19 @@ fn run(
             disk.release();
             let preview =
                 read.and_then(|page| page.map(|page| Pipeline::preview(&page)).transpose());
-            if let Reply::Preview(tx) = job.take_reply() {
-                let _ = tx.send(preview);
-            }
+            deliver_small(job, preview);
+        }
+        Reply::Thumbnail { .. } => {
+            let read = match reader.read_cover(&job.entry) {
+                Ok(None) => reader.read_page(&job.entry),
+                Ok(Some(cover)) => Ok(cover),
+                Err(e) => Err(e),
+            };
+            disk.release();
+            #[cfg(test)]
+            shared.run_decode_hook(&job.entry);
+            let thumbnail = read.and_then(|page| Pipeline::page_thumbnail(&page));
+            deliver_small(job, thumbnail.map(Some));
         }
         Reply::Page(_) | Reply::None => {
             // The fit comes from the job: the callers waiting on it asked for this box.
@@ -1432,17 +1587,8 @@ fn run(
             let pipeline = shared.pipeline();
             let read = reader.read_page(&job.entry);
             disk.release();
-            // Bound first: a guard in the `if let` would be held while the hook runs.
             #[cfg(test)]
-            let hook = shared
-                .before_decode
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone();
-            #[cfg(test)]
-            if let Some(hook) = hook {
-                hook(&job.entry);
-            }
+            shared.run_decode_hook(&job.entry);
             let page = read
                 .and_then(|page| pipeline.page(page, job.fit))
                 .map(|rendered| {
@@ -1472,6 +1618,13 @@ fn deliver_page(shared: &Shared, job: &mut Job, result: Result<Arc<Image>>) {
     }
 }
 
+/// Sends a preview or a thumbnail to its caller.
+fn deliver_small(job: &mut Job, result: Result<Option<Arc<Image>>>) {
+    if let Reply::Preview(tx) | Reply::Thumbnail { tx, .. } = job.take_reply() {
+        let _ = tx.send(result);
+    }
+}
+
 /// Fails one job, and anything attached to it, without having read anything.
 fn deliver_error(shared: &Shared, job: &mut Job, error: &Error) {
     if job.reads_the_page() {
@@ -1482,7 +1635,7 @@ fn deliver_error(shared: &Shared, job: &mut Job, error: &Error) {
         Reply::Dimensions(index, tx) => {
             let _ = tx.send((index, Err(error.clone())));
         }
-        Reply::Preview(tx) => {
+        Reply::Preview(tx) | Reply::Thumbnail { tx, .. } => {
             let _ = tx.send(Err(error.clone()));
         }
         Reply::Page(_) | Reply::None => {}
@@ -4245,5 +4398,402 @@ mod tests {
             flag,
         );
         assert_eq!(service.shared.serialize_disk_reads, expected);
+    }
+
+    /// A container for the thumbnail tests: every page is a 700x1000 PNG, except `broken.png`.
+    ///
+    /// `read` is told each entry before it is read, and `cover` is what `read_cover` answers.
+    fn thumbnail_container(
+        names: Vec<String>,
+        readers: usize,
+        in_order: bool,
+        cover: Option<(u32, u32)>,
+        read: impl Fn(&str) + Send + Sync + 'static,
+    ) -> MockContainer {
+        let read = Arc::new(read);
+        let page = page_bytes_sized(700, 1000);
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names);
+        container.expect_max_readers().return_const(readers);
+        container.expect_reads_are_disk_bound().return_const(true);
+        container.expect_reads_in_order().return_const(in_order);
+        container.expect_open_reader().returning(move || {
+            let mut reader = MockPageReader::new();
+            let (page, page_read, measure_read) = (page.clone(), read.clone(), read.clone());
+            reader.expect_read_cover().returning(move |_| {
+                Ok(cover.map(|(width, height)| {
+                    PageData::Decoded(image::DynamicImage::ImageRgb8(image::RgbImage::new(
+                        width, height,
+                    )))
+                }))
+            });
+            reader.expect_read_page().returning(move |entry| {
+                page_read(entry);
+                Ok(PageData::Encoded(if entry == "broken.png" {
+                    vec![1, 2, 3]
+                } else {
+                    page.clone()
+                }))
+            });
+            reader.expect_page_dimensions().returning(move |entry| {
+                measure_read(&format!("scan {entry}"));
+                Ok(ImageDimensions {
+                    width: 700,
+                    height: 1000,
+                })
+            });
+            Ok(Box::new(reader) as Box<dyn PageReader>)
+        });
+        container
+    }
+
+    /// A log of what was read, and the function that writes it.
+    fn read_log() -> (Arc<Mutex<Vec<String>>>, impl Fn(&str) + Send + Sync) {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let written = log.clone();
+        (log, move |entry: &str| {
+            written.lock().unwrap().push(entry.to_string())
+        })
+    }
+
+    #[test]
+    fn a_page_thumbnail_is_a_small_jpeg_of_the_page() {
+        let names = entries(2);
+        let (log, read) = read_log();
+        let service = service(thumbnail_container(names.clone(), 1, false, None, read));
+
+        let image = service.page_thumbnail_blocking(&names[1]).unwrap().unwrap();
+
+        assert_eq!((image.width, image.height), (224, 320));
+        assert_eq!(
+            image::guess_format(&image.data).unwrap(),
+            image::ImageFormat::Jpeg
+        );
+        assert_eq!(*log.lock().unwrap(), vec![names[1].clone()]);
+    }
+
+    #[test]
+    fn a_page_thumbnail_uses_the_cached_page_without_a_reader() {
+        let names = entries(1);
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names.clone());
+        container.expect_max_readers().return_const(1usize);
+        container.expect_reads_in_order().return_const(false);
+        container
+            .expect_open_reader()
+            .returning(|| Err(Error::Other("no handle".into())));
+        let service = service(container);
+        let shape = crate::page::pipeline::Shape::Scalable {
+            width: 1400,
+            height: 2000,
+        };
+        service.shared.cache.read().unwrap().put(
+            "book",
+            &names[0],
+            &crate::page::pipeline::Rendered {
+                image: Arc::new(Image::new(page_bytes_sized(700, 1000)).unwrap()),
+                shape,
+            },
+        );
+
+        let image = service.page_thumbnail_blocking(&names[0]).unwrap().unwrap();
+
+        assert_eq!((image.width, image.height), (224, 320));
+    }
+
+    #[test]
+    fn a_page_thumbnail_prefers_the_formats_own_small_page() {
+        let names = entries(1);
+        let (log, read) = read_log();
+        let service = service(thumbnail_container(
+            names.clone(),
+            1,
+            false,
+            Some((600, 300)),
+            read,
+        ));
+
+        let image = service.page_thumbnail_blocking(&names[0]).unwrap().unwrap();
+
+        assert_eq!((image.width, image.height), (320, 160));
+        assert!(
+            log.lock().unwrap().is_empty(),
+            "the page itself is not read"
+        );
+    }
+
+    #[test]
+    fn a_page_thumbnail_waits_for_every_other_job() {
+        let names = entries(5);
+        let latch = Arc::new(Latch::default());
+        let (log, read) = read_log();
+        let held = latch.clone();
+        let service = Arc::new(service(thumbnail_container(
+            names.clone(),
+            1,
+            false,
+            None,
+            move |entry| {
+                read(entry);
+                held.wait();
+            },
+        )));
+        // Holds the only worker, so that the rest queues behind it.
+        let first = service
+            .enqueue(&names[0], Priority::Foreground, Fit::UNBOUNDED, None)
+            .unwrap();
+        eventually("the worker to be held", || log.lock().unwrap().len() == 1);
+
+        let thumbnail = service.enqueue_thumbnail(&names[1]).unwrap().unwrap();
+        let scanner = {
+            let service = service.clone();
+            thread::spawn(move || service.dimensions())
+        };
+        eventually("the scan to be queued", || queued(&service) == 6);
+        service
+            .request_preload(&window(&names, 2..3), &window(&names, 3..4))
+            .unwrap();
+        let page = service
+            .enqueue(&names[4], Priority::Foreground, Fit::UNBOUNDED, None)
+            .unwrap();
+
+        latch.open();
+        reply_within(thumbnail, TEST_REPLY_TIMEOUT).unwrap();
+
+        let read = log.lock().unwrap().clone();
+        assert_eq!(read[..4], [0, 4, 2, 3].map(|index| names[index].clone()));
+        assert_eq!(read.last(), Some(&names[1]), "{read:?}");
+        assert_eq!(read.len(), 10, "the scan ran before it: {read:?}");
+        scanner.join().unwrap().unwrap();
+        drop((first, page));
+    }
+
+    #[test]
+    fn page_thumbnails_leave_the_reserved_worker_to_the_reader() {
+        let names = entries(3);
+        let latch = Arc::new(Latch::default());
+        let (log, read) = read_log();
+        let held = latch.clone();
+        let free = names[2].clone();
+        let service = service(thumbnail_container(
+            names.clone(),
+            2,
+            false,
+            None,
+            move |entry| {
+                read(entry);
+                if entry != free {
+                    held.wait();
+                }
+            },
+        ));
+        let first = service.enqueue_thumbnail(&names[0]).unwrap().unwrap();
+        eventually("the first to be read", || log.lock().unwrap().len() == 1);
+        let second = service.enqueue_thumbnail(&names[1]).unwrap().unwrap();
+
+        service
+            .page_blocking(&names[2], Priority::Foreground, Fit::UNBOUNDED)
+            .unwrap();
+
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![names[0].clone(), names[2].clone()],
+            "the second thumbnail must not take the free worker"
+        );
+        latch.open();
+        reply_within(first, TEST_REPLY_TIMEOUT).unwrap();
+        reply_within(second, TEST_REPLY_TIMEOUT).unwrap();
+        eventually("the slots to be given back", || {
+            service.shared.lock().preloading == 0
+        });
+    }
+
+    #[test]
+    fn a_page_that_is_no_image_fails_its_own_thumbnail_only() {
+        let names = vec!["broken.png".to_string(), "p1.png".to_string()];
+        let service = service(thumbnail_container(names.clone(), 1, false, None, |_| {}));
+
+        assert!(service.page_thumbnail_blocking("broken.png").is_err());
+        assert!(service.page_thumbnail_blocking("p1.png").unwrap().is_some());
+        assert!(matches!(
+            service.page_thumbnail_blocking("missing.png"),
+            Err(Error::EntryNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_reader_that_cannot_open_gives_its_own_error_to_a_thumbnail() {
+        let names = entries(1);
+        let mut container = MockContainer::new();
+        container.expect_get_entries().return_const(names.clone());
+        container.expect_max_readers().return_const(1usize);
+        container.expect_reads_in_order().return_const(false);
+        container
+            .expect_open_reader()
+            .returning(|| Err(Error::Other("no handle".into())));
+        let service = service(container);
+
+        let Err(Error::Other(message)) = service.page_thumbnail_blocking(&names[0]) else {
+            panic!("the error of the reader must reach the caller");
+        };
+        assert_eq!(message, "no handle");
+        assert_eq!(service.shared.lock().preloading, 0);
+    }
+
+    #[tokio::test]
+    async fn a_decoder_that_panics_is_not_taken_for_a_closed_book() {
+        let names = entries(2);
+        let service = service(thumbnail_container(names.clone(), 2, false, None, |_| {}));
+        let broken = names[0].clone();
+        *service.shared.before_decode.lock().unwrap() = Some(Arc::new(move |entry: &str| {
+            if entry == broken {
+                panic!("a decoder that panics");
+            }
+        }));
+
+        assert!(matches!(
+            service.page_thumbnail(&names[0]).await,
+            Err(Error::Other(_))
+        ));
+        assert!(service.page_thumbnail(&names[1]).await.unwrap().is_some());
+        service.close();
+        assert!(matches!(
+            service.page_thumbnail(&names[1]).await,
+            Err(Error::BookClosed(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_book_whose_only_reader_stopped_is_not_taken_for_a_closed_book() {
+        let names = entries(2);
+        let service = service(thumbnail_container(names.clone(), 1, false, None, |_| {}));
+        *service.shared.before_decode.lock().unwrap() =
+            Some(Arc::new(|_: &str| panic!("a decoder that panics")));
+
+        assert!(matches!(
+            service.page_thumbnail(&names[0]).await,
+            Err(Error::Other(_))
+        ));
+        eventually("the reader to be counted out", || {
+            service.shared.lock().closed
+        });
+        assert!(matches!(
+            service.page_thumbnail(&names[1]).await,
+            Err(Error::Other(_))
+        ));
+
+        service.close();
+        assert!(matches!(
+            service.page_thumbnail(&names[1]).await,
+            Err(Error::BookClosed(_))
+        ));
+    }
+
+    #[test]
+    fn closing_the_book_answers_a_waiting_thumbnail() {
+        let names = entries(2);
+        let latch = Arc::new(Latch::default());
+        let (log, read) = read_log();
+        let held = latch.clone();
+        let service = service(thumbnail_container(
+            names.clone(),
+            1,
+            false,
+            None,
+            move |entry| {
+                read(entry);
+                held.wait();
+            },
+        ));
+        let _first = service.enqueue_thumbnail(&names[0]).unwrap();
+        eventually("the worker to be held", || log.lock().unwrap().len() == 1);
+        let waiting = service.enqueue_thumbnail(&names[1]).unwrap().unwrap();
+
+        service.close();
+
+        assert!(matches!(
+            reply_within(waiting, TEST_REPLY_TIMEOUT),
+            Err(Error::BookClosed(_))
+        ));
+        latch.open();
+    }
+
+    #[test]
+    fn a_book_read_in_order_gives_thumbnails_of_cached_pages_only() {
+        let names = entries(3);
+        let latch = Arc::new(Latch::default());
+        let (log, read) = read_log();
+        let held = latch.clone();
+        let slow = names[2].clone();
+        let service = service(thumbnail_container(
+            names.clone(),
+            1,
+            true,
+            None,
+            move |entry| {
+                read(entry);
+                if entry == slow {
+                    held.wait();
+                }
+            },
+        ));
+
+        assert!(service.enqueue_thumbnail(&names[1]).unwrap().is_none());
+        assert_eq!(service.pending(), 0);
+        assert!(matches!(
+            service.page_thumbnail_blocking("missing.png"),
+            Err(Error::EntryNotFound(_))
+        ));
+
+        service
+            .page_blocking(&names[0], Priority::Foreground, Fit::UNBOUNDED)
+            .unwrap();
+        assert!(service
+            .page_thumbnail_blocking(&names[0])
+            .unwrap()
+            .is_some());
+
+        // The page leaves the cache while the job waits behind another one.
+        let _held = service
+            .enqueue(&names[2], Priority::Foreground, Fit::UNBOUNDED, None)
+            .unwrap();
+        eventually("the worker to be held", || log.lock().unwrap().len() == 2);
+        let waiting = service.enqueue_thumbnail(&names[0]).unwrap().unwrap();
+        service.shared.cache.read().unwrap().invalidate_all();
+        latch.open();
+
+        assert!(reply_within(waiting, TEST_REPLY_TIMEOUT).unwrap().is_none());
+        assert_eq!(log.lock().unwrap().len(), 2, "it is not read again");
+    }
+
+    #[test]
+    fn a_thumbnail_gives_the_hard_disk_back_before_it_decodes() {
+        let names = entries(3);
+        let service = PageService::new(
+            "book".to_string(),
+            Arc::new(thumbnail_container(names.clone(), 3, false, None, |_| {})),
+            pipeline(),
+            Cache::new(mini_moka::sync::Cache::new(1000)),
+            3,
+            true,
+        );
+        let latch = Arc::new(Latch::default());
+        let (held, slow) = (latch.clone(), names[0].clone());
+        *service.shared.before_decode.lock().unwrap() = Some(Arc::new(move |entry: &str| {
+            if entry == slow {
+                held.wait();
+            }
+        }));
+        let thumbnail = service.enqueue_thumbnail(&names[0]).unwrap().unwrap();
+        eventually("the thumbnail to be taken", || {
+            service.shared.lock().preloading == 1
+        });
+
+        service
+            .page_blocking(&names[1], Priority::Foreground, Fit::UNBOUNDED)
+            .unwrap();
+
+        latch.open();
+        reply_within(thumbnail, TEST_REPLY_TIMEOUT).unwrap();
     }
 }

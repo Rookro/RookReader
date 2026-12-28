@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 
 /** Props for {@link PictureRowContent}. */
 export interface PictureRowContentProps {
-  /** The picture; it fills a box of 34 × 48 px. */
+  /** The picture; it fills a box of {@link pictureSize}. */
   picture: ReactNode;
+  /** The size of the picture's box in px; that of a cover, 34 × 48, by default. */
+  pictureSize?: { width: number; height: number };
   /** The title, shown in up to two lines. */
   title: string;
   /** The text below the title at the left, which gives way to the one at the right. */
@@ -21,6 +23,7 @@ const CAPTION_LINE_HEIGHT = 1.4;
 /** What a side pane row with a picture holds, inside its `ListItemButton`. */
 export default function PictureRowContent({
   picture,
+  pictureSize = { width: 34, height: 48 },
   title,
   captionStart,
   captionEnd,
@@ -28,7 +31,7 @@ export default function PictureRowContent({
 }: PictureRowContentProps) {
   return (
     <>
-      <Box sx={{ width: 34, height: 48, flexShrink: 0, marginRight: 1 }}>{picture}</Box>
+      <Box sx={{ ...pictureSize, flexShrink: 0, marginRight: 1 }}>{picture}</Box>
       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
         <Typography
           sx={{

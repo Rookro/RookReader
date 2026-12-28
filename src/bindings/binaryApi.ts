@@ -65,6 +65,19 @@ export async function getImagePreview(
 }
 
 /**
+ * Fetches a small image of a page for the page list. The backend makes it after every other
+ * read of the book; ask for one at a time.
+ *
+ * @param path The path of the container file.
+ * @param entryName The name of the image entry.
+ * @returns A promise that resolves to the image data as an ArrayBuffer, empty when the image
+ *   cannot be made now (a page of a solid RAR archive that is not cached).
+ */
+export async function getPageThumbnail(path: string, entryName: string): Promise<ArrayBuffer> {
+  return runBinaryCommand("get_page_thumbnail", { path, entryName });
+}
+
+/**
  * Reads one file of the open novel's EPUB.
  *
  * The backend serves only the novel that is open, so the webview needs no permission to

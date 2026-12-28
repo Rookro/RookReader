@@ -5,6 +5,7 @@ import { api } from "../../../bindings/api";
 import { getImage } from "../../../bindings/binaryApi";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { openBook } from "../slice";
+import { pageThumbnails } from "../utils/pageThumbnails";
 import { wheelGesture } from "../utils/wheelGesture";
 import BookReader from "./BookReader";
 
@@ -179,6 +180,20 @@ describe("BookReader switching books", () => {
 
     expect(screen.queryByTestId("novel-reader")).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("lets go of the book's small images as soon as the next book opens", async () => {
+    const clear = vi.spyOn(pageThumbnails, "clear");
+    const { store } = renderWithProviders(<BookReader />, { preloadedState: comicOpen() });
+    await screen.findByRole("img");
+    expect(clear).not.toHaveBeenCalled();
+    heldOpen();
+
+    await act(async () => {
+      store.dispatch(openBook({ path: "/books/b.zip", origin: null }));
+    });
+
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 
   // Guard (Review Focus 1): a failed open leaves an empty reader — no spinner, no page of

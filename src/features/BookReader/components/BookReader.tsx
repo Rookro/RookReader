@@ -6,7 +6,7 @@ import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import PhotoLibrary from "@mui/icons-material/PhotoLibrary";
 import { Box, CircularProgress, Stack, type SxProps, type Theme } from "@mui/material";
 import { Allotment } from "allotment";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
 import ErrorBoundary from "../../../components/ui/ErrorBoundary/ErrorBoundary";
@@ -25,6 +25,7 @@ import { useOpenSeriesSync } from "../hooks/useOpenSeriesSync";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { selectOpenSeriesId } from "../openSeriesSlice";
 import { openBook } from "../slice";
+import { pageThumbnails } from "../utils/pageThumbnails";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import AdjacentBookHost from "./AdjacentBookHost";
 import BookmarkViewer from "./BookmarkViewer/BookmarkViewer";
@@ -64,10 +65,15 @@ export default function BookReader({ sx }: BookReaderProps) {
   const hasOpenBook = useAppSelector((state) => state.reader.historyIndex !== -1);
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const isLoading = useAppSelector((state) => state.reader.isLoading);
+  const entries = useAppSelector((state) => state.reader.entries);
   const recordReadingHistory = useAppSelector(
     (state) => state.settings.history.recordReadingHistory,
   );
   const dispatch = useAppDispatch();
+
+  // The images of a book go with it, also when no list of pages is shown then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `entries` stands for the open book.
+  useEffect(() => () => pageThumbnails.clear(), [entries]);
 
   const { paneSizes, setPaneSizes } = usePaneSizes("book-reader-left-pane-sizes");
 

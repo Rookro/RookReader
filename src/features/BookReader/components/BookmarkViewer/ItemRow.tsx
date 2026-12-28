@@ -11,7 +11,14 @@ import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
+import PictureRowContent from "../../../SidePane/components/PictureRowContent";
 import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
+import PagePicture from "../PagePicture";
+
+/** The box of a page's picture, larger than a cover's, so that scenes can be told apart. */
+const PICTURE_SIZE = { width: 60, height: 84 };
+/** The height of a row with a picture. */
+const PICTURE_ROW_HEIGHT = 94;
 
 /**
  * Row component for the bookmark viewer.
@@ -19,6 +26,7 @@ import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
  * @param bookmark - The bookmark to display.
  * @param id - Optional id, which the listbox's `aria-activedescendant` points at.
  * @param keyboardActive - Whether the row is drawn as the keyboard's active row.
+ * @param showsPicture - Whether the row shows the bookmarked page; a novel has no pages to show.
  * @param onJump - Callback invoked to navigate to the bookmark.
  * @param onRename - Callback invoked to start renaming the bookmark, told whether Rename was
  *   chosen with the keyboard.
@@ -29,6 +37,7 @@ export const ItemRow = memo(function ItemRow({
   bookmark,
   id,
   keyboardActive,
+  showsPicture,
   onJump,
   onRename,
   onRemove,
@@ -37,6 +46,7 @@ export const ItemRow = memo(function ItemRow({
   bookmark: Bookmark;
   id?: string;
   keyboardActive?: boolean;
+  showsPicture: boolean;
   onJump: (bookmark: Bookmark) => void;
   onRename: (bookmark: Bookmark, byKeyboard: boolean) => void;
   onRemove: (bookmark: Bookmark) => void;
@@ -91,6 +101,8 @@ export const ItemRow = memo(function ItemRow({
     [onRemove, bookmark, close, fromKeyboard, afterCommit, requestPanelFocus],
   );
 
+  const caption = t("book-reader.bookmark-viewer.page-caption", { page: bookmark.pageIndex + 1 });
+
   return (
     <Box component="div" onContextMenu={handleContextMenu}>
       <Tooltip title={bookmark.name} placement="right-start" {...tooltip}>
@@ -106,15 +118,24 @@ export const ItemRow = memo(function ItemRow({
               handleJumpClicked(e);
             }}
             onMouseDown={preventRightClickFocus}
-            sx={{ padding: "4px 8px" }}
+            sx={{ padding: "4px 8px", ...(showsPicture && { height: PICTURE_ROW_HEIGHT }) }}
           >
-            <ListItemText
-              primary={bookmark.name}
-              secondary={t("book-reader.bookmark-viewer.page-caption", {
-                page: bookmark.pageIndex + 1,
-              })}
-              slotProps={{ primary: { noWrap: true }, secondary: { variant: "caption" } }}
-            />
+            {showsPicture ? (
+              <PictureRowContent
+                picture={<PagePicture index={bookmark.pageIndex} />}
+                pictureSize={PICTURE_SIZE}
+                title={bookmark.name}
+                captionStart={caption}
+                captionEnd=""
+                share={null}
+              />
+            ) : (
+              <ListItemText
+                primary={bookmark.name}
+                secondary={caption}
+                slotProps={{ primary: { noWrap: true }, secondary: { variant: "caption" } }}
+              />
+            )}
           </ListItemButton>
         </ListItem>
       </Tooltip>

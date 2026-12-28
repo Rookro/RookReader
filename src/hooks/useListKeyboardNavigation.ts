@@ -40,6 +40,11 @@ export interface ListKeyboardNavigationOptions<K extends string | number> {
   scrollToIndex: (index: number) => void;
   /** How many rows PageUp / PageDown move (at least 1). */
   pageSize: () => number;
+  /**
+   * How many items stand side by side, left to right (default 1). With more than one, `rowKeys`,
+   * indices and ranges still count items, and ← / → move by one item.
+   */
+  columns?: number;
   /** Opens a row, as a click does. */
   onOpen: (key: K, index: number) => void;
   /** → on a row; given only for lists whose rows can be entered. */
@@ -94,6 +99,16 @@ export interface ListKeyboardNavigation<K extends string | number> {
 }
 
 const noop = () => {};
+
+/**
+ * The item `rows` rows below (or above) another, in the same column. It stops at the first and
+ * the last row; where the last row has no such column, it is the last item.
+ */
+const movedByRows = (index: number, rows: number, columns: number, last: number): number => {
+  const row = Math.floor(index / columns) + rows;
+  const target = Math.min(Math.max(row, 0), Math.floor(last / columns));
+  return Math.min(target * columns + (index % columns), last);
+};
 
 interface ActiveRow<K> {
   key: K;
@@ -166,6 +181,7 @@ export function useListKeyboardNavigation<K extends string | number>(
     label,
     scrollToIndex,
     pageSize,
+    columns = 1,
     onOpen,
     onEnterRow,
     onLeave,
@@ -245,16 +261,14 @@ export function useListKeyboardNavigation<K extends string | number>(
     tryOpenPendingMenu();
   }, [rowKeys, tryOpenPendingMenu]);
 
-  const setActiveKey = useCallback(
-    (key: K) => {
-      const index = rowKeys.indexOf(key);
-      if (index === -1) return;
-      followCurrentRef.current = false;
-      pendingMenuKeyRef.current = null;
-      setActive({ key, index });
-    },
-    [rowKeys],
-  );
+  // Never changes, so rows that take it do not render again when the keys do.
+  const setActiveKey = useCallback((key: K) => {
+    const index = optionsRef.current.rowKeys.indexOf(key);
+    if (index === -1) return;
+    followCurrentRef.current = false;
+    pendingMenuKeyRef.current = null;
+    setActive({ key, index });
+  }, []);
 
   const focusList = useCallback(
     (request: ListFocusRequest) => {
@@ -286,7 +300,13 @@ export function useListKeyboardNavigation<K extends string | number>(
       if (e.target !== e.currentTarget) return;
       if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
       if (!LIST_NAVIGATION_KEYS.has(e.key) || rowKeys.length === 0) return;
-      if ((e.key === "ArrowRight" && !onEnterRow) || (e.key === "ArrowLeft" && !onLeave)) return;
+      const isGrid = columns > 1;
+      if (
+        !isGrid &&
+        ((e.key === "ArrowRight" && !onEnterRow) || (e.key === "ArrowLeft" && !onLeave))
+      ) {
+        return;
+      }
       const isMenuKey = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey);
       if ((e.key === "F10" && !e.shiftKey) || (isMenuKey && !onOpenMenu)) return;
       e.preventDefault();
@@ -305,13 +325,15 @@ export function useListKeyboardNavigation<K extends string | number>(
       pendingMenuKeyRef.current = null;
 
       const last = rowKeys.length - 1;
+      const byRows = (rows: number) =>
+        activeIndex === -1 ? 0 : movedByRows(activeIndex, rows, columns, last);
       let next: number;
       switch (e.key) {
         case "ArrowDown":
-          next = activeIndex === -1 ? 0 : Math.min(activeIndex + 1, last);
+          next = byRows(1);
           break;
         case "ArrowUp":
-          next = activeIndex === -1 ? 0 : Math.max(activeIndex - 1, 0);
+          next = byRows(-1);
           break;
         case "Home":
           next = 0;
@@ -320,10 +342,10 @@ export function useListKeyboardNavigation<K extends string | number>(
           next = last;
           break;
         case "PageDown":
-          next = activeIndex === -1 ? 0 : Math.min(activeIndex + pageSize(), last);
+          next = byRows(pageSize());
           break;
         case "PageUp":
-          next = activeIndex === -1 ? 0 : Math.max(activeIndex - pageSize(), 0);
+          next = byRows(-pageSize());
           break;
         case "Enter":
           if (active) onOpen(active.key, active.index);
@@ -331,12 +353,21 @@ export function useListKeyboardNavigation<K extends string | number>(
         case " ":
           if (activateOnSpace && active) onOpen(active.key, active.index);
           return;
-        // Moving to another folder: its listing starts at the row the move asks for.
+        // In one column these move to another folder: its listing starts at the row the move
+        // asks for.
         case "ArrowRight":
+          if (isGrid) {
+            next = Math.min(activeIndex + 1, last);
+            break;
+          }
           followCurrentRef.current = false;
           if (active && onEnterRow) onEnterRow(active.key, active.index);
           return;
         case "ArrowLeft":
+          if (isGrid) {
+            next = Math.max(activeIndex - 1, 0);
+            break;
+          }
           followCurrentRef.current = false;
           onLeave?.();
           return;
@@ -352,6 +383,7 @@ export function useListKeyboardNavigation<K extends string | number>(
       active,
       activeIndex,
       pageSize,
+      columns,
       onOpen,
       onEnterRow,
       onLeave,

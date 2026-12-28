@@ -45,6 +45,15 @@ pub struct CacheKey {
     size: (u32, u32),
 }
 
+/// What is remembered of a page beside its images.
+#[derive(Debug, Clone, Copy)]
+struct Known {
+    /// What decides its size in any box.
+    shape: Shape,
+    /// The size it was stored at last.
+    latest: (u32, u32),
+}
+
 /// The pages themselves, weighed by whoever builds the cache.
 pub type Pages = mini_moka::sync::Cache<CacheKey, Arc<Image>>;
 
@@ -56,7 +65,7 @@ pub type Pages = mini_moka::sync::Cache<CacheKey, Arc<Image>>;
 #[derive(Clone)]
 pub struct Cache {
     pages: Pages,
-    shapes: mini_moka::sync::Cache<PageKey, Shape>,
+    shapes: mini_moka::sync::Cache<PageKey, Known>,
     /// Monotonic generation bumped by [`Cache::invalidate_all`]. Held as a shared
     /// `RwLock` across inserts (read) and invalidations (write) so an in-flight worker
     /// from an older rendering generation can never insert after an invalidation lands.
@@ -95,7 +104,23 @@ impl Cache {
     /// `None` for a page never read, or a box no size can be predicted for.
     pub fn get(&self, book_id: &str, entry: &str, fit: Fit) -> Option<Arc<Image>> {
         let page = PageKey::new(book_id, entry);
-        let size = self.shapes.get(&page)?.output_size(fit)?;
+        let size = self.shapes.get(&page)?.shape.output_size(fit)?;
+        self.pages.get(&CacheKey { page, size })
+    }
+
+    /// The page at the size it was stored at last, whatever box that was for.
+    ///
+    /// # Arguments
+    ///
+    /// * `book_id` - The book's identifier.
+    /// * `entry` - The entry name within the book.
+    ///
+    /// # Returns
+    ///
+    /// `None` for a page never read, or one that has left the cache.
+    pub fn latest(&self, book_id: &str, entry: &str) -> Option<Arc<Image>> {
+        let page = PageKey::new(book_id, entry);
+        let size = self.shapes.get(&page)?.latest;
         self.pages.get(&CacheKey { page, size })
     }
 
@@ -153,12 +178,23 @@ impl Cache {
         );
         // A pass-through never looks for frames, so it must not undo a page found fixed.
         // Two workers racing can still do so; that costs a read, never a wrong page.
-        if matches!(rendered.shape, Shape::Scalable { .. })
-            && matches!(self.shapes.get(&page), Some(Shape::Fixed { .. }))
-        {
-            return;
-        }
-        self.shapes.insert(page, rendered.shape);
+        let shape = match (rendered.shape, self.shapes.get(&page)) {
+            (
+                Shape::Scalable { .. },
+                Some(Known {
+                    shape: fixed @ Shape::Fixed { .. },
+                    ..
+                }),
+            ) => fixed,
+            (shape, _) => shape,
+        };
+        self.shapes.insert(
+            page,
+            Known {
+                shape,
+                latest: size,
+            },
+        );
     }
 
     /// Forgets every page and every shape, advancing the cache generation so in-flight
@@ -244,6 +280,61 @@ mod tests {
                 )
                 .is_none(),
             "4x2 there"
+        );
+    }
+
+    #[test]
+    fn the_latest_page_is_the_one_stored_last_whatever_its_size() {
+        let cache = cache();
+        let shape = Shape::Scalable {
+            width: 8,
+            height: 4,
+        };
+        assert!(cache.latest("book", "p.png").is_none());
+        cache.put("book", "p.png", &rendered(4, 2, shape));
+        cache.put("book", "p.png", &rendered(2, 1, shape));
+
+        assert_eq!(
+            cache.latest("book", "p.png").map(|page| page.width),
+            Some(2)
+        );
+        assert!(cache.latest("other", "p.png").is_none());
+
+        cache.invalidate_all();
+        assert!(cache.latest("book", "p.png").is_none());
+    }
+
+    #[test]
+    fn the_latest_page_is_found_when_its_shape_stays_fixed() {
+        let cache = cache();
+        let fixed = Shape::Fixed {
+            width: 8,
+            height: 4,
+        };
+        let scalable = Shape::Scalable {
+            width: 4,
+            height: 2,
+        };
+        cache.put("book", "p.png", &rendered(8, 4, fixed));
+        cache.put("book", "p.png", &rendered(4, 2, scalable));
+
+        assert_eq!(
+            cache.latest("book", "p.png").map(|page| page.width),
+            Some(4)
+        );
+        assert_eq!(
+            cache
+                .get(
+                    "book",
+                    "p.png",
+                    Fit {
+                        width: 1,
+                        height: 1
+                    }
+                )
+                .map(|page| page.width),
+            Some(8),
+            "still the fixed size"
         );
     }
 
