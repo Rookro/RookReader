@@ -55,10 +55,15 @@ export default function Loupe({ children, isLoupeEnabled, lens, pages, zoom, rad
       zoom: currentZoom,
       radius: currentRadius,
     } = latestRef.current;
+    const cursor = currentLens.positionRef.current;
+    if (cursor === null) {
+      lensElement.style.visibility = "hidden";
+      return;
+    }
     const reader = currentLens.readerSizeRef.current;
     if (reader.width <= 0 || reader.height <= 0) return;
 
-    const cursor = currentLens.positionRef.current;
+    lensElement.style.visibility = "visible";
     lensElement.style.transform = `translate3d(${cursor.x - currentRadius}px, ${cursor.y - currentRadius}px, 0px)`;
 
     const rect = lensCanvasRect(reader, cursor, currentRadius);
@@ -147,6 +152,8 @@ export default function Loupe({ children, isLoupeEnabled, lens, pages, zoom, rad
             position: "absolute",
             left: 0,
             top: 0,
+            // Until it is drawn somewhere.
+            visibility: "hidden",
             pointerEvents: "none",
             width: radius * 2,
             height: radius * 2,

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
@@ -205,5 +205,26 @@ describe("BookReader renders per page turn", () => {
     expect(count("files")).toBe(0);
     expect(count("toolbar")).toBe(0);
     expect(count("inputProvider")).toBe(0);
+  });
+
+  it("the toolbar's button and the shortcut switch the same loupe, without the toolbar", async () => {
+    const { store } = await renderSettled({ tabIndex: 0 });
+    const button = screen.getByRole("button", { name: "Toggle the loupe" });
+    const area = screen.getByTestId("comic-reader-area");
+
+    fireEvent.click(button);
+    expect(area.querySelector("canvas")).toBeInTheDocument();
+    expect(count("toolbar")).toBe(0);
+
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(area.querySelector("canvas")).not.toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      store.dispatch(setImageIndex(1));
+    });
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 });

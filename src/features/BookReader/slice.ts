@@ -187,6 +187,8 @@ const initialState = {
   isSpreadShifted: false,
   /** Whether two pages stand side by side at `index`, also while they still load. */
   isSpreadDisplayed: false,
+  /** Whether the loupe is switched on. It ends with the book. */
+  isLoupeEnabled: false,
   /**
    * Page-turn direction of the open comic, restored with the book and seeded from
    * `reader.comic.readingDirection` the first time the book is opened. Null while no
@@ -262,6 +264,7 @@ const resetBookView = (state: ReaderState) => {
   state.index = 0;
   state.isSpreadShifted = false;
   state.isSpreadDisplayed = false;
+  state.isLoupeEnabled = false;
   state.readingDirection = null;
   state.cfi = null;
   state.novelDirection = null;
@@ -370,6 +373,14 @@ export const readerSlice = createSlice({
      */
     setSpreadDisplayed: (state, action: PayloadAction<boolean>) => {
       state.isSpreadDisplayed = action.payload;
+    },
+    /**
+     * Switches the loupe on or off.
+     *
+     * @param state - The current Redux state slice.
+     */
+    loupeToggled: (state) => {
+      state.isLoupeEnabled = !state.isLoupeEnabled;
     },
     /**
      * Moves one book back in the history. Loading it is left to
@@ -572,6 +583,7 @@ export const {
   setSpreadShifted,
   setReadingDirection,
   setSpreadDisplayed,
+  loupeToggled,
   setEntries,
   setNovelLocation,
   novelRelocated,

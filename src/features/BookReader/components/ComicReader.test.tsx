@@ -65,6 +65,7 @@ describe("ComicReader", () => {
       isLoupeEnabled: false,
       containerRef: { current: null },
       handleMouseMove: vi.fn(),
+      handleMouseLeave: vi.fn(),
       toggleLoupe: vi.fn(),
       lens: {
         positionRef: { current: { x: 0, y: 0 } },
@@ -200,6 +201,7 @@ describe("ComicReader", () => {
         isLoupeEnabled: true,
         containerRef: { current: null },
         handleMouseMove: vi.fn(),
+        handleMouseLeave: vi.fn(),
         toggleLoupe: vi.fn(),
         lens: {
           positionRef: { current: { x: 10, y: 10 } },
@@ -682,7 +684,7 @@ describe("ComicReader", () => {
     expect(moveForward).toHaveBeenCalledTimes(1);
   });
 
-  it("makes the reader area the loupe's container and feeds it the pointer moves", () => {
+  it("makes the reader area the loupe's container and feeds it the pointer", () => {
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: {
         isSpread: false,
@@ -700,10 +702,13 @@ describe("ComicReader", () => {
 
     const readerArea = screen.getByTestId("comic-reader-area");
     fireEvent.mouseMove(readerArea, { clientX: 5, clientY: 6 });
+    fireEvent.mouseLeave(readerArea);
 
-    const { containerRef, handleMouseMove } = vi.mocked(loupe.useLoupe).mock.results[0].value;
+    const { containerRef, handleMouseMove, handleMouseLeave } = vi.mocked(loupe.useLoupe).mock
+      .results[0].value;
     expect(containerRef.current).toBe(readerArea);
     expect(handleMouseMove).toHaveBeenCalledTimes(1);
+    expect(handleMouseLeave).toHaveBeenCalledTimes(1);
   });
 
   // Verify the reason stands in the failed page's own place, not over the whole reader

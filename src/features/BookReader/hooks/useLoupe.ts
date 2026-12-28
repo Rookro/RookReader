@@ -1,12 +1,17 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { PointerPosition } from "../input/types";
+import { loupeToggled } from "../slice";
 import type { Point, Size } from "../utils/lensDraws";
 import { watchDevicePixelRatio } from "../utils/watchDevicePixelRatio";
 
 /** What `Loupe` needs from `useLoupe` to place and draw the lens. */
 export interface LensControl {
-  /** The cursor in the reader, in CSS px. Read when drawing; never state. */
-  positionRef: RefObject<Point>;
+  /**
+   * The cursor in the reader, in CSS px; null while it is outside, which hides the lens. Read
+   * when drawing; never state.
+   */
+  positionRef: RefObject<Point | null>;
   /**
    * The reader's size in CSS px, fractional; 0x0 until measured. A ref, so a resize
    * draws with the new size at once.
@@ -20,22 +25,25 @@ export interface LensControl {
 
 /**
  * The comic reader's loupe: whether it is on, its container, and the imperative control
- * the lens draws from without triggering React re-renders on pointer moves.
+ * the lens draws from without triggering React re-renders on pointer moves. The toolbar
+ * switches the same loupe, through the store.
  *
- * @param containerPath - The open book; the loupe closes when it changes.
  * @returns The loupe's state, container ref, handlers, and lens control.
  */
-export function useLoupe(containerPath: string | undefined): {
+export function useLoupe(): {
   isLoupeEnabled: boolean;
   containerRef: RefObject<HTMLDivElement | null>;
   handleMouseMove: (e: React.MouseEvent) => void;
+  handleMouseLeave: () => void;
   toggleLoupe: (at?: PointerPosition) => void;
   lens: LensControl;
 } {
-  const [isLoupeEnabled, setIsLoupeEnabled] = useState(false);
+  const dispatch = useAppDispatch();
+  // Asked by the handlers, so that they stay the same and see the state at once.
+  const store = useAppStore();
+  const isLoupeEnabled = useAppSelector((state) => state.reader.isLoupeEnabled);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const enabledRef = useRef(false);
-  const positionRef = useRef<Point>({ x: 0, y: 0 });
+  const positionRef = useRef<Point | null>(null);
   const lastPointerRef = useRef<PointerPosition | null>(null);
   const rectRef = useRef({ left: 0, top: 0 });
   const readerSizeRef = useRef<Size>({ width: 0, height: 0 });
@@ -69,15 +77,17 @@ export function useLoupe(containerPath: string | undefined): {
   }, [cancelPendingFrame]);
 
   // The loupe appears under the pointer: at a mouse button's press, or for a key at the last
-  // move over the reader (the centre before any move).
+  // move over the reader (the centre before any move). From the toolbar it waits for the pointer.
   const toggleLoupe = useCallback(
     (at?: PointerPosition) => {
+      const { entries, isLoupeEnabled } = store.getState().reader;
+      if (entries.length === 0) {
+        return;
+      }
       if (at) {
         lastPointerRef.current = at;
       }
-      const next = !enabledRef.current;
-      enabledRef.current = next;
-      if (next) {
+      if (!isLoupeEnabled) {
         measure();
         const point = at ?? lastPointerRef.current;
         if (point) {
@@ -92,32 +102,44 @@ export function useLoupe(containerPath: string | undefined): {
           };
         }
       }
-      setIsLoupeEnabled(next);
+      dispatch(loupeToggled());
     },
-    [measure],
+    [measure, store, dispatch],
   );
 
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    lastPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
-    if (!enabledRef.current) return;
-    positionRef.current = {
-      x: e.clientX - rectRef.current.left,
-      y: e.clientY - rectRef.current.top,
-    };
-    if (!drawRef.current || frameRef.current !== null) return;
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = null;
-      drawRef.current?.();
-    });
-  }, []);
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent) => {
+      lastPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      if (!store.getState().reader.isLoupeEnabled) return;
+      positionRef.current = {
+        x: e.clientX - rectRef.current.left,
+        y: e.clientY - rectRef.current.top,
+      };
+      if (!drawRef.current || frameRef.current !== null) return;
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = null;
+        drawRef.current?.();
+      });
+    },
+    [store],
+  );
+
+  // On the way to the toolbar's button the lens would stay behind, cut off at the edge.
+  const handleMouseLeave = useCallback(() => {
+    positionRef.current = null;
+    drawNow();
+  }, [drawNow]);
 
   useEffect(() => {
     if (!isLoupeEnabled) {
       cancelPendingFrame();
+      positionRef.current = null;
       return;
     }
     const element = containerRef.current;
     if (!element) return;
+    // The toolbar's button does not measure.
+    measure();
     const observer = new ResizeObserver(() => {
       if (measure()) {
         drawNow();
@@ -136,15 +158,6 @@ export function useLoupe(containerPath: string | undefined): {
     };
   }, [isLoupeEnabled, measure, drawNow, cancelPendingFrame]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset whenever the open book changes.
-  useEffect(() => {
-    cancelPendingFrame();
-    enabledRef.current = false;
-    positionRef.current = { x: 0, y: 0 };
-    // Keep lastPointerRef: the reading area stays mounted across book changes.
-    setIsLoupeEnabled(false);
-  }, [containerPath, cancelPendingFrame]);
-
   useEffect(() => cancelPendingFrame, [cancelPendingFrame]);
 
   const lens = useMemo<LensControl>(
@@ -156,6 +169,7 @@ export function useLoupe(containerPath: string | undefined): {
     isLoupeEnabled,
     containerRef,
     handleMouseMove,
+    handleMouseLeave,
     toggleLoupe,
     lens,
   };

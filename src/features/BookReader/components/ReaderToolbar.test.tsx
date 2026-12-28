@@ -53,6 +53,7 @@ describe("ReaderToolbar", () => {
         "Toggle two-page spread",
         "Shift the spread pairing by one page",
         "Switch to left-to-right",
+        "Toggle the loupe",
         "Settings",
       ]);
       expect(screen.getByRole("textbox", { name: "Path of the book" })).toBeInTheDocument();

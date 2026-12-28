@@ -25,6 +25,7 @@ import {
 } from "../slice";
 import BookmarkToggleButton from "./BookmarkToggleButton";
 import BookTitleBox from "./BookTitleBox";
+import LoupeToggleButton from "./LoupeToggleButton";
 
 /** Sets the buttons for the page view apart from their neighbours. */
 const GroupDivider = () => (
@@ -214,6 +215,7 @@ export default function ReaderToolbar() {
           </IconButton>
         </span>
       </Tooltip>
+      <LoupeToggleButton />
       <GroupDivider />
       <Tooltip title={openSettings.tooltip(t("common.settings"))}>
         <IconButton

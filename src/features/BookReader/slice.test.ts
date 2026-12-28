@@ -22,6 +22,7 @@ import readerReducer, {
   historyMovedForward,
   lastShownPageIndex,
   loadBook,
+  loupeToggled,
   novelLoadFailed,
   novelRelocated,
   openBook,
@@ -129,6 +130,16 @@ describe("ReaderReducer", () => {
       const initialState = { isSpreadDisplayed: false } as RootState["reader"];
       const state = readerReducer(initialState, setSpreadDisplayed(true));
       expect(state.isSpreadDisplayed).toBe(true);
+    });
+
+    it("switches the loupe on and off, and off when a book starts opening", () => {
+      const off = { isLoupeEnabled: false } as RootState["reader"];
+      const on = readerReducer(off, loupeToggled());
+      expect(on.isLoupeEnabled).toBe(true);
+      expect(readerReducer(on, loupeToggled()).isLoupeEnabled).toBe(false);
+      expect(readerReducer(on, loadBook.pending("requestId", "/books/a.zip")).isLoupeEnabled).toBe(
+        false,
+      );
     });
 
     it.each([

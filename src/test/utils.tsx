@@ -78,6 +78,7 @@ export function createBasePreloadedState(): RootState {
       index: 0,
       isSpreadShifted: false,
       isSpreadDisplayed: false,
+      isLoupeEnabled: false,
       readingDirection: null,
       isNovel: false,
       hasPreviews: false,

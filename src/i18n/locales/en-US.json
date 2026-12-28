@@ -71,6 +71,7 @@
     "shift-spread": "Shift the spread pairing by one page",
     "reset-spread": "Reset the spread pairing",
     "toggle-spread": "Toggle two-page spread",
+    "toggle-loupe": "Toggle the loupe",
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
