@@ -21,6 +21,7 @@ import {
 } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
+import PanelLoading from "../../../SidePane/components/PanelLoading";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
   type PanelFocusRequest,
@@ -40,6 +41,14 @@ export default function BookmarkViewer() {
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const bookmarks = useAppSelector((state) => state.bookmark.bookmarks);
+  // A book's bookmarks are read once it is open.
+  const isAwaitingBookmarks = useAppSelector(
+    ({ reader, bookmark }) =>
+      reader.isLoading ||
+      reader.isRestoringLastBook ||
+      bookmark.status === "loading" ||
+      (bookmark.status === "idle" && reader.book !== null),
+  );
   const [renameTarget, setRenameTarget] = useState<{
     bookmark: Bookmark;
     byKeyboard: boolean;
@@ -82,15 +91,24 @@ export default function BookmarkViewer() {
       handleJump(bookmarks[index]);
     },
     onOpenMenu: openMenu,
-    onBecameEmpty: () => panelRef.current?.focus(),
+    onBecameEmpty: () => {
+      panelRef.current?.focus();
+      // After another book was opened, its bookmarks are still to come.
+      if (isAwaitingBookmarks) {
+        requestPanelFocus("current", isKeyboardInPane);
+      }
+    },
     isKeyboardInUse: isKeyboardInPane,
   });
 
-  useRegisterSidePanel((request: PanelFocusRequest) => {
-    if (!nav.focusList(request)) {
-      panelRef.current?.focus();
-    }
-  }, true);
+  useRegisterSidePanel(
+    (request: PanelFocusRequest) => {
+      if (!nav.focusList(request)) {
+        panelRef.current?.focus();
+      }
+    },
+    bookmarks.length > 0 || !isAwaitingBookmarks,
+  );
 
   const { setActiveKey } = nav;
   const handleRowJump = useCallback(
@@ -185,7 +203,9 @@ export default function BookmarkViewer() {
       sx={{ width: "100%", height: "100%" }}
     >
       <SidePanelHeader title={t("book-reader.bookmark-viewer.title")} />
-      {bookmarks.length === 0 ? (
+      {bookmarks.length === 0 && isAwaitingBookmarks ? (
+        <PanelLoading />
+      ) : bookmarks.length === 0 ? (
         <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
           <Typography sx={{ overflowWrap: "anywhere" }}>
             {t("book-reader.bookmark-viewer.no-bookmarks")}
@@ -200,6 +220,7 @@ export default function BookmarkViewer() {
                 bookmark={bookmark}
                 id={nav.rowId(index)}
                 keyboardActive={nav.isKeyboardActive(index)}
+                showsPicture={!isNovel}
                 onJump={handleRowJump}
                 onRename={handleRename}
                 onRemove={handleRemove}

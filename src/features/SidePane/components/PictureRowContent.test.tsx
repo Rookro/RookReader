@@ -18,6 +18,15 @@ describe("PictureRowContent", () => {
     expect(screen.getByText("12/24")).toBeInTheDocument();
   });
 
+  it("gives the picture the size of a cover, or the one asked for", () => {
+    const box = () => screen.getByTestId("picture").parentElement;
+    const { rerender } = render(<PictureRowContent {...props} share={null} />);
+    expect(box()).toHaveStyle({ width: "34px", height: "48px" });
+
+    rerender(<PictureRowContent {...props} share={null} pictureSize={{ width: 60, height: 84 }} />);
+    expect(box()).toHaveStyle({ width: "60px", height: "84px" });
+  });
+
   // With the caption's own 1.66, a title of two lines and the bar fill the row to the last pixel.
   it("sets the captions tighter than the theme does", () => {
     render(<PictureRowContent {...props} share={null} />);

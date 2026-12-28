@@ -10,9 +10,11 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../../test/utils";
-import { removeBookmark } from "../../bookmarkSlice";
+import { fetchBookmarks, removeBookmark } from "../../bookmarkSlice";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import BookmarkViewer from "./BookmarkViewer";
+
+vi.mock("../PagePicture", () => ({ default: () => <div data-testid="picture" /> }));
 
 describe("BookmarkViewer", () => {
   const user = userEvent.setup();
@@ -57,6 +59,45 @@ describe("BookmarkViewer", () => {
     renderWithProviders(<BookmarkViewer />, { preloadedState: stateWithOpenBook() });
 
     expect(await screen.findByText("No bookmarks.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["with pictures of the pages in a comic", false, 2],
+    ["without pictures in a novel", true, 0],
+  ])("lists the bookmarks %s", (_label, isNovel, pictures) => {
+    givenBookmarks([
+      createMockBookmark({ id: 1, name: "Opening", pageIndex: 0 }),
+      createMockBookmark({ id: 2, name: "The duel", pageIndex: 11 }),
+    ]);
+
+    renderWithProviders(<BookmarkViewer />, { preloadedState: stateWithOpenBook(isNovel) });
+
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.queryAllByTestId("picture")).toHaveLength(pictures);
+  });
+
+  it.each([
+    ["the book opens", { isLoading: true, book: null }, "idle" as const],
+    ["the last book is looked up", { isRestoringLastBook: true, book: null }, "idle" as const],
+    ["the bookmarks are read", {}, "loading" as const],
+    ["the bookmarks are about to be read", {}, "idle" as const],
+  ])("shows that it is loading while %s", (_label, reader, status) => {
+    const preloadedState = stateWithOpenBook();
+    Object.assign(preloadedState.reader, reader);
+    preloadedState.bookmark.status = status;
+    renderWithProviders(<BookmarkViewer />, { preloadedState });
+
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText("No bookmarks.")).not.toBeInTheDocument();
+  });
+
+  it("says that there are no bookmarks while no book is open", () => {
+    const preloadedState = stateWithOpenBook();
+    preloadedState.reader.book = null;
+    preloadedState.bookmark.status = "idle";
+    renderWithProviders(<BookmarkViewer />, { preloadedState });
+
+    expect(screen.getByText("No bookmarks.")).toBeInTheDocument();
   });
 
   it("should list the bookmarks with their page numbers", async () => {
@@ -164,7 +205,11 @@ describe("BookmarkViewer", () => {
     });
 
     /** Renders the panel inside the side pane, next to a reader that records its page turns. */
-    const renderInPane = () => {
+    const renderInPane = (
+      bookmark: Partial<ReturnType<typeof stateWithOpenBook>["bookmark"]> = {},
+    ) => {
+      const preloadedState = stateWithOpenBook();
+      Object.assign(preloadedState.bookmark, bookmark);
       const actions = createReaderActionSpies();
       const view = renderWithProviders(
         <ReaderInputProvider>
@@ -173,7 +218,7 @@ describe("BookmarkViewer", () => {
             <BookmarkViewer />
           </div>
         </ReaderInputProvider>,
-        { preloadedState: stateWithOpenBook() },
+        { preloadedState },
       );
       return { ...view, actions };
     };
@@ -197,6 +242,42 @@ describe("BookmarkViewer", () => {
       await user.keyboard("{ArrowDown}{Enter}");
       expect(store.getState().reader.index).toBe(11);
       expect(screen.getByRole("listbox")).not.toHaveFocus();
+    });
+
+    it("lands on the first bookmark when they arrive after the pane was entered", async () => {
+      const { store } = renderInPane({ status: "loading", bookmarks: [] });
+      await user.keyboard("{F6}");
+
+      act(() => {
+        store.dispatch({
+          type: fetchBookmarks.fulfilled.type,
+          payload: threeBookmarks(),
+          meta: { arg: 42 },
+        });
+      });
+
+      expect(screen.getByRole("listbox")).toHaveFocus();
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /Opening/ }));
+    });
+
+    it("goes on in the next book's bookmarks when it opens while the list is in use", async () => {
+      givenBookmarks(threeBookmarks());
+      const { store } = renderInPane();
+      await user.keyboard("{F6}{ArrowDown}");
+
+      act(() => {
+        store.dispatch({ type: fetchBookmarks.pending.type, meta: { arg: 43 } });
+      });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      act(() => {
+        store.dispatch({
+          type: fetchBookmarks.fulfilled.type,
+          payload: [createMockBookmark({ id: 9, bookId: 43, name: "Next" })],
+          meta: { arg: 43 },
+        });
+      });
+
+      expect(screen.getByRole("listbox")).toHaveFocus();
     });
 
     it("moves by a page of rows with PageDown", async () => {
