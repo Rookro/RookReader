@@ -104,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the bookshelf scrolling to a series in the collection you had just chosen, when that series was open before and showed no books because of the selected tag. The collection now starts at its top. (#537)
 * Fixed the AppImage not starting on Ubuntu 24.04, Debian 13 and other systems older than Ubuntu 26.04. (#542)
 * Fixed the reader's keys typing into a text field on Linux, when that field had the focus before a right-click menu in **History** or **Bookmarks** was opened and closed. (#543)
+* Fixed bookmarks in two-page spreads and in EPUB novels. (#547)
+  * In a two-page spread, the bookmark button now also shows a bookmark on the second page. Before, it looked unset, and pressing it added another bookmark. Pressing the filled button removes the bookmarks of both pages.
+  * In EPUB novels, the button now also recognizes a bookmark after you change the font size or resize the window.
+  * In EPUB novels, going to a bookmark on a picture in the middle of a chapter, or reopening a book there, now shows the picture. Before, you ended up at the start of the chapter or stayed where you were.
 
 ## [2.9.0] - 2026-12-25
 
