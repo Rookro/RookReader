@@ -196,6 +196,11 @@ const initialState = {
    */
   readingDirection: null as Direction | null,
   cfi: null as string | null,
+  /**
+   * The last reported `cfi` whose range may reach over other screens, or null when it was right.
+   * Any other `cfi` is not concerned, so nothing else has to reset it.
+   */
+  tooLongCfi: null as string | null,
   isNovel: false,
   /** Whether the open book can send a page's preview more cheaply than the page. */
   hasPreviews: false,
@@ -445,10 +450,12 @@ export const readerSlice = createSlice({
         cfi: string;
         progress: number | null;
         isSaved: boolean;
+        isTooLong: boolean;
       }>,
     ) => {
       state.index = action.payload.index;
       state.cfi = action.payload.cfi;
+      state.tooLongCfi = action.payload.isTooLong ? action.payload.cfi : null;
       if (action.payload.isSaved) {
         state.novelStart = null;
       }

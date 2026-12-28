@@ -24,7 +24,7 @@ import { trackRightClicks } from "../input/rightClick";
 import { novelLoadFailed, novelRelocated, setEntries, setNovelDirection } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
 import { NovelEntryLoader } from "../utils/novelLoader";
-import { jumpTarget } from "../utils/novelPosition";
+import { isRangeTooLong, jumpTarget } from "../utils/novelPosition";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import { usePageNavigation } from "./usePageNavigation";
 
@@ -523,6 +523,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
               cfi: location.cfi ?? "",
               progress: progressOf(location),
               isSaved,
+              isTooLong: isRangeTooLong(location.range),
             }),
           );
         });

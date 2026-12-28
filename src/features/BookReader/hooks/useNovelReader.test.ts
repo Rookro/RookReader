@@ -478,25 +478,25 @@ describe("useNovelReader", () => {
     // Case 1: section.current
     relocate(viewElement, { section: { current: 1, total: 9 }, cfi: "cfi1" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 1, cfi: "cfi1", progress: null, isSaved: true }),
+      novelRelocated({ index: 1, cfi: "cfi1", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 2: detail.index
     relocate(viewElement, { index: 2, cfi: "cfi2" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 2, cfi: "cfi2", progress: null, isSaved: true }),
+      novelRelocated({ index: 2, cfi: "cfi2", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 4: section exists but current is missing, fallback to index
     relocate(viewElement, { section: undefined, index: 3, cfi: "cfi3" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 3, cfi: "cfi3", progress: null, isSaved: true }),
+      novelRelocated({ index: 3, cfi: "cfi3", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 5: fallback to 0 and empty string
     relocate(viewElement, {});
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 0, cfi: "", progress: null, isSaved: true }),
+      novelRelocated({ index: 0, cfi: "", progress: null, isSaved: true, isTooLong: false }),
     );
   });
 
@@ -556,7 +556,13 @@ describe("useNovelReader", () => {
 
     await waitFor(() => {
       expect(mockDispatch).toHaveBeenCalledWith(
-        novelRelocated({ index: 0, cfi: initialLocation.cfi, progress: null, isSaved: true }),
+        novelRelocated({
+          index: 0,
+          cfi: initialLocation.cfi,
+          progress: null,
+          isSaved: true,
+          isTooLong: false,
+        }),
       );
     });
 
@@ -1869,6 +1875,21 @@ describe("useNovelReader", () => {
     await act(async () => {});
     return { ...hook, views };
   };
+
+  it("reports that the range of a screen ends in a hidden element", async () => {
+    const { views } = await renderAtIndex();
+    const hidden = document.createElement("div");
+    vi.spyOn(hidden, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
+    const range = document.createRange();
+    range.selectNodeContents(hidden);
+    const cfi = "epubcfi(/6/4!/4,/2/1:0,/42/1:4)";
+
+    relocate(views[0], { index: 1, cfi, range });
+
+    expect(mockDispatch).toHaveBeenLastCalledWith(
+      novelRelocated({ index: 1, cfi, progress: null, isSaved: true, isTooLong: true }),
+    );
+  });
 
   it.each([
     [

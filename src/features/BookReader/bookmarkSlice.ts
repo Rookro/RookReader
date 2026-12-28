@@ -211,20 +211,27 @@ const selectScreen = createSelector(
   [
     (state: RootState) => state.reader.isNovel,
     (state: RootState) => state.reader.cfi,
+    (state: RootState) => state.reader.cfi === state.reader.tooLongCfi,
     (state: RootState) => state.reader.index,
     (state: RootState) => lastShownPageIndex(state.reader),
   ],
-  (isNovel, cfi, firstPage, lastPage) => ({ isNovel, cfi, firstPage, lastPage }),
+  (isNovel, cfi, isTooLong, firstPage, lastPage) => ({
+    isNovel,
+    cfi,
+    isTooLong,
+    firstPage,
+    lastPage,
+  }),
 );
 
 /** Whether a bookmark, saved or being saved, is on the screen. */
 const isOnScreen = (
-  { isNovel, cfi, firstPage, lastPage }: ReturnType<typeof selectScreen>,
+  { isNovel, cfi, isTooLong, firstPage, lastPage }: ReturnType<typeof selectScreen>,
   bookmark: Pick<Bookmark, "cfi" | "pageIndex">,
 ): boolean => {
   // A novel position is identified by its CFI, a comic position by its page index.
   if (isNovel) {
-    return cfi && bookmark.cfi ? isCfiOnScreen(bookmark.cfi, cfi) : false;
+    return cfi && bookmark.cfi ? isCfiOnScreen(bookmark.cfi, cfi, isTooLong) : false;
   }
   return bookmark.cfi === null && firstPage <= bookmark.pageIndex && bookmark.pageIndex <= lastPage;
 };

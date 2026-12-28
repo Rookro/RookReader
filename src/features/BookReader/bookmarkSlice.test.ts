@@ -22,7 +22,7 @@ import bookmarkReducer, {
   toggleCurrentBookmark,
   updateBookmarkName,
 } from "./bookmarkSlice";
-import { loupeToggled, setImageIndex, setNovelLocation } from "./slice";
+import { loupeToggled, novelRelocated, setImageIndex, setNovelLocation } from "./slice";
 
 describe("BookmarkReducer", () => {
   let store: AppStore;
@@ -466,6 +466,24 @@ describe("bookmark selectors", () => {
   ])("finds a novel's bookmark on a %s screen after the layout changed", (_name, cfi) => {
     const bookmarks = [createMockBookmark({ id: 2, pageIndex: 1, cfi: SCREEN })];
     expect(shownIds(openAt(1, bookmarks, { isNovel: true, cfi }))).toEqual([2]);
+  });
+
+  it("finds only a bookmark at the start of a novel's screen whose range is too long", () => {
+    const bookmarks = [
+      createMockBookmark({ id: 1, pageIndex: 1, cfi: LONGER_SCREEN }),
+      createMockBookmark({ id: 2, pageIndex: 1, cfi: SCREEN }),
+    ];
+    const store = createTestStore(openAt(1, bookmarks, { isNovel: true }));
+    const report = (cfi: string, isTooLong: boolean) =>
+      novelRelocated({ index: 1, cfi, progress: null, isSaved: true, isTooLong });
+    store.dispatch(report(LONGER_SCREEN, true));
+    expect(shownIds(store.getState())).toEqual([1]);
+    store.dispatch(report(LONGER_SCREEN, false));
+    expect(shownIds(store.getState())).toEqual([1, 2]);
+    // A jump to another place, not reported yet.
+    store.dispatch(report(NEXT_SCREEN, true));
+    store.dispatch(setNovelLocation({ index: 1, cfi: LONGER_SCREEN }));
+    expect(shownIds(store.getState())).toEqual([1, 2]);
   });
 
   it("does not take a comic bookmark for a novel's", () => {
