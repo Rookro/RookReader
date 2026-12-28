@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockTauri } from "../../../test/mocks/tauri";
 import { createReaderActionSpies, TestReader } from "../../../test/readerInput";
-import { mockSettingsCommands, renderWithProviders } from "../../../test/utils";
+import {
+  createBasePreloadedState,
+  mockSettingsCommands,
+  renderWithProviders,
+} from "../../../test/utils";
 import { ReaderInputProvider } from "../../BookReader/input/ReaderInputContext";
 import SideTabs from "./SideTabs";
 
@@ -19,6 +23,12 @@ describe("SideTabs", () => {
     { id: 0, label: "Tab 1", icon: <span data-testid="icon-1" />, panel: <div /> },
     { id: 5, label: "Tab 2", icon: <span data-testid="icon-2" />, panel: <div /> },
   ];
+
+  const withSavedTab = (tabIndex: number, isHidden: boolean) => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.settings.layout.sidePane = { isHidden, tabIndex };
+    return preloadedState;
+  };
 
   it("should render tabs correctly", () => {
     renderWithProviders(<SideTabs tabs={mockTabs} index={0} isHidden={false} />);
@@ -55,11 +65,30 @@ describe("SideTabs", () => {
   ])("keeps the tab's id when the active tab toggles a $from pane", async ({ isHidden }) => {
     const { store } = renderWithProviders(
       <SideTabs tabs={mockTabs} index={1} isHidden={isHidden} />,
+      { preloadedState: withSavedTab(5, isHidden) },
     );
 
     await user.click(screen.getByLabelText("Tab 2"));
 
     expect(store.getState().settings.layout.sidePane).toEqual({ isHidden: !isHidden, tabIndex: 5 });
+  });
+
+  // The first tab stands in for a saved one that is not shown now.
+  it.each([
+    { what: "keeps the saved tab when the one standing in closes", isHidden: false, saved: 4 },
+    { what: "saves the tab standing in when it opens", isHidden: true, saved: 0 },
+  ])("$what the pane", async ({ isHidden, saved }) => {
+    const { store } = renderWithProviders(
+      <SideTabs tabs={mockTabs} index={0} isHidden={isHidden} />,
+      { preloadedState: withSavedTab(4, isHidden) },
+    );
+
+    await user.click(screen.getByLabelText("Tab 1"));
+
+    expect(store.getState().settings.layout.sidePane).toEqual({
+      isHidden: !isHidden,
+      tabIndex: saved,
+    });
   });
 
   it("returns the arrow keys to the reader after a tab is clicked", async () => {

@@ -3,6 +3,7 @@ import type React from "react";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
+import { useAppSelector } from "../../../store/store";
 import { releaseMouseFocus } from "../../../utils/releaseMouseFocus";
 import { useApplySidePane } from "../hooks/useApplySidePane";
 import { useSidePaneFocus } from "../SidePaneFocusContext";
@@ -15,19 +16,24 @@ import type { SideTab } from "../types";
 export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidden: boolean }) {
   const { t } = useTranslation();
   const applySidePane = useApplySidePane();
+  const savedTab = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const { returnToReader } = useSidePaneFocus();
 
   const handleTabClick = useCallback(
     (event: React.MouseEvent, index: number) => {
       releaseMouseFocus(event);
       if (props.index === index) {
-        applySidePane({ isHidden: !props.isHidden, tabIndex: props.tabs[index].id });
+        // Closing the pane chooses no tab: a tab that only stands in does not replace the saved one.
+        applySidePane({
+          isHidden: !props.isHidden,
+          tabIndex: props.isHidden ? props.tabs[index].id : savedTab,
+        });
         if (!props.isHidden && isInSidePane(document.activeElement)) {
           returnToReader();
         }
       }
     },
-    [applySidePane, returnToReader, props.tabs, props.index, props.isHidden],
+    [applySidePane, returnToReader, savedTab, props.tabs, props.index, props.isHidden],
   );
 
   const handleChange = useCallback(
