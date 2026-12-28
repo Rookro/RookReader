@@ -195,9 +195,9 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     await openPath(bookPaths[0]);
     const pageIndicator = await $('[data-testid="page-indicator"]');
     await pageIndicator.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/10"), {
+    await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/ 10"), {
       timeout: 15000,
-      timeoutMsg: "Expected Vol. 1 page indicator to show /10",
+      timeoutMsg: "Expected Vol. 1 page indicator to show / 10",
     });
 
     const beforeTurn = await pageIndicator.getText();
@@ -255,7 +255,7 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     await browser.pause(300);
     await browser.saveScreenshot(meta.outReader);
 
-    // 2. Open a standalone book and wait for its saved page (6/10, pageIndex: 5) to load so
+    // 2. Open a standalone book and wait for its saved spread (6 - 7 / 10, pageIndex: 5) to load so
     // Bookshelf stays at top-level All Books with both the stacked Series and Reading chip.
     await openPath(bookPaths[3]);
     await browser.waitUntil(
@@ -267,9 +267,9 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
           );
           return Boolean(topInput?.value.includes(expectedName));
         }, meta.books[3]);
-        return pathMatches && indicator.includes("6/10");
+        return pathMatches && indicator.includes("7 / 10");
       },
-      { timeout: 15000, timeoutMsg: "Standalone book did not finish opening at 6/10" },
+      { timeout: 15000, timeoutMsg: "Standalone book did not finish opening at 6 - 7 / 10" },
     );
 
     const libraryBtn = await $('button[data-testid="reader-to-bookshelf"]');

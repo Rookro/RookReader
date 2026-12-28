@@ -26,7 +26,7 @@ describe("RookReader E2E Tests - Page Navigation", () => {
     await browser.waitUntil(
       async () => {
         const text = await pageIndicator.getText();
-        return text.includes("/3");
+        return text.includes("/ 3");
       },
       { timeout: 10000, timeoutMsg: "Expected page indicator to show out of 3 pages" },
     );

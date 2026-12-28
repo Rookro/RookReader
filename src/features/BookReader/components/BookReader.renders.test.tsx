@@ -35,6 +35,8 @@ const { record, count, resetCounts, profiled } = vi.hoisted(() => {
 
 vi.mock("./ComicReader", async (importOriginal) => profiled(await importOriginal(), "comic"));
 vi.mock("./ControlSlider", async (importOriginal) => profiled(await importOriginal(), "slider"));
+// Beside the slider and follows the spread flag; the slider's counter would count it too.
+vi.mock("./PageIndicator", () => ({ default: () => null }));
 vi.mock("./BookmarkToggleButton", async (importOriginal) =>
   profiled(await importOriginal(), "bookmarkButton"),
 );
