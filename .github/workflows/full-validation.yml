@@ -15,7 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "ubuntu-latest"
+          # Not ubuntu-latest: the AppImage carries this system's libraries, so it only starts
+          # where glibc is at least as new.
+          - platform: "ubuntu-24.04"
           - platform: "windows-latest"
 
     runs-on: ${{ matrix.platform }}
@@ -43,7 +45,7 @@ jobs:
         run: cargo install cargo-about --version 0.9.2 --locked --features cli
 
       - name: Install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb nasm
@@ -87,7 +89,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "src-tauri -> target"
-          shared-key: "cache-for-build-app-actions"
+          # The cached build scripts run only where glibc is as new as on the runner that built them.
+          shared-key: "cache-for-build-app-actions-${{ matrix.platform }}"
           save-if: false
 
       - name: Install frontend dependencies
@@ -128,7 +131,7 @@ jobs:
         run: npm run test
 
       - name: Run e2e tests on ubuntu
-        if: matrix.platform == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -- npm run test:e2e
 
       - name: Run e2e tests on windows

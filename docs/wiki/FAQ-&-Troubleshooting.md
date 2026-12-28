@@ -26,7 +26,7 @@ EPUB novels turn pages in the direction the book itself declares (its page progr
 ## Troubleshooting
 
 ### Application crashes on startup (Linux)
-Ensure that you have all the required dependencies installed, in particular WebKit2GTK 4.1 (`libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk-4.1` on Arch). If you are using an AppImage, you may need to install `libfuse2` depending on your distribution version.
+Ensure that you have all the required dependencies installed, in particular WebKit2GTK 4.1 (`libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk-4.1` on Arch). If you are using an AppImage, you may need to install `libfuse2` depending on your distribution version. The AppImage needs a system with glibc 2.39 or newer, such as Ubuntu 24.04; on an older one, the terminal shows a message like `GLIBC_2.39 not found`.
 
 ### Blank screen or window does not appear (Linux AppImage)
 Depending on your Wayland/X11 environment, the AppImage might fail to render the window correctly, resulting in a blank white screen or the window not appearing at all. 
