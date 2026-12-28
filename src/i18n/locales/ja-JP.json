@@ -85,6 +85,13 @@
     "bookmark": {
       "default-page-name": "ページ {{page}}"
     },
+    "series-viewer": {
+      "title": "シリーズ",
+      "list-label": "シリーズ：{{name}}",
+      "place": "{{total}} 冊中 {{place}} 番目",
+      "row-label": "{{title}}、{{position}}",
+      "load-failed": "シリーズの本を読み込めませんでした。"
+    },
     "bookmark-viewer": {
       "title": "しおり",
       "no-bookmarks": "しおりがありません。",

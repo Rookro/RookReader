@@ -11,6 +11,7 @@ import {
   bookThumbnailUpdated,
   readingProgressChanged,
 } from "../../store/actions";
+import { patchReadingState, patchThumbnail } from "../../store/bookPatches";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { createCommandError, type ErrorCode } from "../../types/Error";
 
@@ -288,13 +289,7 @@ const collectionSlice = createSlice({
       })
       .addCase(readingProgressChanged, (state, action) => {
         // Patch the book if it is in this collection; a page turn never adds one to it.
-        const book = state.books.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.lastReadPageIndex = action.payload.lastReadPageIndex;
-          book.cfi = action.payload.cfi;
-          book.progress = action.payload.progress;
-          book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
-        }
+        patchReadingState(state.books, action.payload);
       })
       .addCase(bookOpened, (state, action) => {
         const { book } = action.payload;
@@ -307,10 +302,7 @@ const collectionSlice = createSlice({
         }
       })
       .addCase(bookThumbnailUpdated, (state, action) => {
-        const book = state.books.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.thumbnailPath = action.payload.thumbnailPath;
-        }
+        patchThumbnail(state.books, action.payload);
       })
       .addCase(booksTagsUpdated, (state, action) => {
         const updatesByBook = new Map(action.payload.map((u) => [u.bookId, u.tagIds]));

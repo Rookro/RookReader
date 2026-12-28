@@ -1,3 +1,4 @@
+import AutoAwesomeMotion from "@mui/icons-material/AutoAwesomeMotion";
 import Bookmarks from "@mui/icons-material/Bookmarks";
 import Folder from "@mui/icons-material/Folder";
 import History from "@mui/icons-material/History";
@@ -20,7 +21,9 @@ import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
 import type { SideTab } from "../../SidePane/types";
 import { useBookmarkSync } from "../hooks/useBookmarkSync";
 import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
+import { useOpenSeriesSync } from "../hooks/useOpenSeriesSync";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
+import { selectOpenSeriesId } from "../openSeriesSlice";
 import { openBook } from "../slice";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import AdjacentBookHost from "./AdjacentBookHost";
@@ -33,6 +36,10 @@ import ImageEntriesViewer from "./ImageEntriesViewer/ImageEntriesViewer";
 import NovelReader from "./NovelReader";
 import ReaderEmptyState from "./ReaderEmptyState";
 import ReaderToolbar from "./ReaderToolbar";
+import SeriesViewer from "./SeriesViewer/SeriesViewer";
+
+/** The Series tab's own number; see `SideTab.id`. */
+const SERIES_TAB_ID = 4;
 
 /**
  * Props for the BookReader component
@@ -48,6 +55,7 @@ export interface BookReaderProps {
 export default function BookReader({ sx }: BookReaderProps) {
   const { t } = useTranslation();
   useBookmarkSync();
+  useOpenSeriesSync();
   useFileNavigatorWatcher();
   const isReaderShown = useViewShown();
   const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
@@ -84,6 +92,13 @@ export default function BookReader({ sx }: BookReaderProps) {
   );
   const isDragging = useWindowDrop(handleDropped, isReaderShown);
 
+  // Blank while the last book is looked up, so the guidance does not flash before it opens.
+  const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
+  const isInSeries = useAppSelector((state) => selectOpenSeriesId(state) !== null);
+  // While the last book is looked up, the chosen tab waits for it: the first one would appear
+  // for a moment and read its folder.
+  const showsSeries = isInSeries || (isRestoring && tabIndex === SERIES_TAB_ID);
+
   // The labels double as the tabs' accessible names and tooltips, so they reuse the
   // same titles the panels show in their headers.
   const tabs: SideTab[] = useMemo(() => {
@@ -116,14 +131,20 @@ export default function BookReader({ sx }: BookReaderProps) {
       icon: <Bookmarks />,
       panel: <BookmarkViewer />,
     });
+    if (showsSeries) {
+      tabs.push({
+        id: SERIES_TAB_ID,
+        label: t("book-reader.series-viewer.title"),
+        icon: <AutoAwesomeMotion />,
+        panel: <SeriesViewer />,
+      });
+    }
     return tabs;
-  }, [recordReadingHistory, t]);
+  }, [recordReadingHistory, showsSeries, t]);
   const tabIds = useMemo(() => tabs.map((tab) => tab.id), [tabs]);
-  // The first tab stands in for a saved one that is not shown (History while it is off).
+  // The first tab stands in for a saved one that is not shown (History while it is off, Series
+  // while the open book is in none).
   const shownTab = Math.max(0, tabIds.indexOf(tabIndex));
-
-  // Blank while the last book is looked up, so the guidance does not flash before it opens.
-  const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
 
   return (
     <SidePaneFocusProvider tabIds={tabIds}>

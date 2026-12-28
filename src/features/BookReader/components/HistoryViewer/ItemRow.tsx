@@ -1,23 +1,22 @@
 import { Box, ListItem, ListItemButton, MenuItem, Typography } from "@mui/material";
-import { type CSSProperties, memo, useCallback, useEffect, useMemo } from "react";
+import { type CSSProperties, memo, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../../components/ui/ContextMenu/ContextMenu";
 import { useContextMenuAnchor } from "../../../../components/ui/ContextMenu/useContextMenuAnchor";
-import CoverImage from "../../../../components/ui/CoverImage";
 import Tooltip from "../../../../components/ui/Tooltip";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { useAppDispatch } from "../../../../store/store";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
-import { readingPosition, readShare } from "../../../../utils/readingPosition";
 import { formatRecentDate } from "../../../../utils/recentDate";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { clearHistory } from "../../../History/slice";
-import PictureRowContent from "../../../SidePane/components/PictureRowContent";
 import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
+import { useBookRowTexts } from "../../hooks/useBookRowTexts";
+import BookRowContent from "../BookRowContent";
 
 /**
  * Row component for the history viewer.
@@ -55,28 +54,17 @@ export const ItemRow = memo(function ItemRow({
 }) {
   const { t, i18n } = useTranslation();
 
-  const lastOpenedAt = useMemo(() => {
-    const stored = entry.lastOpenedAt;
-    if (!stored) {
-      return "";
-    }
-    const parsed = new Date(stored);
-    return Number.isNaN(parsed.getTime()) ? stored : parsed.toLocaleString(i18n.language);
-  }, [entry.lastOpenedAt, i18n.language]);
-  const lastOpened = t("book-reader.history-viewer.last-opened-at", { date: lastOpenedAt });
-  const position = readingPosition(entry);
+  const texts = useBookRowTexts(entry);
+  const lastOpened = texts.lastOpened ?? "";
   const label =
-    position === null
+    texts.position === null
       ? t("book-reader.history-viewer.row-label-no-position", {
           title: entry.displayName,
           lastOpened,
         })
       : t("book-reader.history-viewer.row-label", {
           title: entry.displayName,
-          position:
-            position.kind === "page"
-              ? t("book-reader.history-viewer.position-page", position)
-              : t("book-reader.history-viewer.position-percent", position),
+          position: texts.position,
           lastOpened,
         });
   const dispatch = useAppDispatch();
@@ -149,29 +137,14 @@ export const ItemRow = memo(function ItemRow({
             key={index}
             sx={{ height: "100%", padding: "4px 8px" }}
           >
-            <PictureRowContent
-              picture={
-                <CoverImage
-                  thumbnailPath={entry.thumbnailPath}
-                  alt=""
-                  sx={{ width: "100%", height: "100%", objectFit: "contain" }}
-                />
-              }
-              title={entry.displayName}
-              captionStart={
-                position === null
-                  ? ""
-                  : position.kind === "page"
-                    ? `${position.page} / ${position.total}`
-                    : `${position.percent}%`
-              }
+            <BookRowContent
+              book={entry}
               captionEnd={formatRecentDate(
                 new Date(entry.lastOpenedAt ?? Number.NaN),
                 today,
                 i18n.language,
                 t("book-reader.history-viewer.yesterday"),
               )}
-              share={position === null ? null : readShare(entry)}
             />
           </ListItemButton>
         </ListItem>

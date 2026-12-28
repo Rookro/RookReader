@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Collections, tags and series can now be edited. (#535)
   * Right-click a collection or a tag and choose **Edit** to change its name and its icon or color, or right-click a series and choose **Rename Series**. The books stay assigned.
   * A name that is already used is now reported under the name field, both when creating and when editing. Before, creating one only showed a general error, and the name entered for a collection or a tag was lost.
+* The reader's side pane now has a **Series** tab while the open book is in a series. (#544)
+  * It lists the volumes in series order, with their covers and how far you read each one, and marks the open one. A click opens another volume without going back to the bookshelf.
 
 ### Changed
 

@@ -85,6 +85,13 @@
     "bookmark": {
       "default-page-name": "Page {{page}}"
     },
+    "series-viewer": {
+      "title": "Series",
+      "list-label": "Series: {{name}}",
+      "place": "Book {{place}} of {{total}}",
+      "row-label": "{{title}}, {{position}}",
+      "load-failed": "The books of this series could not be loaded."
+    },
     "bookmark-viewer": {
       "title": "Bookmarks",
       "no-bookmarks": "No bookmarks.",

@@ -12,7 +12,7 @@ import { isInSidePane } from "../sidePaneDom";
 export interface SidePanelHeaderProps {
   /** The panel's title. */
   title: string;
-  /** Buttons shown before the close button. */
+  /** What is shown before the close button. */
   actions?: ReactNode;
 }
 
