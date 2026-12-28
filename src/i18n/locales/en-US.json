@@ -15,7 +15,10 @@
     "move-to-bookshelf": "Move to Bookshelf",
     "drop-to-open": "Drop to open in the reader",
     "empty-state": {
-      "how-to-open": "Drop a file or folder here, or choose one from the File Navigator.",
+      "open-file": "Open file",
+      "open-folder": "Open folder",
+      "move-to-bookshelf": "Move to Bookshelf",
+      "drop": "You can also drop a file or folder here.",
       "formats": "Supported formats: zip / cbz, rar / cbr, pdf, epub, image folders"
     },
     "file-navigator": {

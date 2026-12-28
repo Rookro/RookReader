@@ -15,7 +15,10 @@
     "move-to-bookshelf": "本棚画面に移動する",
     "drop-to-open": "ドロップしてリーダーで開く",
     "empty-state": {
-      "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
+      "open-file": "ファイルを開く",
+      "open-folder": "フォルダーを開く",
+      "move-to-bookshelf": "本棚へ移動",
+      "drop": "ここにファイルやフォルダーをドロップしても開けます。",
       "formats": "対応形式: zip / cbz、rar / cbr、pdf、epub、画像フォルダー"
     },
     "file-navigator": {
