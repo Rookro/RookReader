@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import * as dragDrop from "../../../hooks/useDragDropEvent";
+import { createMockBookWithState } from "../../../test/factories";
 import { createReaderActionSpies } from "../../../test/readerInput";
 import {
   createBasePreloadedState,
@@ -251,32 +252,38 @@ describe("BookReader", () => {
   });
 
   describe("guidance while no book is open", () => {
-    const howToOpen = "Drop a file or folder here, or choose one from the File Navigator.";
+    const guidance = () => screen.queryByRole("button", { name: "Open file" });
+    const renderWith = (reader: Partial<readRed.ReaderState>) => {
+      const preloadedState = createBasePreloadedState();
+      Object.assign(preloadedState.reader, reader);
+      return renderWithProviders(<BookReader />, { preloadedState });
+    };
+    const openPath = { history: ["/books/a.zip"], historyIndex: 0 };
 
-    it("explains how to open a book while none is open", async () => {
-      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
-
-      expect(await screen.findByText(howToOpen)).toBeInTheDocument();
-      expect(
-        screen.getByText("Supported formats: zip / cbz, rar / cbr, pdf, epub, image folders"),
-      ).toBeInTheDocument();
-    });
-
-    it("keeps the comic reader mounted under the guidance", async () => {
-      renderWithProviders(<BookReader />, { preloadedState: createBasePreloadedState() });
-
-      await screen.findByText(howToOpen);
+    it("offers to open one, over the mounted comic reader", async () => {
+      renderWith({});
+      await waitFor(() => expect(guidance()).toBeInTheDocument());
       expect(screen.getByTestId("comic-reader")).toBeInTheDocument();
     });
 
-    it("shows no guidance once a book is open", async () => {
-      const preloadedState = createBasePreloadedState();
-      preloadedState.reader.history = ["/books/a.zip"];
-      preloadedState.reader.historyIndex = 0;
-      renderWithProviders(<BookReader />, { preloadedState });
+    it("offers it also after a book could not be opened", async () => {
+      renderWith({ ...openPath, loadFailed: true });
+      await waitFor(() => expect(guidance()).toBeInTheDocument());
+    });
 
+    it.each<[string, Partial<readRed.ReaderState>]>([
+      ["a book is open", { ...openPath, entries: ["1"], book: createMockBookWithState({ id: 1 }) }],
+      ["a comic that could not be recorded is open", { ...openPath, entries: ["1"] }],
+      ["a novel that could not be recorded is open", { ...openPath, isNovel: true }],
+      [
+        "the text of a novel could not be loaded",
+        { ...openPath, isNovel: true, loadFailed: true, book: createMockBookWithState({ id: 1 }) },
+      ],
+      ["a book is loading", { ...openPath, isLoading: true }],
+    ])("does not while %s", async (_, reader) => {
+      renderWith(reader);
       await act(async () => {});
-      expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
+      expect(guidance()).not.toBeInTheDocument();
     });
 
     it("waits for the last book to be restored", async () => {
@@ -285,12 +292,12 @@ describe("BookReader", () => {
       const { store } = renderWithProviders(<BookReader />, { preloadedState });
 
       await act(async () => {});
-      expect(screen.queryByText(howToOpen)).not.toBeInTheDocument();
+      expect(guidance()).not.toBeInTheDocument();
 
       act(() => {
         store.dispatch(readRed.restoreLastBook.fulfilled(undefined, "restore", undefined));
       });
-      expect(await screen.findByText(howToOpen)).toBeInTheDocument();
+      expect(guidance()).toBeInTheDocument();
     });
   });
 

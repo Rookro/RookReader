@@ -1,9 +1,11 @@
 import { Box } from "@mui/material";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { useMemo, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { useLoupe } from "../hooks/useLoupe";
 import type { PointerPosition } from "../input/types";
+import { loadBook, loupeToggled } from "../slice";
 import { installLensStubs, type LensStubs } from "../test/lensStubs";
 import type { PageSlot, SlotRole } from "../utils/pageSlots";
 import Loupe, { type LensPage } from "./Loupe";
@@ -25,7 +27,6 @@ const SPREAD_SLOTS: PageSlot[] = [
 ];
 
 interface HarnessProps {
-  book?: string;
   slots?: readonly PageSlot[];
   magnified?: ReadonlyMap<string, HTMLImageElement>;
   zoom?: number;
@@ -36,7 +37,6 @@ interface HarnessProps {
 }
 
 const Harness = ({
-  book = "book-a",
   slots = DEFAULT_SLOTS,
   magnified,
   zoom = 2,
@@ -46,7 +46,8 @@ const Harness = ({
   onControls,
 }: HarnessProps) => {
   onRender();
-  const { isLoupeEnabled, containerRef, handleMouseMove, toggleLoupe, lens } = useLoupe(book);
+  const { isLoupeEnabled, containerRef, handleMouseMove, handleMouseLeave, toggleLoupe, lens } =
+    useLoupe();
   onControls({ toggleLoupe });
   const imageRefs = useRef(new Map<SlotRole, HTMLImageElement>());
 
@@ -78,7 +79,12 @@ const Harness = ({
   );
 
   return (
-    <Box ref={containerRef} data-testid="reader" onMouseMove={handleMouseMove}>
+    <Box
+      ref={containerRef}
+      data-testid="reader"
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
       {hasLayout && (
         <Loupe
           isLoupeEnabled={isLoupeEnabled}
@@ -130,11 +136,14 @@ describe("Loupe", () => {
         }}
       />
     );
-    const view = render(renderProps());
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["p1.jpg", "p2.jpg"];
+    const { store, ...view } = renderWithProviders(renderProps(), { preloadedState });
     const reader = screen.getByTestId("reader");
     const { rect, spy: rectSpy } = stubs.mockReaderRect(reader);
     return {
       view,
+      store,
       reader,
       rect,
       rectSpy,
@@ -223,6 +232,38 @@ describe("Loupe", () => {
     expect(stubs.ctx.drawImage).toHaveBeenCalledTimes(1);
   });
 
+  it("shows no lens from the toolbar until the pointer comes in, nor after it left", () => {
+    const { view, store, reader } = mountHarness({ radius: 100 });
+
+    act(() => {
+      store.dispatch(loupeToggled());
+    });
+    const { lens } = getCanvasAndLens(view.container);
+    expect(lens).not.toBeVisible();
+    expect(stubs.ctx.drawImage).not.toHaveBeenCalled();
+
+    fireEvent.mouseMove(reader, { clientX: 420, clientY: 310 });
+    stubs.flushFrame();
+    expect(lens).toBeVisible();
+    // Reader is at (100, 50), so client (420, 310) is reader (320, 260), minus radius 100.
+    expect(lens.style.transform).toBe("translate3d(220px, 160px, 0px)");
+
+    fireEvent.mouseLeave(reader);
+    expect(lens).not.toBeVisible();
+  });
+
+  it("shows no lens before the reader was measured", () => {
+    const { view, store, rect } = mountHarness();
+    rect.width = 0;
+    rect.height = 0;
+
+    act(() => {
+      store.dispatch(loupeToggled());
+    });
+
+    expect(getCanvasAndLens(view.container).lens).not.toBeVisible();
+  });
+
   it("opens from the keyboard at the last position", () => {
     const { view, reader, toggleLoupe } = mountHarness({ radius: 100 });
     toggleLoupe({ clientX: 600, clientY: 450 });
@@ -304,13 +345,15 @@ describe("Loupe", () => {
     first.view.unmount();
 
     // 2. Book change
-    const second = mountHarness({ book: "book-a" });
+    const second = mountHarness();
     second.toggleLoupe({ clientX: 600, clientY: 450 });
     stubs.ctx.drawImage.mockClear();
     stubs.cancelRafSpy.mockClear();
     fireEvent.mouseMove(second.reader, { clientX: 620, clientY: 460 });
     const bookId = stubs.pendingFrameIds()[0];
-    second.rerenderWith({ book: "book-b" });
+    act(() => {
+      second.store.dispatch(loadBook.pending("requestId", "/books/b.zip"));
+    });
     expect(stubs.cancelRafSpy).toHaveBeenCalledWith(bookId);
     stubs.flushFrame();
     expect(stubs.ctx.drawImage).not.toHaveBeenCalled();

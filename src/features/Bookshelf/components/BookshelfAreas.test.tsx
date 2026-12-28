@@ -75,7 +75,7 @@ describe("bookshelf areas", () => {
     renderWithProviders(
       <BookshelfKeyboardProvider isActive>
         <BookshelfActionsContext.Provider value={createMockBookshelfActions()}>
-          <BookshelfToolbar />
+          <BookshelfToolbar isAddBooksOpen={false} onAddBooksOpenChange={() => {}} />
         </BookshelfActionsContext.Provider>
       </BookshelfKeyboardProvider>,
       { preloadedState: state },

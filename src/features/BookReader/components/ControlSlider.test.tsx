@@ -15,12 +15,12 @@ describe("ControlSlider", () => {
     renderWithProviders(<ControlSlider />, { preloadedState });
 
     const indicator = screen.getByTestId("page-indicator");
-    expect(indicator).toHaveTextContent(/^2\/3$/);
+    expect(indicator).toHaveTextContent(/^2 \/ 3$/);
     // A name would be read in place of the number.
     expect(indicator).not.toHaveAttribute("aria-label");
   });
 
-  it("should display 0/0 and disable slider when entries are empty", () => {
+  it("should display 0 / 0 and disable slider when entries are empty", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.entries = [];
     preloadedState.reader.index = 0;
@@ -29,7 +29,7 @@ describe("ControlSlider", () => {
 
     renderWithProviders(<ControlSlider />, { preloadedState });
 
-    expect(screen.getByText("0/0")).toBeInTheDocument();
+    expect(screen.getByText("0 / 0")).toBeInTheDocument();
     const slider = screen.getByRole("slider");
     // MUI Slider becomes disabled when no entries
     expect(slider).toBeDisabled();
@@ -107,6 +107,22 @@ describe("ControlSlider", () => {
 
     expect(store.getState().reader.index).toBe(2);
     expect(slider).toHaveFocus();
+  });
+
+  it("is left with Esc, so that the page keys work again", () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.entries = ["1.jpg", "2.jpg", "3.jpg"];
+    renderWithProviders(<ControlSlider />, { preloadedState });
+    const slider = screen.getByRole("slider");
+    act(() => {
+      slider.focus();
+    });
+
+    // fireEvent answers false for a prevented event.
+    expect(fireEvent.keyDown(slider, { key: "Escape", shiftKey: true })).toBe(true);
+    expect(slider).toHaveFocus();
+    expect(fireEvent.keyDown(slider, { key: "Escape" })).toBe(false);
+    expect(document.body).toHaveFocus();
   });
 
   it("blurs the slider after a pointer drag commit", () => {

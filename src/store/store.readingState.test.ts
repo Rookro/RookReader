@@ -6,6 +6,7 @@ import {
   novelRelocated,
   openBook,
   setImageIndex,
+  setSpreadDisplayed,
   spreadStartShown,
 } from "../features/BookReader/slice";
 import { deleteBooksFromCollection } from "../features/Bookshelf/slice";
@@ -188,5 +189,175 @@ describe("the store orders reading-position writes", () => {
 
     expect(api.updateReadingProgress).toHaveBeenCalledTimes(1);
     expect(api.updateReadingProgress).toHaveBeenCalledWith(2, 1, null, null, 5);
+  });
+});
+
+// A spread shows two pages, and the reader has read both.
+describe("the position saved for a spread", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  /** Nine pages of book 1, on screen at `index`, one page or two. */
+  const nineAt = (index: number, isSpreadDisplayed: boolean) => {
+    const state = readingAt(index);
+    state.reader.entries = Array.from({ length: 9 }, (_, i) => `p${i}`);
+    state.reader.isSpreadDisplayed = isSpreadDisplayed;
+    return createStore(state);
+  };
+  const settle = () => vi.advanceTimersByTimeAsync(500);
+  const written = () => vi.mocked(api.updateReadingProgress).mock.calls.map(([, page]) => page);
+
+  /** Opens nine pages of book 2, last read at `lastReadPageIndex`. */
+  const openNine = async (
+    lastReadPageIndex: number | null,
+    initialPosition?: "first" | "last",
+    overrides: Partial<Opened> = {},
+  ) => {
+    vi.mocked(api.openBook).mockResolvedValueOnce({
+      ...opened(),
+      entries: Array.from({ length: 9 }, (_, i) => `p${i}`),
+      book: createMockBookWithState({ id: 2, lastReadPageIndex }),
+      ...overrides,
+    });
+    const store = createStore(readingAt(0));
+    await store.dispatch(openBook({ path: "/books/b.zip", origin: null, initialPosition }));
+    return store;
+  };
+
+  it("is its second page, so a book that ends in one is read to the end", async () => {
+    const store = nineAt(5, true);
+    store.dispatch(setImageIndex(7));
+    await settle();
+    expect(written()).toEqual([8]);
+  });
+
+  it("is the last page when that stands alone", async () => {
+    const store = nineAt(6, true);
+    store.dispatch(setImageIndex(8));
+    store.dispatch(setSpreadDisplayed(false));
+    await settle();
+    expect(written()).toEqual([8]);
+  });
+
+  it("follows a jump into a spread to that spread", async () => {
+    const store = nineAt(0, true);
+    store.dispatch(setImageIndex(5));
+    store.dispatch(spreadStartShown(4));
+    await settle();
+    expect(written()).toEqual([5]);
+  });
+
+  it("follows the flag while the write waits, in one write", async () => {
+    const store = nineAt(1, false);
+    store.dispatch(setImageIndex(3));
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([4]);
+
+    store.dispatch(setImageIndex(5));
+    store.dispatch(setSpreadDisplayed(false));
+    await settle();
+    expect(written()).toEqual([4, 5]);
+  });
+
+  it("is written again when the second page comes on screen later", async () => {
+    const store = nineAt(1, false);
+    store.dispatch(setImageIndex(7));
+    await settle();
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([7, 8]);
+  });
+
+  it("does not go back when only one of the pages stays on screen", async () => {
+    const store = nineAt(5, true);
+    store.dispatch(setImageIndex(7));
+    await settle();
+    store.dispatch(setSpreadDisplayed(false));
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([8]);
+  });
+
+  it("is corrected for a book saved at the first page of its spread", async () => {
+    const store = await openNine(7);
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(api.updateReadingProgress).toHaveBeenCalledExactlyOnceWith(2, 8, null, null, 0);
+  });
+
+  it("needs no write for a book saved at the second page of its spread", async () => {
+    const store = await openNine(8);
+    store.dispatch(spreadStartShown(7));
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([]);
+  });
+
+  it.each(["first", "last"] as const)(
+    "keeps the stored one of a book opened at its %s page",
+    async (position) => {
+      const store = await openNine(4, position);
+      if (position === "last") {
+        store.dispatch(spreadStartShown(7));
+      }
+      store.dispatch(setSpreadDisplayed(true));
+      await settle();
+      expect(written()).toEqual([]);
+    },
+  );
+
+  it("is not written for a book without a stored position until a page is turned", async () => {
+    const store = await openNine(null);
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([]);
+  });
+
+  it("does not bring a book back whose history was cleared", async () => {
+    vi.mocked(api.clearReadingHistory).mockResolvedValue(null);
+    vi.mocked(api.clearAllReadingHistory).mockResolvedValue(1);
+    const clearings = [
+      (store: Awaited<ReturnType<typeof openNine>>) => store.dispatch(clearHistory(2)),
+      (store: Awaited<ReturnType<typeof openNine>>) => store.dispatch(clearAllHistory()),
+      async (store: Awaited<ReturnType<typeof openNine>>) => store.syncReadingHistoryEpoch(1),
+    ];
+    for (const clear of clearings) {
+      const store = await openNine(7);
+      await clear(store);
+      store.dispatch(setSpreadDisplayed(true));
+      await settle();
+      expect(written()).toEqual([]);
+    }
+  });
+
+  it("is still corrected when another book's history was cleared", async () => {
+    vi.mocked(api.clearReadingHistory).mockResolvedValue(null);
+    const store = await openNine(7);
+    await store.dispatch(clearHistory(99));
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([8]);
+  });
+
+  it("is not corrected while no history is recorded", async () => {
+    vi.mocked(api.openBook).mockResolvedValueOnce({
+      ...opened(),
+      entries: Array.from({ length: 9 }, (_, i) => `p${i}`),
+      book: createMockBookWithState({ id: 2, lastReadPageIndex: 7 }),
+    });
+    const state = readingAt(0);
+    state.settings.history.recordReadingHistory = false;
+    const store = createStore(state);
+    await store.dispatch(openBook({ path: "/books/b.zip", origin: null }));
+    store.dispatch(setSpreadDisplayed(true));
+    await settle();
+    expect(written()).toEqual([]);
   });
 });

@@ -198,7 +198,7 @@ describe("BookReader switching books", () => {
 
   // Guard (Review Focus 1): a failed open leaves an empty reader — no spinner, no page of
   // the previous book, no error in a page's place
-  it("shows nothing after the next book fails to open", async () => {
+  it("shows nothing of a book, but how to open another, after the next one fails to open", async () => {
     const { store } = renderWithProviders(<BookReader />, { preloadedState: comicOpen() });
     await screen.findByRole("img");
     vi.mocked(api.openBook).mockRejectedValueOnce(new Error("broken archive"));
@@ -210,5 +210,6 @@ describe("BookReader switching books", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByTestId("page-error-message")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open file" })).toBeInTheDocument();
   });
 });

@@ -62,7 +62,6 @@ export default function BookReader({ sx }: BookReaderProps) {
   const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
   const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
-  const hasOpenBook = useAppSelector((state) => state.reader.historyIndex !== -1);
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const isLoading = useAppSelector((state) => state.reader.isLoading);
   const entries = useAppSelector((state) => state.reader.entries);
@@ -98,8 +97,16 @@ export default function BookReader({ sx }: BookReaderProps) {
   );
   const isDragging = useWindowDrop(handleDropped, isReaderShown);
 
-  // Blank while the last book is looked up, so the guidance does not flash before it opens.
   const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
+  // None was opened, or the last one could not be. Blank while the last book is looked up, so the
+  // guidance does not flash before it opens.
+  const isWithoutBook = useAppSelector(
+    ({ reader }) =>
+      reader.entries.length === 0 &&
+      !reader.isNovel &&
+      !reader.isLoading &&
+      !reader.isRestoringLastBook,
+  );
   const isInSeries = useAppSelector((state) => selectOpenSeriesId(state) !== null);
   // While the last book is looked up, the chosen tab waits for it: the first one would appear
   // for a moment and read its folder.
@@ -198,7 +205,7 @@ export default function BookReader({ sx }: BookReaderProps) {
                       ) : (
                         <ComicReader />
                       )}
-                      {!hasOpenBook && !isRestoring && <ReaderEmptyState />}
+                      {isWithoutBook && <ReaderEmptyState />}
                     </ErrorBoundary>
                     {isLoading && (
                       // Continues a wheel gesture while the book loads, so the rest of a spin

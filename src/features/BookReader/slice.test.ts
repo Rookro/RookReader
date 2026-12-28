@@ -20,7 +20,9 @@ import readerReducer, {
   goForwardBookHistory,
   historyMovedBack,
   historyMovedForward,
+  lastShownPageIndex,
   loadBook,
+  loupeToggled,
   novelLoadFailed,
   novelRelocated,
   openBook,
@@ -128,6 +130,29 @@ describe("ReaderReducer", () => {
       const initialState = { isSpreadDisplayed: false } as RootState["reader"];
       const state = readerReducer(initialState, setSpreadDisplayed(true));
       expect(state.isSpreadDisplayed).toBe(true);
+    });
+
+    it("switches the loupe on and off, and off when a book starts opening", () => {
+      const off = { isLoupeEnabled: false } as RootState["reader"];
+      const on = readerReducer(off, loupeToggled());
+      expect(on.isLoupeEnabled).toBe(true);
+      expect(readerReducer(on, loupeToggled()).isLoupeEnabled).toBe(false);
+      expect(readerReducer(on, loadBook.pending("requestId", "/books/a.zip")).isLoupeEnabled).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      ["a single page", 1, false, 1],
+      ["a spread", 1, true, 2],
+      ["the last page, whatever the flag says", 3, true, 3],
+    ])("tells the last page on screen for %s", (_, index, isSpreadDisplayed, last) => {
+      const reader = {
+        index,
+        isSpreadDisplayed,
+        entries: ["1", "2", "3", "4"],
+      } as RootState["reader"];
+      expect(lastShownPageIndex(reader)).toBe(last);
     });
 
     // Verify that opening another book never leaves a stale spread flag behind

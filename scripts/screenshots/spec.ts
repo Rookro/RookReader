@@ -23,14 +23,12 @@ interface ScreenshotMeta {
   readonly seriesName: string;
   readonly bookmarkName: string;
   readonly fakeDir: string;
-  readonly fakeBookPath: string;
   readonly outReader: string;
   readonly outBookshelf: string;
 }
 
 const books = LIBRARY_SPECS[lang].map((book) => book.filename);
 const fakeDir = lang === "en" ? "/home/reader/Books/Manga" : "/home/reader/本/マンガ";
-const fakeBookPath = `${fakeDir}/${books[0]}`;
 
 const meta: ScreenshotMeta =
   lang === "en"
@@ -53,7 +51,6 @@ const meta: ScreenshotMeta =
         seriesName: "Clockwork Harbor",
         bookmarkName: "Page 2",
         fakeDir,
-        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "bookshelf_screenshot.png"),
       }
@@ -76,7 +73,6 @@ const meta: ScreenshotMeta =
         seriesName: "時計仕掛けの港",
         bookmarkName: "2ページ",
         fakeDir,
-        fakeBookPath,
         outReader: path.join(repoRoot, "docs", "images", "ja_JP", "reader_screenshot.png"),
         outBookshelf: path.join(repoRoot, "docs", "images", "ja_JP", "bookshelf_screenshot.png"),
       };
@@ -195,9 +191,9 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
     await openPath(bookPaths[0]);
     const pageIndicator = await $('[data-testid="page-indicator"]');
     await pageIndicator.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/10"), {
+    await browser.waitUntil(async () => (await pageIndicator.getText()).includes("/ 10"), {
       timeout: 15000,
-      timeoutMsg: "Expected Vol. 1 page indicator to show /10",
+      timeoutMsg: "Expected Vol. 1 page indicator to show / 10",
     });
 
     const beforeTurn = await pageIndicator.getText();
@@ -233,29 +229,21 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
 
     await browser.pause(400);
 
-    // Blur BEFORE overwriting path inputs so onBlur cannot submit the fake paths.
-    await browser.execute(
-      (fakeBookPath: string, fakeDir: string) => {
-        if (document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
-        }
-        const topInput = document.querySelector<HTMLInputElement>(
-          'input[data-testid="reader-path"]',
-        );
-        const navInput = document.querySelector<HTMLInputElement>(
-          'input[name="path"]:not([data-testid="reader-path"])',
-        );
-        if (topInput) topInput.value = fakeBookPath;
-        if (navInput) navInput.value = fakeDir;
-      },
-      meta.fakeBookPath,
-      meta.fakeDir,
-    );
+    // Blur BEFORE overwriting the path input so onBlur cannot submit the fake path.
+    await browser.execute((fakeDir: string) => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      const navInput = document.querySelector<HTMLInputElement>(
+        'input[name="path"]:not([data-testid="reader-path"])',
+      );
+      if (navInput) navInput.value = fakeDir;
+    }, meta.fakeDir);
 
     await browser.pause(300);
     await browser.saveScreenshot(meta.outReader);
 
-    // 2. Open a standalone book and wait for its saved page (6/10, pageIndex: 5) to load so
+    // 2. Open a standalone book and wait for its saved spread (6 - 7 / 10, pageIndex: 5) to load so
     // Bookshelf stays at top-level All Books with both the stacked Series and Reading chip.
     await openPath(bookPaths[3]);
     await browser.waitUntil(
@@ -267,9 +255,9 @@ describe(`Capture ${lang.toUpperCase()} documentation screenshots`, () => {
           );
           return Boolean(topInput?.value.includes(expectedName));
         }, meta.books[3]);
-        return pathMatches && indicator.includes("6/10");
+        return pathMatches && indicator.includes("7 / 10");
       },
-      { timeout: 15000, timeoutMsg: "Standalone book did not finish opening at 6/10" },
+      { timeout: 15000, timeoutMsg: "Standalone book did not finish opening at 6 - 7 / 10" },
     );
 
     const libraryBtn = await $('button[data-testid="reader-to-bookshelf"]');

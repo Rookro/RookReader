@@ -144,8 +144,8 @@ export default function ComicReader() {
     [dispatch],
   );
 
-  const { isLoupeEnabled, containerRef, handleMouseMove, toggleLoupe, lens } =
-    useLoupe(containerPath);
+  const { isLoupeEnabled, containerRef, handleMouseMove, handleMouseLeave, toggleLoupe, lens } =
+    useLoupe();
   const displaySize = useDisplaySize(containerRef);
   const imageRefs = useRef(new Map<SlotRole, HTMLImageElement>());
 
@@ -281,6 +281,7 @@ export default function ComicReader() {
       tabIndex={0}
       {...navigationHandlers}
       onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
       ref={containerRef}
       data-testid="comic-reader-area"
       sx={{

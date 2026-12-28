@@ -1,21 +1,28 @@
 import createCache from "@emotion/cache";
 import { CacheProvider } from "@emotion/react";
-import { Box, Slider, Stack, Typography } from "@mui/material";
+import { Slider, Stack } from "@mui/material";
 import { createTheme, type Theme, ThemeProvider, useTheme } from "@mui/material/styles";
 import rtlPlugin from "@mui/stylis-plugin-rtl";
-import { type SyntheticEvent, useCallback, useMemo } from "react";
+import { type KeyboardEvent, type SyntheticEvent, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { prefixer } from "stylis";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { useReadingDirection } from "../hooks/useReadingDirection";
-import { setImageIndex } from "../slice";
+import { isBareEscape, isComposing } from "../input/guards";
+import { lastShownPageIndex, setImageIndex } from "../slice";
+import PageIndicator from "./PageIndicator";
 
 // One cache per direction for the app's lifetime: a new cache would insert its styles again.
 const rtlCache = createCache({ key: "muirtl", stylisPlugins: [prefixer, rtlPlugin] });
 const ltrCache = createCache({ key: "muiltr", stylisPlugins: [prefixer] });
 
+/** The handle with its halo while it is dragged reaches this far beyond the slider's end, in px. */
+const HANDLE_REACH = 24;
+/** What stays free beside the handle itself, 10 px wide on each side; the number keeps the same. */
+const EDGE_GAP = HANDLE_REACH - 10;
+
 /**
- * Control Slider Component
+ * The slider that goes to any page, with the page number beside it.
  */
 export default function ControlSlider() {
   const { t } = useTranslation();
@@ -35,13 +42,13 @@ export default function ControlSlider() {
 
   const handleSliderValueChanged = useCallback(
     (event: Event, value: number, _activeThumb: number) => {
-      // In two-page spread mode, `index + 1` is the facing page of the spread already on screen,
-      // so `useSpreadPairing` snaps it straight back to `index`. Step past the spread on a
-      // keyboard single-page increment instead. Read via store so flipping `isSpreadDisplayed`
+      // One step by key goes on from the last page on screen: `index + 1` can be the facing page,
+      // from where `useSpreadPairing` goes straight back. Read via store so that the spread flag
       // never re-renders the slider.
-      const { isSpreadDisplayed } = store.getState().reader;
       const next =
-        event.type === "keydown" && isSpreadDisplayed && value === index + 1 ? index + 2 : value;
+        event.type === "keydown" && value === index + 1
+          ? lastShownPageIndex(store.getState().reader) + 1
+          : value;
       if (next < entries.length) {
         dispatch(setImageIndex(next));
       }
@@ -63,13 +70,21 @@ export default function ControlSlider() {
     [],
   );
 
+  const handleKeyDown = useCallback((e: KeyboardEvent<HTMLElement>) => {
+    if (isBareEscape(e) && !isComposing(e.nativeEvent) && e.target instanceof HTMLElement) {
+      e.preventDefault();
+      // The input inside the slider; `currentTarget` is the slider's root.
+      e.target.blur();
+    }
+  }, []);
+
   return (
     <Stack
       direction="row"
       sx={{
-        justifyContent: "center",
         alignItems: "center",
-        margin: "2px 2px 2px 20px",
+        gap: `${HANDLE_REACH}px`,
+        padding: `2px ${EDGE_GAP}px 2px ${HANDLE_REACH}px`,
       }}
     >
       <CacheProvider value={isRtl ? rtlCache : ltrCache}>
@@ -83,23 +98,14 @@ export default function ControlSlider() {
             max={entries.length - 1}
             onChange={handleSliderValueChanged}
             onChangeCommitted={handleSliderChangeCommitted}
+            onKeyDown={handleKeyDown}
             disabled={entries.length === 0}
             data-testid="control-slider"
           />
-          <Box
-            sx={{
-              width: "auto",
-              minWidth: "5em",
-              marginLeft: "10px",
-              marginRight: "10px",
-            }}
-          >
-            <Typography align="right" data-testid="page-indicator">
-              {entries.length === 0 ? 0 : index + 1}/{entries.length}
-            </Typography>
-          </Box>
         </ThemeProvider>
       </CacheProvider>
+      {/* Outside the slider's cache, whose right-to-left styles would turn it around. */}
+      <PageIndicator />
     </Stack>
   );
 }

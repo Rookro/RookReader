@@ -1,9 +1,10 @@
-import { Box, CircularProgress, Stack, Typography } from "@mui/material";
+import { Box, CircularProgress, Stack } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Grid, useGridCallbackRef } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
+import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { type RootState, useAppSelector } from "../../../store/store";
 import { mouseButtonName } from "../../BookReader/input/combo";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
@@ -21,6 +22,7 @@ import { selectGridItems } from "../selectors";
 import BookGridCell, { type BookGridCellProps } from "./BookGridCell";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfContextMenus from "./BookshelfContextMenus";
+import BookshelfEmptyState from "./BookshelfEmptyState";
 import BookshelfToolbar from "./BookshelfToolbar";
 import BookshelfDialogs from "./Dialog/BookshelfDialogs";
 import { GridFocusContext } from "./GridFocusContext";
@@ -131,6 +133,7 @@ export default function BookGrid({
     pageRows,
   } = layout;
   const showsGrid = isGridReady && status !== "loading" && filteredSortedItems.length > 0;
+  const showsEmptyState = booksAreCurrent && filteredSortedItems.length === 0;
 
   const [grid, setGrid] = useGridCallbackRef(null);
   const dialogs = useBookshelfDialogs();
@@ -145,7 +148,16 @@ export default function BookGrid({
     openRenameSeriesDialog,
   } = dialogs;
 
-  const { isKeyboardInUse } = useBookshelfKeyboard();
+  const { isKeyboardInUse, requestGridFocus } = useBookshelfKeyboard();
+
+  const [isAddBooksOpen, setIsAddBooksOpen] = useState(false);
+  const handleAddBooks = useCallback(() => setIsAddBooksOpen(true), []);
+  // Once the grid has the books that took the button's place, or the ring would have none to go to.
+  const afterCommit = useAfterCommit();
+  const handleLeaveEmptyState = useCallback(
+    () => afterCommit(() => requestGridFocus()),
+    [afterCommit, requestGridFocus],
+  );
 
   // The effects of these hooks depend on this order; each hook says what it needs from another.
   const visit = useGridVisit({
@@ -336,7 +348,10 @@ export default function BookGrid({
           position: "relative",
         }}
       >
-        <BookshelfToolbar />
+        <BookshelfToolbar
+          isAddBooksOpen={isAddBooksOpen}
+          onAddBooksOpenChange={setIsAddBooksOpen}
+        />
 
         <Box
           ref={containerRef}
@@ -350,7 +365,8 @@ export default function BookGrid({
                 "aria-colcount": columnCount,
               }
             : { role: "group" })}
-          tabIndex={0}
+          // Tab goes straight to the button of the empty state; the focus can still be put here.
+          tabIndex={showsEmptyState ? -1 : 0}
           // While another collection loads, the store still holds the books left.
           onKeyDown={isGridReady && status !== "loading" ? handleKeyDown : undefined}
           onFocus={handleContainerFocus}
@@ -379,26 +395,9 @@ export default function BookGrid({
             >
               <CircularProgress />
             </Box>
-          ) : filteredSortedItems.length === 0 ? (
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                paddingX: 2,
-              }}
-            >
-              {searchText ? (
-                <Typography variant="h6" sx={{ overflowWrap: "anywhere" }}>
-                  {t("bookshelf.no-search-results", { searchText })}
-                </Typography>
-              ) : (
-                <Typography variant="h6" sx={{ overflowWrap: "anywhere" }}>
-                  {t("bookshelf.no-books")}
-                </Typography>
-              )}
-            </Box>
-          ) : isGridReady ? (
+          ) : showsEmptyState ? (
+            <BookshelfEmptyState onAddBooks={handleAddBooks} onLeave={handleLeaveEmptyState} />
+          ) : showsGrid ? (
             <Box
               sx={{
                 width: "100%",

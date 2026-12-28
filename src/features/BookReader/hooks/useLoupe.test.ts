@@ -1,6 +1,21 @@
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createStore } from "../../../store/store";
+import { createBasePreloadedState } from "../../../test/utils";
+import { loadBook, loupeToggled, setEntries } from "../slice";
 import { useLoupe } from "./useLoupe";
+
+/** The hook in a store with a book of `entries` open. */
+const renderLoupe = (entries = ["p1.jpg"]) => {
+  const state = createBasePreloadedState();
+  state.reader.entries = entries;
+  const store = createStore(state);
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(Provider, { store, children });
+  return { store, ...renderHook(() => useLoupe(), { wrapper }) };
+};
 
 const makeArea = (left = 10, top = 20, width = 100, height = 100) => {
   const area = document.createElement("div");
@@ -30,15 +45,15 @@ describe("useLoupe", () => {
   });
 
   it("should initialize with default state", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     expect(result.current.isLoupeEnabled).toBe(false);
-    expect(result.current.lens.positionRef.current).toEqual({ x: 0, y: 0 });
+    expect(result.current.lens.positionRef.current).toBeNull();
     expect(result.current.lens.readerSizeRef.current).toEqual({ width: 0, height: 0 });
     expect(result.current.containerRef.current).toBe(null);
   });
 
   it("should toggle loupe state manually", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     expect(result.current.isLoupeEnabled).toBe(false);
 
     act(() => {
@@ -53,7 +68,7 @@ describe("useLoupe", () => {
   });
 
   it("should update lens position on mouse move if enabled", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 100, 100);
     result.current.lens.drawRef.current = vi.fn();
 
@@ -69,18 +84,18 @@ describe("useLoupe", () => {
   });
 
   it("should not update lens position on mouse move if disabled", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 100, 100);
 
     act(() => {
       result.current.handleMouseMove({ clientX: 50, clientY: 60 } as React.MouseEvent);
     });
 
-    expect(result.current.lens.positionRef.current).toEqual({ x: 0, y: 0 });
+    expect(result.current.lens.positionRef.current).toBeNull();
   });
 
   it("places the loupe at the pointer when a mouse button switches it on", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(0, 0, 100, 100);
 
     act(() => {
@@ -92,7 +107,7 @@ describe("useLoupe", () => {
   });
 
   it("places the loupe at the last pointer position when a key switches it on", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 100, 100);
 
     act(() => {
@@ -106,7 +121,7 @@ describe("useLoupe", () => {
   });
 
   it("places the loupe at the centre when the pointer has not moved over the reader", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 200, 100);
 
     act(() => {
@@ -117,7 +132,7 @@ describe("useLoupe", () => {
   });
 
   it("prefers a mouse button's own position over the last pointer move", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 100, 100);
 
     act(() => {
@@ -131,7 +146,7 @@ describe("useLoupe", () => {
   });
 
   it("records a mouse button's position when it switches the loupe off", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 200, 100);
 
     act(() => {
@@ -149,7 +164,7 @@ describe("useLoupe", () => {
   });
 
   it("converts the last pointer position against the rect measured at toggle time", () => {
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 400, 300);
 
     act(() => {
@@ -171,69 +186,106 @@ describe("useLoupe", () => {
     expect(result.current.lens.readerSizeRef.current).toEqual({ width: 200, height: 150 });
   });
 
-  it("keeps the last pointer position across a book change", () => {
-    const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
-      initialProps: { path: "a" },
-    });
-    result.current.containerRef.current = makeArea(10, 20, 100, 100);
-    act(() => {
-      result.current.handleMouseMove({ clientX: 50, clientY: 70 } as React.MouseEvent);
-    });
-
-    rerender({ path: "b" });
-    act(() => {
-      result.current.toggleLoupe();
-    });
-
-    expect(result.current.lens.positionRef.current).toEqual({ x: 40, y: 50 });
-  });
-
-  it("turns off when another book opens", () => {
-    const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
-      initialProps: { path: "a" },
-    });
-    result.current.containerRef.current = makeArea(0, 0, 100, 100);
-    act(() => {
-      result.current.toggleLoupe({ clientX: 50, clientY: 50 });
-    });
-    expect(result.current.lens.positionRef.current).toEqual({ x: 50, y: 50 });
-
-    rerender({ path: "b" });
-
-    expect(result.current.isLoupeEnabled).toBe(false);
-    expect(result.current.lens.positionRef.current).toEqual({ x: 0, y: 0 });
-  });
-
-  it("reopens with one toggle after a book change, at the last pointer position", () => {
-    const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
-      initialProps: { path: "a" },
-    });
+  it("turns off when another book opens, and opens again at the last pointer position", () => {
+    const { result, store } = renderLoupe();
     result.current.containerRef.current = makeArea(10, 20, 200, 100);
     act(() => {
       result.current.toggleLoupe({ clientX: 40, clientY: 55 });
     });
 
-    rerender({ path: "b" });
     act(() => {
+      store.dispatch(loadBook.pending("requestId", "/books/b.zip"));
+    });
+    expect(result.current.isLoupeEnabled).toBe(false);
+    expect(result.current.lens.positionRef.current).toBeNull();
+
+    act(() => {
+      store.dispatch(setEntries(["p1.jpg"]));
       result.current.toggleLoupe();
     });
-
     expect(result.current.isLoupeEnabled).toBe(true);
     expect(result.current.lens.positionRef.current).toEqual({ x: 30, y: 35 });
   });
 
-  // Guard: re-rendering the same book is not a book change
-  it("stays on while the same book is open", () => {
-    const { result, rerender } = renderHook(({ path }) => useLoupe(path), {
-      initialProps: { path: "a" },
-    });
+  it("does nothing without pages", () => {
+    const { result } = renderLoupe([]);
     act(() => {
       result.current.toggleLoupe();
     });
+    expect(result.current.isLoupeEnabled).toBe(false);
+  });
 
-    rerender({ path: "a" });
+  describe("without a place on the page", () => {
+    it("hides the lens at once when the pointer leaves", () => {
+      const { result } = renderLoupe();
+      result.current.containerRef.current = makeArea();
+      act(() => {
+        result.current.toggleLoupe({ clientX: 50, clientY: 50 });
+      });
+      const draw = vi.fn();
+      result.current.lens.drawRef.current = draw;
 
-    expect(result.current.isLoupeEnabled).toBe(true);
+      act(() => {
+        result.current.handleMouseLeave();
+      });
+
+      expect(result.current.lens.positionRef.current).toBeNull();
+      expect(draw).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the pointer when the toolbar switches it on", () => {
+      const { result, store } = renderLoupe();
+      result.current.containerRef.current = makeArea(10, 20, 100, 100);
+      act(() => {
+        result.current.handleMouseMove({ clientX: 50, clientY: 21 } as React.MouseEvent);
+        result.current.handleMouseLeave();
+      });
+
+      act(() => {
+        store.dispatch(loupeToggled());
+      });
+      expect(result.current.isLoupeEnabled).toBe(true);
+      expect(result.current.lens.positionRef.current).toBeNull();
+
+      // Measured when it was switched on, so the first move is placed right.
+      act(() => {
+        result.current.handleMouseMove({ clientX: 60, clientY: 50 } as React.MouseEvent);
+      });
+      expect(result.current.lens.positionRef.current).toEqual({ x: 50, y: 30 });
+    });
+
+    it("does not show the toolbar's lens at an old place", () => {
+      const { result, store } = renderLoupe();
+      result.current.containerRef.current = makeArea();
+      act(() => {
+        result.current.toggleLoupe();
+      });
+      act(() => {
+        result.current.toggleLoupe();
+      });
+
+      act(() => {
+        store.dispatch(loupeToggled());
+      });
+
+      expect(result.current.isLoupeEnabled).toBe(true);
+      expect(result.current.lens.positionRef.current).toBeNull();
+    });
+
+    it("comes back at the last place with the shortcut", () => {
+      const { result } = renderLoupe();
+      result.current.containerRef.current = makeArea(10, 20, 100, 100);
+      act(() => {
+        result.current.handleMouseMove({ clientX: 50, clientY: 70 } as React.MouseEvent);
+        result.current.handleMouseLeave();
+      });
+
+      act(() => {
+        result.current.toggleLoupe();
+      });
+
+      expect(result.current.lens.positionRef.current).toEqual({ x: 40, y: 50 });
+    });
   });
 
   it("refreshes bounds and redraws on DPR changes only while enabled", () => {
@@ -252,7 +304,7 @@ describe("useLoupe", () => {
       },
     }));
 
-    const { result } = renderHook(() => useLoupe("path"));
+    const { result } = renderLoupe();
     // Set containerRef before enabling so the effect passes its `!element` guard.
     result.current.containerRef.current = makeArea(10, 20, 100, 100);
     expect(mediaListeners).toHaveLength(0);

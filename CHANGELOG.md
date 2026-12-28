@@ -66,6 +66,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * In the **Bookmarks** tab each bookmark has a picture of its page.
   * While a book is opening, both tabs now show that they are loading. Before, they said that there were no pages or bookmarks.
   * After you enter one of the two tabs with `F6` while a book is still opening, or open another book while you use the tab from the keyboard, the arrow keys now work. Before, you had to enter the tab again.
+* Improved the reader's top bar and page slider, and the screens without books. (#546)
+  * The top bar now shows the title of the book instead of its long path. Click the title to see, copy or replace the path.
+  * The buttons for the bookshelf, for two-page view and for shifting the pages of a spread have clearer icons.
+  * A new button switches the loupe on and off. Before, this needed the middle mouse button or a shortcut. The loupe is now hidden while the mouse pointer is outside the page.
+  * In two-page view, the number beside the slider now tells both pages, for example `2 - 3 / 10`, and the slider keeps its length while you turn pages.
+  * A book that ends with two pages side by side is now shown as read to the end. Before, its progress stopped just below 100 %. A book you finished before this version is corrected when you open it at its end.
+  * `Esc` now leaves the page slider after you used it with the arrow keys.
+  * While no book is open, the reader now has buttons to open a file or a folder and to go to the bookshelf. They also appear when a book could not be opened; before, the reader stayed empty.
+  * The bookshelf now says why it shows no books, and has a button to add books or to clear the search or the tag filter.
 
 ### Fixed
 
