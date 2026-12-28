@@ -151,6 +151,7 @@ binary_commands![
     container_commands::get_image,
     container_commands::get_image_magnified,
     container_commands::get_image_preview,
+    container_commands::get_page_thumbnail,
     container_commands::read_novel_entry,
     directory_commands::get_entries_in_dir,
 ];
@@ -365,6 +366,7 @@ mod tests {
                 "get_image",
                 "get_image_magnified",
                 "get_image_preview",
+                "get_page_thumbnail",
                 "read_novel_entry",
                 "get_entries_in_dir",
             ]

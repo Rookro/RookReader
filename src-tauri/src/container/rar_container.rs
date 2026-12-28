@@ -59,6 +59,10 @@ impl Container for RarContainer {
         }
     }
 
+    fn reads_in_order(&self) -> bool {
+        self.is_solid
+    }
+
     fn open_reader(&self) -> Result<Box<dyn PageReader>> {
         Ok(Box::new(self.reader()))
     }
@@ -669,6 +673,7 @@ pub(crate) mod tests {
 
         assert!(!container.is_solid, "the fixture is a normal archive");
         assert_eq!(container.max_readers(), usize::MAX);
+        assert!(!container.reads_in_order());
     }
 
     #[test]
@@ -682,6 +687,7 @@ pub(crate) mod tests {
         // the decision it drives, not how `unrar` reports it.
         container.is_solid = true;
         assert_eq!(container.max_readers(), 1);
+        assert!(container.reads_in_order());
     }
 
     #[test]

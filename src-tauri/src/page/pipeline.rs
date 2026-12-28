@@ -23,7 +23,9 @@ use crate::{
     error::{Error, Result},
     image::{
         resizer::{fitted_size, resize_exact, shrink_to_fit, ResizeFilter},
-        thumbnail::{encode_thumbnail, generate_thumbnail, ThumbnailSpec, COVER, PREVIEW},
+        thumbnail::{
+            encode_thumbnail, generate_thumbnail, ThumbnailSpec, COVER, PAGE_THUMBNAIL, PREVIEW,
+        },
         types::{is_animated, is_shown_by_webview, stored_orientation, Image},
     },
     settings::{LOUPE_ZOOM_MAX, LOUPE_ZOOM_MIN},
@@ -293,6 +295,42 @@ impl Pipeline {
     /// encode fails.
     pub fn thumbnail(page: &PageData) -> Result<Arc<Image>> {
         fit_to_spec(page, &COVER)
+    }
+
+    /// Shrinks a page, or a reader's cover of it, for the reader's page list.
+    ///
+    /// # Arguments
+    ///
+    /// * `page` - The reader's `read_cover` answer, or its `read_page` answer when there
+    ///   is none.
+    ///
+    /// # Returns
+    ///
+    /// A JPEG within `PAGE_THUMBNAIL.max_size` on both sides.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the bytes are not a supported image, or the resize or the
+    /// encode fails.
+    pub fn page_thumbnail(page: &PageData) -> Result<Arc<Image>> {
+        fit_to_spec(page, &PAGE_THUMBNAIL)
+    }
+
+    /// Shrinks a page the viewer already received for the reader's page list.
+    ///
+    /// # Arguments
+    ///
+    /// * `page` - The page, as [`Pipeline::page`] made it for any box.
+    ///
+    /// # Returns
+    ///
+    /// A JPEG within `PAGE_THUMBNAIL.max_size` on both sides.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the page cannot be decoded, or the resize or the encode fails.
+    pub fn thumbnail_of(page: &Image) -> Result<Arc<Image>> {
+        generate_thumbnail(&page.data, &PAGE_THUMBNAIL)
     }
 
     /// Writes a stored page as PNG, resized into `fit` when it is outside it.

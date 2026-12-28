@@ -45,6 +45,8 @@ vi.mock("../../bindings/binaryApi", () => ({
   getImage: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImageMagnified: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImagePreview: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
+  // Never settles: an empty answer means "ask again later", which would start a timer.
+  getPageThumbnail: vi.fn(() => new Promise<ArrayBuffer>(() => {})),
   readNovelEntry: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getEntriesInDir: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
 }));
