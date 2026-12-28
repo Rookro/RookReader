@@ -4,7 +4,7 @@ import { useAppDispatch } from "../../../store/store";
 import { toggleCurrentBookmark } from "../bookmarkSlice";
 
 /**
- * Adds or removes the bookmark at the reader's current position.
+ * Adds a bookmark at the reader's current position, or removes the ones on the screen.
  *
  * Subscribes to nothing: the position is read when the toggle runs, so callers do not
  * re-render on page turns.

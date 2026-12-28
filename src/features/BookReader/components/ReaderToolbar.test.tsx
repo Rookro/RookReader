@@ -855,6 +855,17 @@ describe("ReaderToolbar", () => {
       expect(api.createBookmark).not.toHaveBeenCalled();
     });
 
+    it("shows a bookmark on the second page of a spread", () => {
+      const preloadedState = stateWithOpenBook({ index: 1 });
+      preloadedState.reader.isSpreadDisplayed = true;
+      preloadedState.bookmark.bookmarks = [
+        createMockBookmark({ id: 7, bookId: 42, pageIndex: 2, cfi: null }),
+      ];
+
+      renderWithProviders(<ReaderToolbar />, { preloadedState });
+      expect(screen.getByRole("button", { name: "Remove bookmark" })).toBeEnabled();
+    });
+
     it("should match a novel bookmark by CFI rather than page index", async () => {
       const preloadedState = stateWithOpenBook({
         index: 1,
@@ -882,23 +893,28 @@ describe("ReaderToolbar", () => {
     it("follows a novel's bookmark by CFI within one section", () => {
       const preloadedState = stateWithOpenBook({
         index: 1,
-        cfi: "a",
+        cfi: "epubcfi(/6/8!/4,/2/1:0,/6/1:9)",
         isNovel: true,
         entries: ["Chapter 1", "Chapter 2"],
       });
       preloadedState.bookmark.bookmarks = [
-        createMockBookmark({ id: 7, bookId: 42, pageIndex: 1, cfi: "a" }),
+        createMockBookmark({
+          id: 7,
+          bookId: 42,
+          pageIndex: 1,
+          cfi: "epubcfi(/6/8!/4,/2/1:0,/6/1:9)",
+        }),
       ];
       const { store } = renderWithProviders(<ReaderToolbar />, { preloadedState });
       expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
 
       act(() => {
-        store.dispatch(setNovelLocation({ index: 1, cfi: "b" }));
+        store.dispatch(setNovelLocation({ index: 1, cfi: "epubcfi(/6/8!/4,/6/1:9,/8/1:4)" }));
       });
       expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
 
       act(() => {
-        store.dispatch(setNovelLocation({ index: 1, cfi: "a" }));
+        store.dispatch(setNovelLocation({ index: 1, cfi: "epubcfi(/6/8!/4,/2/1:0,/6/1:9)" }));
       });
       expect(screen.getByTestId("BookmarkIcon")).toBeInTheDocument();
     });

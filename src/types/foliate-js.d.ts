@@ -441,6 +441,24 @@ declare module "foliate-js/epub.js" {
 }
 
 declare module "foliate-js/epubcfi.js" {
+  /** One step of a CFI: an even index is an element, an odd one the text between elements. */
+  export interface CfiStep {
+    index: number;
+    id?: string;
+    /** The character in the text. */
+    offset?: number;
+  }
+
+  /** A parsed CFI of one place: the steps in the package document, then those in the section. */
+  export type CfiPoint = CfiStep[][];
+
+  /** A parsed CFI of a range. */
+  export interface CfiRange {
+    parent: CfiPoint;
+    start: CfiPoint;
+    end: CfiPoint;
+  }
+
   /** Regular expression to check if a string is a valid CFI. */
   export const isCFI: RegExp;
 
@@ -456,27 +474,28 @@ declare module "foliate-js/epubcfi.js" {
    * Parses a CFI string into its logical components.
    *
    * @param cfi - The CFI string to parse.
-   * @returns The parsed CFI components.
+   * @returns The parsed point or range.
    */
-  export function parse(cfi: string): unknown;
+  export function parse(cfi: string): CfiPoint | CfiRange;
 
   /**
-   * Collapses a CFI node structure.
+   * Collapses a CFI to its start or end. A point stays as it is.
    *
-   * @param x - The node to collapse.
+   * @param x - The CFI, as a string or parsed.
    * @param toEnd - Whether to collapse to the end.
-   * @returns The collapsed structure.
+   * @returns The point, in the form that was given.
    */
-  export function collapse(x: unknown, toEnd: boolean): unknown;
+  export function collapse(x: string, toEnd?: boolean): string;
+  export function collapse(x: CfiPoint | CfiRange, toEnd?: boolean): CfiPoint;
 
   /**
-   * Compares two CFI structures to determine their order.
+   * Compares two CFIs to determine their order. Ranges are compared by their start, then their end.
    *
-   * @param a - The first CFI structure.
-   * @param b - The second CFI structure.
+   * @param a - The first CFI, as a string or parsed.
+   * @param b - The second CFI, as a string or parsed.
    * @returns A negative number if a < b, positive if a > b, 0 if equal.
    */
-  export function compare(a: unknown, b: unknown): number;
+  export function compare(a: string | CfiPoint | CfiRange, b: string | CfiPoint | CfiRange): number;
 
   /**
    * Constructs a CFI string from a DOM Range.
