@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
-import { bookOpened, readingProgressChanged } from "../../store/actions";
+import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import { type AppStore, createTestStore, deferred } from "../../test/utils";
 import { ErrorCode } from "../../types/Error";
@@ -71,6 +71,18 @@ describe("HistoryReducer", () => {
   });
 
   // Verify that readingProgressChanged patches the matching book in place.
+  it("sets the cover of a listed book on bookThumbnailUpdated", () => {
+    const state = { ...initialState, recentlyReadBooks: [createMockBookWithState({ id: 1 })] };
+    const next = historyReducer(
+      state,
+      bookThumbnailUpdated({ bookId: 1, thumbnailPath: "/t.jpg" }),
+    );
+    expect(next.recentlyReadBooks[0].thumbnailPath).toBe("/t.jpg");
+    expect(
+      historyReducer(state, bookThumbnailUpdated({ bookId: 9, thumbnailPath: "/t.jpg" })),
+    ).toBe(state);
+  });
+
   it("should patch the matching book on readingProgressChanged", () => {
     const state = {
       ...initialState,

@@ -34,10 +34,14 @@ import { openBook } from "../../slice";
 import { andSearch } from "../../utils/HistoryViewerUtils";
 import { ItemRow } from "./ItemRow";
 
+/** The height of a row: a cover of 48 px, or a title of two lines, a caption and a bar. */
+const ROW_HEIGHT = 66;
+
 /** Props for the row component. */
 interface RowProps {
   entries: BookWithState[];
   selectedIndex: number;
+  today: number;
   onClick: (e: React.MouseEvent<HTMLElement>, entry: BookWithState, index: number) => void;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
@@ -50,6 +54,7 @@ function Row({
   entries,
   style,
   selectedIndex,
+  today,
   onClick,
   rowId,
   isKeyboardActive,
@@ -64,6 +69,7 @@ function Row({
       entry={entry}
       index={index}
       selected={selectedIndex === index}
+      today={today}
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
@@ -127,7 +133,8 @@ export default function HistoryViewer() {
     currentKey: filteredEntries[selectedIndex]?.id ?? null,
     label: t("book-reader.history-viewer.title"),
     scrollToIndex,
-    pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
+    pageSize: () =>
+      Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / ROW_HEIGHT)),
     onOpen: (_key, index) => {
       returnToReader();
       dispatch(openBook({ path: filteredEntries[index].filePath, origin: { kind: "history" } }));
@@ -190,16 +197,27 @@ export default function HistoryViewer() {
     dispatch(clearAllHistory());
   }, [dispatch]);
 
+  // The rows render again only when the day changes, not with each render of the panel.
+  const today = new Date().setHours(0, 0, 0, 0);
   const rowProps: RowProps = useMemo(
     () => ({
       entries: filteredEntries,
       selectedIndex,
+      today,
       onClick: handleListItemClicked,
       rowId,
       isKeyboardActive,
       registerMenu,
     }),
-    [filteredEntries, selectedIndex, handleListItemClicked, rowId, isKeyboardActive, registerMenu],
+    [
+      filteredEntries,
+      selectedIndex,
+      today,
+      handleListItemClicked,
+      rowId,
+      isKeyboardActive,
+      registerMenu,
+    ],
   );
 
   return (
@@ -271,12 +289,12 @@ export default function HistoryViewer() {
               rowComponent={Row}
               rowProps={rowProps}
               rowCount={filteredEntries.length}
-              rowHeight={36}
+              rowHeight={ROW_HEIGHT}
               overscanCount={5}
               defaultHeight={listHeight}
               defaultScrollOffset={initialScrollTop({
                 targetIndex: selectedIndex,
-                rowHeight: 36,
+                rowHeight: ROW_HEIGHT,
                 rowCount: filteredEntries.length,
                 viewportHeight: listHeight,
               })}

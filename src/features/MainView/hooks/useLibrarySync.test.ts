@@ -392,7 +392,7 @@ describe("useLibrarySync", () => {
       },
     );
 
-    it("patches the thumbnail synchronously, refetching the books only during a books fetch", () => {
+    it("patches the thumbnail synchronously, refetching a list only while it is fetched", () => {
       const { fire } = renderAndCaptureHandlers();
       const payload = { bookId: 1, thumbnailPath: "/t.jpg" };
 
@@ -405,6 +405,15 @@ describe("useLibrarySync", () => {
       fire("bookThumbnailUpdated", { payload });
       vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
       expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(1);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(0);
+
+      mockDispatch.mockClear();
+      mockCollectionStatus = "succeeded";
+      mockHistoryStatus = "loading";
+      fire("bookThumbnailUpdated", { payload });
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(0);
+      expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
     });
 
     // The restore starts before the first render, so its `book-opened` event can arrive

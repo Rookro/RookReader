@@ -42,6 +42,11 @@
     },
     "history-viewer": {
       "last-opened-at": "Last opened: {{date}}",
+      "yesterday": "Yesterday",
+      "position-page": "page {{page}} of {{total}}",
+      "position-percent": "{{percent}}% read",
+      "row-label": "{{title}}, {{position}}, {{lastOpened}}",
+      "row-label-no-position": "{{title}}, {{lastOpened}}",
       "title": "History",
       "search-label": "Search history",
       "menu": {

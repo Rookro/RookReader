@@ -1,7 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
-import { bookOpened, readingProgressChanged } from "../../store/actions";
+import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 
 /**
@@ -95,6 +95,12 @@ const historySlice = createSlice({
         const index = books.findIndex((b) => !(Date.parse(b.lastOpenedAt ?? "") > at));
         books.splice(index === -1 ? books.length : index, 0, book);
         state.recentlyReadBooks = books;
+      })
+      .addCase(bookThumbnailUpdated, (state, action) => {
+        const book = state.recentlyReadBooks.find((b) => b.id === action.payload.bookId);
+        if (book) {
+          book.thumbnailPath = action.payload.thumbnailPath;
+        }
       })
       .addCase(readingProgressChanged, (state, action) => {
         // Patch a book already in the list; one not listed yet is added by the

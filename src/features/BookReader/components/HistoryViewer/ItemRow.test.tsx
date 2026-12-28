@@ -1,10 +1,17 @@
 import { createEvent, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
+import type { BookWithState } from "../../../../domain/entities";
 import { createMockBookWithState } from "../../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
-import { ItemRow } from "./ItemRow";
+import { ItemRow as ItemRowWithDay } from "./ItemRow";
+
+/** The row on a day after every mock book was opened. */
+const ItemRow = (props: Omit<ComponentProps<typeof ItemRowWithDay>, "today">) => (
+  <ItemRowWithDay {...props} today={new Date(2026, 11, 28).getTime()} />
+);
 
 describe("HistoryViewer/ItemRow", () => {
   const user = userEvent.setup();
@@ -40,9 +47,62 @@ describe("HistoryViewer/ItemRow", () => {
     expect(screen.getByText("Test Book")).toBeInTheDocument();
   });
 
-  it("should show folder icon for directory items", () => {
-    renderWithProviders(<ItemRow entry={mockDir} index={1} selected={false} />, { preloadedState });
-    expect(screen.getByTestId("FolderOutlinedIcon")).toBeInTheDocument();
+  describe("content", () => {
+    const at = new Date(2026, 11, 28, 9, 21);
+    const spoken = at.toLocaleString("en-US");
+    const row = (overrides: Partial<BookWithState>) => {
+      const entry = createMockBookWithState({
+        displayName: "Test Book",
+        lastOpenedAt: at.toISOString(),
+        ...overrides,
+      });
+      return renderWithProviders(<ItemRow entry={entry} index={0} selected={false} />, {
+        preloadedState,
+      });
+    };
+    const bar = () => screen.queryByRole("progressbar", { hidden: true });
+
+    it("shows a comic's page and the time of today", () => {
+      row({ lastReadPageIndex: 12, totalPages: 200 });
+      expect(screen.getByText("13 / 200")).toBeInTheDocument();
+      expect(screen.getByText(/^9:21\sAM$/)).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuenow", "6.5");
+      expect(screen.getByRole("option")).toHaveAccessibleName(
+        `Test Book, page 13 of 200, Last opened: ${spoken}`,
+      );
+    });
+
+    it("shows a novel's progress", () => {
+      row({ progress: 0.426, totalPages: 0 });
+      expect(screen.getByText("42%")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuenow", "42.6");
+      expect(screen.getByRole("option")).toHaveAccessibleName(
+        `Test Book, 42% read, Last opened: ${spoken}`,
+      );
+    });
+
+    it("shows no position for a novel that has none recorded", () => {
+      row({ progress: null, totalPages: 0 });
+      expect(bar()).not.toBeInTheDocument();
+      expect(screen.getByRole("option")).toHaveAccessibleName(`Test Book, Last opened: ${spoken}`);
+    });
+
+    it("names yesterday", () => {
+      row({ lastOpenedAt: new Date(2026, 11, 27, 9, 21).toISOString() });
+      expect(screen.getByText("Yesterday")).toBeInTheDocument();
+    });
+
+    it("shows the cover, which adds nothing to the row's name", () => {
+      row({ thumbnailPath: "cover.jpg" });
+      const cover = screen.getByRole("option").querySelector("img");
+      expect(cover).toHaveAttribute("src", "asset://cover.jpg");
+      expect(cover).toHaveAttribute("alt", "");
+    });
+
+    it("has no icon for a folder", () => {
+      row({ itemType: "directory" });
+      expect(screen.getByRole("option").querySelector("svg")).not.toBeInTheDocument();
+    });
   });
 
   it("should call onClick with correct arguments when clicked", async () => {
@@ -59,7 +119,7 @@ describe("HistoryViewer/ItemRow", () => {
     renderWithProviders(<ItemRow entry={mockBook} index={0} selected={true} id="row-0" />, {
       preloadedState,
     });
-    const option = screen.getByRole("option", { name: "Test Book" });
+    const option = screen.getByRole("option", { name: /^Test Book,/ });
 
     expect(option).toHaveAttribute("id", "row-0");
     expect(option).toHaveAttribute("aria-selected", "true");
@@ -173,6 +233,8 @@ describe("HistoryViewer/ItemRow", () => {
       renderWithProviders(<ItemRow entry={entry} index={0} selected={false} />, {
         preloadedState,
       });
+      // The title and the page, with nothing in the date's place.
+      expect(screen.getByRole("option")).toHaveTextContent(/^Broken Book1 \/ 100$/);
       await user.hover(screen.getByText("Broken Book"));
 
       expect(await screen.findByRole("tooltip")).toHaveTextContent("Last opened: not-a-date");
