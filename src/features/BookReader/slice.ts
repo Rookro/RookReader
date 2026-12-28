@@ -9,6 +9,7 @@ import { handleThunkError } from "../../store/thunkErrorHandler";
 import type { Direction } from "../../types/AppSettings";
 import { CommandError, createCommandError, ErrorCode } from "../../types/Error";
 import { parentFolder } from "../../utils/PathUtils";
+import { removeSeries } from "../Bookshelf/seriesSlice";
 import { loadDirectory } from "./fileNavigatorSlice";
 import type { OpenOrigin } from "./types/OpenOrigin";
 import { initialPageIndex } from "./utils/initialPageIndex";
@@ -542,6 +543,12 @@ export const readerSlice = createSlice({
           if (action.payload.seriesId === null) {
             state.book.seriesOrder = null;
           }
+        }
+      })
+      .addCase(removeSeries.fulfilled, (state, action) => {
+        if (state.book !== null && state.book.seriesId === action.meta.arg) {
+          state.book.seriesId = null;
+          state.book.seriesOrder = null;
         }
       });
   },

@@ -4,6 +4,7 @@ import type { BookWithState } from "../../../domain/entities";
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
+import { fetchOpenSeries } from "../../BookReader/openSeriesSlice";
 import { fetchSeries } from "../../Bookshelf/seriesSlice";
 import { fetchBooksInSelectedCollection, fetchCollections } from "../../Bookshelf/slice";
 import { fetchTags } from "../../Bookshelf/tagSlice";
@@ -17,11 +18,13 @@ type DebouncedEvent =
   | "tagsChanged"
   | "seriesChanged"
   | "booksChanged"
+  | "openSeries"
   | "readingHistoryChanged";
 
 /**
  * Loads the library (collections, tags, series, the selected collection's books and the reading
- * history) and keeps it in step with the backend's change events.
+ * history) and keeps it, and the volumes of the open book's series, in step with the backend's
+ * change events.
  *
  * This hook performs the initial data load and listens for the backend's change events. Each
  * '*-changed' event names one list and is debounced per list type so bursts coalesce into one
@@ -120,8 +123,17 @@ export const useLibrarySync = () => {
     }
   }, [dispatch, store]);
 
+  const refetchOpenSeries = useCallback(() => {
+    const { seriesId } = store.getState().openSeries;
+    if (seriesId !== null) {
+      dispatch(fetchOpenSeries(seriesId));
+    }
+  }, [dispatch, store]);
+
   useTauriEvent(events.booksChanged, () => {
     schedule("booksChanged", refetchBooks);
+    // A timer of its own: selecting another collection drops the one of the books.
+    schedule("openSeries", refetchOpenSeries);
   });
   useTauriEvent(events.readingHistoryChanged, () => {
     schedule("readingHistoryChanged", refetchHistory);
@@ -140,6 +152,13 @@ export const useLibrarySync = () => {
     }
   }, [refetchBooks, schedule, store]);
 
+  const refetchOpenSeriesIfInFlight = useCallback(() => {
+    const { status } = store.getState().openSeries;
+    if (status === "loading" || status === "failed") {
+      schedule("openSeries", refetchOpenSeries);
+    }
+  }, [refetchOpenSeries, schedule, store]);
+
   const refetchHistoryIfInFlight = useCallback(() => {
     const { status } = store.getState().history;
     if (status === "loading" || status === "failed") {
@@ -151,11 +170,12 @@ export const useLibrarySync = () => {
     (book: BookWithState, updateHistory: boolean) => {
       dispatch(bookOpened({ book, updateHistory }));
       refetchBooksIfInFlight();
+      refetchOpenSeriesIfInFlight();
       if (updateHistory) {
         refetchHistoryIfInFlight();
       }
     },
-    [dispatch, refetchBooksIfInFlight, refetchHistoryIfInFlight],
+    [dispatch, refetchBooksIfInFlight, refetchOpenSeriesIfInFlight, refetchHistoryIfInFlight],
   );
 
   useTauriEvent(events.bookOpened, (event) => {
@@ -181,6 +201,7 @@ export const useLibrarySync = () => {
   useTauriEvent(events.bookThumbnailUpdated, (event) => {
     dispatch(bookThumbnailUpdated(event.payload));
     refetchBooksIfInFlight();
+    refetchOpenSeriesIfInFlight();
     refetchHistoryIfInFlight();
   });
 

@@ -12,6 +12,7 @@ import {
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { removeSeries } from "../Bookshelf/seriesSlice";
 import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
   bookPathOpened,
@@ -434,6 +435,20 @@ describe("ReaderReducer", () => {
       expect(
         readerReducer(closed, booksSeriesUpdated({ bookIds: [42], seriesId: 3 })).book,
       ).toBeNull();
+    });
+
+    it("forgets the open book's series when that is ungrouped", () => {
+      const inSeries = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: createMockBookWithState({ id: 42, seriesId: 3, seriesOrder: 2 }),
+      } as RootState["reader"];
+
+      const other = readerReducer(inSeries, removeSeries.fulfilled(undefined, "", 4));
+      expect(other.book).toEqual(inSeries.book);
+
+      const ungrouped = readerReducer(inSeries, removeSeries.fulfilled(undefined, "", 3));
+      expect(ungrouped.book).toMatchObject({ id: 42, seriesId: null, seriesOrder: null });
     });
 
     // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op

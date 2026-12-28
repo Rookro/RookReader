@@ -20,6 +20,7 @@ import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
 import type { SideTab } from "../../SidePane/types";
 import { useBookmarkSync } from "../hooks/useBookmarkSync";
 import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
+import { useOpenSeriesSync } from "../hooks/useOpenSeriesSync";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { openBook } from "../slice";
 import { holdWheelGesture } from "../utils/wheelGesture";
@@ -48,6 +49,7 @@ export interface BookReaderProps {
 export default function BookReader({ sx }: BookReaderProps) {
   const { t } = useTranslation();
   useBookmarkSync();
+  useOpenSeriesSync();
   useFileNavigatorWatcher();
   const isReaderShown = useViewShown();
   const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);

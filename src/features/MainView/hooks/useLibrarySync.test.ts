@@ -7,6 +7,7 @@ import { type TauriEvent, useTauriEvent } from "../../../hooks/useTauriEvent";
 import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../../store/actions";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
+import { fetchOpenSeries } from "../../BookReader/openSeriesSlice";
 import type { OpenOrigin } from "../../BookReader/types/OpenOrigin";
 import { fetchSeries } from "../../Bookshelf/seriesSlice";
 import { fetchBooksInSelectedCollection, fetchCollections } from "../../Bookshelf/slice";
@@ -42,6 +43,13 @@ vi.mock("../../Bookshelf/tagSlice", async (importOriginal) => {
     fetchTags: vi.fn(() => ({ type: "fetchTags" })),
   };
 });
+vi.mock("../../BookReader/openSeriesSlice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../BookReader/openSeriesSlice")>();
+  return {
+    ...actual,
+    fetchOpenSeries: vi.fn((id: number) => ({ type: "fetchOpenSeries", payload: id })),
+  };
+});
 vi.mock("../../History/slice", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../History/slice")>();
   return {
@@ -59,6 +67,7 @@ describe("useLibrarySync", () => {
   let mockCollectionStatus = "succeeded";
   let mockIsRefreshing = false;
   let mockHistoryStatus = "succeeded";
+  let mockOpenSeries: { seriesId: number | null; status: string };
   let mockIsRestoringLastBook = false;
   let mockReaderBook: BookWithState | null = null;
   let mockReaderOrigin: OpenOrigin | null = null;
@@ -79,6 +88,7 @@ describe("useLibrarySync", () => {
         recentlyReadBooks: mockHistoryIds.map((id) => ({ id })),
         status: mockHistoryStatus,
       },
+      openSeries: mockOpenSeries,
       reader: {
         isRestoringLastBook: mockIsRestoringLastBook,
         book: mockReaderBook,
@@ -117,6 +127,7 @@ describe("useLibrarySync", () => {
     mockCollectionStatus = "succeeded";
     mockIsRefreshing = false;
     mockHistoryStatus = "succeeded";
+    mockOpenSeries = { seriesId: null, status: "idle" };
     mockIsRestoringLastBook = false;
     mockReaderBook = null;
     mockReaderOrigin = null;
@@ -249,6 +260,45 @@ describe("useLibrarySync", () => {
     vi.advanceTimersByTime(200);
     expect(mockDispatch).toHaveBeenCalledTimes(1);
     expect(mockDispatch).not.toHaveBeenCalledWith(fetchBooksInSelectedCollection(1));
+  });
+
+  it("reads the series that is open when the booksChanged timer fires", () => {
+    const { fire } = renderAndCaptureHandlers();
+    const readsAfter = (whileWaiting: () => void) => {
+      mockDispatch.mockClear();
+      fire("booksChanged");
+      whileWaiting();
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      return mockDispatch.mock.calls.flatMap(([action]) =>
+        action.type === "fetchOpenSeries" ? [action.payload] : [],
+      );
+    };
+
+    expect(readsAfter(() => {})).toEqual([]);
+    mockOpenSeries = { seriesId: 5, status: "succeeded" };
+    expect(readsAfter(() => {})).toEqual([5]);
+    expect(
+      readsAfter(() => {
+        mockOpenSeries = { seriesId: 6, status: "loading" };
+      }),
+    ).toEqual([6]);
+    expect(
+      readsAfter(() => {
+        mockOpenSeries = { seriesId: null, status: "idle" };
+      }),
+    ).toEqual([]);
+  });
+
+  it("still reads the open series when another collection is selected right after a change", () => {
+    mockOpenSeries = { seriesId: 5, status: "succeeded" };
+    const { fire, rerender } = renderAndCaptureHandlers();
+
+    fire("booksChanged");
+    mockSelectedCollectionId = 2;
+    rerender();
+    vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+
+    expect(mockDispatch).toHaveBeenCalledWith(fetchOpenSeries(5));
   });
 
   it("reads latest recordReadingHistory when a debounced readingHistoryChanged fires and cancels pending timer on toggle", () => {
@@ -414,6 +464,34 @@ describe("useLibrarySync", () => {
       vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
       expect(fetchesOf("fetchBooksInSelectedCollection")).toBe(0);
       expect(fetchesOf("fetchRecentlyReadBooks")).toBe(1);
+    });
+
+    // The Series tab is there with the history off too.
+    it.each(["loading", "failed"])(
+      "reads the open series again when an open or a cover lands during or after a failed read (%s)",
+      (status) => {
+        mockOpenSeries = { seriesId: 5, status };
+        const { fire } = renderAndCaptureHandlers();
+
+        fire("bookOpened", opened(false));
+        vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+        expect(fetchesOf("fetchOpenSeries")).toBe(1);
+
+        fire("bookThumbnailUpdated", { payload: { bookId: 1, thumbnailPath: "/t.jpg" } });
+        vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+        expect(fetchesOf("fetchOpenSeries")).toBe(2);
+        expect(mockDispatch).toHaveBeenLastCalledWith(fetchOpenSeries(5));
+      },
+    );
+
+    it("leaves the open series alone when it is loaded", () => {
+      mockOpenSeries = { seriesId: 5, status: "succeeded" };
+      const { fire } = renderAndCaptureHandlers();
+
+      fire("bookOpened", opened(true));
+      fire("bookThumbnailUpdated", { payload: { bookId: 1, thumbnailPath: "/t.jpg" } });
+      vi.advanceTimersByTime(LIBRARY_SYNC_DEBOUNCE_MS);
+      expect(fetchesOf("fetchOpenSeries")).toBe(0);
     });
 
     // The restore starts before the first render, so its `book-opened` event can arrive
