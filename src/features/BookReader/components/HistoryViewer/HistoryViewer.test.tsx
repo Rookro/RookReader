@@ -99,7 +99,7 @@ describe("HistoryViewer", () => {
   });
 
   it.each([
-    ["centred when it is below the first screen", "/b/41.zip", "1278"],
+    ["centred when it is below the first screen", "/b/41.zip", "2493"],
     ["at the top when it is on the first screen", "/b/4.zip", "0"],
     ["at the top when no book is open", null, "0"],
   ])("starts the list at the open book, %s", (_label, openPath, offset) => {
@@ -119,7 +119,30 @@ describe("HistoryViewer", () => {
       store.dispatch(fetchRecentlyReadBooks.fulfilled(books(50), "r1"));
     });
 
-    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "2493");
+  });
+
+  it("gives each row room for a cover", () => {
+    renderWithProviders(<HistoryViewer />, { preloadedState: withOpenBook(null, 3) });
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-row-height", "66");
+  });
+
+  it("follows the day when it renders again", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 28, 23, 59));
+      const preloadedState = withOpenBook(null, 0);
+      const lastOpenedAt = new Date(2026, 11, 28, 21, 5).toISOString();
+      preloadedState.history.recentlyReadBooks = [createMockBookWithState({ lastOpenedAt })];
+      const { rerender } = renderWithProviders(<HistoryViewer />, { preloadedState });
+      expect(screen.getByText(/^9:05\sPM$/)).toBeInTheDocument();
+
+      vi.setSystemTime(new Date(2026, 11, 29, 0, 1));
+      rerender(<HistoryViewer />);
+      expect(screen.getByText("Yesterday")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits for the list's height before mounting the list", () => {
@@ -214,7 +237,7 @@ describe("HistoryViewer", () => {
       store.dispatch(ReadReducer.bookPathOpened({ path: "/b/41.zip", origin: null }));
       store.dispatch(setActiveView("reader"));
     });
-    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "2493");
   });
 
   it("should render SidePanelHeader and Search input", () => {
@@ -254,6 +277,7 @@ describe("HistoryViewer", () => {
     expect(ReadReducer.openBook).toHaveBeenCalledWith({
       path: "/path/1",
       origin: { kind: "history" },
+      fromHistoryList: true,
     });
   });
 
@@ -421,21 +445,32 @@ describe("HistoryViewer", () => {
 
       await user.keyboard("{F6}");
       expect(screen.getByRole("listbox")).toHaveFocus();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 2" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 2,/ }));
 
       await user.keyboard("{ArrowDown}");
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
       expect(actions.nextPage).not.toHaveBeenCalled();
 
       await user.keyboard("{Enter}");
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/path/3",
         origin: { kind: "history" },
+        fromHistoryList: true,
       });
       expect(screen.getByRole("listbox")).not.toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves by the rows that fit with Page Down", async () => {
+      renderInPane(withBooks(books(20)));
+      await user.keyboard("{F6}");
+      // jsdom measures nothing, which would hide a wrong row height.
+      Object.defineProperty(screen.getByRole("listbox"), "clientHeight", { value: 330 });
+
+      await user.keyboard("{PageDown}");
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 6,/ }));
     });
 
     it("clears the search on the first Escape and returns to the reader on the second", async () => {
@@ -500,11 +535,11 @@ describe("HistoryViewer", () => {
       const { store } = renderInPane();
 
       await user.keyboard("{F6}{ArrowDown}");
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 2" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 2,/ }));
       refetch(store, [first, third]);
 
       expect(screen.getByRole("listbox")).toHaveFocus();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
     });
 
     it("focuses the panel when the last entry is removed", async () => {
@@ -573,9 +608,9 @@ describe("HistoryViewer", () => {
     it("makes a clicked entry the active row", async () => {
       renderInPane();
 
-      await user.click(screen.getByRole("option", { name: "Book 3" }));
+      await user.click(screen.getByRole("option", { name: /^Book 3,/ }));
 
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
     });
 
     it("keeps the active entry, not the open book, in view while the list has focus", async () => {
@@ -655,7 +690,7 @@ describe("HistoryViewer", () => {
 
       await user.keyboard("{F6}{ArrowDown}{ContextMenu}");
       expect(screen.getByRole("menu")).toBeInTheDocument();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 2", hidden: true }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 2,/, hidden: true }));
 
       // WebView2 sends the menu key's contextmenu on key-up, to the newly focused menu.
       fireEvent.contextMenu(screen.getByRole("menu"), { button: 0 });
@@ -666,10 +701,10 @@ describe("HistoryViewer", () => {
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
       expect(screen.getByRole("listbox")).toHaveFocus();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 2" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 2,/ }));
 
       await user.keyboard("{ArrowDown}");
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
       expect(actions.nextPage).not.toHaveBeenCalled();
     });
 
@@ -682,10 +717,10 @@ describe("HistoryViewer", () => {
       await user.keyboard("{Tab}");
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
       expect(screen.getByRole("listbox")).toHaveFocus();
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 2" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 2,/ }));
 
       await user.keyboard("{ArrowDown}");
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
       expect(actions.nextPage).not.toHaveBeenCalled();
     });
 
@@ -708,7 +743,7 @@ describe("HistoryViewer", () => {
       await waitFor(() => expect(screen.getByRole("listbox")).toHaveFocus());
 
       refetch(store, [first, third]);
-      expect(activeOption()).toBe(screen.getByRole("option", { name: "Book 3" }));
+      expect(activeOption()).toBe(screen.getByRole("option", { name: /^Book 3,/ }));
 
       await user.keyboard("{ArrowDown}");
       expect(actions.nextPage).not.toHaveBeenCalled();
@@ -738,6 +773,7 @@ describe("HistoryViewer", () => {
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/path/2",
         origin: { kind: "history" },
+        fromHistoryList: true,
       });
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
       expect(screen.getByRole("listbox")).not.toHaveFocus();

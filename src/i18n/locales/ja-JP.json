@@ -42,6 +42,11 @@
     },
     "history-viewer": {
       "last-opened-at": "最終閲覧: {{date}}",
+      "yesterday": "昨日",
+      "position-page": "{{total}} ページ中 {{page}} ページ",
+      "position-percent": "{{percent}}% 読了",
+      "row-label": "{{title}}、{{position}}、{{lastOpened}}",
+      "row-label-no-position": "{{title}}、{{lastOpened}}",
       "title": "履歴",
       "search-label": "履歴を検索",
       "menu": {

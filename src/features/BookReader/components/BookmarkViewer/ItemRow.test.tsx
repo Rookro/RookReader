@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createMockBookmark } from "../../../../test/factories";
@@ -40,5 +40,21 @@ describe("BookmarkViewer/ItemRow", () => {
     expect(
       screen.getByRole("option", { name: /A rather long name of a bookmark\s*Page 5/ }),
     ).toBeInTheDocument();
+  });
+
+  // On Linux the menu opens on the press, before a text field has lost the focus.
+  it("does not give the focus back to a text field when its menu closes", async () => {
+    renderWithProviders(
+      <>
+        <input aria-label="Path" />
+        <ItemRow bookmark={bookmark} onJump={vi.fn()} onRename={vi.fn()} onRemove={vi.fn()} />
+      </>,
+    );
+    screen.getByRole("textbox", { name: "Path" }).focus();
+    fireEvent.contextMenu(screen.getByText(bookmark.name));
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Path" })).not.toHaveFocus();
   });
 });

@@ -140,16 +140,22 @@ export const useLibrarySync = () => {
     }
   }, [refetchBooks, schedule, store]);
 
+  const refetchHistoryIfInFlight = useCallback(() => {
+    const { status } = store.getState().history;
+    if (status === "loading" || status === "failed") {
+      schedule("readingHistoryChanged", refetchHistory);
+    }
+  }, [refetchHistory, schedule, store]);
+
   const applyBookOpened = useCallback(
     (book: BookWithState, updateHistory: boolean) => {
       dispatch(bookOpened({ book, updateHistory }));
       refetchBooksIfInFlight();
-      const { status } = store.getState().history;
-      if (updateHistory && (status === "loading" || status === "failed")) {
-        schedule("readingHistoryChanged", refetchHistory);
+      if (updateHistory) {
+        refetchHistoryIfInFlight();
       }
     },
-    [dispatch, refetchBooksIfInFlight, refetchHistory, schedule, store],
+    [dispatch, refetchBooksIfInFlight, refetchHistoryIfInFlight],
   );
 
   useTauriEvent(events.bookOpened, (event) => {
@@ -175,6 +181,7 @@ export const useLibrarySync = () => {
   useTauriEvent(events.bookThumbnailUpdated, (event) => {
     dispatch(bookThumbnailUpdated(event.payload));
     refetchBooksIfInFlight();
+    refetchHistoryIfInFlight();
   });
 
   // A page turn patches the affected book in place; the history is refetched only

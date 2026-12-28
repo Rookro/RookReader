@@ -118,7 +118,9 @@ export const ItemRow = memo(function ItemRow({
           </ListItemButton>
         </ListItem>
       </Tooltip>
-      <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
+      {/* On Linux the menu opens on the press, while a text field may still have the focus;
+          giving that back would keep the keys from the reader. */}
+      <ContextMenu anchor={contextMenu} onClose={handleMenuClosed} disableRestoreFocus>
         <MenuItem onClick={handleJumpClicked}>
           {t("book-reader.bookmark-viewer.menu.jump")}
         </MenuItem>

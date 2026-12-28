@@ -24,7 +24,7 @@ vi.mock("react-window", () => ({
     rowComponent: Row,
     rowProps,
     rowCount,
-    rowHeight: _rowHeight,
+    rowHeight,
     overscanCount: _overscanCount,
     listRef,
     onRowsRendered: _onRowsRendered,
@@ -35,7 +35,7 @@ vi.mock("react-window", () => ({
     rowComponent: ComponentType<Record<string, unknown>>;
     rowProps: Record<string, unknown>;
     rowCount: number;
-    rowHeight?: unknown;
+    rowHeight?: number;
     overscanCount?: unknown;
     listRef?: React.Ref<{ scrollToRow: typeof mockScrollToRow; element: HTMLDivElement | null }>;
     onRowsRendered?: unknown;
@@ -62,6 +62,7 @@ vi.mock("react-window", () => ({
       <div
         ref={setElement}
         data-testid="virtualized-list"
+        data-row-height={rowHeight}
         data-default-height={mountedHeight}
         data-default-scroll-offset={mountedScrollOffset}
         {...rest}

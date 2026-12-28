@@ -1,7 +1,7 @@
 import { CardMedia, type SxProps, type Theme } from "@mui/material";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useState } from "react";
-import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import dummy_thumbnail from "../../assets/dummy_thumbnail.svg";
 
 /** Props for {@link CoverImage}. */
 export interface CoverImageProps {
@@ -28,6 +28,8 @@ export default function CoverImage({ thumbnailPath, alt, sx }: CoverImageProps) 
       component="img"
       image={showsCover ? src : dummy_thumbnail}
       alt={alt}
+      // A press that moves a little stays a click instead of dragging the image.
+      draggable={false}
       // An error from the placeholder says nothing about the cover.
       onError={() => showsCover && setFailedSrc(src)}
       sx={sx}

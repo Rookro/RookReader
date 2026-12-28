@@ -36,7 +36,8 @@ export const bookOpened = createAction<{ book: BookWithState; updateHistory: boo
 
 /**
  * Dispatched when a book's cover was written in the background (the
- * `book-thumbnail-updated` Tauri event), so the bookshelf shows it without re-fetching.
+ * `book-thumbnail-updated` Tauri event), so the bookshelf and the history show it without
+ * re-fetching.
  */
 export const bookThumbnailUpdated = createAction<{ bookId: number; thumbnailPath: string }>(
   "app/bookThumbnailUpdated",

@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * RookReader installed from a deb, rpm or Arch package now tells you about new versions as well, with a button that opens the release page to download them from.
   * The release page now also has the `PKGBUILD` for Arch Linux.
   * A deb or rpm installation started from an AppImage program is no longer taken for an AppImage. Before, it offered **Update Now**.
+* Improved the **History** tab. (#543)
+  * Each book now shows its cover, how far you read it and when you last opened it, and its title can take two lines.
+  * A book opened from the list now keeps its place in it, so that you can open one after the other without losing yours. It moves to the top when the list is shown again.
 
 ### Fixed
 
@@ -84,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Fixed the right-click menu to cut, copy and paste missing in many text fields, such as the names of collections, tags, series and bookmarks. (#536)
 * Fixed the bookshelf scrolling to a series in the collection you had just chosen, when that series was open before and showed no books because of the selected tag. The collection now starts at its top. (#537)
 * Fixed the AppImage not starting on Ubuntu 24.04, Debian 13 and other systems older than Ubuntu 26.04. (#542)
+* Fixed the reader's keys typing into a text field on Linux, when that field had the focus before a right-click menu in **History** or **Bookmarks** was opened and closed. (#543)
 
 ## [2.9.0] - 2026-12-25
 

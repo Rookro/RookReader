@@ -277,7 +277,8 @@ export const readerSlice = createSlice({
      *
      * @param state - The current Redux state slice.
      * @param action - Payload containing the path, its origin, the page to start on,
-     * whether adjacent-book navigation opened it, and whether its row can be entered instead.
+     * whether adjacent-book navigation or the History list opened it, and whether its row can be
+     * entered instead.
      */
     bookPathOpened: (
       state,
@@ -286,6 +287,7 @@ export const readerSlice = createSlice({
         origin: OpenOrigin | null;
         initialPosition?: "first" | "last";
         fromAdjacentBook?: true;
+        fromHistoryList?: true;
         entersWhenEmpty?: true;
       }>,
     ) => {
@@ -572,6 +574,8 @@ export default readerSlice.reducer;
  * last-read one.
  * @param args.fromAdjacentBook - Set by adjacent-book navigation, so its own open keeps a
  * waiting press.
+ * @param args.fromHistoryList - Set when the book was opened from the History list, which then
+ * keeps its order. The origin does not tell: the next book, or a book tried again, takes it over.
  * @param args.entersWhenEmpty - Set when the book was opened from a row that can be entered
  * instead, so that an archive that holds only folders is entered without an error.
  * @returns A thunk that resolves once the book has loaded, or at once if it was already open.
@@ -584,12 +588,14 @@ export const openBook = createAppAsyncThunk(
       origin,
       initialPosition,
       fromAdjacentBook,
+      fromHistoryList,
       entersWhenEmpty,
     }: {
       path: string;
       origin: OpenOrigin | null;
       initialPosition?: "first" | "last";
       fromAdjacentBook?: true;
+      fromHistoryList?: true;
       entersWhenEmpty?: true;
     },
     { dispatch, getState },
@@ -597,7 +603,16 @@ export const openBook = createAppAsyncThunk(
     const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
     const isAlreadyOpen =
       history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
-    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook, entersWhenEmpty }));
+    dispatch(
+      bookPathOpened({
+        path,
+        origin,
+        initialPosition,
+        fromAdjacentBook,
+        fromHistoryList,
+        entersWhenEmpty,
+      }),
+    );
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
     }

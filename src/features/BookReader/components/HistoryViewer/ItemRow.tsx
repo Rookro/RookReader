@@ -1,19 +1,22 @@
-import FolderOutlined from "@mui/icons-material/FolderOutlined";
-import { Box, ListItem, ListItemButton, ListItemText, MenuItem, Typography } from "@mui/material";
+import { Box, ListItem, ListItemButton, MenuItem, Typography } from "@mui/material";
 import { type CSSProperties, memo, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
   type ContextMenuCloseReason,
 } from "../../../../components/ui/ContextMenu/ContextMenu";
 import { useContextMenuAnchor } from "../../../../components/ui/ContextMenu/useContextMenuAnchor";
+import CoverImage from "../../../../components/ui/CoverImage";
 import Tooltip from "../../../../components/ui/Tooltip";
 import type { BookWithState } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
 import { useAppDispatch } from "../../../../store/store";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
+import { readingPosition, readShare } from "../../../../utils/readingPosition";
+import { formatRecentDate } from "../../../../utils/recentDate";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { clearHistory } from "../../../History/slice";
+import PictureRowContent from "../../../SidePane/components/PictureRowContent";
 import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
 
 /**
@@ -22,6 +25,7 @@ import { useSidePaneFocus } from "../../../SidePane/SidePaneFocusContext";
  * @param entry - The history entry to display.
  * @param index - The index of the entry in the list.
  * @param selected - Whether the entry is selected.
+ * @param today - The start of the current day, in milliseconds.
  * @param id - Optional id, which the listbox's `aria-activedescendant` points at.
  * @param keyboardActive - Whether the row is drawn as the keyboard's active row.
  * @param onClick - Optional callback for when the entry is clicked.
@@ -32,6 +36,7 @@ export const ItemRow = memo(function ItemRow({
   entry,
   index,
   selected,
+  today,
   id,
   keyboardActive,
   onClick,
@@ -41,6 +46,7 @@ export const ItemRow = memo(function ItemRow({
   entry: BookWithState;
   index: number;
   selected: boolean;
+  today: number;
   id?: string;
   keyboardActive?: boolean;
   onClick?: (e: React.MouseEvent<HTMLElement>, entry: BookWithState, index: number) => void;
@@ -57,6 +63,22 @@ export const ItemRow = memo(function ItemRow({
     const parsed = new Date(stored);
     return Number.isNaN(parsed.getTime()) ? stored : parsed.toLocaleString(i18n.language);
   }, [entry.lastOpenedAt, i18n.language]);
+  const lastOpened = t("book-reader.history-viewer.last-opened-at", { date: lastOpenedAt });
+  const position = readingPosition(entry);
+  const label =
+    position === null
+      ? t("book-reader.history-viewer.row-label-no-position", {
+          title: entry.displayName,
+          lastOpened,
+        })
+      : t("book-reader.history-viewer.row-label", {
+          title: entry.displayName,
+          position:
+            position.kind === "page"
+              ? t("book-reader.history-viewer.position-page", position)
+              : t("book-reader.history-viewer.position-percent", position),
+          lastOpened,
+        });
   const dispatch = useAppDispatch();
   const { anchor: contextMenu, open: handleContextMenu, openAt, close } = useContextMenuAnchor();
   const { requestPanelFocus, returnToReader } = useSidePaneFocus();
@@ -104,9 +126,7 @@ export const ItemRow = memo(function ItemRow({
         title={
           <>
             <Typography variant="inherit">{entry.filePath}</Typography>
-            <Typography variant="inherit">
-              {t("book-reader.history-viewer.last-opened-at", { date: lastOpenedAt })}
-            </Typography>
+            <Typography variant="inherit">{lastOpened}</Typography>
           </>
         }
         placement="right-start"
@@ -116,6 +136,7 @@ export const ItemRow = memo(function ItemRow({
           <ListItemButton
             id={id}
             role="option"
+            aria-label={label}
             aria-selected={selected}
             tabIndex={-1}
             className={keyboardActive ? "Mui-focusVisible" : undefined}
@@ -126,14 +147,38 @@ export const ItemRow = memo(function ItemRow({
             }}
             onMouseDown={preventRightClickFocus}
             key={index}
-            sx={{ padding: "4px 8px" }}
+            sx={{ height: "100%", padding: "4px 8px" }}
           >
-            <ListItemText primary={entry.displayName} slotProps={{ primary: { noWrap: true } }} />
-            {entry.itemType === "directory" && <FolderOutlined fontSize="small" />}
+            <PictureRowContent
+              picture={
+                <CoverImage
+                  thumbnailPath={entry.thumbnailPath}
+                  alt=""
+                  sx={{ width: "100%", height: "100%", objectFit: "contain" }}
+                />
+              }
+              title={entry.displayName}
+              captionStart={
+                position === null
+                  ? ""
+                  : position.kind === "page"
+                    ? `${position.page} / ${position.total}`
+                    : `${position.percent}%`
+              }
+              captionEnd={formatRecentDate(
+                new Date(entry.lastOpenedAt ?? Number.NaN),
+                today,
+                i18n.language,
+                t("book-reader.history-viewer.yesterday"),
+              )}
+              share={position === null ? null : readShare(entry)}
+            />
           </ListItemButton>
         </ListItem>
       </Tooltip>
-      <ContextMenu anchor={contextMenu} onClose={handleMenuClosed}>
+      {/* On Linux the menu opens on the press, while a text field may still have the focus;
+          giving that back would keep the keys from the reader. */}
+      <ContextMenu anchor={contextMenu} onClose={handleMenuClosed} disableRestoreFocus>
         <MenuItem onClick={(e) => handleOpenClicked(e, entry, index)}>
           {t("book-reader.history-viewer.menu.open")}
         </MenuItem>

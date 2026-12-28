@@ -1,12 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import dummy_thumbnail from "../../assets/dummy_thumbnail.svg";
 import CoverImage from "./CoverImage";
 
 describe("CoverImage", () => {
   it("shows the cover from its path", () => {
     render(<CoverImage thumbnailPath="a.jpg" alt="Cover" />);
     expect(screen.getByAltText("Cover")).toHaveAttribute("src", "asset://a.jpg");
+  });
+
+  it("cannot be dragged, so that a press that moves a little is still a click", () => {
+    render(<CoverImage thumbnailPath="a.jpg" alt="Cover" />);
+    expect(screen.getByAltText("Cover")).toHaveAttribute("draggable", "false");
   });
 
   it.each([null, ""])("shows the placeholder when the path is %j", (thumbnailPath) => {
