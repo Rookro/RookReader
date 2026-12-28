@@ -2,13 +2,13 @@ import { Badge, Box, Card, CardContent } from "@mui/material";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
+import CoverImage from "../../../components/ui/CoverImage";
 import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Series } from "../../../domain/entities";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
-import CoverImage from "./CoverImage";
 import { focusRingShadow } from "./focusRing";
 
 export interface SeriesCardProps {

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
+import type { CoverImageProps } from "../../../components/ui/CoverImage";
 import { ViewShownContext } from "../../../hooks/useViewShown";
 import {
   createMockBookshelfActions,
@@ -13,7 +14,6 @@ import { createBasePreloadedState, renderWithProviders } from "../../../test/uti
 import { toggleBookSelection } from "../selectionSlice";
 import BookCard, { type BookCardProps } from "./BookCard";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
-import type { CoverImageProps } from "./CoverImage";
 import { focusRingShadow } from "./focusRing";
 
 /** The element's box-shadow, with the separators emotion drops normalized away. */
@@ -23,8 +23,9 @@ const normalized = (shadow: string) => shadow.replace(/,\s*/g, ",");
 
 /** How often a card rendered: it renders its cover each time. */
 let cardRenders = 0;
-vi.mock("./CoverImage", async (importOriginal) => {
-  const { default: RealCoverImage } = await importOriginal<typeof import("./CoverImage")>();
+vi.mock("../../../components/ui/CoverImage", async (importOriginal) => {
+  const { default: RealCoverImage } =
+    await importOriginal<typeof import("../../../components/ui/CoverImage")>();
   return {
     default: (props: CoverImageProps) => {
       cardRenders += 1;

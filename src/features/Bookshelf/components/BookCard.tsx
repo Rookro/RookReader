@@ -12,15 +12,16 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
+import CoverImage from "../../../components/ui/CoverImage";
 import Tooltip from "../../../components/ui/Tooltip";
 import type { BookWithState, Tag } from "../../../domain/entities";
 import { usePointedPart } from "../../../hooks/usePointedPart";
 import { useRowTooltip } from "../../../hooks/useRowTooltip";
 import { useAppSelector } from "../../../store/store";
+import { readShare } from "../../../utils/readingPosition";
 import { selectIsBookSelected } from "../selectors";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
-import CoverImage from "./CoverImage";
 import { focusRingShadow } from "./focusRing";
 import SelectionMark from "./SelectionMark";
 import TagDots, { type CardSize, dotCount, TagNames } from "./TagDots";
@@ -53,14 +54,6 @@ export interface BookCardProps {
 
 /** What a card's tooltip shows: every tag by name with the pointed one framed (its index), or the title. */
 type TooltipContent = number | "title" | "titleAndTags";
-
-/** How much of the book has been read, 0–1: of a novel's text, or of a comic's pages. */
-const readShare = ({ progress, lastReadPageIndex, totalPages }: BookWithState): number => {
-  if (progress !== null) {
-    return progress;
-  }
-  return totalPages === 0 ? 0 : Math.min(1, ((lastReadPageIndex ?? -1) + 1) / totalPages);
-};
 
 /**
  * A component to display a single book card.
