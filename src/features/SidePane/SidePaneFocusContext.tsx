@@ -46,7 +46,10 @@ export interface SidePaneFocusApi {
   returnToReader: () => void;
   /** Activates the next or previous panel (wrapping), shows the pane, and focuses the panel. */
   switchPanel: (delta: 1 | -1) => void;
-  /** Focuses the active panel on its active row after its focused element was lost. */
+  /**
+   * Focuses the active panel on its active row after its focused element was lost; a request that
+   * still waits for the panel stays as it is.
+   */
   recoverFocus: () => void;
   /**
    * Focuses the active panel as requested once it is registered, ready and shown;
@@ -155,7 +158,11 @@ export function SidePaneFocusProvider({
     [tabIndex, tabIds, applySidePane, requestPanelFocus],
   );
 
-  const recoverFocus = useCallback(() => requestPanelFocus("active"), [requestPanelFocus]);
+  // A key pressed while a request waits for the panel does not change where that one leads.
+  const recoverFocus = useCallback(
+    () => requestPanelFocus(pendingRef.current ?? "active"),
+    [requestPanelFocus],
+  );
 
   const releaseKeyboard = useCallback(() => {
     setFlag(false);

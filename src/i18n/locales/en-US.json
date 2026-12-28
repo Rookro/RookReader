@@ -64,7 +64,9 @@
     },
     "pages-viewer": {
       "title": "Pages",
-      "no-pages": "No pages."
+      "no-pages": "No pages.",
+      "page-label": "Page {{page}}",
+      "page-label-with-name": "Page {{page}}, {{name}}"
     },
     "shift-spread": "Shift the spread pairing by one page",
     "reset-spread": "Reset the spread pairing",

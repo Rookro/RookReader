@@ -64,7 +64,9 @@
     },
     "pages-viewer": {
       "title": "ページ",
-      "no-pages": "表示可能なページがありません。"
+      "no-pages": "表示可能なページがありません。",
+      "page-label": "ページ {{page}}",
+      "page-label-with-name": "ページ {{page}}、{{name}}"
     },
     "shift-spread": "見開きを 1 ページずらす",
     "reset-spread": "見開きのずらしを解除",

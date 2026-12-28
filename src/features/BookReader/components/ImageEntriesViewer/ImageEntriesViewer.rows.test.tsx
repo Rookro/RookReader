@@ -4,11 +4,11 @@ import { createBasePreloadedState, renderWithProviders } from "../../../../test/
 import { setImageIndex, setSpreadDisplayed } from "../../slice";
 import ImageEntriesViewer from "./ImageEntriesViewer";
 
-// Real react-window: its row memo is what decides which rows render on a turn.
+// Real react-window: its row memo is what decides which cells render on a turn.
 vi.mock("react-window", async (importOriginal) => importOriginal());
 // jsdom has no layout.
 vi.mock("../../../../hooks/useElementSize", () => ({
-  useElementSize: () => ({ width: 300, height: 360 }),
+  useElementSize: () => ({ width: 300, height: 740 }),
 }));
 
 const { rendered, resetRendered, record } = vi.hoisted(() => {
@@ -20,12 +20,13 @@ const { rendered, resetRendered, record } = vi.hoisted(() => {
   };
 });
 
-// Counts the rows React renders; `memo` is kept, so a skipped row is not counted.
-vi.mock("./ItemRow", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./ItemRow")>();
-  const memoised = actual.ItemRow as unknown as { type: (props: { index: number }) => unknown };
+// Counts the cells React renders; `memo` is kept, so a skipped cell is not counted.
+vi.mock("./PageCell", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./PageCell")>();
+  const memoised = actual.PageCell as unknown as { type: (props: { index: number }) => unknown };
   return {
-    ItemRow: {
+    ...actual,
+    PageCell: {
       ...memoised,
       type: (props: { index: number }) => {
         record(props.index);
@@ -45,8 +46,8 @@ const renderPages = (index: number, isSpreadDisplayed: boolean) => {
   return view;
 };
 
-describe("ImageEntriesViewer rows", () => {
-  it("renders only the old and new page's rows on a page turn", () => {
+describe("ImageEntriesViewer cells", () => {
+  it("renders only the old and new page's cells on a page turn", () => {
     const { store } = renderPages(1, false);
 
     act(() => {
@@ -66,7 +67,7 @@ describe("ImageEntriesViewer rows", () => {
     expect(rendered()).toEqual([2, 3, 4, 5]);
   });
 
-  it("renders only the paired row when the spread ends", () => {
+  it("renders only the paired cell when the spread ends", () => {
     const { store } = renderPages(2, true);
 
     act(() => {

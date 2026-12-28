@@ -14,9 +14,9 @@ describe("ImageEntriesViewer/ItemRow", () => {
     expect(screen.getByText("image-001.jpg")).toBeInTheDocument();
   });
 
-  it("should show Image icon", () => {
+  it("shows the title alone, without an icon", () => {
     renderWithProviders(<ItemRow entry={mockEntry} index={0} selected={false} />);
-    expect(screen.getByTestId("ImageIcon")).toBeInTheDocument();
+    expect(screen.getByRole("option").querySelector("svg, img")).toBeNull();
   });
 
   it("should call onClick with correct arguments when clicked", async () => {
@@ -26,7 +26,7 @@ describe("ImageEntriesViewer/ItemRow", () => {
     );
 
     await user.click(screen.getByRole("option"));
-    expect(onClick).toHaveBeenCalledWith(expect.anything(), 10);
+    expect(onClick).toHaveBeenCalledWith(10);
   });
 
   it("should apply selected styles when selected is true", () => {
