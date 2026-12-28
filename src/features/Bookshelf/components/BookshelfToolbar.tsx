@@ -34,7 +34,6 @@ import {
   useId,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
@@ -62,8 +61,19 @@ const ICON_ONLY_WHEN_NARROW = {
   [NARROW]: { minWidth: 0, width: 32, paddingX: 0, "& .MuiButton-startIcon": { margin: 0 } },
 };
 
+/** Props for the BookshelfToolbar component */
+export interface BookshelfToolbarProps {
+  /** Whether the Add books dialog is open; the empty grid has a button for it too. */
+  isAddBooksOpen: boolean;
+  /** Opens and closes the Add books dialog. Must be stable. */
+  onAddBooksOpenChange: (isOpen: boolean) => void;
+}
+
 /** Toolbar of the bookshelf: search, sort, add books, and the series breadcrumb */
-const BookshelfToolbar = memo(function BookshelfToolbar() {
+const BookshelfToolbar = memo(function BookshelfToolbar({
+  isAddBooksOpen,
+  onAddBooksOpenChange,
+}: BookshelfToolbarProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const openSettings = useShortcutHint({ scope: "global", command: "openSettings" });
@@ -84,8 +94,6 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const selectedSeries = useMemo(() => {
     return series.find((s) => s.id === selectedSeriesId);
   }, [series, selectedSeriesId]);
-
-  const [isAddBookDialogOpen, setIsAddBookDialogOpen] = useState(false);
 
   const handleSettingsClicked = useCallback(
     async (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -160,9 +168,12 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
     [dispatch],
   );
 
-  const handleAddClicked = useCallback((_e: React.MouseEvent) => {
-    setIsAddBookDialogOpen(true);
-  }, []);
+  const handleAddClicked = useCallback(
+    (_e: React.MouseEvent) => {
+      onAddBooksOpenChange(true);
+    },
+    [onAddBooksOpenChange],
+  );
 
   const addBooks = useAddBooksToBookshelf();
   const handleAddBooks = useCallback(
@@ -175,7 +186,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
   const collectionId = useAppSelector((state) => state.collection.selectedId);
   const collections = useAppSelector((state) => state.collection.collections);
   // While the Add books dialog is open, it takes the drop itself.
-  const takesDrop = !isAddBookDialogOpen;
+  const takesDrop = !isAddBooksOpen;
   const isDragging = useWindowDrop(handleAddBooks, takesDrop);
   // "..." while the name is not known, as in the breadcrumb.
   const collectionName =
@@ -421,8 +432,8 @@ const BookshelfToolbar = memo(function BookshelfToolbar() {
             ? t("bookshelf.book-addition.destination-series", { name: seriesName })
             : t("bookshelf.book-addition.destination", { name: collectionName })
         }
-        open={isAddBookDialogOpen}
-        onClose={() => setIsAddBookDialogOpen(false)}
+        open={isAddBooksOpen}
+        onClose={() => onAddBooksOpenChange(false)}
         onAddBooks={handleAddBooks}
       />
       <DropOverlay

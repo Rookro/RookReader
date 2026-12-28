@@ -1,6 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
@@ -75,13 +76,21 @@ const windowEvent = (type: "over" | "drop" | "leave", paths: string[] = []) =>
     }
   });
 
+/** Holds the state of the Add books dialog, as the grid does. */
+function ToolbarWithDialog() {
+  const [isAddBooksOpen, setIsAddBooksOpen] = useState(false);
+  return (
+    <BookshelfToolbar isAddBooksOpen={isAddBooksOpen} onAddBooksOpenChange={setIsAddBooksOpen} />
+  );
+}
+
 describe("BookshelfToolbar", () => {
   const user = userEvent.setup();
   const mockActions = createMockBookshelfActions();
   // The toolbar opens grid-hosted dialogs through the actions context.
   const navigationBar = (
     <BookshelfActionsContext.Provider value={mockActions}>
-      <BookshelfToolbar />
+      <ToolbarWithDialog />
     </BookshelfActionsContext.Provider>
   );
 

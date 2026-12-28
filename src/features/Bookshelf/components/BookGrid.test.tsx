@@ -166,7 +166,8 @@ describe("BookGrid", () => {
       books: [],
       collections: [],
       selectedId: 1,
-      status: "idle",
+      booksCollection: { id: 1 },
+      status: "succeeded",
     },
     tag: {
       selectedId: null,
