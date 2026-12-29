@@ -1,12 +1,12 @@
-import type { ShortcutScope } from "../../../../types/AppSettings";
 import {
   comboToNotation,
   keyValueOf,
   mouseButtonName,
   normalizeKey,
   parseCombo,
-} from "../../../BookReader/input/combo";
-import { isComposing } from "../../../BookReader/input/guards";
+} from "../../../../input/combo";
+import { isComposing } from "../../../../input/guards";
+import type { ShortcutScope } from "../../../../types/AppSettings";
 import { GRID_BINDINGS } from "../../../Bookshelf/input/bindings";
 import { CLICK_SCOPES, MOUSE_SCOPES } from "../../../Shortcuts/shortcuts";
 

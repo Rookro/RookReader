@@ -1,7 +1,7 @@
 import { memo, type PointerEvent } from "react";
 import type { CellComponentProps } from "react-window";
 import type { BookWithState, Tag } from "../../../domain/entities";
-import { mouseButtonName } from "../../BookReader/input/combo";
+import { mouseButtonName } from "../../../input/combo";
 import type { GridItem } from "../utils/BookshelfUtils";
 import BookCard from "./BookCard";
 import { useIsGridCellFocused } from "./GridFocusContext";

@@ -4,13 +4,13 @@ import { error } from "@tauri-apps/plugin-log";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { commitPendingEdit } from "../../../../../input/pendingEdits";
 import { mockTauri } from "../../../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
   mockSettingsCommands,
   renderWithProviders,
 } from "../../../../../test/utils";
-import { commitPendingEdit } from "../../../pendingEdits";
 import { setSettings } from "../../../slice";
 import HomeDirSetting from "./HomeDirSetting";
 

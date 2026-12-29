@@ -20,6 +20,7 @@ import {
   useListKeyboardNavigation,
 } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
+import { isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import PanelLoading from "../../../SidePane/components/PanelLoading";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
@@ -29,7 +30,6 @@ import {
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
 import { removeBookmark, updateBookmarkName } from "../../bookmarkSlice";
-import { isComposing } from "../../input/guards";
 import { setImageIndex, setNovelLocation } from "../../slice";
 import { ItemRow } from "./ItemRow";
 

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { isClickCombo, parseCombo } from "../../input/combo";
 import { useAppSelector } from "../../store/store";
-import { isClickCombo, parseCombo } from "../BookReader/input/combo";
 import { ariaKeyShortcut, displayCombo } from "./keyDisplay";
 import { selectResolvedShortcuts } from "./selectors";
 import { listOf, type ShortcutRef } from "./shortcuts";

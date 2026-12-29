@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NON_BINDABLE_KEYS } from "../../../BookReader/input/combo";
+import { NON_BINDABLE_KEYS } from "../../../../input/combo";
 import { captureInput, listKeyWarning } from "./captureFilter";
 
 const key = (k: string, init: KeyboardEventInit = {}) =>

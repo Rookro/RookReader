@@ -14,9 +14,9 @@ import {
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { type ClickZone, isClickNotation, mouseButtonName } from "../../../../input/combo";
+import { isBareEscape, isComposing } from "../../../../input/guards";
 import type { ShortcutsPatch } from "../../../../types/AppSettings";
-import { type ClickZone, isClickNotation, mouseButtonName } from "../../../BookReader/input/combo";
-import { isBareEscape, isComposing } from "../../../BookReader/input/guards";
 import { displayCombo } from "../../../Shortcuts/keyDisplay";
 import {
   addBindingPatch,

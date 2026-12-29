@@ -1,5 +1,5 @@
 import { type SxProps, TextField, type Theme } from "@mui/material";
-import { isComposing } from "../../../BookReader/input/guards";
+import { isComposing } from "../../../../input/guards";
 import type { NameForm } from "../../hooks/useNameForm";
 
 /** Props for the NameField component */

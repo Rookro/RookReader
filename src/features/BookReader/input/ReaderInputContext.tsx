@@ -9,15 +9,16 @@ import {
   useRef,
 } from "react";
 import { useViewShown } from "../../../hooks/useViewShown";
+import { mouseButtonName } from "../../../input/combo";
+import { windowMouseReleaseGuard } from "../../../input/mouseReleaseGuard";
+import { useKeyboardFocus } from "../../../input/useKeyboardFocus";
 import { useAppSelector } from "../../../store/store";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { useReadingDirection } from "../hooks/useReadingDirection";
-import { mouseButtonName } from "./combo";
-import { type DispatchContext, dispatchReaderInput, windowMouseReleaseGuard } from "./dispatch";
+import { type DispatchContext, dispatchReaderInput } from "./dispatch";
 import type { ReaderActions, ReaderInputApi } from "./types";
 import { useCommonReaderActions } from "./useCommonReaderActions";
-import { useKeyboardFocus } from "./useKeyboardFocus";
 
 interface Registration {
   actions: React.RefObject<ReaderActions>;

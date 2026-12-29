@@ -1,9 +1,9 @@
 import { useCallback, useEffect } from "react";
 import type { GridImperativeAPI } from "react-window";
 import type { BookWithState } from "../../../domain/entities";
-import { findAction } from "../../BookReader/input/bindings";
-import { comboOf } from "../../BookReader/input/combo";
-import { isComposing } from "../../BookReader/input/guards";
+import { findAction } from "../../../input/bindings";
+import { comboOf } from "../../../input/combo";
+import { isComposing } from "../../../input/guards";
 import type { GridFocusStore } from "../components/GridFocusContext";
 import { GRID_BINDINGS, type GridAction, REPEATABLE_GRID_ACTIONS } from "../input/bindings";
 import type { GridItem } from "../utils/BookshelfUtils";

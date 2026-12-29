@@ -6,9 +6,9 @@ import rtlPlugin from "@mui/stylis-plugin-rtl";
 import { type KeyboardEvent, type SyntheticEvent, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { prefixer } from "stylis";
+import { isBareEscape, isComposing } from "../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { useReadingDirection } from "../hooks/useReadingDirection";
-import { isBareEscape, isComposing } from "../input/guards";
 import { lastShownPageIndex, setImageIndex } from "../slice";
 import PageIndicator from "./PageIndicator";
 

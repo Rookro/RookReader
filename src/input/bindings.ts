@@ -1,28 +1,15 @@
-import type { ReaderShortcutAction as ReaderAction } from "../../Shortcuts/shortcuts";
 import { type ClickZone, type Combo, isBareClick, parseCombo, sameCombo } from "./combo";
 
-export type {
-  FileNavigatorCommand,
-  PageCommand,
-  ReaderShortcutAction as ReaderAction,
-  SidePaneAction,
-} from "../../Shortcuts/shortcuts";
-
 /** A key or button combo, in the shortcut notation, bound to an action. */
-export interface Binding<A extends string = ReaderAction> {
+export interface Binding<A extends string> {
   combo: string;
   action: A;
 }
 
-/** Actions that run again while their key is held down. */
-export const REPEATABLE_ACTIONS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
-  "pageLeft",
-  "pageRight",
-  "nextPage",
-  "previousPage",
-  "firstPage",
-  "lastPage",
-]);
+/** How an action was started: by a key, or by a mouse button or click. */
+export interface ActionSource {
+  byKeyboard: boolean;
+}
 
 interface ParsedBinding<A extends string> {
   combo: Combo;

@@ -1,9 +1,6 @@
 import { Menu, type MenuProps, menuItemClasses } from "@mui/material";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  type RightClickTracker,
-  trackRightClicks,
-} from "../../../features/BookReader/input/rightClick";
+import { type RightClickTracker, trackRightClicks } from "../../../input/rightClick";
 import type { ContextMenuAnchor } from "./useContextMenuAnchor";
 
 /** Why a context menu asked to close. */

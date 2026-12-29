@@ -7,9 +7,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import appIcon from "../../../../../assets/app-icon.png";
-import UpdaterConfirmDialog from "../../../../../features/Updater/components/UpdaterConfirmDialog";
-import UpdaterMessageDialog from "../../../../../features/Updater/components/UpdaterMessageDialog";
-import UpdaterProgressDialog from "../../../../../features/Updater/components/UpdaterProgressDialog";
+import UpdaterConfirmDialog from "../../../../Updater/components/UpdaterConfirmDialog";
+import UpdaterMessageDialog from "../../../../Updater/components/UpdaterMessageDialog";
+import UpdaterProgressDialog from "../../../../Updater/components/UpdaterProgressDialog";
 import { useUpdater } from "../../../../Updater/hooks/useUpdater";
 
 /**

@@ -1,8 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
+import type { Binding } from "../../input/bindings";
 import type { RootState } from "../../store/store";
 import type { SettingsWindowCommand } from "../../types/AppSettings";
-import type { Binding } from "../BookReader/input/bindings";
-import { BOOKSHELF_BINDINGS } from "../Bookshelf/input/bindings";
 import {
   type BookshelfShortcutAction,
   type ReaderShortcutAction,
@@ -10,6 +9,11 @@ import {
   resolveShortcuts,
   type SidePaneAction,
 } from "./shortcuts";
+
+// The bookshelf's fixed window-level binding; the rest come from the settings.
+const FIXED_BOOKSHELF_BINDINGS: readonly Binding<BookshelfShortcutAction>[] = [
+  { combo: "Escape", action: "returnToGrid" },
+];
 
 const toBindings = <A extends string>(
   ...scopes: Readonly<Record<string, readonly string[]>>[]
@@ -52,7 +56,7 @@ export const selectSidePaneBindings = createSelector(
 export const selectBookshelfBindings = createSelector(
   [selectResolvedShortcuts],
   (r): readonly Binding<BookshelfShortcutAction>[] => [
-    ...BOOKSHELF_BINDINGS,
+    ...FIXED_BOOKSHELF_BINDINGS,
     ...toBindings<BookshelfShortcutAction>(r.global, r.bookshelf),
   ],
 );

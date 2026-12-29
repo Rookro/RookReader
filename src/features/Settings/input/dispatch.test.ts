@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Binding } from "../../../input/bindings";
 import type { SettingsWindowCommand } from "../../../types/AppSettings";
-import type { Binding } from "../../BookReader/input/bindings";
 import { dispatchSettingsWindowKey, type SettingsKeyContext } from "./dispatch";
 
 const DEFAULT_BINDINGS: readonly Binding<SettingsWindowCommand>[] = [

@@ -6,9 +6,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { error } from "@tauri-apps/plugin-log";
 import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { registerPendingEdit } from "../../../../../input/pendingEdits";
 import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import { toFullPath } from "../../../../../utils/PathUtils";
-import { registerPendingEdit } from "../../../pendingEdits";
 import { updateSettings } from "../../../slice";
 import SettingRow from "../../ui/SettingRow";
 

@@ -18,6 +18,7 @@ import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
 import { useViewShown } from "../../../../hooks/useViewShown";
+import { isBareEscape, isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
@@ -29,7 +30,6 @@ import {
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
 import { useHistoryIndex } from "../../hooks/useHistoryIndex";
-import { isBareEscape, isComposing } from "../../input/guards";
 import { openBook } from "../../slice";
 import { andSearch } from "../../utils/HistoryViewerUtils";
 import { ItemRow } from "./ItemRow";

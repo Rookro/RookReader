@@ -1,4 +1,11 @@
 import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
+import {
+  comboToNotation,
+  isBareClick,
+  isClickCombo,
+  parseCombo,
+  sameCombo,
+} from "../../input/combo";
 import type {
   BookshelfCommand,
   GlobalCommand,
@@ -8,13 +15,6 @@ import type {
   ShortcutsPatch,
   SidePaneCommand,
 } from "../../types/AppSettings";
-import {
-  comboToNotation,
-  isBareClick,
-  isClickCombo,
-  parseCombo,
-  sameCombo,
-} from "../BookReader/input/combo";
 
 /** An action that moves through pages. */
 export type PageCommand =

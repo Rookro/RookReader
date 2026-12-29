@@ -42,7 +42,7 @@ export async function rightClick(selector: string): Promise<void> {
  *
  * Dispatches the key to `window` so that it does not depend on the focus: `browser.keys` sends
  * it to the focused element, and the app ignores navigation keys typed in a text input (see
- * input/guards.ts).
+ * src/input/guards.ts).
  */
 export async function pressKey(key: NavigationKey): Promise<void> {
   await browser.execute((k: string) => {

@@ -4,10 +4,11 @@ import type React from "react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
+import { isBareEscape, isComposing } from "../../../input/guards";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { bookTitleFromPath } from "../../../utils/ArchivePathUtils";
 import { usePathBox } from "../hooks/usePathBox";
-import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../input/guards";
+import { REVERT_ON_LEAVE_ATTR } from "../input/revertOnLeave";
 import { openBook } from "../slice";
 
 /** A tint of the toolbar, in either theme. */
