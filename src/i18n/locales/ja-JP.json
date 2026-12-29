@@ -30,10 +30,8 @@
       "search-label": "ファイルを検索",
       "sort-order": {
         "label": "並び順",
-        "name-asc": "名前↑",
-        "name-desc": "名前↓",
-        "date-asc": "日付↑",
-        "date-desc": "日付↓"
+        "name": "名前",
+        "date": "日付"
       },
       "menu": {
         "open": "開く",

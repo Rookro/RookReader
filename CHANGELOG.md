@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `Esc` now leaves the page slider after you used it with the arrow keys.
   * While no book is open, the reader now has buttons to open a file or a folder and to go to the bookshelf. They also appear when a book could not be opened; before, the reader stayed empty.
   * The bookshelf now says why it shows no books, and has a button to add books or to clear the search or the tag filter.
+* The sort menu of the File Navigator is now as high as the boxes around it, and its list names the orders as the bookshelf does, for example **Date (Newest first)**. Before, it said `Date↓`, which did not tell which date comes first. (#552)
 
 ### Fixed
 

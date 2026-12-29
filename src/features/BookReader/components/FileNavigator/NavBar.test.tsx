@@ -1,5 +1,5 @@
 import { join } from "@tauri-apps/api/path";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -467,7 +467,7 @@ describe("FileNavigator/NavBar", () => {
       const actions = renderInPane();
 
       await user.click(screen.getByRole("combobox"));
-      await user.click(await screen.findByRole("option", { name: "Name↓" }));
+      await user.click(await screen.findByRole("option", { name: "Name (Z→A)" }));
       await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
       await user.keyboard("{ArrowRight}");
 
@@ -636,7 +636,7 @@ describe("FileNavigator/NavBar", () => {
 
       renderWithProviders(<NavBar />, { preloadedState });
 
-      expect(screen.getByRole("combobox")).toHaveTextContent("Date↓");
+      expect(screen.getByRole("combobox")).toHaveTextContent("Date (Newest first)");
     });
 
     it("should follow the store when the sort order changes elsewhere", async () => {
@@ -645,7 +645,7 @@ describe("FileNavigator/NavBar", () => {
       preloadedState.fileNavigator.historyIndex = 0;
 
       const { store } = renderWithProviders(<NavBar />, { preloadedState });
-      expect(screen.getByRole("combobox")).toHaveTextContent("Name↑");
+      expect(screen.getByRole("combobox")).toHaveTextContent("Name (A→Z)");
 
       // Stands in for the settings window writing a new sort order.
       const settings = store.getState().settings;
@@ -658,7 +658,38 @@ describe("FileNavigator/NavBar", () => {
         );
       });
 
-      await waitFor(() => expect(screen.getByRole("combobox")).toHaveTextContent("Date↑"));
+      await waitFor(() =>
+        expect(screen.getByRole("combobox")).toHaveTextContent("Date (Oldest first)"),
+      );
+    });
+
+    it.each([
+      ["name_asc", "Name", "ArrowUpwardIcon"],
+      ["name_desc", "Name", "ArrowDownwardIcon"],
+      ["date_asc", "Date", "ArrowUpwardIcon"],
+      ["date_desc", "Date", "ArrowDownwardIcon"],
+    ] as const)("shows %s as %s with an arrow", (sortOrder, name, arrow) => {
+      const preloadedState = structuredClone(defaultPreloadedState);
+      preloadedState.settings.fileNavigator.sortOrder = sortOrder;
+
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      const shown = screen.getByText(name);
+      expect(shown).toHaveAttribute("aria-hidden", "true");
+      expect(within(shown).getByTestId(arrow)).toBeInTheDocument();
+    });
+
+    it("lists the sort orders in the bookshelf's words", async () => {
+      renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+      await user.click(screen.getByRole("combobox"));
+
+      expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+        "Name (A→Z)",
+        "Name (Z→A)",
+        "Date (Oldest first)",
+        "Date (Newest first)",
+      ]);
     });
 
     it("should keep the sort control reachable regardless of the pane width", () => {

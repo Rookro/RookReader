@@ -1,4 +1,3 @@
-import AccessTime from "@mui/icons-material/AccessTime";
 import Add from "@mui/icons-material/Add";
 import Edit from "@mui/icons-material/Edit";
 import Home from "@mui/icons-material/Home";
@@ -7,7 +6,6 @@ import MenuBook from "@mui/icons-material/MenuBook";
 import Search from "@mui/icons-material/Search";
 import Settings from "@mui/icons-material/Settings";
 import Sort from "@mui/icons-material/Sort";
-import SortByAlpha from "@mui/icons-material/SortByAlpha";
 import {
   Box,
   Breadcrumbs,
@@ -37,6 +35,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
+import SortOrderLabel, { SORT_ORDERS } from "../../../components/ui/SortOrderLabel";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
 import { isComposing } from "../../../input/guards";
@@ -378,38 +377,11 @@ const BookshelfToolbar = memo(function BookshelfToolbar({
                 value={bookshelfSettings.sortOrder}
                 onChange={handleSortOrderChanged}
               >
-                <MenuItem value="name_asc">
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <SortByAlpha fontSize="small" />
-                    <Typography variant="body2" noWrap>
-                      {t("bookshelf.sort.name-asc")}
-                    </Typography>
-                  </Box>
-                </MenuItem>
-                <MenuItem value="name_desc">
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <SortByAlpha fontSize="small" />
-                    <Typography variant="body2" noWrap>
-                      {t("bookshelf.sort.name-desc")}
-                    </Typography>
-                  </Box>
-                </MenuItem>
-                <MenuItem value="date_asc">
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <AccessTime fontSize="small" />
-                    <Typography variant="body2" noWrap>
-                      {t("bookshelf.sort.date-asc")}
-                    </Typography>
-                  </Box>
-                </MenuItem>
-                <MenuItem value="date_desc">
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <AccessTime fontSize="small" />
-                    <Typography variant="body2" noWrap>
-                      {t("bookshelf.sort.date-desc")}
-                    </Typography>
-                  </Box>
-                </MenuItem>
+                {SORT_ORDERS.map((sortOrder) => (
+                  <MenuItem key={sortOrder} value={sortOrder}>
+                    <SortOrderLabel sortOrder={sortOrder} />
+                  </MenuItem>
+                ))}
               </Select>
             </>
           )}
