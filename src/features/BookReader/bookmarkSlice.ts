@@ -1,9 +1,11 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createSelector, createSlice } from "@reduxjs/toolkit";
 import { api } from "../../bindings/api";
 import type { Bookmark } from "../../domain/entities";
 import { booksDeleted } from "../../store/actions";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import type { AppDispatch, RootState } from "../../store/store";
+import { lastShownPageIndex } from "./slice";
+import { isCfiOnScreen } from "./utils/novelPosition";
 
 /**
  * Fetches all bookmarks of a book. A list read while a bookmark was being saved, removed or
@@ -204,36 +206,55 @@ export const selectIsBookmarkListReady = (state: RootState): boolean =>
 export const selectCanToggleBookmark = (state: RootState): boolean =>
   selectIsBookmarkListReady(state) && (!state.reader.isNovel || Boolean(state.reader.cfi));
 
-/** Whether a bookmark, saved or being saved, is at the reader's current position. */
-const isAtCurrentPosition = (
-  { isNovel, cfi, index }: RootState["reader"],
-  bookmark: Pick<Bookmark, "cfi" | "pageIndex">,
-): boolean =>
-  // A novel position is identified by its CFI, a comic position by its page index.
-  isNovel
-    ? Boolean(cfi) && bookmark.cfi === cfi
-    : bookmark.cfi === null && bookmark.pageIndex === index;
+/** What the reader shows: a range of pages of a comic, or of a novel's text. */
+const selectScreen = createSelector(
+  [
+    (state: RootState) => state.reader.isNovel,
+    (state: RootState) => state.reader.cfi,
+    (state: RootState) => state.reader.cfi === state.reader.tooLongCfi,
+    (state: RootState) => state.reader.index,
+    (state: RootState) => lastShownPageIndex(state.reader),
+  ],
+  (isNovel, cfi, isTooLong, firstPage, lastPage) => ({
+    isNovel,
+    cfi,
+    isTooLong,
+    firstPage,
+    lastPage,
+  }),
+);
 
-/**
- * The bookmark at the reader's current position.
- *
- * For a novel, returns undefined while no non-empty CFI has been resolved.
- *
- * @param state - The root state.
- * @returns The bookmark, or undefined when the position is not bookmarked or the list is not
- * ready.
- */
-export const selectCurrentBookmark = (state: RootState): Bookmark | undefined => {
-  if (!selectIsBookmarkListReady(state)) {
-    return undefined;
+/** Whether a bookmark, saved or being saved, is on the screen. */
+const isOnScreen = (
+  { isNovel, cfi, isTooLong, firstPage, lastPage }: ReturnType<typeof selectScreen>,
+  bookmark: Pick<Bookmark, "cfi" | "pageIndex">,
+): boolean => {
+  // A novel position is identified by its CFI, a comic position by its page index.
+  if (isNovel) {
+    return cfi && bookmark.cfi ? isCfiOnScreen(bookmark.cfi, cfi, isTooLong) : false;
   }
-  return state.bookmark.bookmarks.find((bookmark) => isAtCurrentPosition(state.reader, bookmark));
+  return bookmark.cfi === null && firstPage <= bookmark.pageIndex && bookmark.pageIndex <= lastPage;
 };
 
 /**
- * Adds a bookmark at the reader's current position, or removes the one already there. Does
- * nothing until the open book's list is ready, or — for a novel — until a non-empty CFI is
- * resolved, nor while a bookmark at the position is still being saved.
+ * The bookmarks on the screen: on either page of a spread, or in the text a novel shows.
+ *
+ * Memoized, because it runs on every change of the store and has to parse a novel's CFIs.
+ *
+ * @param state - The root state.
+ * @returns The bookmarks; none while the list is not ready or a novel's position is unknown.
+ */
+export const selectShownBookmarks = createSelector(
+  [selectIsBookmarkListReady, (state: RootState) => state.bookmark.bookmarks, selectScreen],
+  (isReady, bookmarks, screen) =>
+    isReady ? bookmarks.filter((bookmark) => isOnScreen(screen, bookmark)) : [],
+);
+
+/**
+ * Adds a bookmark at the reader's current position, or removes all that are on the screen: with
+ * one left, the button would look as if it had done nothing. Does nothing until the open book's
+ * list is ready, or — for a novel — until a non-empty CFI is resolved, nor while a bookmark on
+ * the screen is still being saved.
  *
  * The position is read when the thunk runs, so a toggle right after a page turn acts on the
  * new page.
@@ -249,13 +270,15 @@ export const toggleCurrentBookmark =
     if (!selectCanToggleBookmark(state) || !book) {
       return;
     }
-    const current = selectCurrentBookmark(state);
-    if (current) {
-      dispatch(removeBookmark(current.id));
+    const shown = selectShownBookmarks(state);
+    if (shown.length > 0) {
+      for (const { id } of shown) {
+        dispatch(removeBookmark(id));
+      }
       return;
     }
     const isBeingAdded = state.bookmark.pendingAdds.some(
-      (add) => add.bookId === book.id && isAtCurrentPosition(state.reader, add),
+      (add) => add.bookId === book.id && isOnScreen(selectScreen(state), add),
     );
     if (isBeingAdded) {
       return;

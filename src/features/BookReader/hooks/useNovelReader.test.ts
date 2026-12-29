@@ -135,6 +135,9 @@ if (!customElements.get("foliate-view")) {
   customElements.define("foliate-view", MockView);
 }
 
+/** The text on a screen. */
+const TEXT_CFI = "epubcfi(/6/12!/4,/10/1:0,/14/1:20)";
+
 const mockTheme = createTheme({
   palette: {
     mode: "light",
@@ -475,25 +478,25 @@ describe("useNovelReader", () => {
     // Case 1: section.current
     relocate(viewElement, { section: { current: 1, total: 9 }, cfi: "cfi1" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 1, cfi: "cfi1", progress: null, isSaved: true }),
+      novelRelocated({ index: 1, cfi: "cfi1", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 2: detail.index
     relocate(viewElement, { index: 2, cfi: "cfi2" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 2, cfi: "cfi2", progress: null, isSaved: true }),
+      novelRelocated({ index: 2, cfi: "cfi2", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 4: section exists but current is missing, fallback to index
     relocate(viewElement, { section: undefined, index: 3, cfi: "cfi3" });
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 3, cfi: "cfi3", progress: null, isSaved: true }),
+      novelRelocated({ index: 3, cfi: "cfi3", progress: null, isSaved: true, isTooLong: false }),
     );
 
     // Case 5: fallback to 0 and empty string
     relocate(viewElement, {});
     expect(mockDispatch).toHaveBeenCalledWith(
-      novelRelocated({ index: 0, cfi: "", progress: null, isSaved: true }),
+      novelRelocated({ index: 0, cfi: "", progress: null, isSaved: true, isTooLong: false }),
     );
   });
 
@@ -553,7 +556,13 @@ describe("useNovelReader", () => {
 
     await waitFor(() => {
       expect(mockDispatch).toHaveBeenCalledWith(
-        novelRelocated({ index: 0, cfi: initialLocation.cfi, progress: null, isSaved: true }),
+        novelRelocated({
+          index: 0,
+          cfi: initialLocation.cfi,
+          progress: null,
+          isSaved: true,
+          isTooLong: false,
+        }),
       );
     });
 
@@ -1468,7 +1477,12 @@ describe("useNovelReader", () => {
     vi.mocked(novelRelocated).mock.calls.map(([{ index, isSaved }]) => [index, isSaved]);
 
   it.each([
-    ["its CFI", { index: 5, cfi: "cfi" }, "cfi"],
+    ["its CFI", { index: 5, cfi: TEXT_CFI }, TEXT_CFI],
+    [
+      "the start of its CFI, when only a picture was on the screen",
+      { index: 5, cfi: "epubcfi(/6/12!/4/42,,/2)" },
+      "epubcfi(/6/12!/4/42)",
+    ],
     [
       "its CFI, once it has one, though it opened at its end",
       { cfi: "cfi", novelStart: "last" },
@@ -1829,6 +1843,12 @@ describe("useNovelReader", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
   });
 
+  interface ReaderProps {
+    index: number;
+    cfi?: string | null;
+    filePath: string;
+  }
+
   /** Renders the hook at `index` (no CFI) and opens `filePath`; returns the views made. */
   const renderAtIndex = async () => {
     const views: MockView[] = [];
@@ -1837,17 +1857,17 @@ describe("useNovelReader", () => {
     };
     novel.open.mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
     const hook = renderHook(
-      ({ index, filePath }) => {
+      ({ index, cfi = null, filePath }: ReaderProps) => {
         vi.mocked(useAppSelector).mockImplementation(
           <T>(selector: (state: RootState) => T): T =>
             selector({
               ...defaultState,
-              reader: { ...defaultState.reader, index, cfi: null },
+              reader: { ...defaultState.reader, index, cfi },
             } as RootState),
         );
         return useNovelReader({ filePath });
       },
-      { initialProps: { index: 0, filePath: "" } },
+      { initialProps: { index: 0, filePath: "" } as ReaderProps },
     );
     hook.result.current.viewerRef.current = document.createElement("div");
     hook.rerender({ index: 0, filePath: "a.epub" });
@@ -1855,6 +1875,36 @@ describe("useNovelReader", () => {
     await act(async () => {});
     return { ...hook, views };
   };
+
+  it("reports that the range of a screen ends in a hidden element", async () => {
+    const { views } = await renderAtIndex();
+    const hidden = document.createElement("div");
+    vi.spyOn(hidden, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
+    const range = document.createRange();
+    range.selectNodeContents(hidden);
+    const cfi = "epubcfi(/6/4!/4,/2/1:0,/42/1:4)";
+
+    relocate(views[0], { index: 1, cfi, range });
+
+    expect(mockDispatch).toHaveBeenLastCalledWith(
+      novelRelocated({ index: 1, cfi, progress: null, isSaved: true, isTooLong: true }),
+    );
+  });
+
+  it.each([
+    [
+      "the text of a bookmark",
+      "epubcfi(/6/4!/4,/10/1:0,/14/1:20)",
+      "epubcfi(/6/4!/4,/10/1:0,/14/1:20)",
+    ],
+    ["the start of a bookmarked picture", "epubcfi(/6/4!/4/42,,/2)", "epubcfi(/6/4!/4/42)"],
+  ])("jumps to %s", async (_name, cfi, target) => {
+    const { rerender, views } = await renderAtIndex();
+
+    rerender({ index: 1, cfi, filePath: "a.epub" });
+
+    expect(views[0].goTo.mock.calls).toEqual([[target]]);
+  });
 
   it("sends only the latest of the section jumps made while one is in flight", async () => {
     const { rerender, views } = await renderAtIndex();

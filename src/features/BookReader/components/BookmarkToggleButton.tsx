@@ -5,19 +5,19 @@ import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useAppSelector } from "../../../store/store";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
-import { selectCanToggleBookmark, selectCurrentBookmark } from "../bookmarkSlice";
+import { selectCanToggleBookmark, selectShownBookmarks } from "../bookmarkSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 
 /**
- * The toolbar button that adds or removes the bookmark at the current position.
+ * The toolbar button that adds a bookmark, or removes the ones on the screen.
  *
  * Kept apart from the toolbar so that a page turn re-renders only this button, and only
- * when the position's bookmark state changes.
+ * when its icon changes.
  */
 export default function BookmarkToggleButton() {
   const { t } = useTranslation();
   const canToggle = useAppSelector(selectCanToggleBookmark);
-  const isBookmarked = useAppSelector((state) => selectCurrentBookmark(state) !== undefined);
+  const isBookmarked = useAppSelector((state) => selectShownBookmarks(state).length > 0);
   const toggleBookmark = useToggleBookmark();
   const hint = useShortcutHint({ scope: "reader", command: "toggleBookmark" });
 

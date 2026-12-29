@@ -307,6 +307,7 @@ describe("BookReader/NovelReader", () => {
       cfi: "epubcfi(5)",
       progress: 0.5,
       isSaved: true,
+      isTooLong: false,
     });
   });
 

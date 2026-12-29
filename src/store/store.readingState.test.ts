@@ -96,7 +96,9 @@ describe("the store orders reading-position writes", () => {
       const store = createStore(readingAt(0));
 
       await store.dispatch(openBook({ path: "/c.epub", origin: null, initialPosition: "last" }));
-      store.dispatch(novelRelocated({ index: 9, cfi: "epubcfi(/6/20)", progress: 1, isSaved }));
+      store.dispatch(
+        novelRelocated({ index: 9, cfi: "epubcfi(/6/20)", progress: 1, isSaved, isTooLong: false }),
+      );
       await store.dispatch(openBook({ path: "/d.epub", origin: null, initialPosition: "last" }));
       await vi.advanceTimersByTimeAsync(500);
 
@@ -134,7 +136,13 @@ describe("the store orders reading-position writes", () => {
     comic.dispatch(setImageIndex(3));
     await novel.dispatch(deleteBooksFromCollection({ bookIds: [1], collectionId: null }));
     novel.dispatch(
-      novelRelocated({ index: 4, cfi: "epubcfi(/6/4)", progress: 0.2, isSaved: true }),
+      novelRelocated({
+        index: 4,
+        cfi: "epubcfi(/6/4)",
+        progress: 0.2,
+        isSaved: true,
+        isTooLong: false,
+      }),
     );
     await vi.advanceTimersByTimeAsync(500);
     await comic.flushReadingState();

@@ -173,6 +173,7 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 Save any number of positions in a book and jump back to them later.
 
 - **Add a bookmark**: press the **bookmark button** in the top app bar. The bookmark is named after the page number (for novels, after the section title when the book provides one). Press the button again on a bookmarked position to remove it.
+  - In a two-page spread the bookmark is saved on the first of the two pages. The button is filled when either page has a bookmark. In a novel it is filled when the start of the bookmarked text is on the screen, even after you change the font or resize the window. Pressing a filled button removes every bookmark on the screen.
 - **Use bookmarks**: open the **Bookmarks** tab in the side pane. Click a bookmark to go to it; right-click one for **Jump**, **Rename** and **Remove bookmark**. In the **Rename** dialog, `Enter` confirms the new name.
 - Bookmarks work for both comics and EPUB novels. In a novel a bookmark returns you to the exact position in the text.
 

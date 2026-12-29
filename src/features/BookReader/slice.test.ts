@@ -274,7 +274,7 @@ describe("ReaderReducer", () => {
       } as RootState["reader"];
       const state = readerReducer(
         initialState,
-        novelRelocated({ index: 5, cfi: "epub-cfi", progress: 0.4, isSaved }),
+        novelRelocated({ index: 5, cfi: "epub-cfi", progress: 0.4, isSaved, isTooLong: false }),
       );
       expect(state).toMatchObject({ index: 5, cfi: "epub-cfi", novelStart });
     });

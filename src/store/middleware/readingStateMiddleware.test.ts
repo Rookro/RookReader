@@ -193,7 +193,11 @@ describe("readingStateMiddleware", () => {
     it("writes a saved report with its CFI and progress", async () => {
       store.getState.mockReturnValue(novelStateFor(cfi));
 
-      run(store, next, novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: true }));
+      run(
+        store,
+        next,
+        novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: true, isTooLong: false }),
+      );
       await vi.advanceTimersByTimeAsync(500);
 
       expect(api.updateReadingProgress).toHaveBeenCalledExactlyOnceWith(1, 5, cfi, 0.4, 0);
@@ -203,7 +207,11 @@ describe("readingStateMiddleware", () => {
     it("stores an empty CFI as null", async () => {
       store.getState.mockReturnValue(novelStateFor(""));
 
-      run(store, next, novelRelocated({ index: 5, cfi: "", progress: null, isSaved: true }));
+      run(
+        store,
+        next,
+        novelRelocated({ index: 5, cfi: "", progress: null, isSaved: true, isTooLong: false }),
+      );
       await vi.advanceTimersByTimeAsync(500);
 
       expect(api.updateReadingProgress).toHaveBeenCalledExactlyOnceWith(1, 5, null, null, 0);
@@ -213,7 +221,7 @@ describe("readingStateMiddleware", () => {
     it.each([
       [
         "a report that is not saved",
-        novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: false }),
+        novelRelocated({ index: 5, cfi, progress: 0.4, isSaved: false, isTooLong: false }),
       ],
       ["a jump to a section", setImageIndex(5)],
       ["a jump to a bookmark", setNovelLocation({ index: 5, cfi })],
