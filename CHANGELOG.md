@@ -112,6 +112,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * In a two-page spread, the bookmark button now also shows a bookmark on the second page. Before, it looked unset, and pressing it added another bookmark. Pressing the filled button removes the bookmarks of both pages.
   * In EPUB novels, the button now also recognizes a bookmark after you change the font size or resize the window.
   * In EPUB novels, going to a bookmark on a picture in the middle of a chapter, or reopening a book there, now shows the picture. Before, you ended up at the start of the chapter or stayed where you were.
+* Fixed the next and previous book not being the one shown next on the bookshelf, for a book opened from there. (#549)
+  * A series now counts as one item, at its place on the bookshelf, and opens at its first volume, or at its last when you go back. Before, its volumes were mixed in among the other books one by one.
+  * The tag and the search chosen on the bookshelf now count too.
+  * After a restart, the restored book also goes on along the bookshelf. Before, it went on to the next file in its folder.
 
 ## [2.9.0] - 2026-12-25
 

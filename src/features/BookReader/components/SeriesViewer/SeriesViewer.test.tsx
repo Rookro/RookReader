@@ -55,9 +55,9 @@ const stateWith = ({
   state.reader = {
     ...state.reader,
     history: [open.filePath],
-    originHistory: [{ kind: "bookshelf", collectionId: 4 }],
+    originHistory: [{ kind: "bookshelf" }],
     historyIndex: 0,
-    origin: { kind: "bookshelf", collectionId: 4 },
+    origin: { kind: "bookshelf" },
     book: open,
   };
   return state;
@@ -221,7 +221,7 @@ describe("SeriesViewer", () => {
     await user.click(screen.getByRole("option", { name: /^Vol 3/ }));
     // Exactly this: the mark of the History list would keep that list out of order.
     expect(vi.mocked(openBook).mock.calls).toEqual([
-      [{ path: "/s/3.zip", origin: { kind: "bookshelf", collectionId: 4 } }],
+      [{ path: "/s/3.zip", origin: { kind: "bookshelf" } }],
     ]);
   });
 

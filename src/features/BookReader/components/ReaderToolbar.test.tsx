@@ -545,7 +545,7 @@ describe("ReaderToolbar", () => {
 
   describe("path box: retrying and full paths", () => {
     const refusal = { context: "open-container", code: ErrorCode.path };
-    const origin = { kind: "bookshelf", collectionId: 5 } as const;
+    const origin = { kind: "bookshelf" } as const;
 
     /** The reader at `path`, whose last open failed unless `reader` says otherwise. */
     const renderAt = (path: string, reader: Partial<ReaderState> = {}) => {

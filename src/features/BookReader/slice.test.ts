@@ -13,6 +13,7 @@ import {
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
 import { removeSeries } from "../Bookshelf/seriesSlice";
+import { rememberShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
   bookPathOpened,
@@ -70,7 +71,7 @@ describe("ReaderReducer", () => {
 
     // Verify that image index is set correctly and CFI is cleared
     describe("origin per history entry", () => {
-      const shelf: OpenOrigin = { kind: "bookshelf", collectionId: 5 };
+      const shelf: OpenOrigin = { kind: "bookshelf" };
 
       // A typed path has no shelf behind it, so "next book" must not search the shelf
       it("typing a path drops the previous book's origin", () => {
@@ -309,12 +310,11 @@ describe("ReaderReducer", () => {
         initialState,
         bookPathOpened({
           path: "new",
-          origin: { kind: "bookshelf", collectionId: 3 },
+          origin: { kind: "bookshelf" },
         }),
       );
       expect(state.origin).toEqual({
         kind: "bookshelf",
-        collectionId: 3,
       });
       expect(state.history).toEqual(["old", "new"]);
       expect(state.historyIndex).toBe(1);
@@ -1649,7 +1649,7 @@ describe("ReaderReducer", () => {
         await store.dispatch(
           openBook({
             path: "/books/a.zip",
-            origin: { kind: "bookshelf", collectionId: null },
+            origin: { kind: "bookshelf" },
           }),
         );
         expect(store.getState().reader.book?.id).toBe(1);
@@ -1715,6 +1715,7 @@ describe("ReaderReducer", () => {
       };
 
       beforeEach(() => {
+        localStorage.clear();
         vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"] }));
       });
 
@@ -1730,6 +1731,19 @@ describe("ReaderReducer", () => {
         expect(state.history).toEqual(["/last/book.zip"]);
         expect(state.origin).toEqual({ kind: "startup" });
         expect(api.openBook).toHaveBeenCalledWith("/last/book.zip");
+      });
+
+      it.each([
+        ["it was opened from the bookshelf", 7, { kind: "startup", fromBookshelf: true }],
+        ["another book was", 8, { kind: "startup" }],
+      ])("restoreLastBook knows whether %s", async (_, shelfBook, origin) => {
+        rememberShelfBook(shelfBook);
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(createMockBookWithState({ id: 7 }));
+        store = storeWith(true, true);
+
+        await store.dispatch(restoreLastBook());
+
+        expect(store.getState().reader.origin).toEqual(origin);
       });
 
       it("restoreLastBook opens nothing when restore or history recording is off", async () => {

@@ -3,10 +3,11 @@ import { api } from "../../../bindings/api";
 import { getEntriesInDir } from "../../../bindings/binaryApi";
 import type { BookWithState } from "../../../domain/entities";
 import type { SortOrder } from "../../../types/AppSettings";
-import { sortBooks, sortBySeriesOrder } from "../../../utils/BookSortUtils";
+import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
 import { decodeDirListing } from "../../../utils/DirEntryUtils";
 import { parentFolder } from "../../../utils/PathUtils";
-import type { OpenOrigin } from "../types/OpenOrigin";
+import { buildGridItems, type GridItem } from "../../Bookshelf/utils/BookshelfUtils";
+import { isFromBookshelf, type OpenOrigin } from "../types/OpenOrigin";
 import { sortBy as sortDirEntries } from "./FileNavigatorUtils";
 
 /** Navigation direction relative to the current book. */
@@ -20,12 +21,21 @@ export interface AdjacentBook {
   displayName: string;
 }
 
-/** The sort orders in use now, one for each list an adjacent book can come from. */
-export interface AdjacentSortOrders {
-  /** The File Navigator's, for a book resolved in its folder. */
+/** What the lists an adjacent book can come from show now. */
+export interface AdjacentLists {
+  /** The File Navigator's sort order, for a book resolved in its folder. */
   fileNavigator: SortOrder;
-  /** The bookshelf's, for a book opened from it. */
-  bookshelf: SortOrder;
+  /** What the bookshelf shows, for a book opened from it. */
+  bookshelf: {
+    /** The chosen collection, or null for all books. */
+    collectionId: number | null;
+    /** The chosen tag, or null for no tag filter. */
+    tagId: number | null;
+    /** The search box text. */
+    searchText: string;
+    /** The sort order. */
+    sortOrder: SortOrder;
+  };
 }
 
 /** What resolving the adjacent book found. */
@@ -76,23 +86,72 @@ const adjacentInSeries = async (
 };
 
 /**
- * Resolves the adjacent book within the bookshelf the current book was opened from,
- * using the bookshelf's current sort order.
+ * Takes the bookshelf item beside the current book. A series is one item: going on into it opens
+ * its first volume, going back into it its last.
+ *
+ * @returns The resolution, or null when the current book is not one of the items.
  */
-const adjacentInBookshelf = async (
-  origin: Extract<OpenOrigin, { kind: "bookshelf" }>,
+const besideOnBookshelf = (
+  items: GridItem[],
   currentPath: string,
   dir: Direction,
-  sortOrder: SortOrder,
-): Promise<AdjacentBook | null> => {
-  const books =
-    origin.collectionId === null
-      ? await api.getAllBooksWithState()
-      : await api.getBooksByCollection(origin.collectionId);
-  const sorted = [...books].sort((a, b) => sortBooks(a, b, sortOrder));
-  const idx = sorted.findIndex((b) => b.filePath === currentPath);
-  const target = pickAdjacent(sorted, idx, dir);
-  return target ? { filePath: target.filePath, displayName: target.displayName } : null;
+): AdjacentResolution | null => {
+  const idx = items.findIndex((item) => item.type === "book" && item.data.filePath === currentPath);
+  if (idx === -1) {
+    return null;
+  }
+  const item = pickAdjacent(items, idx, dir);
+  const volumes = item?.type === "series" ? [...item.books].sort(sortBySeriesOrder) : [];
+  const target = item?.type === "book" ? item.data : volumes.at(dir === "next" ? 0 : -1);
+  return target
+    ? {
+        kind: "found",
+        book: { filePath: target.filePath, displayName: target.displayName },
+        fromSeries: false,
+      }
+    : { kind: "none" };
+};
+
+/**
+ * Resolves the adjacent book as the bookshelf shows it now, or among all books when it does not
+ * show the current book.
+ */
+const adjacentInBookshelf = async (
+  currentPath: string,
+  dir: Direction,
+  { collectionId, tagId, searchText, sortOrder }: AdjacentLists["bookshelf"],
+): Promise<AdjacentResolution> => {
+  const [allSeries, books] = await Promise.all([
+    api.getAllSeries(),
+    collectionId === null ? api.getAllBooksWithState() : api.getBooksByCollection(collectionId),
+  ]);
+  const shown = besideOnBookshelf(
+    buildGridItems({ books, allSeries, tagId, selectedSeriesId: null, searchText, sortOrder }),
+    currentPath,
+    dir,
+  );
+  if (shown) {
+    return shown;
+  }
+
+  const allBooks = collectionId === null ? books : await api.getAllBooksWithState();
+  // A volume that could not be read: the reader has no record that tells its series.
+  const record = allBooks.find((book) => book.filePath === currentPath) ?? null;
+  return (
+    (await adjacentInSeries(record, dir)) ??
+    besideOnBookshelf(
+      buildGridItems({
+        books: allBooks,
+        allSeries,
+        tagId: null,
+        selectedSeriesId: null,
+        searchText: "",
+        sortOrder,
+      }),
+      currentPath,
+      dir,
+    ) ?? { kind: "none" }
+  );
 };
 
 /**
@@ -126,7 +185,9 @@ const adjacentInDirectory = async (
  *
  * - Series (any origin): series order when the book belongs to a series and is listed in
  *   it (authoritative: the first and last volumes are a series boundary).
- * - Otherwise, bookshelf origin: the bookshelf's current sort order.
+ * - Otherwise, opened from the bookshelf, also before a restart: the item the
+ *   bookshelf shows beside it now; when it does not show the book, the one beside it among all
+ *   books.
  * - Otherwise, any other origin (File Navigator / History / Drag&Drop / path box /
  *   Startup): the same directory order.
  *
@@ -134,8 +195,8 @@ const adjacentInDirectory = async (
  * @param currentPath - The absolute path of the currently opened book.
  * @param origin - Where the current book was launched from.
  * @param dir - The navigation direction.
- * @param sortOrders - The File Navigator's and the bookshelf's current sort orders, so that
- *   the result matches what the user sees in either.
+ * @param lists - What the File Navigator and the bookshelf show now, so that the result
+ *   matches what the user sees in either.
  * @returns The adjacent book and whether it comes from the series, a series boundary, or none.
  */
 export const resolveAdjacentBook = async (
@@ -143,7 +204,7 @@ export const resolveAdjacentBook = async (
   currentPath: string,
   origin: OpenOrigin | null,
   dir: Direction,
-  sortOrders: AdjacentSortOrders,
+  lists: AdjacentLists,
 ): Promise<AdjacentResolution> => {
   if (!currentPath) {
     return { kind: "none" };
@@ -154,9 +215,9 @@ export const resolveAdjacentBook = async (
     return inSeries;
   }
 
-  const adjacent =
-    origin?.kind === "bookshelf"
-      ? await adjacentInBookshelf(origin, currentPath, dir, sortOrders.bookshelf)
-      : await adjacentInDirectory(currentPath, dir, sortOrders.fileNavigator);
+  if (isFromBookshelf(origin)) {
+    return adjacentInBookshelf(currentPath, dir, lists.bookshelf);
+  }
+  const adjacent = await adjacentInDirectory(currentPath, dir, lists.fileNavigator);
   return adjacent ? { kind: "found", book: adjacent, fromSeries: false } : { kind: "none" };
 };

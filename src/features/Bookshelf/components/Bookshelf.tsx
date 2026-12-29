@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { BookWithState } from "../../../domain/entities";
 import { usePaneSizes } from "../../../hooks/usePaneSizes";
 import { useViewShown } from "../../../hooks/useViewShown";
-import { useAppDispatch, useAppSelector } from "../../../store/store";
+import { useAppDispatch } from "../../../store/store";
 import { openBook } from "../../BookReader/slice";
 import { setActiveView } from "../../MainView/slice";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
@@ -30,7 +30,6 @@ export default function Bookshelf({ sx }: BookshelfProps) {
   // menu stay.
   const isActive = useViewShown();
   const dispatch = useAppDispatch();
-  const selectedCollectionId = useAppSelector((state) => state.collection.selectedId);
   const [isCreateCollectionDialogOpen, setIsCreateCollectionDialogOpen] = useState(false);
   const [isBookTagDialogOpen, setIsBookTagDialogOpen] = useState(false);
   const [isPaneLayoutReady, setIsPaneLayoutReady] = useState(false);
@@ -85,18 +84,10 @@ export default function Bookshelf({ sx }: BookshelfProps) {
 
   const handleBookSelected = useCallback(
     (book: BookWithState) => {
-      dispatch(
-        openBook({
-          path: book.filePath,
-          origin: {
-            kind: "bookshelf",
-            collectionId: selectedCollectionId,
-          },
-        }),
-      );
+      dispatch(openBook({ path: book.filePath, origin: { kind: "bookshelf" } }));
       dispatch(setActiveView("reader"));
     },
-    [dispatch, selectedCollectionId],
+    [dispatch],
   );
 
   const handleCreateCollection = useCallback(
