@@ -77,6 +77,10 @@
     "reset-spread": "Reset the spread pairing",
     "toggle-spread": "Toggle two-page spread",
     "toggle-loupe": "Toggle the loupe",
+    "fullscreen-hint": {
+      "edges": "Move the mouse to the top, bottom or left edge to show the toolbar and the other controls.",
+      "exit": "Exit: {{keys}}"
+    },
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",

@@ -36,6 +36,7 @@ import ComicReader from "./ComicReader";
 import ControlSlider from "./ControlSlider";
 import { EdgeBar, EdgePanel, SIDE_PANEL_WIDTH_VAR } from "./EdgeBar";
 import FileNavigator from "./FileNavigator/FileNavigator";
+import FullscreenHint from "./FullscreenHint";
 import HistoryViewer from "./HistoryViewer/HistoryViewer";
 import ImageEntriesViewer from "./ImageEntriesViewer/ImageEntriesViewer";
 import NovelReader from "./NovelReader";
@@ -262,6 +263,7 @@ export default function BookReader({ sx }: BookReaderProps) {
                 </Allotment>
               </Box>
             </Stack>
+            <FullscreenHint />
             <EdgeBar edge="bottom">
               <ControlSlider />
             </EdgeBar>

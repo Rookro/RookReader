@@ -10,12 +10,12 @@ import { listOf, type ShortcutRef } from "./shortcuts";
  *
  * @param ref - The command.
  * @returns `tooltip`: the label followed by the display name of its first non-click binding, or the
- * label alone when it has none; `aria`: its first keyboard binding in WAI-ARIA notation, or undefined
- * when there is none.
+ * label alone when it has none; `key`: that display name; `aria`: its first keyboard binding in
+ * WAI-ARIA notation, or undefined when there is none.
  */
 export const useShortcutHint = (
   ref: ShortcutRef,
-): { tooltip: (label: string) => string; aria?: string } => {
+): { tooltip: (label: string) => string; key?: string; aria?: string } => {
   const { t } = useTranslation();
   const resolved = useAppSelector(selectResolvedShortcuts);
   const combos = listOf(resolved, ref);
@@ -26,6 +26,7 @@ export const useShortcutHint = (
   const key = first === undefined ? undefined : displayCombo(first, t);
   return {
     tooltip: (label) => (key ? t("common.shortcut-tooltip", { label, key }) : label),
+    key,
     aria: combos.map(ariaKeyShortcut).find((a) => a !== undefined),
   };
 };
