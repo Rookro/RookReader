@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Turning the page forward on the last page opens the next book, and turning back on the first page opens the previous one. What happens there follows **Auto-open adjacent book**, which is now under **Page turning** in the settings. By default you are asked first.
   * In a novel, going to a place with the page slider, a bookmark or a link now also works when a page is still turning. Before, it could be ignored, or stop working until you opened the book again.
   * When you hold `Space` until the app asks whether to open the next book, releasing it no longer opens the book. This also applies to comics.
+* The reader now has a full-screen mode that shows only the page. (#551)
+  * Turn it on and off with the new button in the toolbar or with `F11`, which can be changed in **Settings → Shortcuts**. `Esc` leaves it too.
+  * Rest the mouse pointer at the top edge of the screen for the toolbar, at the bottom edge for the page slider and at the left edge for the side tabs. They lie over the page, which keeps its size.
 
 ### Changed
 

@@ -60,6 +60,7 @@ The reader is made up of four areas:
   - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view and for EPUB novels.
   - **Direction toggle** — switch the current book between **Right-to-Left** (for Japanese comics) and **Left-to-Right**. The choice is remembered **for that book**. Disabled for EPUB novels, which follow their own writing direction (see *Novels (EPUB)* below).
   - **Toggle the loupe** — magnify the part of the page under the mouse pointer; click again to turn it off (see *Magnifier (Loupe)* below). Disabled for EPUB novels and while no book is open.
+  - **Full screen** — show only the page, on the whole screen (see *Full Screen* below).
   - **Settings** — open the settings window.
 - **Side panels** (left): switch between them with the side tabs (from top to bottom). Click a tab to open its panel. Clicking the **active tab** again collapses the panel, and clicking once more reopens it — useful for maximizing the reading area. The panels can also be used from the keyboard (see *Keyboard Shortcuts & Controls*).
   - **File Navigator** — browse folders and archives, and open files (see *Opening Files*). An icon in front of each name tells folders, archives, PDF documents and EPUB files apart. Its own bar has **Home folder**, **Back**, **Forward**, **Up one level** and **Refresh** buttons, a **sort order** menu (Name↑/↓, Date↑/↓), a path box for the folder being shown, and a search box that filters the list.
@@ -93,15 +94,16 @@ The table shows the default keys, clicks and mouse buttons. Every key, the left 
 | **Toggle the loupe** (comics) | `Middle button` | — |
 | **Switch to the bookshelf** / back to the reader | **Move to Bookshelf** / **Return to reader** | `L` |
 | **Open the settings window** | **Settings** | `Ctrl+,` |
+| **Full screen** on or off | **Full screen** / **Exit full screen** | `F11` |
 
 Each notch of the mouse wheel turns one page, even when you spin it quickly. A touchpad turns one page for each notch's worth of scrolling within one swipe (a swipe ends after a pause of about 0.1 s), so a light swipe shorter than that turns nothing, and mostly sideways movement turns nothing. In novels pages turn at most about ten times a second, so a fast spin or a flick turns fewer pages. A scroll that reaches the first or last page stops there. While a dialog is open, clicks and the wheel on it do not turn the page behind it.
 
 The keys and the mouse side buttons work in the reader view, for comics and EPUB novels alike, except where the table says comics:
 
-- The Next / Previous Page keys keep turning while held. At the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). In a comic they turn a whole spread in two-page view. `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
+- The Next / Previous Page keys keep turning while held. At the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). In a comic they turn a whole spread in two-page view. `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6`, `Ctrl+,` and `F11` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
-- Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's title box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
+- Except for `Ctrl+,`, `F11` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's title box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` and `F11` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys, `Ctrl+,` and `F11` work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
 - Letter keys work with Caps Lock on. `Ctrl`, `Alt` and `Meta` must be held exactly as a shortcut names them. When `Shift` is the only modifier held, it is ignored for a key that has no `Shift` shortcut of its own, so `Shift+Left Arrow` still turns the page, while `Shift+Space` and `Shift+S` run their own shortcuts. In the settings window, `Shift` must match too.
 - The loupe's toggle key is an ordinary shortcut: it toggles the loupe while a comic is open (a mouse button or a click only over the reading area). In a novel, or for a mouse button anywhere else, it does nothing, and the key keeps no second meaning.
 - The keys go back to the reader when you leave the side panel with `F6` / `Shift+F6` or `Esc`, click a row, a tab or a button in it, or close a row's menu opened with a right-click: `Space` then turns the page rather than pressing the row.
@@ -118,10 +120,10 @@ In the side panel:
 
 - `Up Arrow` / `Down Arrow`, `Home` / `End` and `Page Up` / `Page Down` move through the panel's list. `Enter` does what a click on the entry does (open the book, or go to the page or bookmark) and returns to the reader. When it enters a folder, you stay in the list. Among the pictures of the **Pages** panel, `Left Arrow` / `Right Arrow` also move, by one page.
 - In the File Navigator, `Right Arrow` always enters a folder or a zip/cbz/rar/cbr archive, and `Left Arrow` goes up to the parent folder. In a folder that holds only images, `Right Arrow` leads to **Open this folder as a book**: `Enter` opens it, and `Left Arrow` goes back.
-- In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader. Leaving the File Navigator's path box with `F6` / `Shift+F6`, `Shift+Esc` or `Ctrl+Tab` also discards an unsubmitted edit.
+- In a search box, `Esc` first clears the text; in the File Navigator's path box, it first undoes your edit. The next `Esc` returns to the reader. Leaving the File Navigator's path box with `F6` / `Shift+F6`, `Shift+Esc`, `Ctrl+Tab` or `F11` also discards an unsubmitted edit.
 - In the File Navigator, History and Bookmarks, the `Menu` key or `Shift+F10` opens the entry's right-click menu next to it. After you choose an item with the keyboard or close the menu with `Esc` or `Tab`, you are back in the list, except after **Open**, **Open as book** or **Jump**, which return to the reader; a click on the menu or outside it also returns to the reader. The **Rename** dialog, used from the keyboard, also brings you back to the bookmark.
 - In every side panel, the highlighted entry shows the same tooltip as when you point at it.
-- The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page. `L` still switches to the bookshelf (except while you type in a search or path box), and `Ctrl+,` still opens the settings window.
+- The reader's shortcuts do not work while the side panel has focus, so `Space` and the arrow keys do not turn the page. `L` still switches to the bookshelf (except while you type in a search or path box), `Ctrl+,` still opens the settings window, and `F11` still turns full screen on or off.
 - The File Navigator has commands for the parent folder, the home folder, back, forward, refresh and the path box. They have no key by default; bind them in **Settings → Shortcuts**. They work only while the File Navigator is the shown panel.
 
 ## Page Display
@@ -140,6 +142,19 @@ Which pages share a screen is worked out from where each page falls in the print
 
 - **Show the initial page in single-page view** (**Settings → Reader**, on by default) shows the cover on its own rather than paired.
 - For books that offer no clue about their pairing, press **Shift the spread pairing** in the top app bar to shift the pairing by one page; press it again to reset. Pressed again right away, it returns you to the spread you were on. The shift is remembered the next time you open that book.
+
+### Full Screen
+
+Press **Full screen** in the top app bar or `F11` to read with nothing but the page on the screen. For a moment, a hint says how to use it.
+
+- **Toolbar and page slider**: rest the mouse pointer at the top edge of the screen for the toolbar, or at the bottom edge for the slider. They lie over the page, which keeps its size, and go away when the pointer leaves them. A click at the very edge still turns the page.
+- **Side panels**: rest the pointer at the left edge for the side tabs, and click a tab to open its panel. The panel stays open until you click its tab again, press its **Close** button or `Esc`, or click the page (which turns no page then). `P` and `F6` open it too. Whether the side panel is shown in the window does not change.
+- **Leave** with `F11`, with **Exit full screen** in the toolbar, or with `Esc` when no panel is open. In a text field, `Esc` first does what it always does there.
+- **Page turning and the loupe** work as in a window.
+- **On the bookshelf**, everything is shown as usual. `F11` and the **Exit full screen** button in the top bar leave full screen there; `Esc` does not.
+- While no book is open, or when a book could not be opened, the toolbar and the side panels stay on the screen.
+
+RookReader always starts in a window. If you close it in full screen, the window opens next time with the size it had before.
 
 ### Magnifier (Loupe)
 
@@ -201,7 +216,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 
 ### Using the bookshelf from the keyboard
 
-`L`, `F6` / `Shift+F6`, `Ctrl+F`, `R` and `Ctrl+,` below are the defaults and can be changed in **Settings → Shortcuts**; the other keys are fixed.
+`L`, `F6` / `Shift+F6`, `Ctrl+F`, `R`, `Ctrl+,` and `F11` below are the defaults and can be changed in **Settings → Shortcuts**; the other keys are fixed.
 
 | Keys | What they do |
 | :--- | :--- |
@@ -223,6 +238,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 | `Ctrl+F` | Go to the search box |
 | `R` | Go to the book you are reading (opens its series; switches to *All Books* and clears the search and tag if it is hidden) |
 | `Ctrl+,` | Open the settings window (or bring it to the front) |
+| `F11` | Turn full screen on or off |
 
 - In the search box, `Enter` goes to the first result, and `Esc` first clears the text, then returns to the books. `Esc` on any other control returns to the books.
 - In the top bar, `Tab` stops once at the buttons **S**, **M** and **L**: the arrow keys move between them, and `Enter` or `Space` chooses the size.
