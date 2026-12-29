@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * A name that is already used is now reported under the name field, both when creating and when editing. Before, creating one only showed a general error, and the name entered for a collection or a tag was lost.
 * The reader's side pane now has a **Series** tab while the open book is in a series. (#544)
   * It lists the volumes in series order, with their covers and how far you read each one, and marks the open one. A click opens another volume without going back to the bookshelf.
+* EPUB novels now go on to the next or previous book, as comics do. (#548)
+  * Turning the page forward on the last page opens the next book, and turning back on the first page opens the previous one. What happens there follows **Auto-open adjacent book**, which is now under **Page turning** in the settings. By default you are asked first.
+  * In a novel, going to a place with the page slider, a bookmark or a link now also works when a page is still turning. Before, it could be ignored, or stop working until you opened the book again.
+  * When you hold `Space` until the app asks whether to open the next book, releasing it no longer opens the book. This also applies to comics.
 
 ### Changed
 
