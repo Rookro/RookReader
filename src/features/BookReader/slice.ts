@@ -340,6 +340,7 @@ export const readerSlice = createSlice({
       }
       state.index = action.payload;
       state.cfi = null;
+      state.novelStart = null;
     },
     /**
      * Moves to the first page of the spread on screen. Unlike {@link setImageIndex} this is
@@ -433,6 +434,7 @@ export const readerSlice = createSlice({
     setNovelLocation: (state, action: PayloadAction<{ index: number; cfi: string }>) => {
       state.index = action.payload.index;
       state.cfi = action.payload.cfi;
+      state.novelStart = null;
     },
     /**
      * Records where the open novel is shown, as the novel reader reports it.

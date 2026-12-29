@@ -15,11 +15,14 @@ import { errorReported } from "../../../store/errorNotificationSlice";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { CommandError, ErrorCode } from "../../../types/Error";
 import * as focusVisibleShim from "../../../utils/focusVisibleShim";
+import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { windowMouseReleaseGuard } from "../input/dispatch";
 import { useRegisterReaderActions } from "../input/ReaderInputContext";
 import type { ReaderActions } from "../input/types";
 import { novelRelocated, setEntries, setNovelDirection } from "../slice";
 import { blockSectionScripts } from "../utils/epubContentPolicy";
+import { STUCK_MOVE_MS } from "../utils/novelMoves";
+import { wheelGesture } from "../utils/wheelGesture";
 import { useNovelReader } from "./useNovelReader";
 
 // Mocks
@@ -67,8 +70,11 @@ vi.mock("../utils/epubContentPolicy", () => ({
 }));
 vi.mock("foliate-js/paginator.js", () => {
   class Paginator extends EventTarget {
-    page?: number;
-    pages?: number;
+    page = 1;
+    pages = 5;
+    atStart = false;
+    atEnd = false;
+    getContents = () => [{ index: 0 }];
     setStyles = vi.fn();
     setAttribute = vi.fn();
     removeAttribute = vi.fn();
@@ -742,6 +748,7 @@ describe("useNovelReader", () => {
     actions.nextPage();
     expect(viewElement.next).toHaveBeenCalledTimes(1);
     expect(viewElement.prev).not.toHaveBeenCalled();
+    await act(async () => {});
 
     actions.previousPage();
     expect(viewElement.prev).toHaveBeenCalledTimes(1);
@@ -769,6 +776,7 @@ describe("useNovelReader", () => {
 
     registeredActions().firstPage();
     expect(viewElement.goToFraction).toHaveBeenCalledWith(0);
+    await act(async () => {});
     registeredActions().lastPage();
     expect(viewElement.goToFraction).toHaveBeenCalledWith(1);
   });
@@ -1757,6 +1765,211 @@ describe("useNovelReader", () => {
     ]);
   });
 
+  const latestActions = () =>
+    vi.mocked(useRegisterReaderActions).mock.calls.at(-1)?.[0] as Pick<
+      ReaderActions,
+      "nextPage" | "previousPage" | "firstPage"
+    >;
+  /** What was asked of the adjacent-book navigation. */
+  const adjacentRequests = () =>
+    mockDispatch.mock.calls.flatMap(([action]) =>
+      adjacentBookRequested.match(action) ? [action.payload] : [],
+    );
+
+  describe("at the ends of the book", () => {
+    it.each([
+      ["nextPage", "next"],
+      ["previousPage", "previous"],
+    ] as const)("asks for the adjacent book when %s moves nothing", async (action, direction) => {
+      const hook = await showBook();
+      Object.assign(currentView(hook).renderer, { atStart: true, atEnd: true });
+
+      let moved: boolean | undefined;
+      await act(async () => {
+        moved = latestActions()[action]();
+      });
+
+      expect(moved).toBe(true);
+      expect(adjacentRequests()).toEqual([{ direction, source: "pageEnd" }]);
+    });
+
+    it("asks for no other book when the page turned", async () => {
+      const hook = await showBook();
+      const view = currentView(hook);
+      Object.assign(view.renderer, { atEnd: true });
+      view.next.mockImplementation(async () => relocate(view, { index: 2 }));
+
+      await act(async () => {
+        latestActions().nextPage();
+      });
+
+      expect(adjacentRequests()).toEqual([]);
+    });
+
+    it("asks for no other book in the rest of a spin", async () => {
+      const hook = await showBook();
+      Object.assign(currentView(hook).renderer, { atStart: true, atEnd: true });
+
+      await act(async () => {
+        latestActions().nextPage({ crossBook: false });
+      });
+      await act(async () => {
+        latestActions().previousPage({ crossBook: false });
+      });
+
+      expect(currentView(hook).next).toHaveBeenCalled();
+      expect(currentView(hook).prev).toHaveBeenCalled();
+      expect(adjacentRequests()).toEqual([]);
+    });
+
+    // The next book may open before the spin is over.
+    it("stops the wheel gesture", async () => {
+      const stop = vi.spyOn(wheelGesture, "stop");
+      const hook = await showBook();
+      Object.assign(currentView(hook).renderer, { atEnd: true });
+
+      await act(async () => {
+        latestActions().nextPage();
+      });
+
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it("asks for no other book once the reader is closed", async () => {
+      const hook = await showBook();
+      const view = currentView(hook);
+      Object.assign(view.renderer, { atEnd: true });
+      const turn = createDeferred();
+      view.next.mockReturnValueOnce(turn.promise);
+
+      latestActions().nextPage();
+      hook.unmount();
+      await act(async () => {
+        turn.resolve();
+      });
+
+      expect(adjacentRequests()).toEqual([]);
+    });
+
+    it("asks for no other book on a press right after Home", async () => {
+      const hook = await showBook();
+      const view = currentView(hook);
+      Object.assign(view.renderer, { atEnd: true });
+      const jump = createDeferred();
+      view.goToFraction.mockReturnValueOnce(jump.promise);
+
+      latestActions().firstPage();
+      latestActions().nextPage();
+      await act(async () => {
+        jump.resolve();
+      });
+
+      expect(view.next).not.toHaveBeenCalled();
+      expect(adjacentRequests()).toEqual([]);
+    });
+
+    it("shows a read error, not another book, when the next section cannot be read", async () => {
+      const hook = await showBook();
+      const view = currentView(hook);
+      Object.assign(view.renderer, { page: 2, pages: 4, atEnd: true });
+      view.next.mockImplementation(async () => {
+        // The blank page on the way to the section.
+        Object.assign(view.renderer, { page: 3 });
+        relocate(view, { index: 0 });
+        novel.loaders[0].onReadError(new CommandError(ErrorCode.io));
+      });
+
+      await act(async () => {
+        latestActions().nextPage();
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith(readError(ErrorCode.io));
+      expect(adjacentRequests()).toEqual([]);
+    });
+
+    // React closes the old view only after the moves that already ran have ended.
+    it.each([
+      ["ends", () => Promise.resolve()],
+      ["fails", () => Promise.reject(new Error("no section"))],
+    ])("does nothing when a turn %s after a read error", async (_, end) => {
+      const { warn } = await import("@tauri-apps/plugin-log");
+      const hook = await showBook();
+      const view = currentView(hook);
+      Object.assign(view.renderer, { atEnd: true });
+      view.next.mockImplementation(async () => {
+        novel.loaders[0].onReadError(new CommandError(ErrorCode.io));
+        await end();
+      });
+
+      await act(async () => {
+        latestActions().nextPage();
+      });
+
+      expect(adjacentRequests()).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
+  it("jumps to a link inside the book after the move that runs", async () => {
+    const hook = await showBook();
+    const view = currentView(hook);
+    const turn = createDeferred();
+    view.next.mockReturnValueOnce(turn.promise);
+    latestActions().nextPage();
+    const link = new CustomEvent("link", {
+      detail: { a: document.createElement("a"), href: "c2.xhtml#a" },
+      cancelable: true,
+    });
+
+    view.dispatchEvent(link);
+
+    expect(link.defaultPrevented).toBe(true);
+    expect(view.goTo).not.toHaveBeenCalled();
+    await act(async () => {
+      turn.resolve();
+    });
+    expect(view.goTo.mock.calls).toEqual([["c2.xhtml#a"]]);
+  });
+
+  describe("a move that never ends", () => {
+    const pressWhileStuck = async () => {
+      const hook = await showBook(withReader({ novelStart: "last" }));
+      const first = currentView(hook);
+      first.next.mockReturnValueOnce(new Promise(() => {}));
+      latestActions().nextPage();
+      const now = performance.now();
+      vi.spyOn(performance, "now").mockReturnValue(now + STUCK_MOVE_MS);
+      return { hook, first };
+    };
+
+    it("reopens the book on the next press", async () => {
+      const { hook, first } = await pressWhileStuck();
+
+      await act(async () => {
+        latestActions().nextPage();
+      });
+
+      await waitFor(() => expect(novel.loaders).toHaveLength(2));
+      expect(first.close).toHaveBeenCalled();
+      await waitFor(() => expect(currentView(hook)).not.toBe(first));
+      expect(mockDispatch.mock.calls.some(([action]) => errorReported.match(action))).toBe(false);
+    });
+
+    it("ignores the old view while the book reopens", async () => {
+      const { first } = await pressWhileStuck();
+
+      await act(async () => {
+        latestActions().nextPage();
+        relocate(first, { index: 3 });
+        novel.loaders[0].onReadError(new CommandError(ErrorCode.io));
+      });
+
+      await waitFor(() => expect(novel.loaders).toHaveLength(2));
+      expect(reports()).toEqual([]);
+      expect(mockDispatch.mock.calls.some(([action]) => errorReported.match(action))).toBe(false);
+    });
+  });
+
   it("logs a failed page turn", async () => {
     const { error } = await import("@tauri-apps/plugin-log");
     onCreateView = (view) => {
@@ -1850,10 +2063,14 @@ describe("useNovelReader", () => {
   }
 
   /** Renders the hook at `index` (no CFI) and opens `filePath`; returns the views made. */
-  const renderAtIndex = async () => {
+  const renderAtIndex = async (
+    prepare?: (view: MockView) => void,
+    firstCfi: string | null = null,
+  ) => {
     const views: MockView[] = [];
     onCreateView = (view) => {
       views.push(view);
+      prepare?.(view);
     };
     novel.open.mockResolvedValue({ sections: [], toc: [], destroy: vi.fn() } as Book);
     const hook = renderHook(
@@ -1870,7 +2087,7 @@ describe("useNovelReader", () => {
       { initialProps: { index: 0, filePath: "" } as ReaderProps },
     );
     hook.result.current.viewerRef.current = document.createElement("div");
-    hook.rerender({ index: 0, filePath: "a.epub" });
+    hook.rerender({ index: 0, cfi: firstCfi, filePath: "a.epub" });
     await waitFor(() => expect(views[0]?.init).toHaveBeenCalled());
     await act(async () => {});
     return { ...hook, views };
@@ -1920,6 +2137,109 @@ describe("useNovelReader", () => {
       first.resolve();
     });
     expect(views[0].goTo.mock.calls).toEqual([[1], [3]]);
+  });
+
+  it("goes back to the shown section when it is chosen again during a jump", async () => {
+    const { rerender, views } = await renderAtIndex();
+    const first = createDeferred();
+    views[0].goTo.mockReturnValueOnce(first.promise);
+
+    rerender({ index: 5, filePath: "a.epub" });
+    rerender({ index: 0, filePath: "a.epub" });
+    await act(async () => {
+      first.resolve();
+    });
+
+    expect(views[0].goTo.mock.calls).toEqual([[5], [0]]);
+  });
+
+  it.each(["epubcfi(/6/4)", ""])(
+    "makes no second jump when a jump reports its place (%j)",
+    async (cfi) => {
+      const { rerender, views } = await renderAtIndex();
+      const first = createDeferred();
+      views[0].goTo.mockReturnValueOnce(first.promise);
+      rerender({ index: 5, filePath: "a.epub" });
+
+      // The report reaches the store before foliate-js ends the jump.
+      relocate(views[0], { cfi: cfi || undefined, section: { current: 5, total: 9 } });
+      rerender({ index: 5, cfi, filePath: "a.epub" });
+      await act(async () => {
+        first.resolve();
+      });
+
+      expect(views[0].goTo.mock.calls).toEqual([[5]]);
+    },
+  );
+
+  describe("while the book opens", () => {
+    it("a jump waits until it is open", async () => {
+      const opening = createDeferred();
+      const { rerender, views } = await renderAtIndex((view) => {
+        view.init.mockReturnValue(opening.promise);
+      });
+
+      rerender({ index: 3, filePath: "a.epub" });
+      expect(views[0].goTo).not.toHaveBeenCalled();
+      await act(async () => {
+        opening.resolve();
+      });
+
+      expect(views[0].goTo.mock.calls).toEqual([[3]]);
+    });
+
+    it("a jump waits until the section shown instead of a lost place is open", async () => {
+      const fallback = createDeferred();
+      const { rerender, views } = await renderAtIndex((view) => {
+        view.init.mockRejectedValue(new Error("no such place"));
+        view.goTo.mockReturnValueOnce(fallback.promise);
+      }, "epubcfi(/6/2)");
+
+      rerender({ index: 3, filePath: "a.epub" });
+      expect(views[0].goTo.mock.calls).toEqual([[0]]);
+      await act(async () => {
+        fallback.resolve();
+      });
+
+      expect(views[0].goTo.mock.calls).toEqual([[0], [3]]);
+    });
+
+    it("no jump goes to a book that could not be opened", async () => {
+      let fail: ((reason: unknown) => void) | undefined;
+      const { rerender, views } = await renderAtIndex((view) => {
+        view.init.mockReturnValue(
+          new Promise<void>((_, reject) => {
+            fail = reject;
+          }),
+        );
+      });
+
+      rerender({ index: 3, filePath: "a.epub" });
+      await act(async () => {
+        fail?.(new Error("damaged"));
+      });
+
+      expect(views[0].goTo).not.toHaveBeenCalled();
+    });
+  });
+
+  it("reopens the book at the chosen section after a stuck jump", async () => {
+    const { rerender, views } = await renderAtIndex();
+    novel.open.mockResolvedValue({
+      sections: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}` })),
+      toc: [],
+      destroy: vi.fn(),
+    } as unknown as Book);
+    views[0].goTo.mockReturnValueOnce(new Promise(() => {}));
+    rerender({ index: 5, filePath: "a.epub" });
+    const now = performance.now();
+    vi.spyOn(performance, "now").mockReturnValue(now + STUCK_MOVE_MS);
+
+    rerender({ index: 7, filePath: "a.epub" });
+
+    await waitFor(() => expect(views[1]?.init).toHaveBeenCalled());
+    expect(views[1].init).toHaveBeenCalledExactlyOnceWith({ lastLocation: 7 });
+    expect(views[0].goTo.mock.calls).toEqual([[5]]);
   });
 
   it("sends a jump after the previous one failed", async () => {
