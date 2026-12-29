@@ -119,18 +119,33 @@ describe("createEdgeBars", () => {
     expect(shown()).toEqual(NONE);
   });
 
-  it("does not show a bar for a press at the edge, and leaves a shown one", () => {
+  it("shows no bar at an edge that was pressed until the pointer has left it", () => {
     const { bars, move } = setup();
-    move(500, 0);
+    move(2, 400);
     vi.advanceTimersByTime(50);
+    // Two page turns with a small move between.
     bars.press();
+    move(2, 400);
+    vi.advanceTimersByTime(1000);
+    move(3, 401);
+    bars.press();
+    move(3, 401);
     vi.advanceTimersByTime(1000);
     expect(onChange).not.toHaveBeenCalled();
 
-    move(501, 0);
+    move(20, 400);
+    move(2, 400);
+    vi.advanceTimersByTime(100);
+    expect(shown().left).toBe(true);
+  });
+
+  it("leaves a shown bar on a press in it", () => {
+    const { bars, move } = setup();
+    move(500, 0);
     vi.advanceTimersByTime(100);
     bars.press();
-    vi.advanceTimersByTime(1000);
+    move(500, 0);
+    vi.advanceTimersByTime(5000);
     expect(shown().top).toBe(true);
   });
 

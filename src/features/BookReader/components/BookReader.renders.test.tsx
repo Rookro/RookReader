@@ -5,6 +5,7 @@ import { api } from "../../../bindings/api";
 import { getImage } from "../../../bindings/binaryApi";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { fullscreenChanged } from "../../MainView/slice";
 import { setImageIndex, setSpreadDisplayed } from "../slice";
 import BookReader from "./BookReader";
 
@@ -190,6 +191,23 @@ describe("BookReader renders per page turn", () => {
     expect(count("toolbar")).toBe(0);
     expect(count("bookmarkButton")).toBe(1);
     expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
+  });
+
+  it("a bar that comes back in full screen re-renders none of the reader's components", async () => {
+    const { store } = await renderSettled({ tabIndex: 0 });
+    await act(async () => {
+      store.dispatch(fullscreenChanged(true));
+    });
+    resetCounts();
+
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 500, clientY: 0 }));
+    await waitFor(() =>
+      expect(getComputedStyle(screen.getByTestId("edge-bar-top")).transform).toBe("none"),
+    );
+
+    for (const part of ["bookReader", "comic", "slider", "files", "toolbar", "inputProvider"]) {
+      expect(count(part), part).toBe(0);
+    }
   });
 
   it("a spread flag change re-renders none of the reader's components", async () => {

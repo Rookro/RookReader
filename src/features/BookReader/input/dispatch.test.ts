@@ -11,6 +11,7 @@ import {
   type DispatchContext,
   dispatchReaderInput,
 } from "./dispatch";
+import { REVERT_ON_LEAVE_ATTR } from "./revertOnLeave";
 import type { PointerPosition, ReaderActions } from "./types";
 
 const key = (k: string, init: KeyboardEventInit = {}) =>
@@ -1111,6 +1112,18 @@ describe("dispatchReaderInput: side pane", () => {
 });
 
 describe("dispatchReaderInput: full screen", () => {
+  it.each([
+    ["the title box", () => document.body.appendChild(document.createElement("input"))],
+    ["the side pane's path box", () => paneElement("input") as HTMLInputElement],
+  ])("F11 drops an unsubmitted path in %s, which the blur would open", (_, create) => {
+    const box = create();
+    box.setAttribute(REVERT_ON_LEAVE_ATTR, "");
+    box.defaultValue = "/books";
+    box.value = "/boo";
+    dispatchReaderInput(at(box, key("F11")), { ...ctx, common: commonActions() });
+    expect(box.value).toBe("/books");
+  });
+
   const fullscreen = (overrides: Partial<DispatchContext> = {}) => {
     const common = commonActions();
     return { common, context: { ...ctx, isFullscreen: true, common, ...overrides } };

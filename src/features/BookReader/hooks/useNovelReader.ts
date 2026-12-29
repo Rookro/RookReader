@@ -21,6 +21,7 @@ import {
 } from "../../../utils/focusVisibleShim";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
 import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
+import { useEdgeBarsReport } from "../EdgeBarsContext";
 import { useReaderInput, useRegisterReaderActions } from "../input/ReaderInputContext";
 import { novelLoadFailed, novelRelocated, setEntries, setNovelDirection } from "../slice";
 import type { Direction } from "../utils/AdjacentBookResolver";
@@ -215,6 +216,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
   );
   const { dispatchInput } = useReaderInput();
   const { handleClicked, handleContextMenu, handleWheeled } = usePageNavigation();
+  const edgeBars = useEdgeBarsReport();
   const { releaseKeyboard } = useSidePaneFocus();
 
   // Use a ref to hold the latest callbacks and context to avoid re-triggering loadBook
@@ -229,6 +231,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
     handleWheeled,
     dispatchInput,
     releaseKeyboard,
+    edgeBars,
   });
 
   // Always keep the ref updated with the latest context values
@@ -244,6 +247,7 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
       handleWheeled,
       dispatchInput,
       releaseKeyboard,
+      edgeBars,
     };
   });
 
@@ -441,11 +445,17 @@ export const useNovelReader = ({ filePath }: UseNovelReaderOptions) => {
             windowMouseReleaseGuard.markHandledMiddle();
           }
         });
-        // The book's pointer events do not reach the window, where the side pane and shim listen.
-        doc.addEventListener("pointerdown", () => {
+        // The book's pointer events do not reach the window, where the side pane, the edge bars
+        // and the shim listen.
+        doc.addEventListener("pointerdown", (ev: PointerEvent) => {
           notifyFocusVisiblePointerDown();
           contextRef.current.releaseKeyboard();
+          contextRef.current.edgeBars.reportPress(ev, toReader(ev));
         });
+        const reportPointer = (ev: PointerEvent) =>
+          contextRef.current.edgeBars.reportPointer(ev, toReader(ev));
+        doc.addEventListener("pointermove", reportPointer);
+        doc.addEventListener("pointerup", reportPointer);
         doc.addEventListener("mouseup", releaseGuard.onMouseUp);
         doc.addEventListener("auxclick", releaseGuard.onAuxClick);
       });

@@ -132,6 +132,7 @@ const SIDE_PANE_LEAVE_ACTIONS: ReadonlySet<SidePaneAction> = new Set<SidePaneAct
   "previousArea",
   "nextSidePanel",
   "previousSidePanel",
+  "toggleFullscreen",
 ]);
 
 const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
@@ -160,6 +161,10 @@ const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContex
     return;
   }
   if (!isPageCommand(action)) {
+    // The box goes off the screen, and would open the unsubmitted path on the way.
+    if (action === "toggleFullscreen" && input.kind === "key") {
+      revertPathInputOnLeave(input.event.target);
+    }
     common[action](source);
     return;
   }

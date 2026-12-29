@@ -22,7 +22,10 @@ export const NO_EDGES: ShownEdges = { top: false, bottom: false, left: false };
 export interface EdgeBars {
   /** The pointer is at `point` in a window of the size `size`; `null`, or a point beyond it, is outside. */
   move: (point: { x: number; y: number } | null, size: { width: number; height: number }) => void;
-  /** A mouse button was pressed: a bar about to come does not. */
+  /**
+   * A mouse button was pressed. At an edge it turns a page: no bar comes there, in the way of the
+   * next press, until the pointer has left the edge.
+   */
   press: () => void;
   /** Shows a bar for as long as something in it is in use, or gives it back to the pointer. */
   hold: (edge: Edge, isHeld: boolean) => void;
@@ -50,6 +53,7 @@ export const createEdgeBars = ({
   let shown = NO_EDGES;
   const held = new Set<Edge>();
   const wanted = new Set<Edge>();
+  const pressed = new Set<Edge>();
   const showTimers = new Map<Edge, ReturnType<typeof setTimeout>>();
   const hideTimers = new Map<Edge, ReturnType<typeof setTimeout>>();
 
@@ -101,8 +105,12 @@ export const createEdgeBars = ({
           : Number.POSITIVE_INFINITY;
         const isInCorner =
           edge === "left" && isInWindow && Math.min(point.y, height - 1 - point.y) < ZONE;
+        const isAtEdge = distance < ZONE && !isInCorner;
+        if (!isAtEdge) {
+          pressed.delete(edge);
+        }
         const isWanted =
-          (distance < ZONE && !isInCorner) ||
+          (isAtEdge && !pressed.has(edge)) ||
           (shown[edge] && distance < sizeOf(edge) + KEEP_MARGIN);
         if (isWanted) {
           wanted.add(edge);
@@ -114,7 +122,11 @@ export const createEdgeBars = ({
     },
     press: () => {
       for (const edge of EDGES) {
-        stop(showTimers, edge);
+        if (wanted.has(edge) && !shown[edge]) {
+          pressed.add(edge);
+          wanted.delete(edge);
+          stop(showTimers, edge);
+        }
       }
     },
     hold: (edge, isHeld) => {
@@ -131,6 +143,7 @@ export const createEdgeBars = ({
     reset: () => {
       held.clear();
       wanted.clear();
+      pressed.clear();
       for (const edge of EDGES) {
         stop(showTimers, edge);
         stop(hideTimers, edge);
