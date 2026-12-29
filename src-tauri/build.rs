@@ -98,7 +98,7 @@ fn copy_dav1d_license() -> Result<(), Box<dyn std::error::Error>> {
 
 // The PDFium version. A new version needs new checksums in `get_pdfium_archive`.
 // https://github.com/bblanchon/pdfium-binaries/releases
-const PDFIUM_VERSION: &str = "chromium/8206";
+const PDFIUM_VERSION: &str = "chromium/8244";
 
 /// Gets the PDFium archive to download for the build target OS and architecture: its filename
 /// and its SHA-256, which the release page lists beside the file.
@@ -109,11 +109,11 @@ fn get_pdfium_archive() -> Result<(&'static str, &'static str), Box<dyn std::err
     let archive = match (target_os.as_str(), target_arch.as_str()) {
         ("windows", "x86_64") => (
             "pdfium-win-x64.tgz",
-            "6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489",
+            "10b05c6add7e0cdc5d675321b794215356c3ec48bff410c673d62a83538b798b",
         ),
         ("linux", "x86_64") => (
             "pdfium-linux-x64.tgz",
-            "d9a0530e58ba813240eb699ad47c1c699e4dd6f967941b4a76ca1e9e61f38d89",
+            "ad5d71bf468039425f6022ddcb1e4e30059dba4f5b72c65a22cd1f9b4d9aff44",
         ),
         // Unsupported
         //("linux", "aarch64") => ("pdfium-linux-arm64.tgz", "<sha256>"),
