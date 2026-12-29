@@ -1,4 +1,5 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
+import ArrowDownward from "@mui/icons-material/ArrowDownward";
 import ArrowForward from "@mui/icons-material/ArrowForward";
 import ArrowUpward from "@mui/icons-material/ArrowUpward";
 import Home from "@mui/icons-material/Home";
@@ -19,6 +20,7 @@ import { warn } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import SortOrderLabel, { SORT_ORDERS } from "../../../../components/ui/SortOrderLabel";
 import Tooltip from "../../../../components/ui/Tooltip";
 import { isBareEscape, isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
@@ -37,6 +39,39 @@ export interface NavBarProps {
   searchInputRef?: React.Ref<HTMLInputElement>;
   /** The path box's input, which the panel focuses and reverts. */
   pathInputRef?: React.Ref<HTMLInputElement>;
+}
+
+/** The chosen sort order in the box: short, as the row has no room for the names of the list. */
+function SortValue({ sortOrder }: { sortOrder: SortOrder }) {
+  const { t } = useTranslation();
+  const Arrow = sortOrder.endsWith("_asc") ? ArrowUpward : ArrowDownward;
+  return (
+    <>
+      <Box
+        component="span"
+        aria-hidden
+        sx={{ display: "flex", alignItems: "center", gap: "2px", whiteSpace: "nowrap" }}
+      >
+        {sortOrder.startsWith("name")
+          ? t("book-reader.file-navigator.sort-order.name")
+          : t("book-reader.file-navigator.sort-order.date")}
+        <Arrow sx={{ fontSize: 16 }} />
+      </Box>
+      {/* Screen readers get the full name: the arrow alone does not tell which date is first. */}
+      <Box
+        component="span"
+        sx={{
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          overflow: "hidden",
+          clipPath: "inset(50%)",
+        }}
+      >
+        <SortOrderLabel sortOrder={sortOrder} />
+      </Box>
+    </>
+  );
 }
 
 /**
@@ -289,7 +324,20 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           ref={sortSelectRef}
           size="small"
           value={fileNavigatorSettings.sortOrder}
-          sx={{ minWidth: "100px" }}
+          sx={{
+            // As high as the path and search boxes around it.
+            "& .MuiSelect-select.MuiOutlinedInput-input": {
+              display: "flex",
+              alignItems: "center",
+              minHeight: 0,
+              height: 31,
+              boxSizing: "border-box",
+              padding: "0 28px 0 8px",
+              fontSize: "0.875rem",
+            },
+            "& .MuiSelect-icon": { right: "4px" },
+          }}
+          renderValue={(sortOrder) => <SortValue sortOrder={sortOrder} />}
           onChange={handleSortOrderChanged}
           onClose={handleSortClosed}
           inputProps={{ "aria-label": sortOrderLabel }}
@@ -300,18 +348,11 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
             },
           }}
         >
-          <MenuItem value={"name_asc"}>
-            {t("book-reader.file-navigator.sort-order.name-asc")}
-          </MenuItem>
-          <MenuItem value={"name_desc"}>
-            {t("book-reader.file-navigator.sort-order.name-desc")}
-          </MenuItem>
-          <MenuItem value={"date_asc"}>
-            {t("book-reader.file-navigator.sort-order.date-asc")}
-          </MenuItem>
-          <MenuItem value={"date_desc"}>
-            {t("book-reader.file-navigator.sort-order.date-desc")}
-          </MenuItem>
+          {SORT_ORDERS.map((sortOrder) => (
+            <MenuItem key={sortOrder} value={sortOrder}>
+              <SortOrderLabel sortOrder={sortOrder} />
+            </MenuItem>
+          ))}
         </Select>
       </Box>
       <OutlinedInput

@@ -30,10 +30,8 @@
       "search-label": "Search files",
       "sort-order": {
         "label": "Sort order",
-        "name-asc": "Name↑",
-        "name-desc": "Name↓",
-        "date-asc": "Date↑",
-        "date-desc": "Date↓"
+        "name": "Name",
+        "date": "Date"
       },
       "menu": {
         "open": "Open",
