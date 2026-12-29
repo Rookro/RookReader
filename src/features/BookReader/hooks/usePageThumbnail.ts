@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useViewShown } from "../../../hooks/useViewShown";
 import { useAppSelector } from "../../../store/store";
+import { selectIsSidePaneHidden } from "../../SidePane/selectors";
 import { type PageThumbnail, pageThumbnails } from "../utils/pageThumbnails";
 
 const noop = () => {};
@@ -14,7 +15,7 @@ const noop = () => {};
 export const usePageThumbnail = (index: number): PageThumbnail => {
   const path = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
   const entries = useAppSelector((state) => state.reader.entries);
-  const isPaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isPaneHidden = useAppSelector(selectIsSidePaneHidden);
   const isShown = useViewShown() && !isPaneHidden;
   const isAsked = isShown && path !== undefined && entries[index] !== undefined;
 

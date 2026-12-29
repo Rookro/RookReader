@@ -29,6 +29,7 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "../../../SidePane/selectors";
 import { useHistoryIndex } from "../../hooks/useHistoryIndex";
 import { openBook } from "../../slice";
 import { andSearch } from "../../utils/HistoryViewerUtils";
@@ -103,7 +104,7 @@ export default function HistoryViewer() {
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
-  const isPaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isPaneHidden = useAppSelector(selectIsSidePaneHidden);
   const isListShown = isReaderShown && !isPaneHidden;
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);

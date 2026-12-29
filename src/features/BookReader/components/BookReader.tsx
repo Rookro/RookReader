@@ -18,13 +18,14 @@ import { useAppDispatch, useAppSelector } from "../../../store/store";
 import SidePanels from "../../SidePane/components/SidePanels";
 import SideTabs from "../../SidePane/components/SideTabs";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "../../SidePane/selectors";
 import type { SideTab } from "../../SidePane/types";
 import { useBookmarkSync } from "../hooks/useBookmarkSync";
 import { useFileNavigatorWatcher } from "../hooks/useFileNavigatorWatcher";
 import { useOpenSeriesSync } from "../hooks/useOpenSeriesSync";
 import { ReaderInputProvider } from "../input/ReaderInputContext";
 import { selectOpenSeriesId } from "../openSeriesSlice";
-import { openBook } from "../slice";
+import { openBook, selectIsWithoutBook } from "../slice";
 import { pageThumbnails } from "../utils/pageThumbnails";
 import { holdWheelGesture } from "../utils/wheelGesture";
 import AdjacentBookHost from "./AdjacentBookHost";
@@ -59,7 +60,7 @@ export default function BookReader({ sx }: BookReaderProps) {
   useOpenSeriesSync();
   useFileNavigatorWatcher();
   const isReaderShown = useViewShown();
-  const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isHidden = useAppSelector(selectIsSidePaneHidden);
   const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const containerPath = useAppSelector((state) => state.reader.history[state.reader.historyIndex]);
   const isNovel = useAppSelector((state) => state.reader.isNovel);
@@ -98,15 +99,7 @@ export default function BookReader({ sx }: BookReaderProps) {
   const isDragging = useWindowDrop(handleDropped, isReaderShown);
 
   const isRestoring = useAppSelector((state) => state.reader.isRestoringLastBook);
-  // None was opened, or the last one could not be. Blank while the last book is looked up, so the
-  // guidance does not flash before it opens.
-  const isWithoutBook = useAppSelector(
-    ({ reader }) =>
-      reader.entries.length === 0 &&
-      !reader.isNovel &&
-      !reader.isLoading &&
-      !reader.isRestoringLastBook,
-  );
+  const isWithoutBook = useAppSelector(selectIsWithoutBook);
   const isInSeries = useAppSelector((state) => selectOpenSeriesId(state) !== null);
   // While the last book is looked up, the chosen tab waits for it: the first one would appear
   // for a moment and read its folder.

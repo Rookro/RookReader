@@ -150,10 +150,14 @@ export function useEntryActions({
       const isLatest = begin();
       const path = await join(dirPath, entry.name);
       if (isLatest()) {
+        // Not before: in full screen this hides the panel, which drops the running action.
+        if (isKeyboardInPaneNow()) {
+          returnToReader();
+        }
         dispatch(openBook({ path, origin: { kind: "fileNavigator" }, ...options }));
       }
     },
-    [begin, dirPath, dispatch],
+    [begin, dirPath, dispatch, isKeyboardInPaneNow, returnToReader],
   );
   const openAsBook = useCallback((entry: DirEntry) => open(entry), [open]);
 

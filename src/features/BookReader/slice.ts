@@ -263,6 +263,19 @@ export type ReaderState = typeof initialState;
 export const lastShownPageIndex = ({ index, isSpreadDisplayed, entries }: ReaderState): number =>
   isSpreadDisplayed && index + 1 < entries.length ? index + 1 : index;
 
+/**
+ * Whether the reader has nothing to show: no book was opened, or a comic could not be. Not while
+ * the last book is looked up, so that nothing for this case flashes before it opens.
+ *
+ * @param state - The store's state.
+ * @returns `true` without a book.
+ */
+export const selectIsWithoutBook = ({ reader }: { reader: ReaderState }): boolean =>
+  reader.entries.length === 0 &&
+  !reader.isNovel &&
+  !reader.isLoading &&
+  !reader.isRestoringLastBook;
+
 /** Clears what the reader shows of a book, before the next one loads or after one fails to. */
 const resetBookView = (state: ReaderState) => {
   state.book = null;

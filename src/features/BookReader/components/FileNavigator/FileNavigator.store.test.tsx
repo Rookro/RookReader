@@ -5,11 +5,14 @@ import { api } from "../../../../bindings/api";
 import { getEntriesInDir } from "../../../../bindings/binaryApi";
 import type { DirEntry, DirListing } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
+import { TooltipShownContext } from "../../../../hooks/useViewShown";
+import { useAppSelector } from "../../../../store/store";
 import { listingBytes } from "../../../../test/factories";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, deferred, renderWithProviders } from "../../../../test/utils";
 import { CommandError, ErrorCode } from "../../../../types/Error";
+import { selectIsSidePaneHidden } from "../../../SidePane/selectors";
 import { loadDirectory } from "../../fileNavigatorSlice";
 import { ReaderInputProvider } from "../../input/ReaderInputContext";
 import FileNavigator from "./FileNavigator";
@@ -36,6 +39,18 @@ const disk: Record<string, DirListing> = {
   "/dir/z-images": { hasPages: true, entries: [] },
 };
 
+/** The panel in its pane, which tells it whether it is shown, as `SidePanels` does. */
+function Pane() {
+  const isHidden = useAppSelector(selectIsSidePaneHidden);
+  return (
+    <div data-side-pane="">
+      <TooltipShownContext value={!isHidden}>
+        <FileNavigator />
+      </TooltipShownContext>
+    </div>
+  );
+}
+
 describe("FileNavigator with the real store", () => {
   const user = userEvent.setup();
 
@@ -60,7 +75,7 @@ describe("FileNavigator with the real store", () => {
   });
 
   /** Shows `path` in the pane, beside a reader that records its page turns. */
-  const renderIn = (path: string, openBookPath = "/dir/a15.zip") => {
+  const renderIn = (path: string, openBookPath = "/dir/a15.zip", isFullscreen = false) => {
     const preloadedState = createBasePreloadedState();
     preloadedState.fileNavigator.history = [path];
     preloadedState.fileNavigator.historyIndex = 0;
@@ -69,13 +84,13 @@ describe("FileNavigator with the real store", () => {
     preloadedState.fileNavigator.hasPages = disk[path].hasPages;
     preloadedState.reader.history = [openBookPath];
     preloadedState.reader.historyIndex = 0;
+    preloadedState.reader.entries = isFullscreen ? ["0.jpg"] : [];
+    preloadedState.view.isFullscreen = isFullscreen;
     const actions = createReaderActionSpies();
     const view = renderWithProviders(
       <ReaderInputProvider>
         <TestReader actions={actions} testId="reader" />
-        <div data-side-pane="">
-          <FileNavigator />
-        </div>
+        <Pane />
       </ReaderInputProvider>,
       { preloadedState },
     );
@@ -158,6 +173,19 @@ describe("FileNavigator with the real store", () => {
     expect(listbox()).not.toHaveFocus();
     await user.keyboard(" ");
     expect(actions.nextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Enter", "{F6}{Home}{Enter}", "/dir/a01.zip"],
+    ["the menu", "{F6}{End}{ArrowUp}{ContextMenu}{ArrowDown}{Enter}", "/dir/z-images"],
+  ])("opens a book with %s in full screen, which closes the panel", async (_, keys, path) => {
+    const { store } = renderIn("/dir", "/dir/a15.zip", true);
+
+    await user.keyboard(keys);
+    await waitFor(() => expect(store.getState().reader.entries).toEqual(["1.jpg"]));
+
+    expect(api.openBook).toHaveBeenCalledExactlyOnceWith(path);
+    expect(store.getState().view.isOverlayPanelOpen).toBe(false);
   });
 
   it("is not changed by an older read that answers after a folder was entered", async () => {
