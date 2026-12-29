@@ -9,4 +9,14 @@ export type OpenOrigin =
   | { kind: "bookshelf" }
   | { kind: "history" }
   | { kind: "dragDrop" }
-  | { kind: "startup" };
+  /** The last book, restored; `fromBookshelf` when it had been opened from the bookshelf. */
+  | { kind: "startup"; fromBookshelf?: true };
+
+/**
+ * Tells whether a book was opened from the bookshelf, now or before a restart.
+ *
+ * @param origin - Where the book was opened from.
+ * @returns Whether it goes on along the bookshelf.
+ */
+export const isFromBookshelf = (origin: OpenOrigin | null): boolean =>
+  origin?.kind === "bookshelf" || (origin?.kind === "startup" && origin.fromBookshelf === true);

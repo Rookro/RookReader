@@ -247,6 +247,21 @@ describe("resolveAdjacentBook", () => {
       expect(await nextTo(a, dir, lists({ sortOrder }))).toEqual({ kind: "none" });
     });
 
+    it("keeps a series one item, too, when the bookshelf hides the open book", async () => {
+      expect(await nextTo(a, "next", lists({ searchText: "nothing" }))).toEqual(
+        found("/lib/C.zip", "C", false),
+      );
+    });
+
+    it("goes on along the bookshelf after a restart", async () => {
+      const restored: OpenOrigin = { kind: "startup", fromBookshelf: true };
+      const shown = lists({ sortOrder: "date_asc" });
+
+      expect(await resolveAdjacentBook(a, a.filePath, restored, "next", shown)).toEqual(
+        found("/lib/C.zip", "C", false),
+      );
+    });
+
     describe("a series of several volumes beside the open book", () => {
       // Listed last volume first; all of them are in the library.
       const volumes = [3, 2, 1].map((n) =>
@@ -283,7 +298,9 @@ describe("resolveAdjacentBook", () => {
       it("follows the series of a volume that could not be read", async () => {
         vi.mocked(api.getBooksBySeries).mockResolvedValue(volumes);
 
-        expect(await nextTo(null, "next", lists(), "/lib/V2.zip")).toEqual(
+        // The chosen collection has none of its volumes.
+        const shown = lists({ collectionId: COLLECTION });
+        expect(await nextTo(null, "next", shown, "/lib/V2.zip")).toEqual(
           found("/lib/V3.zip", "V3", true),
         );
         expect(await nextTo(null, "next", lists(), "/lib/V3.zip")).toEqual({
@@ -403,14 +420,8 @@ describe("resolveAdjacentBook", () => {
       expect(result).toEqual({ kind: "none" });
     });
 
-    it("is used for history origin as well", async () => {
-      const result = await resolveAdjacentBook(
-        current,
-        "/dir/b.zip",
-        { kind: "history" },
-        "next",
-        lists(),
-      );
+    it.each(["history", "startup"] as const)("is used for the origin %s as well", async (kind) => {
+      const result = await resolveAdjacentBook(current, "/dir/b.zip", { kind }, "next", lists());
       expect(result).toEqual(found("/dir/c.zip", "c.zip", false));
     });
   });

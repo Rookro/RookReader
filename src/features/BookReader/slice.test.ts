@@ -13,6 +13,7 @@ import {
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
 import { removeSeries } from "../Bookshelf/seriesSlice";
+import { rememberShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
   bookPathOpened,
@@ -1714,6 +1715,7 @@ describe("ReaderReducer", () => {
       };
 
       beforeEach(() => {
+        localStorage.clear();
         vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"] }));
       });
 
@@ -1729,6 +1731,19 @@ describe("ReaderReducer", () => {
         expect(state.history).toEqual(["/last/book.zip"]);
         expect(state.origin).toEqual({ kind: "startup" });
         expect(api.openBook).toHaveBeenCalledWith("/last/book.zip");
+      });
+
+      it.each([
+        ["it was opened from the bookshelf", 7, { kind: "startup", fromBookshelf: true }],
+        ["another book was", 8, { kind: "startup" }],
+      ])("restoreLastBook knows whether %s", async (_, shelfBook, origin) => {
+        rememberShelfBook(shelfBook);
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(createMockBookWithState({ id: 7 }));
+        store = storeWith(true, true);
+
+        await store.dispatch(restoreLastBook());
+
+        expect(store.getState().reader.origin).toEqual(origin);
       });
 
       it("restoreLastBook opens nothing when restore or history recording is off", async () => {

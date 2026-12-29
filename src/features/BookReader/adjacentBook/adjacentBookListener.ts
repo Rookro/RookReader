@@ -9,6 +9,7 @@ import { error } from "@tauri-apps/plugin-log";
 import type { ThunkExtra } from "../../../store/createCommandThunk";
 import type { RootState } from "../../../store/store";
 import { bookPathOpened, loadBook, openBook } from "../slice";
+import { isFromBookshelf } from "../types/OpenOrigin";
 import {
   type AdjacentBook,
   type Direction,
@@ -27,6 +28,7 @@ import {
   resolutionEnded,
   resolutionStarted,
 } from "./adjacentBookSlice";
+import { rememberShelfBook } from "./shelfBook";
 
 /** The dispatch the listener's effects use, without the store type that includes them. */
 type ListenerDispatch = ThunkDispatch<RootState, ThunkExtra, UnknownAction>;
@@ -151,7 +153,8 @@ const handleRequest = async (direction: Direction, source: AdjacentBookSource, a
 /**
  * Creates the middleware that carries out adjacent-book requests: it looks up the next or
  * previous book, opens it, offers it in the "ask" dialog or queues a notice, waits for a
- * book still loading, and drops what is pending when the current book changes.
+ * book still loading, and drops what is pending when the current book changes. It also keeps
+ * for the next start whether the open book came from the bookshelf.
  *
  * @returns A listener middleware instance; add its `middleware` to the store.
  */
@@ -186,6 +189,22 @@ export const createAdjacentBookListener = () => {
           keepQueued: bookPathOpened.match(action) && action.payload.fromAdjacentBook === true,
         }),
       );
+    },
+  });
+
+  // For the next start. Not while another book is on its way: its origin is there before it
+  // replaces the last book. While the history is off, the book restored later stays the same.
+  listener.startListening({
+    predicate: (_, current, original) =>
+      current.reader.book !== null &&
+      currentPathOf(current) === currentPathOf(original) &&
+      (current.reader.book.id !== original.reader.book?.id ||
+        current.reader.origin !== original.reader.origin),
+    effect: (_, api) => {
+      const { reader, settings } = api.getState();
+      if (reader.book && settings.history.recordReadingHistory) {
+        rememberShelfBook(isFromBookshelf(reader.origin) ? reader.book.id : null);
+      }
     },
   });
 

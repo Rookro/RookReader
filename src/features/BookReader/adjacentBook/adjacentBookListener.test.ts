@@ -15,6 +15,7 @@ import {
   adjacentBookConfirmed,
   adjacentBookRequested,
 } from "./adjacentBookSlice";
+import { isShelfBook, rememberShelfBook } from "./shelfBook";
 
 vi.mock("../utils/AdjacentBookResolver", () => ({
   resolveAdjacentBook: vi.fn(),
@@ -439,5 +440,97 @@ describe("adjacentBookListener", () => {
 
     expect(mockedResolve).not.toHaveBeenCalled();
     expect(store.getState().adjacentBook.notices).toEqual([]);
+  });
+
+  describe("the book opened from the bookshelf, kept for the next start", () => {
+    const shelf = { kind: "bookshelf" } as const;
+    const elsewhere = { kind: "fileNavigator" } as const;
+    const opens = (id: number) =>
+      mockedOpen.mockResolvedValueOnce(opened({ book: createMockBookWithState({ id }) }));
+    const kept = () => [1, 2, 3].filter(isShelfBook);
+
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    it("is the open book, and then the next one", async () => {
+      const store = createTestStore(buildState());
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin: shelf }));
+      expect(kept()).toEqual([2]);
+
+      mockedResolve.mockResolvedValueOnce(found("/dir/book3.zip", "Book 3"));
+      opens(3);
+      store.dispatch(request("next"));
+      await flush();
+
+      expect(kept()).toEqual([3]);
+    });
+
+    it("is the open book once it is chosen on the bookshelf", async () => {
+      const store = createTestStore(buildState());
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin: elsewhere }));
+      expect(kept()).toEqual([]);
+
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin: shelf }));
+
+      expect(kept()).toEqual([2]);
+    });
+
+    it.each([
+      [{ kind: "startup", fromBookshelf: true } as const, [2]],
+      [{ kind: "startup" } as const, []],
+    ])("stays the restored book for the start after next (%o)", async (origin, expected) => {
+      const store = createTestStore(buildState());
+      rememberShelfBook(2);
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin }));
+
+      expect(kept()).toEqual(expected);
+    });
+
+    it("is none once a book is opened from elsewhere", async () => {
+      const store = createTestStore(buildState());
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin: shelf }));
+      opens(3);
+      await store.dispatch(openBook({ path: "/dir/book3.zip", origin: elsewhere }));
+
+      expect(kept()).toEqual([]);
+    });
+
+    // The state has the new origin while it still has the last book.
+    it("is not the book left for one that then cannot be read", async () => {
+      const store = createTestStore(buildState());
+      opens(1);
+      await store.dispatch(openBook({ path: "/dir/shelf.zip", origin: shelf }));
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/folder.zip", origin: elsewhere }));
+
+      mockedOpen.mockRejectedValueOnce(new Error("damaged"));
+      await store.dispatch(goBackBookHistory());
+      expect(kept()).toEqual([]);
+
+      opens(2);
+      await store.dispatch(goForwardBookHistory());
+      mockedOpen.mockRejectedValueOnce(new Error("damaged"));
+      await store.dispatch(openBook({ path: "/dir/other.zip", origin: shelf }));
+      expect(kept()).toEqual([]);
+    });
+
+    it("stays as it is while reading history is off", async () => {
+      const state = buildState();
+      state.settings.history.recordReadingHistory = false;
+      const store = createTestStore(state);
+      rememberShelfBook(1);
+
+      opens(2);
+      await store.dispatch(openBook({ path: "/dir/book2.zip", origin: shelf }));
+      expect(kept()).toEqual([1]);
+      opens(3);
+      await store.dispatch(openBook({ path: "/dir/book3.zip", origin: elsewhere }));
+      expect(kept()).toEqual([1]);
+    });
   });
 });

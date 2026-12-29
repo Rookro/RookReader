@@ -7,7 +7,7 @@ import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
 import { decodeDirListing } from "../../../utils/DirEntryUtils";
 import { parentFolder } from "../../../utils/PathUtils";
 import { buildGridItems, type GridItem } from "../../Bookshelf/utils/BookshelfUtils";
-import type { OpenOrigin } from "../types/OpenOrigin";
+import { isFromBookshelf, type OpenOrigin } from "../types/OpenOrigin";
 import { sortBy as sortDirEntries } from "./FileNavigatorUtils";
 
 /** Navigation direction relative to the current book. */
@@ -215,7 +215,7 @@ export const resolveAdjacentBook = async (
     return inSeries;
   }
 
-  if (origin?.kind === "bookshelf") {
+  if (isFromBookshelf(origin)) {
     return adjacentInBookshelf(currentPath, dir, lists.bookshelf);
   }
   const adjacent = await adjacentInDirectory(currentPath, dir, lists.fileNavigator);

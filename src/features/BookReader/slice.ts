@@ -10,6 +10,7 @@ import type { Direction } from "../../types/AppSettings";
 import { CommandError, createCommandError, ErrorCode } from "../../types/Error";
 import { parentFolder } from "../../utils/PathUtils";
 import { removeSeries } from "../Bookshelf/seriesSlice";
+import { isShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
 import type { OpenOrigin } from "./types/OpenOrigin";
 import { initialPageIndex } from "./utils/initialPageIndex";
@@ -710,7 +711,10 @@ export const restoreLastBook = createAppAsyncThunk(
       const latest = await (lookedUp ?? api.getLatestReadBook());
       // The history starts empty, so a book in it is one the user opened during the lookup.
       if (latest && getState().reader.history.length === 0) {
-        await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
+        const origin: OpenOrigin = isShelfBook(latest.id)
+          ? { kind: "startup", fromBookshelf: true }
+          : { kind: "startup" };
+        await dispatch(openBook({ path: latest.filePath, origin }));
       }
     } catch (e) {
       error(`Failed to restore the last book: ${String(e)}`);
