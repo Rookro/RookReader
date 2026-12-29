@@ -24,6 +24,8 @@ export default function ReaderSettings() {
           {t("settings.reader.headers.page-turning")}
         </ListSubheader>
         <ClickToTurnPagesSetting />
+        <Divider />
+        <AutoOpenAdjacentBookSetting />
       </List>
       <List>
         <ListSubheader disableSticky color="primary">
@@ -32,8 +34,6 @@ export default function ReaderSettings() {
         <ReadingDirectionSetting />
         <Divider />
         <ShowCoverAsSinglePageSetting />
-        <Divider />
-        <AutoOpenAdjacentBookSetting />
         <Divider />
         <AutoDescendSingleFolderSetting />
         <Divider />
