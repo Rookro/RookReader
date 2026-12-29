@@ -12,8 +12,8 @@ const NON_TEXT_INPUT_TYPES = new Set([
 ]);
 
 /**
- * Whether an event target is a text field. Unlike the reader's `isTextEntryTarget`, a slider or a
- * checkbox does not count.
+ * Whether an event target is a text field. Unlike `isTextEntryTarget` in `src/input/guards.ts`,
+ * a slider or a checkbox does not count.
  *
  * @param target - The event target.
  * @returns `true` for text-like inputs, text areas and content-editable elements.

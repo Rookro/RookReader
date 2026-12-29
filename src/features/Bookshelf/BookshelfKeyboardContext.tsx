@@ -11,12 +11,13 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { ActionSource } from "../../input/bindings";
+import { comboOf, mouseButtonName } from "../../input/combo";
+import { windowMouseReleaseGuard } from "../../input/mouseReleaseGuard";
+import { useKeyboardFocus } from "../../input/useKeyboardFocus";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../store/store";
 import { isSyntheticKeyEvent } from "../../utils/syntheticKeyEvent";
 import { openSettingsWindow } from "../../utils/WindowOpener";
-import { comboOf, mouseButtonName } from "../BookReader/input/combo";
-import { type ActionSource, windowMouseReleaseGuard } from "../BookReader/input/dispatch";
-import { useKeyboardFocus } from "../BookReader/input/useKeyboardFocus";
 import { setActiveView } from "../MainView/slice";
 import { selectBookshelfBindings } from "../Shortcuts/selectors";
 import type { BookshelfAction } from "./input/bindings";

@@ -10,7 +10,7 @@ import FormLabel from "@mui/material/FormLabel";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { registerPendingEdit } from "../../features/Settings/pendingEdits";
+import { registerPendingEdit } from "../../input/pendingEdits";
 
 interface NumberSpinnerInputProps {
   inputProps: React.ComponentPropsWithRef<"input">;

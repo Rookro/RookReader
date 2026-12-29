@@ -20,6 +20,7 @@ import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
+import { isBareEscape, isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import type { SortOrder } from "../../../../types/AppSettings";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
@@ -27,7 +28,7 @@ import { updateSettings } from "../../../Settings/slice";
 import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
 import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
 import { usePathBox } from "../../hooks/usePathBox";
-import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../../input/guards";
+import { REVERT_ON_LEAVE_ATTR } from "../../input/revertOnLeave";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 /** Props for {@link NavBar}. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
-import { createBasePreloadedState } from "../../../test/utils";
-import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
+import { selectReaderBindings, selectSidePaneBindings } from "../features/Shortcuts/selectors";
+import type { ReaderShortcutAction } from "../features/Shortcuts/shortcuts";
+import { BY_SIDE_READER_SHORTCUTS } from "../test/factories";
+import { createBasePreloadedState } from "../test/utils";
 import { type Binding, findAction, findClickAction } from "./bindings";
 import { type Combo, parseCombo } from "./combo";
 
@@ -25,7 +26,7 @@ describe("findAction", () => {
   });
 
   it("keeps Shift when the key has a Shift binding", () => {
-    const table: Binding[] = [
+    const table: Binding<ReaderShortcutAction>[] = [
       { combo: "S", action: "nextPage" },
       { combo: "Shift+S", action: "previousPage" },
     ];
@@ -34,7 +35,7 @@ describe("findAction", () => {
   });
 
   it("does not fall back to the unshifted binding with Ctrl held", () => {
-    const table: Binding[] = [{ combo: "Ctrl+S", action: "nextPage" }];
+    const table: Binding<ReaderShortcutAction>[] = [{ combo: "Ctrl+S", action: "nextPage" }];
     expect(findAction(c("Ctrl+Shift+S"), table)).toBeNull();
   });
 

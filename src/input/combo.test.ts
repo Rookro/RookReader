@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import vectors from "../../../../src-tauri/src/settings/shortcut_combo_vectors.json";
+import vectors from "../../src-tauri/src/settings/shortcut_combo_vectors.json";
 import {
   comboOf,
   comboParts,

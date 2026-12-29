@@ -1,7 +1,7 @@
 import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commitPendingEdit } from "../../features/Settings/pendingEdits";
+import { commitPendingEdit } from "../../input/pendingEdits";
 import { renderWithProviders, testI18n } from "../../test/utils";
 import NumberSpinner from "./NumberSpinner";
 

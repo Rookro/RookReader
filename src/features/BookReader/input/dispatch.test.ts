@@ -1,16 +1,15 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState } from "../../../test/utils";
 import type { ShortcutSettings } from "../../../types/AppSettings";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
+import type { FileNavigatorCommand } from "../../Shortcuts/shortcuts";
 import type { PageMove } from "../hooks/usePageNavigation";
-import type { FileNavigatorCommand } from "./bindings";
 import {
   type CommonActions,
   clickPosition,
   type DispatchContext,
   dispatchReaderInput,
-  windowMouseReleaseGuard,
 } from "./dispatch";
 import type { PointerPosition, ReaderActions } from "./types";
 
@@ -1343,29 +1342,5 @@ describe("clickPosition", () => {
     expect(clickPosition(pos(Number.NaN), area)).toBeNull();
     expect(clickPosition(pos(200), null)).toBeNull();
     expect(clickPosition(pos(200), { left: 100, width: 0 })).toBeNull();
-  });
-});
-
-describe("windowMouseReleaseGuard.hold", () => {
-  const releaseBack = () => {
-    const e = new MouseEvent("mouseup", { button: 3, cancelable: true });
-    window.dispatchEvent(e);
-    return e.defaultPrevented;
-  };
-
-  it("keeps the listeners until every holder has released, each release counting once", () => {
-    const first = windowMouseReleaseGuard.hold();
-    const second = windowMouseReleaseGuard.hold();
-    onTestFinished(() => {
-      first();
-      second();
-    });
-
-    first();
-    first();
-    expect(releaseBack()).toBe(true);
-
-    second();
-    expect(releaseBack()).toBe(false);
   });
 });

@@ -5,8 +5,8 @@ import { Button, Stack, Typography } from "@mui/material";
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import BookshelfIcon from "../../../components/ui/BookshelfIcon";
+import { isBareEscape, isComposing } from "../../../input/guards";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
-import { isBareEscape, isComposing } from "../../BookReader/input/guards";
 import { setSearchText } from "../slice";
 import { setSelectedTag } from "../tagSlice";
 

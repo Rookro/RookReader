@@ -1,4 +1,4 @@
-import type { Binding } from "../../BookReader/input/bindings";
+import type { Binding } from "../../../input/bindings";
 import type { BookshelfShortcutAction } from "../../Shortcuts/shortcuts";
 
 /** An action the bookshelf performs on a key or mouse button pressed anywhere in it. */

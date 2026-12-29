@@ -1,7 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
+import type { Binding } from "../../input/bindings";
 import type { RootState } from "../../store/store";
 import type { SettingsWindowCommand } from "../../types/AppSettings";
-import type { Binding } from "../BookReader/input/bindings";
 import { BOOKSHELF_BINDINGS } from "../Bookshelf/input/bindings";
 import {
   type BookshelfShortcutAction,

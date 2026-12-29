@@ -1,7 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders } from "../../../test/utils";
-import BookReader from "../components/BookReader";
 import { comboOf } from "./combo";
 import {
   cannotTypeText,
@@ -14,8 +11,6 @@ import {
   isModalOpen,
   isTextEntryTarget,
   isTopDocumentRoot,
-  REVERT_ON_LEAVE_ATTR,
-  revertPathInputOnLeave,
 } from "./guards";
 
 describe("isTextEntryTarget", () => {
@@ -27,7 +22,7 @@ describe("isTextEntryTarget", () => {
     expect(isTextEntryTarget(editable)).toBe(true);
   });
 
-  it("treats anything else as the reader's", () => {
+  it("treats anything else as no text entry", () => {
     expect(isTextEntryTarget(document.body)).toBe(false);
     expect(isTextEntryTarget(null)).toBe(false);
   });
@@ -155,27 +150,6 @@ describe("isComboboxTarget / isLinkTarget / isKeyActivatedTarget / isBlurrableCo
   });
 });
 
-describe("revertPathInputOnLeave", () => {
-  it("resets inputs carrying REVERT_ON_LEAVE_ATTR to defaultValue and leaves others alone", () => {
-    const marked = document.createElement("input");
-    marked.defaultValue = "/current/path";
-    marked.value = "/half/typed";
-    marked.setAttribute(REVERT_ON_LEAVE_ATTR, "");
-
-    const plain = document.createElement("input");
-    plain.defaultValue = "/original";
-    plain.value = "/edited";
-
-    revertPathInputOnLeave(marked);
-    revertPathInputOnLeave(plain);
-    revertPathInputOnLeave(document.createElement("div"));
-    revertPathInputOnLeave(null);
-
-    expect(marked.value).toBe("/current/path");
-    expect(plain.value).toBe("/edited");
-  });
-});
-
 describe("isModalOpen", () => {
   afterEach(() => {
     document.body.innerHTML = "";
@@ -200,14 +174,5 @@ describe("isModalOpen", () => {
   it("ignores an element inside a hidden modal", () => {
     append('<div class="MuiModal-root MuiModal-hidden"><div role="dialog"></div></div>');
     expect(isModalOpen(document)).toBe(false);
-  });
-});
-
-describe("isModalOpen in the reader", () => {
-  it("finds no modal in a rendered reader view", async () => {
-    renderWithProviders(<BookReader />);
-    // Let the mount's async work (restoreLastBook, the File Navigator's home directory) settle.
-    await screen.findByTestId("book-reader");
-    await waitFor(() => expect(isModalOpen(document)).toBe(false));
   });
 });

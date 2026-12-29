@@ -1,7 +1,7 @@
 import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
+import { type RightClickTracker, trackRightClicks } from "../../../input/rightClick";
 import { useReaderInput } from "../input/ReaderInputContext";
-import { type RightClickTracker, trackRightClicks } from "../input/rightClick";
 import type { PointerPosition } from "../input/types";
 import { toWheelSample, wheelGesture } from "../utils/wheelGesture";
 
