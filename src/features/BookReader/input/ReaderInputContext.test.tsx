@@ -96,7 +96,10 @@ describe("ReaderInputProvider", () => {
   it("switches to the bookshelf with L, marked as entered from the keyboard", () => {
     const { store } = renderReader(withView("reader"));
     fireEvent.keyDown(document.body, { key: "l" });
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+    expect(store.getState().view).toMatchObject({
+      activeView: "bookshelf",
+      enteredByKeyboard: true,
+    });
   });
 
   it("ignores every key press while the bookshelf view is active", () => {
@@ -493,7 +496,10 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
       fireEvent.mouseDown(appendPaneRow(), { button: 3 });
 
-      expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
+      expect(store.getState().view).toMatchObject({
+        activeView: "bookshelf",
+        enteredByKeyboard: false,
+      });
     });
   });
 

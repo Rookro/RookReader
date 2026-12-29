@@ -48,6 +48,7 @@ const commonActions = (): CommonActions => ({
   nextBook: vi.fn(),
   previousBook: vi.fn(),
   toggleReaderBookshelf: vi.fn(),
+  toggleFullscreen: vi.fn(),
   openSettings: vi.fn(),
   returnToReader: vi.fn(),
   nextSidePanel: vi.fn(),
@@ -677,6 +678,23 @@ describe("dispatchReaderInput: text fields", () => {
     expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
     expect(input.event.defaultPrevented).toBe(true);
     expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
+  });
+
+  it.each([
+    ["the page", () => document.body],
+    ["a text field", () => field()],
+    ["a side-pane row", () => paneElement()],
+    ["a side-pane text field", () => paneElement("input")],
+  ])("turns full screen on or off with F11 from %s, once while it is held", (_, target) => {
+    const common = commonActions();
+    const element = target();
+    const input = at(element, key("F11"));
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(dispatchReaderInput(at(element, key("F11", { repeat: true })), { ...ctx, common })).toBe(
+      true,
+    );
+    expect(common.toggleFullscreen).toHaveBeenCalledExactlyOnceWith(KEYBOARD);
   });
 
   it("never runs toggleReaderBookshelf from the path box, even bound to Ctrl+L", () => {

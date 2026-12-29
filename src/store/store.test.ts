@@ -36,6 +36,8 @@ describe("Store", () => {
       view: {
         activeView: "bookshelf",
         enteredByKeyboard: false,
+        isFullscreen: false,
+        isOverlayPanelOpen: false,
       },
     };
 

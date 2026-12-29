@@ -99,6 +99,7 @@ const isFileNavigatorCommand = (action: SidePaneAction): action is FileNavigator
 // Reader actions that may act from a text field outside the side pane, on a combo that cannot type.
 const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
   "openSettings",
+  "toggleFullscreen",
   "nextArea",
   "previousArea",
 ]);
@@ -106,6 +107,7 @@ const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>
 // Side-pane actions that may act from a side-pane text field, on a combo that cannot type.
 const SIDE_PANE_FROM_TEXT_FIELDS: ReadonlySet<SidePaneAction> = new Set<SidePaneAction>([
   "openSettings",
+  "toggleFullscreen",
   "returnToReader",
   "nextArea",
   "previousArea",

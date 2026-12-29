@@ -64,7 +64,10 @@ describe("MainContent when a view cannot be rendered", () => {
     screen.getByRole("button", { name: "Show bookshelf" }).focus();
     await user.keyboard("{Enter}");
 
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+    expect(store.getState().view).toMatchObject({
+      activeView: "bookshelf",
+      enteredByKeyboard: true,
+    });
   });
 
   it("does not show the error of the hidden view", () => {

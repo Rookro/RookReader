@@ -70,6 +70,8 @@ export function createBasePreloadedState(): RootState {
     view: {
       activeView: "reader",
       enteredByKeyboard: false,
+      isFullscreen: false,
+      isOverlayPanelOpen: false,
     },
     reader: {
       history: [],

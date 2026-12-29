@@ -117,14 +117,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 ///
 /// The visibility is excluded everywhere. The main window starts hidden and `setup` shows it
 /// once it is painted in the theme's background; restoring the visibility would show it
-/// white as soon as it is created. Every other flag is kept, so the position, the maximized
-/// state and full screen still restore.
+/// white as soon as it is created. Full screen is excluded everywhere too: the app always
+/// starts in a window. The position and the maximized state still restore.
 ///
 /// # Returns
 ///
-/// `StateFlags::all()` minus `StateFlags::VISIBLE`, and minus `StateFlags::SIZE` on Linux.
+/// `StateFlags::all()` minus `StateFlags::VISIBLE` and `StateFlags::FULLSCREEN`, and minus
+/// `StateFlags::SIZE` on Linux.
 fn window_state_flags() -> StateFlags {
-    let flags = StateFlags::all().difference(StateFlags::VISIBLE);
+    let flags = StateFlags::all().difference(StateFlags::VISIBLE | StateFlags::FULLSCREEN);
     if cfg!(target_os = "linux") {
         flags.difference(StateFlags::SIZE)
     } else {
@@ -489,15 +490,19 @@ mod window_state_flags_tests {
         assert!(!window_state_flags().contains(StateFlags::VISIBLE));
     }
 
-    /// Only the size and the visibility are dropped: full screen in particular must still restore.
+    /// The app always starts in a window.
     #[test]
-    fn every_other_state_but_visibility_is_still_tracked() {
+    fn full_screen_is_not_restored() {
+        assert!(!window_state_flags().contains(StateFlags::FULLSCREEN));
+    }
+
+    #[test]
+    fn every_other_state_is_still_tracked() {
         let flags = window_state_flags();
         for flag in [
             StateFlags::POSITION,
             StateFlags::MAXIMIZED,
             StateFlags::DECORATIONS,
-            StateFlags::FULLSCREEN,
         ] {
             assert!(flags.contains(flag), "{flag:?} should still be tracked");
         }

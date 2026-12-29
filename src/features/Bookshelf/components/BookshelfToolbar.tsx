@@ -43,6 +43,7 @@ import { isComposing } from "../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import type { SortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import FullscreenButton from "../../MainView/components/FullscreenButton";
 import { updateSettings } from "../../Settings/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
@@ -84,6 +85,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar({
   const sortLabelId = useId();
   const bookshelfSettings = useAppSelector((state) => state.settings.bookshelf);
   const searchText = useAppSelector((state) => state.collection.searchText);
+  const isFullscreen = useAppSelector((state) => state.view.isFullscreen);
   const { selectedId: selectedSeriesId, series } = useAppSelector((state) => state.series);
   const { openEditSeriesOrderDialog, openRenameSeriesDialog } = useBookshelfActions();
   const { registerArea, requestGridFocus, goToReadingBook } = useBookshelfKeyboard();
@@ -281,6 +283,8 @@ const BookshelfToolbar = memo(function BookshelfToolbar({
           >
             {t("bookshelf.add-books")}
           </Button>
+          {/* Only then: full screen is for reading, but the window's own buttons are gone here. */}
+          {isFullscreen && <FullscreenButton />}
           <Tooltip title={openSettings.tooltip(t("common.settings"))}>
             <IconButton
               onClick={handleSettingsClicked}
