@@ -258,7 +258,7 @@ describe("Bookshelf", () => {
 
     expect(ReadReducer.openBook).toHaveBeenCalledWith({
       path: "/test/book.zip",
-      origin: { kind: "bookshelf", collectionId: null },
+      origin: { kind: "bookshelf" },
     });
     expect(ViewReducer.setActiveView).toHaveBeenCalledWith("reader");
   });

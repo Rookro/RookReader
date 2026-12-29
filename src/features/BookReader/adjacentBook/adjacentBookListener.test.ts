@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, createTestStore, type RootState } from "../../../test/utils";
+import { setSearchText, setSelectedCollection } from "../../Bookshelf/slice";
+import { setSelectedTag } from "../../Bookshelf/tagSlice";
 import { setActiveView } from "../../MainView/slice";
 import { setSettings } from "../../Settings/slice";
 import { goBackBookHistory, goForwardBookHistory, openBook } from "../slice";
@@ -99,9 +101,9 @@ describe("adjacentBookListener", () => {
     mockedResolve.mockResolvedValue({ kind: "none" });
   });
 
-  it("looks a bookshelf book's neighbour up in the sort order of now, not of the opening", async () => {
+  it("looks a bookshelf book's neighbour up in what the bookshelf shows now, not at the opening", async () => {
     const state = buildState();
-    state.reader.origin = { kind: "bookshelf", collectionId: 5 };
+    state.reader.origin = { kind: "bookshelf" };
     state.settings.bookshelf.sortOrder = "name_asc";
     const store = createTestStore(state);
 
@@ -109,15 +111,21 @@ describe("adjacentBookListener", () => {
     store.dispatch(
       setSettings({ ...settings, bookshelf: { ...settings.bookshelf, sortOrder: "date_desc" } }),
     );
+    store.dispatch(setSelectedCollection(5));
+    store.dispatch(setSelectedTag(9));
+    store.dispatch(setSearchText("cat"));
     store.dispatch(request("next"));
     await flush();
 
     expect(mockedResolve).toHaveBeenCalledWith(
       null,
       "/dir/book1.zip",
-      { kind: "bookshelf", collectionId: 5 },
+      { kind: "bookshelf" },
       "next",
-      { fileNavigator: "name_asc", bookshelf: "date_desc" },
+      {
+        fileNavigator: "name_asc",
+        bookshelf: { collectionId: 5, tagId: 9, searchText: "cat", sortOrder: "date_desc" },
+      },
     );
   });
 
@@ -133,7 +141,10 @@ describe("adjacentBookListener", () => {
       "/dir/book1.zip",
       { kind: "fileNavigator" },
       "next",
-      { fileNavigator: "name_asc", bookshelf: "name_asc" },
+      {
+        fileNavigator: "name_asc",
+        bookshelf: { collectionId: null, tagId: null, searchText: "", sortOrder: "name_asc" },
+      },
     );
     expect(mockedOpen).toHaveBeenCalledWith("/dir/book2.zip");
     expect(store.getState().reader.history[store.getState().reader.historyIndex]).toBe(

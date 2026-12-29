@@ -110,7 +110,12 @@ const handleRequest = async (direction: Direction, source: AdjacentBookSource, a
       direction,
       {
         fileNavigator: state.settings.fileNavigator.sortOrder,
-        bookshelf: state.settings.bookshelf.sortOrder,
+        bookshelf: {
+          collectionId: state.collection.selectedId,
+          tagId: state.tag.selectedId,
+          searchText: state.collection.searchText,
+          sortOrder: state.settings.bookshelf.sortOrder,
+        },
       },
     );
     if (!isCurrent()) {

@@ -115,7 +115,7 @@ describe("HistoryReducer", () => {
 
     it.each<[string, OpenOrigin | null]>([
       ["the File Navigator", { kind: "fileNavigator" }],
-      ["the bookshelf", { kind: "bookshelf", collectionId: null }],
+      ["the bookshelf", { kind: "bookshelf" }],
       ["a drop", { kind: "dragDrop" }],
       ["the startup", { kind: "startup" }],
       ["the path box", null],

@@ -519,7 +519,7 @@ describe("useLibrarySync", () => {
     it("does not apply a book the user opened during the restore", () => {
       mockIsRestoringLastBook = true;
       mockReaderBook = book;
-      mockReaderOrigin = { kind: "bookshelf", collectionId: null };
+      mockReaderOrigin = { kind: "bookshelf" };
       const { rerender } = renderAndCaptureHandlers();
 
       mockIsRestoringLastBook = false;
