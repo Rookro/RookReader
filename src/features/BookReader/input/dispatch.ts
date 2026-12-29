@@ -52,6 +52,8 @@ export type CommonActions = {
 export interface DispatchContext {
   /** Whether the reader view, not the bookshelf, is shown. */
   isReaderActive: boolean;
+  /** Whether the window is full screen. */
+  isFullscreen: boolean;
   /** The open book's reading direction, which decides what the left and right keys do. */
   direction: "ltr" | "rtl";
   /** The bindings of keys outside the side pane, of every mouse button and of clicks. */
@@ -68,6 +70,8 @@ export interface DispatchContext {
   sidePane: {
     /** Whether the panels are hidden; the tab strip stays shown. */
     isHidden: boolean;
+    /** Whether a panel is open over the page, in full screen. */
+    isOverlayOpen: boolean;
     /** Whether the keyboard is working in the side pane right now. */
     isKeyboardInPane: () => boolean;
     /** Refocuses the active panel after its focused element was lost. */
@@ -99,6 +103,7 @@ const isFileNavigatorCommand = (action: SidePaneAction): action is FileNavigator
 // Reader actions that may act from a text field outside the side pane, on a combo that cannot type.
 const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
   "openSettings",
+  "toggleFullscreen",
   "nextArea",
   "previousArea",
 ]);
@@ -106,6 +111,7 @@ const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>
 // Side-pane actions that may act from a side-pane text field, on a combo that cannot type.
 const SIDE_PANE_FROM_TEXT_FIELDS: ReadonlySet<SidePaneAction> = new Set<SidePaneAction>([
   "openSettings",
+  "toggleFullscreen",
   "returnToReader",
   "nextArea",
   "previousArea",
@@ -126,6 +132,7 @@ const SIDE_PANE_LEAVE_ACTIONS: ReadonlySet<SidePaneAction> = new Set<SidePaneAct
   "previousArea",
   "nextSidePanel",
   "previousSidePanel",
+  "toggleFullscreen",
 ]);
 
 const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
@@ -154,6 +161,10 @@ const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContex
     return;
   }
   if (!isPageCommand(action)) {
+    // The box goes off the screen, and would open the unsubmitted path on the way.
+    if (action === "toggleFullscreen" && input.kind === "key") {
+      revertPathInputOnLeave(input.event.target);
+    }
     common[action](source);
     return;
   }
@@ -240,11 +251,12 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  * Keys, mouse buttons and clicks are ignored outside the reader view, while a modal is open, when
  * a component already handled them, and (keys only) during IME composition. Bare `Space` and
  * `Enter` on a button or combobox reached with the keyboard, and bare `Enter` on a keyboard-focused
- * link, are left to the control. A key pressed in the side
- * pane, or on the body while the keyboard is in the pane, runs only the side pane's bindings;
- * mouse buttons and clicks always run the reader's. A click is looked up by the half of the
- * reading area it lands in. From a text field only a combo that cannot type acts,
- * and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
+ * link, are left to the control. In full screen bare `Esc`, outside a text field, goes back from
+ * the side pane, closing a panel over the page, or else leaves full screen, and a click only closes
+ * such a panel. A key pressed in the side pane, or on the body while the keyboard is in the pane,
+ * runs only the side pane's bindings; mouse buttons and clicks always run the reader's. A click is
+ * looked up by the half of the reading area it lands in. From a text field only a combo that cannot
+ * type acts, and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
  * button outside the reading area). A handled key or button gets `preventDefault()`.
  *
  * @param input - The received input.
@@ -266,6 +278,11 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
   }
 
   if (input.kind === "click") {
+    // The click that closes the panel over the page is spent on that.
+    if (ctx.sidePane.isOverlayOpen) {
+      ctx.common.returnToReader({ byKeyboard: false });
+      return true;
+    }
     const combo: Combo = {
       key: input.button === "left" ? "MouseLeft" : "MouseRight",
       ctrl: event.ctrlKey,
@@ -302,6 +319,15 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     }
     const inPane =
       isInSidePane(target) || (isTopDocumentRoot(target) && ctx.sidePane.isKeyboardInPane());
+    // Fixed, and before every shortcut, so that there is always a way out of full screen.
+    if (ctx.isFullscreen && combo.key === "Escape" && isBare(combo) && !isTextEntryTarget(target)) {
+      event.preventDefault();
+      if (!input.event.repeat) {
+        const leave = ctx.sidePane.isOverlayOpen || inPane ? "returnToReader" : "toggleFullscreen";
+        ctx.common[leave]({ byKeyboard: true });
+      }
+      return true;
+    }
     if (inPane) {
       return dispatchSidePaneKey(input.event, combo, ctx);
     }

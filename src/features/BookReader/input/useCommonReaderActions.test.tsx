@@ -184,7 +184,7 @@ describe("useCommonReaderActions", () => {
 
     act(() => actions.toggleReaderBookshelf({ byKeyboard }));
 
-    expect(store.getState().view).toEqual({
+    expect(store.getState().view).toMatchObject({
       activeView: "bookshelf",
       enteredByKeyboard: byKeyboard,
     });

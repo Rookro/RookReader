@@ -5,6 +5,8 @@
     "up": "Up one level",
     "refresh": "Refresh",
     "settings": "Settings",
+    "fullscreen": "Full screen",
+    "exit-fullscreen": "Exit full screen",
     "cancel": "Cancel",
     "close": "Close",
     "increase": "Increase",
@@ -75,6 +77,10 @@
     "reset-spread": "Reset the spread pairing",
     "toggle-spread": "Toggle two-page spread",
     "toggle-loupe": "Toggle the loupe",
+    "fullscreen-hint": {
+      "edges": "Move the mouse to the top, bottom or left edge to show the toolbar and the other controls.",
+      "exit": "Exit: {{keys}}"
+    },
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
@@ -642,6 +648,7 @@
         "goToReadingBook": "Go to the book you are reading",
         "toggleReaderBookshelf": "Switch between reader and bookshelf",
         "openSettings": "Open settings",
+        "toggleFullscreen": "Toggle full screen",
         "nextArea": "Next area",
         "previousArea": "Previous area",
         "nextTab": "Next tab",

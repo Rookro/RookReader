@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import ErrorBoundary from "../../../components/ui/ErrorBoundary/ErrorBoundary";
 import ErrorScreen from "../../../components/ui/ErrorBoundary/ErrorScreen";
-import { useFlushReadingStateOnClose } from "../../../hooks/useFlushReadingStateOnClose";
+import { useBeforeClose } from "../../../hooks/useBeforeClose";
 import { ViewShownContext } from "../../../hooks/useViewShown";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import BookReader from "../../BookReader/components/BookReader";
@@ -13,6 +13,7 @@ import UpdaterConfirmDialog from "../../Updater/components/UpdaterConfirmDialog"
 import UpdaterMessageDialog from "../../Updater/components/UpdaterMessageDialog";
 import UpdaterProgressDialog from "../../Updater/components/UpdaterProgressDialog";
 import { useUpdater } from "../../Updater/hooks/useUpdater";
+import { useFullscreenSync } from "../hooks/useFullscreenSync";
 import { useLibrarySync } from "../hooks/useLibrarySync";
 import { useWindowTitle } from "../hooks/useWindowTitle";
 import { setActiveView } from "../slice";
@@ -31,7 +32,8 @@ export interface MainContentProps {
 export default function MainContent({ sx }: MainContentProps) {
   useSettingsChange();
   useLibrarySync();
-  useFlushReadingStateOnClose();
+  useBeforeClose();
+  useFullscreenSync();
   useWindowTitle();
   const { t } = useTranslation();
   const dispatch = useAppDispatch();

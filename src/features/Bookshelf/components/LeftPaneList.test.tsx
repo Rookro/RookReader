@@ -19,7 +19,7 @@ const renderList = (
   const ref = createRef<LeftPaneListHandle>();
   const onChoose = vi.fn();
   const state = createBasePreloadedState();
-  state.view = { activeView: "bookshelf", enteredByKeyboard: true };
+  state.view = { ...state.view, activeView: "bookshelf", enteredByKeyboard: true };
   configure?.(state);
   const utils = renderWithProviders(
     <BookshelfKeyboardProvider isActive>

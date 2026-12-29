@@ -64,6 +64,8 @@ vi.mock("../utils/novelLoader", () => ({
     }
   },
 }));
+const edgeBars = vi.hoisted(() => ({ reportPointer: vi.fn(), reportPress: vi.fn() }));
+vi.mock("../EdgeBarsContext", () => ({ useEdgeBarsReport: () => edgeBars }));
 // The policy itself is tested in epubContentPolicy.test.ts; here only its wiring is.
 vi.mock("../utils/epubContentPolicy", () => ({
   blockSectionScripts: vi.fn(),
@@ -398,6 +400,27 @@ describe("useNovelReader", () => {
       button: "left",
       event,
       at: { clientX: 200, clientY: 50 },
+    });
+  });
+
+  // The book's pointer events never reach the window, where the edge bars listen for them.
+  it("reports the pointer over the text to the edge bars in the reader's coordinates", async () => {
+    const doc = sectionDoc({ left: -500, top: 40 });
+    await loadSection(doc);
+
+    for (const type of ["pointermove", "pointerup"]) {
+      const event = new PointerEvent(type, { clientX: 700, clientY: 10 });
+      doc.dispatchEvent(event);
+      expect(edgeBars.reportPointer).toHaveBeenLastCalledWith(event, { clientX: 200, clientY: 50 });
+    }
+    expect(edgeBars.reportPointer).toHaveBeenCalledTimes(2);
+
+    expect(edgeBars.reportPress).not.toHaveBeenCalled();
+    const press = new PointerEvent("pointerdown", { clientX: 700, clientY: 10 });
+    doc.dispatchEvent(press);
+    expect(edgeBars.reportPress).toHaveBeenCalledExactlyOnceWith(press, {
+      clientX: 200,
+      clientY: 50,
     });
   });
 

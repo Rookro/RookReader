@@ -70,7 +70,13 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     id: "global",
     scope: "global",
-    commands: ["toggleReaderBookshelf", "openSettings", "nextArea", "previousArea"],
+    commands: [
+      "toggleReaderBookshelf",
+      "openSettings",
+      "toggleFullscreen",
+      "nextArea",
+      "previousArea",
+    ],
   },
   {
     id: "settingsWindow",

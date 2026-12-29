@@ -13,6 +13,7 @@ import SpreadShiftIcon from "../../../components/ui/SpreadShiftIcon";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import FullscreenButton from "../../MainView/components/FullscreenButton";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
@@ -217,6 +218,7 @@ export default function ReaderToolbar() {
       </Tooltip>
       <LoupeToggleButton />
       <GroupDivider />
+      <FullscreenButton />
       <Tooltip title={openSettings.tooltip(t("common.settings"))}>
         <IconButton
           onClick={handleSettingsClicked}

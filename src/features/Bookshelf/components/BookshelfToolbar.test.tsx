@@ -16,6 +16,7 @@ import {
   renderWithProviders,
 } from "../../../test/utils";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { fullscreenChanged } from "../../MainView/slice";
 import { setSettings } from "../../Settings/slice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
@@ -172,6 +173,16 @@ describe("BookshelfToolbar", () => {
 
     fireEvent.click(settingsButton, { detail: 0 });
     expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true, "#fff");
+  });
+
+  it("has a way out of full screen, and no button for it in a window", () => {
+    const { store } = renderWithProviders(navigationBar);
+    expect(screen.queryByTestId("toggle-fullscreen")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fullscreenChanged(true));
+    });
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
   });
 
   it("settings button aria-keyshortcuts follows openSettings", () => {

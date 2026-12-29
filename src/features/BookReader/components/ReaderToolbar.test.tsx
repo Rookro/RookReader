@@ -54,6 +54,7 @@ describe("ReaderToolbar", () => {
         "Shift the spread pairing by one page",
         "Switch to left-to-right",
         "Toggle the loupe",
+        "Full screen",
         "Settings",
       ]);
       expect(screen.getByRole("textbox", { name: "Path of the book" })).toBeInTheDocument();
@@ -261,10 +262,16 @@ describe("ReaderToolbar", () => {
     const libraryButton = screen.getByRole("button", { name: "Move to Bookshelf" });
 
     fireEvent.click(libraryButton, { detail: 0 });
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+    expect(store.getState().view).toMatchObject({
+      activeView: "bookshelf",
+      enteredByKeyboard: true,
+    });
 
     fireEvent.click(libraryButton, { detail: 1 });
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
+    expect(store.getState().view).toMatchObject({
+      activeView: "bookshelf",
+      enteredByKeyboard: false,
+    });
   });
 
   it("should dispatch goBackBookHistory when back button is clicked", async () => {

@@ -61,7 +61,7 @@ const renderAreas = (
   } = {},
 ) => {
   const state = createBasePreloadedState();
-  state.view = { activeView: "bookshelf", enteredByKeyboard };
+  state.view = { ...state.view, activeView: "bookshelf", enteredByKeyboard };
   configure?.(state);
   return renderWithProviders(
     <BookshelfKeyboardProvider isActive>
@@ -154,7 +154,7 @@ describe("BookshelfKeyboardProvider", () => {
 
   it("keyboard in use: it is cleared when the bookshelf hides", () => {
     const state = createBasePreloadedState();
-    state.view = { activeView: "bookshelf", enteredByKeyboard: true };
+    state.view = { ...state.view, activeView: "bookshelf", enteredByKeyboard: true };
     const { rerender } = renderWithProviders(
       <BookshelfKeyboardProvider isActive>
         <Probe />
@@ -229,13 +229,19 @@ describe("BookshelfKeyboardProvider", () => {
       const press = mouseEvent("mousedown", 3);
       fireEvent(document.body, press);
       expect(press.defaultPrevented).toBe(true);
-      expect(store.getState().view).toEqual({ activeView: "reader", enteredByKeyboard: false });
+      expect(store.getState().view).toMatchObject({
+        activeView: "reader",
+        enteredByKeyboard: false,
+      });
     });
 
     it("L returns to the reader, marked as entered from the keyboard", () => {
       const { store } = renderAreas(["grid"]);
       fireEvent.keyDown(document.body, { key: "l" });
-      expect(store.getState().view).toEqual({ activeView: "reader", enteredByKeyboard: true });
+      expect(store.getState().view).toMatchObject({
+        activeView: "reader",
+        enteredByKeyboard: true,
+      });
     });
 
     it("an unbound button does nothing", () => {

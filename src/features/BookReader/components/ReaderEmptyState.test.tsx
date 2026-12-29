@@ -61,7 +61,7 @@ describe("ReaderEmptyState", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Move to Bookshelf" }), { detail });
 
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard });
+    expect(store.getState().view).toMatchObject({ activeView: "bookshelf", enteredByKeyboard });
   });
 
   it("tells about dropping and the formats", () => {

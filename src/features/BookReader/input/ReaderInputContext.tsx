@@ -15,6 +15,7 @@ import { useKeyboardFocus } from "../../../input/useKeyboardFocus";
 import { useAppSelector } from "../../../store/store";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
+import { selectBarsHidden, selectIsSidePaneHidden } from "../../SidePane/selectors";
 import { useReadingDirection } from "../hooks/useReadingDirection";
 import { type DispatchContext, dispatchReaderInput } from "./dispatch";
 import type { ReaderActions, ReaderInputApi } from "./types";
@@ -48,7 +49,9 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
   const sidePaneBindings = useAppSelector(selectSidePaneBindings);
   const direction = useReadingDirection();
   const common = useCommonReaderActions();
-  const isSidePaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isFullscreen = useAppSelector((state) => state.view.isFullscreen);
+  const isSidePaneHidden = useAppSelector(selectIsSidePaneHidden);
+  const isOverlayOpen = useAppSelector(selectBarsHidden) && !isSidePaneHidden;
   const { isKeyboardInPaneNow, recoverFocus, hasPanelCommand, runPanelCommand } =
     useSidePaneFocus();
   const isLoading = useAppSelector((state) => state.reader.isLoading);
@@ -57,12 +60,14 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
 
   const contextRef = useRef<Omit<DispatchContext, "reader" | "readingArea">>({
     isReaderActive: isReaderShown,
+    isFullscreen,
     direction,
     readerBindings,
     sidePaneBindings,
     common,
     sidePane: {
       isHidden: isSidePaneHidden,
+      isOverlayOpen,
       isKeyboardInPane: isKeyboardInPaneNow,
       recoverFocus,
       hasPanelCommand,
@@ -76,12 +81,14 @@ export function ReaderInputProvider({ children }: ReaderInputProviderProps): Rea
     isLoadingRef.current = isLoading;
     contextRef.current = {
       isReaderActive: isReaderShown,
+      isFullscreen,
       direction,
       readerBindings,
       sidePaneBindings,
       common,
       sidePane: {
         isHidden: isSidePaneHidden,
+        isOverlayOpen,
         isKeyboardInPane: isKeyboardInPaneNow,
         recoverFocus,
         hasPanelCommand,

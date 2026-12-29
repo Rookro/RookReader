@@ -260,12 +260,7 @@ export default function FileListViewer() {
     scrollToIndex,
     pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
     onOpen: (_key, index) => {
-      const entry = filteredSortedEntries[index];
-      // A folder may be entered instead, which keeps the keys in the list.
-      if (!entry.isDirectory) {
-        returnToReader();
-      }
-      activateEntry(entry);
+      activateEntry(filteredSortedEntries[index]);
     },
     onEnterRow: (_key, index) => enterEntry(filteredSortedEntries[index]),
     onLeave: leaveFolder,
@@ -456,12 +451,9 @@ export default function FileListViewer() {
   const handleOpenAsBook = useCallback(
     (entry: DirEntry) => {
       setActiveKey(entry.name);
-      if (isKeyboardInPaneNow()) {
-        returnToReader();
-      }
       openAsBook(entry);
     },
-    [isKeyboardInPaneNow, openAsBook, returnToReader, setActiveKey],
+    [openAsBook, setActiveKey],
   );
 
   const rowData: RowProps = useMemo(

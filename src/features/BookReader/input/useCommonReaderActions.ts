@@ -2,10 +2,12 @@ import { useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { useToggleFullscreen } from "../../MainView/hooks/useToggleFullscreen";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useApplySidePane } from "../../SidePane/hooks/useApplySidePane";
 import { useSidePaneFocus } from "../../SidePane/SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "../../SidePane/selectors";
 import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
 import { useToggleBookmark } from "../hooks/useToggleBookmark";
 import {
@@ -29,9 +31,11 @@ export const useCommonReaderActions = (): CommonActions => {
   const dispatch = useAppDispatch();
   const isNovel = useAppSelector((state) => state.reader.isNovel);
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
-  const { isHidden, tabIndex } = useAppSelector((state) => state.settings.layout.sidePane);
+  const isHidden = useAppSelector(selectIsSidePaneHidden);
+  const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const toggleBookmark = useToggleBookmark();
   const applySidePane = useApplySidePane();
+  const toggleFullscreen = useToggleFullscreen();
   const { enterPane, returnToReader, switchPanel } = useSidePaneFocus();
 
   return {
@@ -75,6 +79,9 @@ export const useCommonReaderActions = (): CommonActions => {
     },
     openSettings: ({ byKeyboard }) => {
       void openSettingsWindow(t("common.settings"), byKeyboard, theme.palette.background.paper);
+    },
+    toggleFullscreen: () => {
+      void toggleFullscreen();
     },
   };
 };

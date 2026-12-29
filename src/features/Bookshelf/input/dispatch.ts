@@ -28,15 +28,16 @@ const FROM_TEXT_FIELDS: ReadonlySet<BookshelfAction> = new Set<BookshelfAction>(
   "previousArea",
   "focusSearch",
   "openSettings",
+  "toggleFullscreen",
 ]);
 
 /**
  * Runs the bookshelf's window-level binding for a key. Nothing acts while a modal is open, during
  * IME composition, or when a component already handled the key. Bare `Space` and `Enter` on a
  * button or combobox reached with the keyboard, and bare `Enter` on a keyboard-focused link, are
- * left to the control. From a text field only a combo that
- * cannot type acts, and only for the navigation, search and settings actions. A handled key gets
- * `preventDefault()`, and a held one acts once.
+ * left to the control. From a text field only a combo that cannot type acts, and only for the
+ * navigation, search, settings and full-screen actions. A handled key gets `preventDefault()`, and
+ * a held one acts once.
  *
  * @param event - The keydown.
  * @param ctx - The bookshelf's bindings, state and actions.

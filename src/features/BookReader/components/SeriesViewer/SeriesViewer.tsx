@@ -22,6 +22,7 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "../../../SidePane/selectors";
 import { selectOpenSeriesId } from "../../openSeriesSlice";
 import { openBook } from "../../slice";
 import { ItemRow } from "./ItemRow";
@@ -115,7 +116,7 @@ export default function SeriesViewer() {
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
-  const isPaneHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isPaneHidden = useAppSelector(selectIsSidePaneHidden);
   const isListShown = isReaderShown && !isPaneHidden;
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const panelPointer = usePointerFocusRelease();

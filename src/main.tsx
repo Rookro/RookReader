@@ -74,6 +74,8 @@ const initializeAndRender = async () => {
       view: {
         activeView: settings.startup.initialView,
         enteredByKeyboard: false,
+        isFullscreen: false,
+        isOverlayPanelOpen: false,
       },
     };
 
