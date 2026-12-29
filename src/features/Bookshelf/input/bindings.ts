@@ -4,11 +4,6 @@ import type { BookshelfShortcutAction } from "../../Shortcuts/shortcuts";
 /** An action the bookshelf performs on a key or mouse button pressed anywhere in it. */
 export type BookshelfAction = BookshelfShortcutAction;
 
-/** The bookshelf's fixed window-level binding; the rest come from the settings. */
-export const BOOKSHELF_BINDINGS: readonly Binding<BookshelfAction>[] = [
-  { combo: "Escape", action: "returnToGrid" },
-];
-
 /** An action the book grid performs on a key pressed while it has focus. */
 export type GridAction =
   | "left"
