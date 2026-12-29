@@ -98,7 +98,7 @@ Each notch of the mouse wheel turns one page, even when you spin it quickly. A t
 
 The keys and the mouse side buttons work in the reader view, for comics and EPUB novels alike, except where the table says comics:
 
-- The Next / Previous Page keys keep turning while held. In a comic they turn a whole spread in two-page view, and at the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
+- The Next / Previous Page keys keep turning while held. At the first or last page they go on to the adjacent book like a click does (see *Continuous Reading*). In a comic they turn a whole spread in two-page view. `Home` and `End` stay within the book; in two-page view `End` shows the whole last spread. `Ctrl+Page Down` / `Ctrl+Page Up`, `S`, `Shift+S`, `D`, `B`, `P`, `L`, `F6` / `Shift+F6` and `Ctrl+,` act once per press.
 - Each key does what the matching button does. In an EPUB novel `S`, `Shift+S` and `D` do nothing.
 - The side buttons work anywhere in the reader view, including over the File Navigator, where they still go through the books you opened rather than the folders.
 - Except for `Ctrl+,` and `F6` / `Shift+F6`, the keys do nothing while you type in the top app bar's title box; `Esc` undoes an edit or leaves the box, and `F6` / `Shift+F6` discard an unsubmitted edit. In the side panel's path box and search boxes, only the side panel's keys work (see *In the side panel* below). The keys, the side buttons and clicks do nothing while a dialog or a menu (such as a bookmark's right-click menu) is open.
@@ -147,7 +147,7 @@ Magnify part of a page to read small text or inspect fine detail. Press **Toggle
 
 ## Continuous Reading (Auto-open Adjacent Book)
 
-When you reach the end of a volume in a multi-volume series, RookReader can automatically open the **next book** so you can keep reading without returning to the bookshelf or file list. Paging back from the first page opens the **previous book**.
+When you reach the end of a volume in a multi-volume series, RookReader can automatically open the **next book** so you can keep reading without returning to the bookshelf or file list. Paging back from the first page opens the **previous book**. This works in comics and in EPUB novels, including in a series that has both; in a novel, the first and last page are the first and last screen of its text.
 
 Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 
@@ -158,7 +158,7 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
 | **Auto-open** | Open the adjacent book immediately. |
 
 - Turning the page forward on the **last page** opens the next book on its **first page**; turning back on the **first page** opens the previous book on its **last page**. This works with clicks, the scroll wheel, and the Next / Previous Page keys; a scroll that reaches the first or last page stops there, and scrolling again after a short pause goes on to the adjacent book. A short notification appears while the book is opening.
-- `Ctrl+Page Down` / `Ctrl+Page Up` open the next / previous book at any page, whatever the mode is set to, without asking; the next book opens on its first page and the previous one on its last page, like paging past the end. They work in EPUB novels too. Pressed while a book is still opening, they wait for it and then move on from that book; pressing again during the wait replaces the earlier press.
+- `Ctrl+Page Down` / `Ctrl+Page Up` open the next / previous book at any page, whatever the mode is set to, without asking; the next book opens on its first page and the previous one on its last page, like paging past the end. Pressed while a book is still opening, they wait for it and then move on from that book; pressing again during the wait replaces the earlier press.
 - A book you only pass through keeps the position you had stopped at; it changes once you turn a page or jump inside the book.
 - **Which book is opened next?**
   - **A book in a series**: the next/previous **volume** in the series order, however the book was opened (from a bookshelf, the File Navigator, History, drag & drop, the title box, or restored on startup). Every volume of the series in the library counts, even one that is not in the collection, tag filter or folder shown. At the first or last volume the reader stops there with "This is the first volume of the series." (or "This is the last volume of the series.") instead of continuing into the folder or the bookshelf. The confirmation and the notification say when the book is the next or previous volume in the series.
@@ -166,7 +166,7 @@ Choose a mode under **Settings → Reader → Auto-open Adjacent Book**:
   - **Any other book opened from the File Navigator, History, drag & drop, the title box, or restored on startup**: the next/previous item in the **same folder** (image folders are included), following the File Navigator's current sort order. When the current book is a folder inside an archive, the next/previous folder **inside that archive** is used.
 
 > [!NOTE]
-> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page. Paging past the first or last page opens the adjacent book only in the comic / image reader (zip, cbz, rar, cbr, PDF, and image folders); in an EPUB novel, use `Ctrl+Page Down` / `Ctrl+Page Up`.
+> If a book outside any series has no adjacent book to open, a "No next book found." (or "No previous book found.") message is shown and you stay on the current page.
 
 ## Bookmarks
 
@@ -291,9 +291,9 @@ The file list's **sort order** (Name↑/↓, Date↑/↓) is chosen in the File 
 
 ### Reader
 - **Click to turn pages**: Anywhere / By side of the page — whether a left click anywhere turns to the next page, or turns towards the side of the page clicked; a right click turns back with either. It sets the left and right clicks of **Settings → Shortcuts**, and shows **Custom** when the clicks set there match neither (see *Keyboard Shortcuts & Controls*).
+- **Auto-open adjacent book**: Off / Ask before opening / Auto-open — see *Continuous Reading*.
 - **Default page direction**: Right to left / Left to right — the direction a book turns pages the first time you open it. Changing the direction while reading is remembered for that book only (see *Reading Direction*).
 - **Show the initial page in single-page view**: show the cover on its own in two-page view.
-- **Auto-open adjacent book**: Off / Ask before opening / Auto-open — see *Continuous Reading*.
 - **Open the folder inside an archive automatically** — see *Folders inside archives*.
 - **Loupe**: zoom level and radius — see *Magnifier (Loupe)*. The toggle key is in **Settings → Shortcuts**.
 - **Font family** and **Font size** (under *Novel*): the font used for EPUB novels.

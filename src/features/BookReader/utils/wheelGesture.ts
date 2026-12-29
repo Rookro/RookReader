@@ -108,6 +108,14 @@ export class WheelGestureTracker {
     this.handle(sample, () => false);
   }
 
+  /**
+   * Stops the current gesture as if its last turn had been refused, for a reader that learns
+   * only afterwards that it was made at the first or last page.
+   */
+  stop(): void {
+    this.#stopped = this.#direction;
+  }
+
   /** Forgets the current gesture. */
   reset(): void {
     this.#lastTime = null;

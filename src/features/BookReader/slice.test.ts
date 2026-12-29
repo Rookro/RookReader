@@ -258,6 +258,15 @@ describe("ReaderReducer", () => {
       expect(state.cfi).toBe("epub-cfi");
     });
 
+    // Otherwise a novel opened at its end would reopen there, not at the chosen place.
+    it.each([
+      ["setImageIndex", setImageIndex(5)],
+      ["setNovelLocation", setNovelLocation({ index: 5, cfi: "epubcfi(/6/12)" })],
+    ])("%s ends the stay at the end a novel was opened at", (_, action) => {
+      const initialState = { index: 0, cfi: null, novelStart: "last" } as RootState["reader"];
+      expect(readerReducer(initialState, action).novelStart).toBeNull();
+    });
+
     it("spreadStartShown moves to the first page of the spread", () => {
       const state = readerReducer({ index: 5 } as RootState["reader"], spreadStartShown(4));
       expect(state.index).toBe(4);

@@ -297,10 +297,14 @@ describe("BookReader/NovelReader", () => {
     await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
     const { renderer } = mockView;
-    const [, handler] = vi
+    const handlers: ((e: CustomEvent) => void)[] = vi
       .mocked(renderer?.addEventListener as Mock)
-      .mock.calls.find(([type]) => type === "relocate") as [string, (e: CustomEvent) => void];
-    act(() => handler(new CustomEvent("relocate", { detail: { reason: "page" } })));
+      .mock.calls.flatMap(([type, handler]) => (type === "relocate" ? [handler] : []));
+    act(() => {
+      for (const handler of handlers) {
+        handler(new CustomEvent("relocate", { detail: { reason: "page" } }));
+      }
+    });
 
     expect(ReadReducer.novelRelocated).toHaveBeenCalledWith({
       index: 5,
@@ -422,6 +426,7 @@ describe("BookReader/NovelReader", () => {
 
     actions.nextPage();
     expect(mockView.next).toHaveBeenCalled();
+    await act(async () => {});
 
     actions.previousPage();
     expect(mockView.prev).toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import type { JSX } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/utils";
@@ -69,5 +69,14 @@ describe("ReaderSettings", () => {
     expect(screen.getByTestId("font-settings")).toBeInTheDocument();
     expect(screen.getByTestId("record-reading-history-setting")).toBeInTheDocument();
     expect(screen.getByTestId("clear-history-setting")).toBeInTheDocument();
+  });
+
+  // It is about comics and novels alike.
+  it("lists the adjacent-book setting under page turning", () => {
+    renderWithProviders(<ReaderSettings />);
+
+    const listOf = (header: string) => screen.getByText(header).closest("ul") as HTMLElement;
+    expect(within(listOf("Page turning")).getByText("Auto-open adjacent book")).toBeInTheDocument();
+    expect(within(listOf("Comic")).queryByText("Auto-open adjacent book")).toBeNull();
   });
 });
