@@ -84,7 +84,16 @@ export default function AdjacentBookConfirmDialog({
         </DialogContent>
       )}
 
-      <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
+      <DialogActions
+        // A page key held at the end of the book is still down when the dialog appears; it
+        // would activate the focused button.
+        onKeyDown={(e) => {
+          if (e.repeat && (e.key === " " || e.key === "Enter")) {
+            e.preventDefault();
+          }
+        }}
+        sx={{ paddingBottom: 3, paddingRight: 3 }}
+      >
         <Button onClick={onCancel} sx={{ color: "text.secondary" }}>
           {t("book-reader.adjacent-book.confirm.cancel")}
         </Button>
