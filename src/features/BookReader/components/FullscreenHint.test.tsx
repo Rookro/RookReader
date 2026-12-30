@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBasePreloadedState, type RootState, renderWithProviders } from "../../../test/utils";
 import { fullscreenChanged, setActiveView } from "../../MainView/slice";
 import { EdgeBarsProvider } from "../EdgeBarsContext";
+import { actionNoticeShown } from "../slice";
 import FullscreenHint from "./FullscreenHint";
 
 describe("FullscreenHint", () => {
@@ -57,6 +58,17 @@ describe("FullscreenHint", () => {
     });
     pass(100);
     expect(hint()).not.toBeInTheDocument();
+  });
+
+  it("makes room for what a command tells, but not for what one told in an earlier full screen", () => {
+    const { run } = setup();
+    run(fullscreenChanged(true));
+    run(actionNoticeShown("bookmark-added"));
+    expect(hint()).not.toBeInTheDocument();
+
+    run(fullscreenChanged(false));
+    run(fullscreenChanged(true));
+    expect(hint()).toBeInTheDocument();
   });
 
   it("goes when full screen ends", () => {

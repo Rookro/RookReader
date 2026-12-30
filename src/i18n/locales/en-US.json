@@ -81,6 +81,16 @@
       "edges": "Move the mouse to the top, bottom or left edge to show the toolbar and the other controls.",
       "exit": "Exit: {{keys}}"
     },
+    "action-notice": {
+      "bookmark-added": "Bookmark added",
+      "bookmark-removed": "Bookmark removed",
+      "spread": "Two-page spread",
+      "single-page": "Single page",
+      "spread-shifted": "Spread shifted by one page",
+      "spread-reset": "Spread pairing reset",
+      "direction-rtl": "Right to left",
+      "direction-ltr": "Left to right"
+    },
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",

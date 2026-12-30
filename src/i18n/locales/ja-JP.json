@@ -81,6 +81,16 @@
       "edges": "画面の上端・下端・左端にマウスを移動すると、ツールバーなどが表示されます。",
       "exit": "終了: {{keys}}"
     },
+    "action-notice": {
+      "bookmark-added": "しおりを追加しました",
+      "bookmark-removed": "しおりを削除しました",
+      "spread": "見開き表示",
+      "single-page": "単ページ表示",
+      "spread-shifted": "見開きを 1 ページずらしました",
+      "spread-reset": "見開きのずらしを解除しました",
+      "direction-rtl": "右から左に読む",
+      "direction-ltr": "左から右に読む"
+    },
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",

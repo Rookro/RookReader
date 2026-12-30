@@ -98,6 +98,7 @@ export function createBasePreloadedState(): RootState {
       entersWhenEmpty: false,
       novelStart: null,
       isRestoringLastBook: false,
+      actionNotice: null,
     },
     fileNavigator: {
       history: [],
