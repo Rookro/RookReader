@@ -16,7 +16,7 @@ import {
   renderWithProviders,
 } from "../../../test/utils";
 import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
-import { fetchBooksInSelectedCollection } from "../slice";
+import { fetchBooksInSelectedCollection, setSearchText } from "../slice";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
 import MenuList from "./MenuList";
@@ -145,7 +145,9 @@ describe("going to the reading book", () => {
       state.collection.selectedId = 3;
       state.collection.booksCollection = { id: 3 };
       state.series.selectedId = 50;
-      state.collection.searchText = "E"; // hides C, keeps E
+    });
+    act(() => {
+      store.dispatch(setSearchText("E")); // hides C, keeps E
     });
     fireEvent.keyDown(grid(), { key: "r" });
     // The series is open at once, not only after All Books has loaded.

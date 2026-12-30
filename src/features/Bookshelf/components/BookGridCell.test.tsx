@@ -82,7 +82,7 @@ describe("BookGridCell", () => {
 
   it("renders a SeriesCard when the item type is series", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
-    const items: GridItem[] = [{ type: "series", data: series, books: [] }];
+    const items: GridItem[] = [{ type: "series", data: series, books: [], matches: null }];
 
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
@@ -107,7 +107,7 @@ describe("BookGridCell", () => {
 
   it("handles series click correctly", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
-    const items: GridItem[] = [{ type: "series", data: series, books: [] }];
+    const items: GridItem[] = [{ type: "series", data: series, books: [], matches: null }];
 
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
@@ -219,7 +219,7 @@ describe("BookGridCell", () => {
   it("shows series book count badge", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
     const books = [createMockBookWithState({ id: 1 }), createMockBookWithState({ id: 2 })];
-    const items: GridItem[] = [{ type: "series", data: series, books }];
+    const items: GridItem[] = [{ type: "series", data: series, books, matches: null }];
 
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
@@ -238,7 +238,7 @@ describe("BookGridCell", () => {
 
   it("asks for the series menu on right click", () => {
     const series = createMockSeries({ id: 201, name: "Test Series" });
-    const items: GridItem[] = [{ type: "series", data: series, books: [] }];
+    const items: GridItem[] = [{ type: "series", data: series, books: [], matches: null }];
 
     const { actions } = renderCell(<BookGridCell {...defaultProps} items={items} />);
 
@@ -307,7 +307,7 @@ describe("BookGridCell", () => {
       displayName: "Book 1",
       thumbnailPath: "valid.jpg",
     });
-    const items: GridItem[] = [{ type: "series", data: series, books: [book] }];
+    const items: GridItem[] = [{ type: "series", data: series, books: [book], matches: null }];
 
     renderCell(<BookGridCell {...defaultProps} items={items} />);
 
@@ -348,8 +348,8 @@ describe("BookGridCell", () => {
       it("fresh wrappers around the same series and books are equal", () => {
         expect(
           areEqual(
-            withItem({ type: "series", data: series, books: [b1, b2] }),
-            withItem({ type: "series", data: series, books: [b1, b2] }),
+            withItem({ type: "series", data: series, books: [b1, b2], matches: null }),
+            withItem({ type: "series", data: series, books: [b1, b2], matches: null }),
           ),
         ).toBe(true);
       });
@@ -364,20 +364,23 @@ describe("BookGridCell", () => {
       });
 
       it("a series whose book list changed is not equal", () => {
-        const before = withItem({ type: "series", data: series, books: [b1, b2] });
+        const before = withItem({ type: "series", data: series, books: [b1, b2], matches: null });
         expect(
-          areEqual(before, withItem({ type: "series", data: series, books: [b1, { ...b2 }] })),
+          areEqual(
+            before,
+            withItem({ type: "series", data: series, books: [b1, { ...b2 }], matches: null }),
+          ),
         ).toBe(false);
-        expect(areEqual(before, withItem({ type: "series", data: series, books: [b1] }))).toBe(
-          false,
-        );
+        expect(
+          areEqual(before, withItem({ type: "series", data: series, books: [b1], matches: null })),
+        ).toBe(false);
       });
 
       it("a book and a series at the same index are not equal", () => {
         expect(
           areEqual(
             withItem({ type: "book", data: book }),
-            withItem({ type: "series", data: series, books: [book] }),
+            withItem({ type: "series", data: series, books: [book], matches: null }),
           ),
         ).toBe(false);
       });

@@ -34,7 +34,12 @@ describe("useReadingBookIndex", () => {
 
   it("should count series items when locating the book", () => {
     const mixedItems: GridItem[] = [
-      { type: "series", data: createMockSeries({ id: 1, name: "Series 1" }), books: [] },
+      {
+        type: "series",
+        data: createMockSeries({ id: 1, name: "Series 1" }),
+        books: [],
+        matches: null,
+      },
       { type: "book", data: mockBooks[0] },
       { type: "book", data: mockBooks[1] },
     ];

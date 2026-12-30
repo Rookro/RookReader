@@ -6,40 +6,51 @@ import { andSearchBy } from "../../../utils/SearchUtils";
 /** Represents an item that can be displayed in the book grid. */
 export type GridItem =
   | { type: "book"; data: BookWithState }
-  | { type: "series"; data: Series; books: BookWithState[] };
+  | {
+      type: "series";
+      data: Series;
+      /** The volumes in the chosen collection and tag. */
+      books: BookWithState[];
+      /** Those of `books` the search found the series by, or null when it did not need them. */
+      matches: BookWithState[] | null;
+    };
 
 /**
- * Filters an array of BookWithState objects to find entries whose 'displayName' property contains ALL specified keywords (AND search).
- * Keywords are derived from the user's input string, separated by whitespace (including full-width spaces).
+ * Finds the volumes of a series whose title, taken together with the series' name, has every
+ * keyword. So a keyword from the name and one from the title find a volume together.
  *
- * The search is case-insensitive.
- *
- * @param entries - The array of BookWithState objects to be searched.
- * @param query - The user's input string containing one or more space-separated keywords.
- * @returns A new array containing only the BookWithState objects whose 'displayName' property matches all provided keywords.
- * Returns the original array if the query is empty or contains only whitespace.
- *
- * @example
- * const entries = [{ displayName: "test_dir", ... }, { displayName: "test_file", ... }];
- * andSearch(entries, "test file"); // Returns [{ displayName: "test_file", ... }]
- * andSearch(entries, "example"); // Returns []
- */
-export const andSearch = (entries: BookWithState[], query: string) =>
-  andSearchBy(entries, query, (entry) => entry.displayName);
-
-/**
- * Filters an array of GridItem objects based on their names.
- * For 'book' items, it checks 'displayName'.
- * For 'series' items, it checks the series 'name'.
- *
- * @param items - The array of GridItem objects to be searched.
+ * @param series - The series, or undefined when it is not known.
+ * @param books - Its volumes.
  * @param query - The space-separated keywords for AND search.
- * @returns A filtered array of GridItem objects.
+ * @returns The volumes that match; all of them when the query is blank.
  */
-export const andSearchGridItems = (items: GridItem[], query: string) =>
-  andSearchBy(items, query, (item) =>
-    item.type === "series" ? item.data.name : item.data.displayName,
-  );
+const searchVolumes = (series: Series | undefined, books: BookWithState[], query: string) =>
+  andSearchBy(books, query, (book) => `${series?.name ?? ""} ${book.displayName}`);
+
+/**
+ * Searches the items of the main bookshelf: a book by its title, a series by its name or by its
+ * volumes.
+ *
+ * @param items - The items, with every series' `matches` null.
+ * @param query - The space-separated keywords for AND search.
+ * @returns The items found; `matches` tells the volumes that a series was found by.
+ */
+const searchGridItems = (items: GridItem[], query: string): GridItem[] => {
+  if (query.trim() === "") {
+    return items;
+  }
+  return items.flatMap((item): GridItem[] => {
+    const name = item.type === "series" ? item.data.name : item.data.displayName;
+    if (andSearchBy([name], query, (text) => text).length > 0) {
+      return [item];
+    }
+    if (item.type === "book") {
+      return [];
+    }
+    const matches = searchVolumes(item.data, item.books, query);
+    return matches.length > 0 ? [{ ...item, matches }] : [];
+  });
+};
 
 /**
  * Comparison function for sorting an array of GridItem objects based on a specified criterion and order.
@@ -108,8 +119,8 @@ export interface GridItemsParams {
  * Builds the grid items: books grouped into series, filtered by tag and search text, sorted.
  *
  * In drill-down mode (a series is selected) only that series' books are shown, in series
- * order. Otherwise books are grouped by series before searching, so a series matches by
- * its own name rather than by its volumes' names.
+ * order. Otherwise books are grouped by series before searching, so a series is one item,
+ * found by its own name or by its volumes.
  *
  * @param params - The inputs that decide what the grid shows.
  * @returns The items in display order.
@@ -127,8 +138,9 @@ export const buildGridItems = ({
 
   // Drill-down mode logic: if a series is selected, show only books in that series
   if (selectedSeriesId !== null) {
-    return andSearch(taggedBooks, searchText)
-      .filter((book) => book.seriesId === selectedSeriesId)
+    const volumes = taggedBooks.filter((book) => book.seriesId === selectedSeriesId);
+    const series = allSeries.find((s) => s.id === selectedSeriesId);
+    return [...searchVolumes(series, volumes, searchText)]
       .sort(sortBySeriesOrder)
       .map((book) => ({ type: "book" as const, data: book }));
   }
@@ -157,7 +169,7 @@ export const buildGridItems = ({
   seriesMap.forEach((booksInSeries, id) => {
     const seriesObj = seriesById.get(id);
     if (seriesObj) {
-      groupedItems.push({ type: "series", data: seriesObj, books: booksInSeries });
+      groupedItems.push({ type: "series", data: seriesObj, books: booksInSeries, matches: null });
     } else {
       // Fallback for missing series data
       booksInSeries.forEach((book) => {
@@ -171,8 +183,7 @@ export const buildGridItems = ({
     groupedItems.push({ type: "book", data: book });
   });
 
-  // Perform search on the grouped items (Search by Series name or Standalone Book name)
-  const searchedItems = andSearchGridItems(groupedItems, searchText);
+  const searchedItems = searchGridItems(groupedItems, searchText);
 
   // Sort the final list
   return searchedItems.sort((a, b) => sortByGridItem(a, b, sortOrder));

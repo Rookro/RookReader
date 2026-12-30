@@ -106,7 +106,13 @@ export const nextPendingFocusStep = (target: PendingFocus, view: GridView): Pend
       return items.length > 0 && hasGrid ? finish(0) : WAIT;
     case "seriesCard":
       return items.length > 0 && hasGrid
-        ? finish(items.findIndex((item) => itemKey(item) === `series:${target.seriesId}`))
+        ? finish(
+            // The search typed in the series may not show its card.
+            Math.max(
+              items.findIndex((item) => itemKey(item) === `series:${target.seriesId}`),
+              0,
+            ),
+          )
         : WAIT;
   }
 };

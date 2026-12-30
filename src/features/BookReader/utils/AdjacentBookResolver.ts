@@ -87,7 +87,7 @@ const adjacentInSeries = async (
 
 /**
  * Takes the bookshelf item beside the current book. A series is one item: going on into it opens
- * its first volume, going back into it its last.
+ * its first volume, going back into it its last, of those that the bookshelf's search shows in it.
  *
  * @returns The resolution, or null when the current book is not one of the items.
  */
@@ -101,7 +101,8 @@ const besideOnBookshelf = (
     return null;
   }
   const item = pickAdjacent(items, idx, dir);
-  const volumes = item?.type === "series" ? [...item.books].sort(sortBySeriesOrder) : [];
+  const volumes =
+    item?.type === "series" ? [...(item.matches ?? item.books)].sort(sortBySeriesOrder) : [];
   const target = item?.type === "book" ? item.data : volumes.at(dir === "next" ? 0 : -1);
   return target
     ? {

@@ -68,6 +68,20 @@ describe("readingBookTarget", () => {
     }
   });
 
+  it.each([
+    ["keeps", "the series' name", "gamma", false],
+    ["resets", "another volume only", "delta", true],
+  ])("%s a search for %s", (_what, _text, searchText, resetFilters) => {
+    const state = stateWith((s) => {
+      reading(volume)(s);
+      s.collection.books.push(
+        createMockBookWithState({ id: 3, displayName: "Delta", seriesId: 7 }),
+      );
+      s.collection.searchText = searchText;
+    });
+    expect(readingBookTarget(state)?.resetFilters).toBe(resetFilters);
+  });
+
   it("resets the filters while the books are not the selected collection's yet", () => {
     const state = stateWith((s) => {
       reading(standalone)(s);

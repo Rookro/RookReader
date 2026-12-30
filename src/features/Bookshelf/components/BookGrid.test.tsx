@@ -353,11 +353,8 @@ describe("BookGrid", () => {
         payload: 10, // setSelectedSeriesId payload
       }),
     );
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "collection/setSearchText",
-        payload: "",
-      }),
+    expect(mockDispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "collection/setSearchText" }),
     );
   });
 

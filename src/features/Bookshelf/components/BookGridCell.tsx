@@ -126,7 +126,12 @@ function sameGridItem(a: GridItem | undefined, b: GridItem | undefined): boolean
   if (a.type === "book" || b.type === "book") {
     return a.type === b.type;
   }
-  return a.books.length === b.books.length && a.books.every((book, i) => book === b.books[i]);
+  return (
+    a.books.length === b.books.length &&
+    a.books.every((book, i) => book === b.books[i]) &&
+    // The card shows only their number.
+    a.matches?.length === b.matches?.length
+  );
 }
 
 /** Comparison function for memoization of BookGridCell. */

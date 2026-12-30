@@ -285,6 +285,29 @@ describe("resolveAdjacentBook", () => {
         );
       });
 
+      it("opens the first or the last volume that the search finds", async () => {
+        const middle = [2, 3].map((n) =>
+          book(`V${n} fog`, 4 + n, { seriesId: 10, seriesOrder: n }),
+        );
+        const fogBefore = book("A fog", 1);
+        const fogAfter = book("Z fog", 9);
+        const outer = [volumes[2], book("V4", 8, { seriesId: 10, seriesOrder: 4 })];
+        vi.mocked(api.getAllBooksWithState).mockResolvedValue([
+          fogAfter,
+          ...outer,
+          ...middle,
+          fogBefore,
+        ]);
+        const shown = lists({ searchText: "fog" });
+
+        expect(await nextTo(fogBefore, "next", shown)).toEqual(
+          found("/lib/V2 fog.zip", "V2 fog", false),
+        );
+        expect(await nextTo(fogAfter, "previous", shown)).toEqual(
+          found("/lib/V3 fog.zip", "V3 fog", false),
+        );
+      });
+
       it("opens the last volume that is in the chosen collection", async () => {
         vi.mocked(api.getBooksByCollection).mockResolvedValue([after, volumes[1], volumes[2]]);
 
