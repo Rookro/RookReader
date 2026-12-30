@@ -243,7 +243,10 @@ describe("HistoryViewer", () => {
   it("should render SidePanelHeader and Search input", () => {
     renderWithProviders(<HistoryViewer />, { preloadedState: createBasePreloadedState() });
     expect(screen.getByTestId("side-panel-header")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Search history" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search history" })).toHaveAttribute(
+      "placeholder",
+      "Search by title…",
+    );
   });
 
   it("should show 'no history' message when recentlyReadBooks is empty", () => {

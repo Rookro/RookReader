@@ -284,6 +284,7 @@ export default function HistoryViewer() {
         type="search"
         inputRef={searchInputRef}
         inputProps={{ "aria-label": t("book-reader.history-viewer.search-label") }}
+        placeholder={t("book-reader.history-viewer.search-placeholder")}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}

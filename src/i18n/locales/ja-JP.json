@@ -28,6 +28,7 @@
       "home": "ホームフォルダー",
       "path-label": "フォルダーのパス",
       "search-label": "ファイルを検索",
+      "search-placeholder": "名前で検索…",
       "sort-order": {
         "label": "並び順",
         "name": "名前",
@@ -52,6 +53,7 @@
       "row-label-no-position": "{{title}}、{{lastOpened}}",
       "title": "履歴",
       "search-label": "履歴を検索",
+      "search-placeholder": "タイトルで検索…",
       "menu": {
         "open": "開く",
         "remove": "履歴から削除"

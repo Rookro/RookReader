@@ -620,7 +620,10 @@ describe("FileNavigator/NavBar", () => {
       renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
 
       expect(screen.getByRole("textbox", { name: "Path of the folder" })).toBeInTheDocument();
-      expect(screen.getByRole("searchbox", { name: "Search files" })).toBeInTheDocument();
+      expect(screen.getByRole("searchbox", { name: "Search files" })).toHaveAttribute(
+        "placeholder",
+        "Search by name…",
+      );
 
       await user.click(screen.getByRole("combobox", { name: "Sort order" }));
       expect(await screen.findByRole("listbox", { name: "Sort order" })).toBeInTheDocument();

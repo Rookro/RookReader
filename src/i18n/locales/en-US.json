@@ -28,6 +28,7 @@
       "home": "Home folder",
       "path-label": "Path of the folder",
       "search-label": "Search files",
+      "search-placeholder": "Search by name…",
       "sort-order": {
         "label": "Sort order",
         "name": "Name",
@@ -52,6 +53,7 @@
       "row-label-no-position": "{{title}}, {{lastOpened}}",
       "title": "History",
       "search-label": "Search history",
+      "search-placeholder": "Search by title…",
       "menu": {
         "open": "Open",
         "remove": "Remove history"
