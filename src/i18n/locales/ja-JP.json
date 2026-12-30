@@ -394,7 +394,8 @@
       "name-asc": "名前 (昇順: A→Z)",
       "name-desc": "名前 (降順: Z→A)",
       "date-asc": "日付 (古い順)",
-      "date-desc": "日付 (新しい順)"
+      "date-desc": "日付 (新しい順)",
+      "last-read-desc": "最近読んだ順"
     },
     "reading-chip-label": "読書中"
   },

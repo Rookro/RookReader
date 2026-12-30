@@ -1,8 +1,13 @@
 import type { BookWithState } from "../domain/entities";
 
-/** The instant of a creation timestamp; a missing or unparseable one counts as the oldest. */
-const createdAtMs = (createdAt: string | null | undefined) => {
-  const ms = createdAt ? Date.parse(createdAt) : Number.NaN;
+/**
+ * Reads a timestamp from the backend.
+ *
+ * @param timestamp - The timestamp (RFC 3339), if any.
+ * @returns The instant in milliseconds; 0, the oldest, when it is missing or unparseable.
+ */
+export const timestampMs = (timestamp: string | null | undefined): number => {
+  const ms = timestamp ? Date.parse(timestamp) : Number.NaN;
   return Number.isNaN(ms) ? 0 : ms;
 };
 
@@ -19,7 +24,7 @@ const createdAtMs = (createdAt: string | null | undefined) => {
  * both fall in the same millisecond.
  */
 export const compareCreatedAt = (a: string | null | undefined, b: string | null | undefined) =>
-  createdAtMs(a) - createdAtMs(b);
+  timestampMs(a) - timestampMs(b);
 
 /**
  * Comparison function for sorting an array of BookWithState objects by their seriesOrder.

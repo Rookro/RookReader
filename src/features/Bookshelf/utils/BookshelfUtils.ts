@@ -1,6 +1,6 @@
 import type { BookWithState, Series } from "../../../domain/entities";
-import type { SortOrder } from "../../../types/AppSettings";
-import { compareCreatedAt, sortBySeriesOrder } from "../../../utils/BookSortUtils";
+import type { BookshelfSortOrder, SortOrder } from "../../../types/AppSettings";
+import { compareCreatedAt, sortBySeriesOrder, timestampMs } from "../../../utils/BookSortUtils";
 import { andSearchBy } from "../../../utils/SearchUtils";
 
 /** Represents an item that can be displayed in the book grid. */
@@ -99,6 +99,18 @@ export const sortByGridItem = (a: GridItem, b: GridItem, sortOrder: SortOrder) =
   }
 };
 
+/** Sorts items by when they were last read, newest first, then those never read by name. */
+const sortByLastRead = (items: GridItem[]): GridItem[] => {
+  const lastRead = new Map(
+    items.map((item) => {
+      const books = item.type === "series" ? item.books : [item.data];
+      return [item, Math.max(...books.map((book) => timestampMs(book.lastOpenedAt)))];
+    }),
+  );
+  const at = (item: GridItem) => lastRead.get(item) ?? 0;
+  return items.sort((a, b) => at(b) - at(a) || sortByGridItem(a, b, "name_asc"));
+};
+
 /** The inputs that decide what the book grid shows. */
 export interface GridItemsParams {
   /** The books of the selected collection. */
@@ -112,7 +124,7 @@ export interface GridItemsParams {
   /** The search box text. */
   searchText: string;
   /** The sort order of the main bookshelf. */
-  sortOrder: SortOrder;
+  sortOrder: BookshelfSortOrder;
 }
 
 /**
@@ -186,5 +198,8 @@ export const buildGridItems = ({
   const searchedItems = searchGridItems(groupedItems, searchText);
 
   // Sort the final list
+  if (sortOrder === "last_read_desc") {
+    return sortByLastRead(searchedItems);
+  }
   return searchedItems.sort((a, b) => sortByGridItem(a, b, sortOrder));
 };

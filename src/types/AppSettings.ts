@@ -66,6 +66,7 @@ export type {
   AppTheme,
   AutoOpenAdjacentBookMode,
   BookshelfCommand,
+  BookshelfSortOrder,
   Direction,
   GlobalCommand,
   ImageResamplingMethod_Serialize as ImageResamplingMethod,

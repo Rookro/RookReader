@@ -253,6 +253,50 @@ describe("resolveAdjacentBook", () => {
       );
     });
 
+    describe("while the bookshelf shows what was read last first", () => {
+      /** The books, `opened` one after the other, each at the time it was opened. */
+      const afterOpening = (...opened: string[]) =>
+        ["A", "B", "C"].map((name, i) => {
+          const at = opened.lastIndexOf(name);
+          return book(name, i + 1, { lastOpenedAt: at === -1 ? null : day(at + 1) });
+        });
+      const shown = lists({ sortOrder: "last_read_desc" });
+
+      // Along the order shown, the way would lead back and forth between two books.
+      it.each([
+        ["shows the open book", shown],
+        ["hides the open book", lists({ sortOrder: "last_read_desc", searchText: "nothing" })],
+      ])("goes by name, and back the same way, when it %s", async (_, lists) => {
+        vi.mocked(api.getAllSeries).mockResolvedValue([]);
+        const step = async (opened: string[], dir: "next" | "previous") => {
+          const books = afterOpening(...opened);
+          vi.mocked(api.getAllBooksWithState).mockResolvedValue(books);
+          const current = books.find((b) => b.displayName === opened.at(-1)) ?? null;
+          return nextTo(current, dir, lists);
+        };
+
+        expect(await step(["A"], "next")).toEqual(found("/lib/B.zip", "B", false));
+        expect(await step(["A", "B"], "next")).toEqual(found("/lib/C.zip", "C", false));
+        expect(await step(["A", "B", "C"], "previous")).toEqual(found("/lib/B.zip", "B", false));
+      });
+    });
+
+    it.each([
+      ["the tag", { tagId: TAG }],
+      ["the search", { searchText: "keep" }],
+    ])("goes by name among what %s shows while sorted by the last reading", async (_, more) => {
+      vi.mocked(api.getAllBooksWithState).mockResolvedValue([
+        book("D keep", 4, { tagIds: [TAG], lastOpenedAt: day(2) }),
+        book("C keep", 3, { tagIds: [TAG], lastOpenedAt: day(1) }),
+        book("B", 2),
+        book("A keep", 1, { tagIds: [TAG], lastOpenedAt: day(3) }),
+      ]);
+
+      expect(
+        await nextTo(book("A keep", 1), "next", lists({ sortOrder: "last_read_desc", ...more })),
+      ).toEqual(found("/lib/C keep.zip", "C keep", false));
+    });
+
     it("goes on along the bookshelf after a restart", async () => {
       const restored: OpenOrigin = { kind: "startup", fromBookshelf: true };
       const shown = lists({ sortOrder: "date_asc" });
@@ -286,7 +330,7 @@ describe("resolveAdjacentBook", () => {
       });
 
       it("opens the first or the last volume that the search finds", async () => {
-        const middle = [2, 3].map((n) =>
+        const middle = [3, 2].map((n) =>
           book(`V${n} fog`, 4 + n, { seriesId: 10, seriesOrder: n }),
         );
         const fogBefore = book("A fog", 1);

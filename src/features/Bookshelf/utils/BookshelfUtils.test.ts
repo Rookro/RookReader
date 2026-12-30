@@ -293,6 +293,74 @@ describe("BookshelfUtils", () => {
       });
     });
 
+    describe("last_read_desc", () => {
+      const read = (id: number, displayName: string, lastOpenedAt: string | null, seriesId = 0) =>
+        createMockBookWithState({
+          id,
+          displayName,
+          lastOpenedAt,
+          seriesId: seriesId || null,
+          seriesOrder: id,
+        });
+      const sorted = (books: ReturnType<typeof read>[], more: Partial<GridItemsParams> = {}) =>
+        names(
+          buildGridItems({
+            ...params,
+            books,
+            allSeries: [
+              createMockSeries({ id: 20, name: "Saga" }),
+              createMockSeries({ id: 21, name: "Epic" }),
+            ],
+            sortOrder: "last_read_desc",
+            ...more,
+          }),
+        );
+
+      it("puts what was read last first, with and without fractions of a second", () => {
+        expect(
+          sorted([
+            read(1, "Old", "2026-12-01T00:00:00Z"),
+            read(2, "Second", "2026-12-05T10:00:05Z"),
+            read(3, "First", "2026-12-05T10:00:05.500Z"),
+          ]),
+        ).toEqual(["First", "Second", "Old"]);
+      });
+
+      it("counts a series by its volume read last, among those with the chosen tag", () => {
+        const volumes = [
+          { ...read(1, "Vol 1", "2026-12-03T00:00:00Z", 20), tagIds: [1] },
+          read(2, "Vol 2", "2026-12-09T00:00:00Z", 20),
+        ];
+        const between = { ...read(3, "Between", "2026-12-06T00:00:00Z"), tagIds: [1] };
+
+        expect(sorted([between, ...volumes])).toEqual(["Saga", "Between"]);
+        expect(sorted([between, ...volumes], { tagId: 1 })).toEqual(["Between", "Saga"]);
+      });
+
+      it("lists what was never read last, by name", () => {
+        expect(
+          sorted([
+            read(1, "Zebra", null),
+            read(2, "Vol 1", null, 21),
+            read(3, "Apple", "no date"),
+            read(4, "Read", "2026-12-01T00:00:00Z"),
+          ]),
+        ).toEqual(["Read", "Apple", "Epic", "Zebra"]);
+      });
+
+      it("orders equal times by name, and equal names with the series first", () => {
+        const at = "2026-12-01T00:00:00Z";
+        expect(sorted([read(1, "B", at), read(2, "A", at)])).toEqual(["A", "B"]);
+        const items = buildGridItems({
+          ...params,
+          books: [read(1, "Saga", null), read(2, "Vol 1", null, 20)],
+          allSeries: [createMockSeries({ id: 20, name: "Saga" })],
+          sortOrder: "last_read_desc",
+        });
+        expect(items.map((item) => item.type)).toEqual(["series", "book"]);
+      });
+    });
+
     it("honours the sort order", () => {
       expect(names(buildGridItems({ ...params, sortOrder: "name_desc" }))).toEqual([
         "Standalone",

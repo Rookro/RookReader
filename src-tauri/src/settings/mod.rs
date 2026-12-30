@@ -605,6 +605,29 @@ mod tests {
         assert!(!cfg.reader.comic.enable_spread); // preserved
     }
 
+    #[test]
+    fn normalize_takes_last_read_for_the_bookshelf_only() {
+        let mut doc = default_doc_with_home();
+        doc["bookshelf"]["sortOrder"] = json!("last_read_desc");
+        doc["fileNavigator"]["sortOrder"] = json!("last_read_desc"); // it has no reading times
+        let saved = serde_json::to_value(AppSettings::normalize(doc, "/mock/home".into())).unwrap();
+        assert_eq!(saved["bookshelf"]["sortOrder"], "last_read_desc");
+        assert_eq!(saved["fileNavigator"]["sortOrder"], "name_asc");
+    }
+
+    #[test]
+    fn normalize_keeps_the_orders_that_both_lists_have() {
+        for order in ["name_asc", "name_desc", "date_asc", "date_desc"] {
+            let mut doc = default_doc_with_home();
+            doc["bookshelf"]["sortOrder"] = json!(order);
+            doc["fileNavigator"]["sortOrder"] = json!(order);
+            let saved =
+                serde_json::to_value(AppSettings::normalize(doc, "/mock/home".into())).unwrap();
+            assert_eq!(saved["bookshelf"]["sortOrder"], order);
+            assert_eq!(saved["fileNavigator"]["sortOrder"], order);
+        }
+    }
+
     // ---- repair_invalid_fields ----
 
     #[test]
