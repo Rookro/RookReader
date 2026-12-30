@@ -349,7 +349,7 @@ describe("BookGrid with a real store", () => {
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
 
     fireEvent.contextMenu(screen.getByAltText("D"));
-    await user.click(screen.getByRole("menuitem", { name: "Remove books" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove 2 books from library" }));
 
     expect(screen.getByTestId("dialog")).toHaveTextContent("delete-books:2,4");
   });
@@ -360,7 +360,7 @@ describe("BookGrid with a real store", () => {
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true }); // id 2
 
     fireEvent.contextMenu(screen.getByAltText("F")); // id 7
-    await user.click(screen.getByRole("menuitem", { name: "Remove book" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove from library" }));
 
     expect(screen.getByTestId("dialog")).toHaveTextContent("delete-books:7");
   });

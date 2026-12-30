@@ -1,7 +1,7 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
 import ArrowForward from "@mui/icons-material/ArrowForward";
 import Settings from "@mui/icons-material/Settings";
-import { Divider, IconButton, Toolbar, useTheme } from "@mui/material";
+import { Box, Divider, IconButton, Toolbar, useTheme } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback } from "react";
@@ -32,6 +32,35 @@ import LoupeToggleButton from "./LoupeToggleButton";
 const GroupDivider = () => (
   <Divider orientation="vertical" flexItem sx={{ marginX: 0.5, marginY: 1 }} />
 );
+
+/** Tells that the open book is a novel, which is a beta feature. */
+const BetaMark = () => {
+  const { t } = useTranslation();
+  return (
+    <Tooltip title={t("book-reader.novel-beta.description")} describeChild>
+      <Box
+        component="span"
+        sx={{
+          display: "inline-flex",
+          alignItems: "center",
+          boxSizing: "border-box",
+          flexShrink: 0,
+          height: 20,
+          marginX: 1,
+          paddingX: 1,
+          border: 1,
+          borderRadius: "10px",
+          color: "text.secondary",
+          fontSize: 12,
+          whiteSpace: "nowrap",
+          cursor: "default",
+        }}
+      >
+        {t("book-reader.novel-beta.label")}
+      </Box>
+    </Tooltip>
+  );
+};
 
 /**
  * Toolbar of the reader: back/forward, the book's title and path, and view controls.
@@ -161,6 +190,7 @@ export default function ReaderToolbar() {
         </span>
       </Tooltip>
       <BookTitleBox />
+      {isNovel && <BetaMark />}
       <BookmarkToggleButton />
       <GroupDivider />
       {/* The spread and direction keys do nothing in a novel, so its buttons show none. */}

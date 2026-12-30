@@ -87,12 +87,22 @@ describe("PagePicture", () => {
     expect(getPageThumbnail).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the plain box for a page the book does not have", async () => {
+  it("shows the broken picture for a page the book does not have", async () => {
     renderWithProviders(<PagePicture index={99} />, { preloadedState: state() });
     await settle();
 
     expect(getPageThumbnail).not.toHaveBeenCalled();
-    expect(image()).toBeNull();
+    expect(screen.getByTestId("BrokenImageIcon")).toBeInTheDocument();
+  });
+
+  it("shows the plain box while the pages of the book are not known", async () => {
+    const preloadedState = state();
+    preloadedState.reader.entries = [];
+    renderWithProviders(<PagePicture index={0} />, { preloadedState });
+    await settle();
+
+    expect(getPageThumbnail).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("BrokenImageIcon")).not.toBeInTheDocument();
   });
 
   it("asks once in strict mode", async () => {

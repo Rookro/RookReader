@@ -287,11 +287,12 @@ describe("BookmarkViewer", () => {
       ]);
       renderInPane();
       const listbox = screen.getByRole("listbox");
-      const rowHeight = 48;
+      // A novel's rows have one or two lines, so the first row does not tell how many fit.
       Object.defineProperty(screen.getByRole("option", { name: /Opening/ }), "offsetHeight", {
-        value: rowHeight,
+        value: 36,
       });
-      Object.defineProperty(listbox.parentElement, "clientHeight", { value: 2 * rowHeight });
+      Object.defineProperty(listbox.parentElement, "clientHeight", { value: 120 });
+      Object.defineProperty(listbox.parentElement, "scrollHeight", { value: 36 + 3 * 60 });
 
       await user.keyboard("{F6}{PageDown}");
 

@@ -1,4 +1,4 @@
-import { Badge, Box, CircularProgress } from "@mui/material";
+import { Box, CircularProgress } from "@mui/material";
 import { useNovelReader } from "../hooks/useNovelReader";
 import ReaderErrorOverlay from "./ReaderErrorOverlay";
 
@@ -28,22 +28,7 @@ export default function NovelReader({ filePath }: NovelReaderProps) {
   } = useNovelReader({ filePath });
 
   return (
-    <Badge
-      badgeContent="Beta"
-      color="primary"
-      anchorOrigin={{
-        vertical: "bottom",
-        horizontal: "right",
-      }}
-      sx={{
-        width: "100%",
-        height: "100%",
-        "& .MuiBadge-badge": {
-          bottom: 12,
-          right: 20,
-        },
-      }}
-    >
+    <Box sx={{ position: "relative", width: "100%", height: "100%" }}>
       <Box
         component="div"
         ref={viewerRef}
@@ -70,6 +55,6 @@ export default function NovelReader({ filePath }: NovelReaderProps) {
         </Box>
       ) : null}
       {loadError ? <ReaderErrorOverlay context="load-novel" code={loadError.code} /> : null}
-    </Badge>
+    </Box>
   );
 }

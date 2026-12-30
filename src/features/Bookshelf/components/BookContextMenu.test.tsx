@@ -1,8 +1,8 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
-import { renderWithProviders } from "../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import BookContextMenu, { type BookContextMenuProps } from "./BookContextMenu";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 
@@ -22,12 +22,16 @@ describe("BookContextMenu", () => {
     onClose: vi.fn(),
   };
 
-  const renderBookContextMenu = (props = defaultProps) =>
-    renderWithProviders(
+  const renderBookContextMenu = (props = defaultProps, selectedId: number | null = null) => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.collection.selectedId = selectedId;
+    return renderWithProviders(
       <BookshelfActionsContext.Provider value={mockActions}>
         <BookContextMenu {...props} />
       </BookshelfActionsContext.Provider>,
+      { preloadedState },
     );
+  };
 
   it("should render menu items when anchor is provided", () => {
     renderBookContextMenu();
@@ -35,7 +39,7 @@ describe("BookContextMenu", () => {
     expect(screen.getByText(/Set collections/i)).toBeInTheDocument();
     expect(screen.getByText(/Set Series/i)).toBeInTheDocument();
     expect(screen.getByText(/Set tags/i)).toBeInTheDocument();
-    expect(screen.getByText(/Remove book/i)).toBeInTheDocument();
+    expect(screen.getByText("Remove from library")).toBeInTheDocument();
   });
 
   it("should act on its one book", async () => {
@@ -64,12 +68,29 @@ describe("BookContextMenu", () => {
   it("should call delete-books dialog for the single book", async () => {
     renderBookContextMenu();
 
-    await user.click(screen.getByText(/Remove book/i));
+    await user.click(screen.getByText("Remove from library"));
     expect(mockActions.openDialog).toHaveBeenCalledWith("delete-books", [mockBook1], {
       onSelection: false,
       origin: { kind: "pointer" },
     });
     expect(defaultProps.onClose).toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, [mockBook1], "Remove from library", "DeleteIcon"],
+    [null, [mockBook1, mockBook2], "Remove 2 books from library", "DeleteIcon"],
+    [3, [mockBook1], "Remove from collection", "RemoveCircleOutlineOutlinedIcon"],
+    [
+      3,
+      [mockBook1, mockBook2],
+      "Remove 2 books from collection",
+      "RemoveCircleOutlineOutlinedIcon",
+    ],
+  ])("says what removing does (collection %s, %#)", (selectedId, books, name, icon) => {
+    renderBookContextMenu({ ...defaultProps, books }, selectedId);
+
+    const item = screen.getByRole("menuitem", { name });
+    expect(within(item).getByTestId(icon)).toBeInTheDocument();
   });
 
   it("should not render menu when anchor is null", () => {

@@ -28,6 +28,7 @@
       "home": "ホームフォルダー",
       "path-label": "フォルダーのパス",
       "search-label": "ファイルを検索",
+      "search-placeholder": "名前で検索…",
       "sort-order": {
         "label": "並び順",
         "name": "名前",
@@ -52,6 +53,7 @@
       "row-label-no-position": "{{title}}、{{lastOpened}}",
       "title": "履歴",
       "search-label": "履歴を検索",
+      "search-placeholder": "タイトルで検索…",
       "menu": {
         "open": "開く",
         "remove": "履歴から削除"
@@ -91,6 +93,10 @@
       "single": "ページ",
       "left": "左のページ",
       "right": "右のページ"
+    },
+    "novel-beta": {
+      "label": "ベータ",
+      "description": "EPUB 小説の表示はベータ機能です。正しく表示されないことがあります。"
     },
     "add-bookmark": "しおりを追加",
     "remove-bookmark": "しおりを削除",
@@ -148,8 +154,10 @@
     "edit": "編集",
     "save": "保存",
     "delete": "削除",
-    "remove-book_one": "本を削除",
-    "remove-book_other": "本を削除",
+    "remove-from-library": "本棚から削除",
+    "remove-from-library-multiple": "{{count}} 冊を本棚から削除",
+    "remove-from-collection": "コレクションから外す",
+    "remove-from-collection-multiple": "{{count}} 冊をコレクションから外す",
     "collection": {
       "title": "コレクション",
       "create": "コレクションを作成",
@@ -359,17 +367,27 @@
       }
     },
     "book-deletion": {
-      "title": "本当に削除しますか？",
-      "title-multiple": "{{count}} 冊を本当に削除しますか？",
-      "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "cancel-button": "キャンセル",
-      "delete-button": "削除する"
+      "library": {
+        "title": "この本を本棚から削除しますか？",
+        "title-multiple": "{{count}} 冊を本棚から削除しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "files-kept": "元のファイルは削除されません。",
+        "files-kept-multiple": "元のファイルは削除されません。"
+      },
+      "collection": {
+        "title": "この本をコレクションから外しますか？",
+        "title-multiple": "{{count}} 冊をコレクションから外しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。"
+      },
+      "cancel-button": "キャンセル"
     },
     "selection": {
       "count": "{{count}} 冊選択中",
       "clear": "選択を解除",
-      "remove-short": "削除"
+      "remove-short": "削除",
+      "take-out-short": "外す"
     },
     "sort": {
       "title": "並べ替え",
@@ -388,7 +406,7 @@
       }
     },
     "general": {
-      "tab-name": "一般設定",
+      "tab-name": "一般",
       "title": "一般設定",
       "headers": {
         "display-and-language": "表示・言語",
@@ -424,7 +442,7 @@
       }
     },
     "bookshelf": {
-      "tab-name": "本棚設定",
+      "tab-name": "本棚",
       "title": "本棚設定",
       "auto-scroll": {
         "title": "長いタイトルを自動でスクロールする",
@@ -432,7 +450,7 @@
       }
     },
     "file-navigator": {
-      "tab-name": "ファイルナビゲーター設定",
+      "tab-name": "ファイルナビゲーター",
       "title": "ファイルナビゲーター設定",
       "home-directory-title": "ホームフォルダー",
       "choose-home-directory": "ホームフォルダーを選ぶ",
@@ -442,7 +460,7 @@
       }
     },
     "reader": {
-      "tab-name": "リーダー設定",
+      "tab-name": "リーダー",
       "title": "リーダー設定",
       "headers": {
         "page-turning": "ページめくり",
@@ -507,7 +525,7 @@
       }
     },
     "rendering": {
-      "tab-name": "表示・パフォーマンス設定",
+      "tab-name": "表示・パフォーマンス",
       "title": "表示・パフォーマンス設定",
       "headers": {
         "rendering": "レンダリング",
@@ -554,7 +572,7 @@
       }
     },
     "developer": {
-      "tab-name": "開発者向け設定",
+      "tab-name": "開発者向け",
       "title": "開発者向け設定",
       "log": {
         "log-directory": "ログフォルダー",
@@ -567,10 +585,6 @@
           "warn": "Warn",
           "error": "Error"
         }
-      },
-      "experimental-features": {
-        "title": "実験的な機能",
-        "description": "これらの機能は開発途中であり、予告なく変更・削除されたり、動作が不安定になったりする可能性があります。"
       }
     },
     "about": {

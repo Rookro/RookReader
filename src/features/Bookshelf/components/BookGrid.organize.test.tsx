@@ -5,7 +5,12 @@ import { api } from "../../../bindings/api";
 import { useElementSize } from "../../../hooks/useElementSize";
 import i18n from "../../../i18n/config";
 import type { RootState } from "../../../store/store";
-import { createMockBookWithState, createMockSeries, createMockTag } from "../../../test/factories";
+import {
+  createMockBookWithState,
+  createMockCollection,
+  createMockSeries,
+  createMockTag,
+} from "../../../test/factories";
 import { mockScrollToCell } from "../../../test/mocks/components";
 import {
   createBasePreloadedState,
@@ -96,7 +101,7 @@ describe("BookGrid organize: dialog outcomes", () => {
     fireEvent.click(screen.getByAltText("B"), { ctrlKey: true });
     expect(selectedCount(store)).toBe(2);
 
-    const removeLabel = i18n.t("bookshelf.remove-book", { count: 2 });
+    const removeLabel = i18n.t("bookshelf.remove-from-library");
     await user.click(screen.getByRole("button", { name: removeLabel }));
     await user.click(
       screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.cancel-button") }),
@@ -105,9 +110,7 @@ describe("BookGrid organize: dialog outcomes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: removeLabel }));
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.delete-button") }),
-    );
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
     await waitFor(() => expect(selectedCount(store)).toBe(0));
   });
 
@@ -133,6 +136,45 @@ describe("BookGrid organize: dialog outcomes", () => {
   });
 });
 
+describe("BookGrid organize: removing from a collection", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
+  });
+
+  const inCollection = (state: RootState) => {
+    state.collection.collections = [createMockCollection({ id: 3, name: "Favourites" })];
+    state.collection.selectedId = 3;
+    state.collection.booksCollection = { id: 3 };
+  };
+
+  it("only takes the book of an open series out of the collection", async () => {
+    const { user } = renderShelf((state) => {
+      inCollection(state);
+      state.series.selectedId = 50;
+    });
+    fireEvent.contextMenu(screen.getByAltText("C"));
+    await user.click(screen.getByRole("menuitem", { name: "Remove from collection" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Remove this book from the collection?" });
+    expect(within(dialog).getByText('"Favourites"')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Remove from collection" }));
+
+    await waitFor(() => expect(api.removeBooksFromCollection).toHaveBeenCalledWith(3, [9]));
+    expect(api.deleteBooks).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [inCollection, "Remove from collection"],
+    [undefined, "Remove from library"],
+  ])("names the action bar's button after what it does (%#)", (adjust, name) => {
+    renderShelf(adjust);
+    fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
+
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+});
+
 describe("BookGrid organize: Delete and the focus after a dialog", () => {
   beforeEach(() => {
     vi.mocked(useElementSize).mockReturnValue({ width: 1000, height: 800 });
@@ -150,8 +192,8 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
   };
   const deletionTitle = (count: number) =>
     count === 1
-      ? i18n.t("bookshelf.book-deletion.title")
-      : i18n.t("bookshelf.book-deletion.title-multiple", { count });
+      ? i18n.t("bookshelf.book-deletion.library.title")
+      : i18n.t("bookshelf.book-deletion.library.title-multiple", { count });
 
   it("Delete asks to remove the focused book, or the selection when there is one", async () => {
     const { grid, user } = renderFocused(1); // B
@@ -190,9 +232,7 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
   it("after the focused book is removed, the focus is on the book now at its index", async () => {
     const { grid, store, user } = renderFocused(1);
     fireEvent.keyDown(grid(), { key: "Delete" });
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.delete-button") }),
-    );
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
     act(() => {
       store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
       store.dispatch(
@@ -214,9 +254,7 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
       state.collection.books = only;
     });
     fireEvent.keyDown(grid(), { key: "Delete" });
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.delete-button") }),
-    );
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
     act(() => {
       store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
       store.dispatch(fetchBooksInSelectedCollection.fulfilled([], "r1", null));
@@ -243,12 +281,8 @@ describe("BookGrid organize: Delete and the focus after a dialog", () => {
   it("a confirm from the action bar that empties the selection focuses the grid", async () => {
     const { grid, store, user } = renderShelf();
     fireEvent.click(screen.getByAltText("A"), { ctrlKey: true });
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.remove-book", { count: 1 }) }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.delete-button") }),
-    );
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
     await waitFor(() => expect(selectedCount(store)).toBe(0));
     await dialogGone();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
@@ -363,7 +397,12 @@ describe("BookGrid organize: menus from the keyboard", () => {
     return utils;
   };
   const removeItem = (count: number) =>
-    screen.getByRole("menuitem", { name: i18n.t("bookshelf.remove-book", { count }) });
+    screen.getByRole("menuitem", {
+      name:
+        count === 1
+          ? i18n.t("bookshelf.remove-from-library")
+          : i18n.t("bookshelf.remove-from-library-multiple", { count }),
+    });
   const menuGone = () => waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   /** The books with B (id 2) and the series' books regrouped as given. */
   const refetch = (store: { dispatch: (action: unknown) => unknown }, next: typeof books) =>
@@ -584,9 +623,7 @@ describe("BookGrid organize: menus from the keyboard", () => {
     fireEvent.keyDown(grid(), { key: "ArrowRight" });
     fireEvent.keyDown(grid(), { key: "ArrowRight" }); // D, index 2
     fireEvent.keyDown(grid(), { key: "Delete" });
-    await user.click(
-      screen.getByRole("button", { name: i18n.t("bookshelf.book-deletion.delete-button") }),
-    );
+    await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.remove-from-library") }));
     await dialogGone();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
     await waitFor(() => expect(focusedName()).toBe("D"));

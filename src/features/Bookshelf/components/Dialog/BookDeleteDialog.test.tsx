@@ -25,17 +25,97 @@ describe("BookDeleteDialog", () => {
     vi.clearAllMocks();
   });
 
-  it("should render correctly and show book name", () => {
-    renderWithProviders(<BookDeleteDialog {...defaultProps} />);
-    expect(screen.getByText(i18n.t("bookshelf.book-deletion.title"))).toBeInTheDocument();
-    expect(screen.getByText(/Test Book/)).toBeInTheDocument();
+  const mockBook2 = createMockBookWithState({ id: 2, displayName: "Book 2" });
+  const inCollection = () => {
+    const preloadedState = createBasePreloadedState();
+    preloadedState.collection.collections = [createMockCollection({ id: 3, name: "Shelf 1" })];
+    preloadedState.collection.selectedId = 3;
+    return { preloadedState };
+  };
+  /** The dialog's paragraphs. */
+  const texts = () =>
+    [...screen.getByRole("dialog").querySelectorAll(".MuiDialogContentText-root")].map(
+      (paragraph) => paragraph.textContent,
+    );
+
+  it.each([
+    [
+      [mockBook],
+      "Remove this book from your library?",
+      [
+        '"Test Book" will be removed from your library. Its reading position, history, bookmarks and tags are deleted too. This action cannot be undone.',
+        "The file on your disk is not deleted.",
+      ],
+    ],
+    [
+      [mockBook, mockBook2],
+      "Remove 2 books from your library?",
+      [
+        "2 books will be removed from your library. Their reading positions, history, bookmarks and tags are deleted too. This action cannot be undone.",
+        "The files on your disk are not deleted.",
+      ],
+    ],
+  ])("tells what is lost with a book, and that its file stays (%#)", (books, title, paragraphs) => {
+    renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />);
+
+    expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+    expect(texts()).toEqual(paragraphs);
+    expect(screen.getByRole("button", { name: "Remove from library" })).toHaveClass(
+      "MuiButton-colorError",
+    );
   });
+
+  it.each([
+    [
+      [mockBook],
+      "Remove this book from the collection?",
+      '"Test Book" will be removed from "Shelf 1". The book stays in your library.',
+    ],
+    [
+      [mockBook, mockBook2],
+      "Remove 2 books from the collection?",
+      '2 books will be removed from "Shelf 1". The books stay in your library.',
+    ],
+  ])("tells that a book taken out of a collection stays (%#)", (books, title, text) => {
+    renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />, inCollection());
+
+    expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+    expect(texts()).toEqual([text]);
+    expect(screen.getByRole("button", { name: "Remove from collection" })).toHaveClass(
+      "MuiButton-colorPrimary",
+    );
+  });
+
+  // The markup is one that the dialog's own text uses.
+  it.each(["Tom & Jerry", "Tom &amp; Jerry", "1/2 a <strong>x</strong> <bold>y</bold>"])(
+    "shows the title %s as it is written",
+    (displayName) => {
+      const books = [createMockBookWithState({ id: 1, displayName })];
+      const library = renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />);
+      expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
+      library.unmount();
+
+      renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />, inCollection());
+      expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
+    },
+  );
+
+  it.each(["Tom & Jerry", "1/2 a <strong>x</strong> <bold>y</bold>"])(
+    "shows the collection's name %s as it is written",
+    (name) => {
+      const { preloadedState } = inCollection();
+      preloadedState.collection.collections = [createMockCollection({ id: 3, name })];
+
+      renderWithProviders(<BookDeleteDialog {...defaultProps} />, { preloadedState });
+      expect(screen.getByText(`"${name}"`)).toBeInTheDocument();
+    },
+  );
 
   it("removes the book and reports confirmed when delete button is clicked", async () => {
     const onClose = vi.fn();
     renderWithProviders(<BookDeleteDialog {...defaultProps} onClose={onClose} />);
 
-    const deleteButton = screen.getByText(i18n.t("bookshelf.book-deletion.delete-button"));
+    const deleteButton = screen.getByText("Remove from library");
     await user.click(deleteButton);
 
     await waitFor(() => {
@@ -50,7 +130,7 @@ describe("BookDeleteDialog", () => {
     const onClose = vi.fn();
     const { store } = renderWithProviders(<BookDeleteDialog {...defaultProps} onClose={onClose} />);
 
-    await user.click(screen.getByText(i18n.t("bookshelf.book-deletion.delete-button")));
+    await user.click(screen.getByText("Remove from library"));
 
     await waitFor(() => expect(store.getState().errorNotification.pending).toHaveLength(1));
     expect(onClose).not.toHaveBeenCalled();
@@ -78,7 +158,7 @@ describe("BookDeleteDialog", () => {
       { preloadedState },
     );
 
-    await user.click(screen.getByText(i18n.t("bookshelf.book-deletion.delete-button")));
+    await user.click(screen.getByText("Remove from collection"));
 
     await waitFor(() => {
       expect(onClose).toHaveBeenCalledWith("confirmed");
@@ -97,22 +177,19 @@ describe("BookDeleteDialog", () => {
     expect(onClose).toHaveBeenCalledWith("cancelled");
   });
 
-  it("should handle collectionName fallback when collection is selected", () => {
-    const preloadedState = createBasePreloadedState();
-    preloadedState.collection.collections = [createMockCollection({ id: 1, name: "Shelf 1" })];
-    preloadedState.collection.selectedId = 1;
-    preloadedState.collection.books = [];
-    preloadedState.collection.status = "idle";
+  it('shows "..." while the name of the collection is not known', () => {
+    const { preloadedState } = inCollection();
+    preloadedState.collection.collections = [];
 
     renderWithProviders(<BookDeleteDialog {...defaultProps} />, { preloadedState });
-    expect(screen.getByText(/Shelf 1/)).toBeInTheDocument();
+    expect(screen.getByText('"..."')).toBeInTheDocument();
   });
 
   it("should not call delete if books is empty (edge case)", async () => {
     const onClose = vi.fn();
     renderWithProviders(<BookDeleteDialog {...defaultProps} books={[]} onClose={onClose} />);
 
-    const deleteButton = screen.getByText(i18n.t("bookshelf.book-deletion.delete-button"));
+    const deleteButton = screen.getByText("Remove from library");
     await user.click(deleteButton);
 
     await waitFor(() => {
@@ -126,20 +203,13 @@ describe("BookDeleteDialog", () => {
     try {
       renderWithProviders(<BookDeleteDialog {...defaultProps} />);
 
-      expect(screen.getByText("本当に削除しますか？")).toBeInTheDocument();
+      expect(screen.getByText("この本を本棚から削除しますか？")).toBeInTheDocument();
+      expect(texts()).toEqual([
+        "「Test Book」を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "元のファイルは削除されません。",
+      ]);
     } finally {
       await testI18n.changeLanguage("en-US");
     }
-  });
-
-  it("should use the plural title when several books are selected", () => {
-    renderWithProviders(
-      <BookDeleteDialog {...defaultProps} books={[mockBook, { ...mockBook, id: 2 }]} />,
-    );
-
-    expect(
-      screen.getByText(i18n.t("bookshelf.book-deletion.title-multiple", { count: 2 })),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("bookshelf.book-deletion.title"))).not.toBeInTheDocument();
   });
 });

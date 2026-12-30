@@ -83,6 +83,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * While no book is open, the reader now has buttons to open a file or a folder and to go to the bookshelf. They also appear when a book could not be opened; before, the reader stayed empty.
   * The bookshelf now says why it shows no books, and has a button to add books or to clear the search or the tag filter.
 * The sort menu of the File Navigator is now as high as the boxes around it, and its list names the orders as the bookshelf does, for example **Date (Newest first)**. Before, it said `Date↓`, which did not tell which date comes first. (#552)
+* Made several texts and controls clearer. (#554)
+  * Before a book is removed, the bookshelf now says what that does. In **All Books**, the book leaves the library together with its reading position, history, bookmarks and tags; in a collection, it is only taken out of the collection. The file on your disk is never deleted. The menu and the action bar name the two actions differently as well.
+  * The **Beta** mark of EPUB novels is now beside the title in the top bar. Before, it covered part of the text.
+  * The list of tabs in the settings window now has icons and is aligned to the left.
+  * In the **Bookmarks** tab, a bookmark no longer shows its page twice, and bookmarks in a novel no longer show a wrong page number. A renamed one shows the name of its section instead.
+  * The search boxes of the **File Navigator** and **History** tabs now say what they search.
 
 ### Fixed
 
@@ -100,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Links to web pages and mail addresses in a novel now open in your browser or mail app.
 * Fixed two issues with archives and covers. (#525)
   * A RAR or CBR archive with password-protected files now opens with the pages that can be read, as a ZIP archive does. Before, the protected pages failed to load one by one.
-  * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the bookshelf and add it again.
+  * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the library and add it again, which also deletes its reading position, bookmarks and tags.
 * Fixed several small issues. (#526)
   * The bookmark list no longer shows a bookmark twice, or an outdated state, when you leave a book and open it again while a bookmark is being saved, removed or renamed.
   * An error while deleting history no longer says that the history could not be loaded.

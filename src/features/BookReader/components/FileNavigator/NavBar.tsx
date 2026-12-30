@@ -359,6 +359,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
         type="search"
         inputRef={searchInputRef}
         inputProps={{ "aria-label": t("book-reader.file-navigator.search-label") }}
+        placeholder={t("book-reader.file-navigator.search-placeholder")}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}
