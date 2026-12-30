@@ -94,6 +94,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The books can be sorted by **Recently read**. While this order is chosen, the next and previous book follow the names, because every book you open moves to the top.
   * A series now shows whether you are reading one of its volumes, and a bar with how much of its volumes you have read.
   * **Reading** is now in the upper left corner of the cover.
+* Made the reader and the bookshelf easier to handle. (#556)
+  * In full screen, a short message now says what a shortcut changed: a bookmark, the two-page spread, its pairing or the page direction. Before, you could not always tell whether the key had worked.
+  * You can go to a page by its number: click the number beside the page slider, type another one and press `Enter`.
+  * Right-clicking a book on the bookshelf now also offers **Open** and **Open file location**, which shows the book's file in Explorer or your file manager. A series has **Open** too.
+  * While the side panel of the reader is closed, none of its tabs is highlighted any more.
 
 ### Fixed
 
