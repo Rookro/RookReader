@@ -68,7 +68,7 @@ describe("BookshelfContextMenus", () => {
 
     expect(e.preventDefault).toHaveBeenCalled();
     expect(e.stopPropagation).toHaveBeenCalled();
-    expect(screen.getByText("Remove book")).toBeInTheDocument();
+    expect(screen.getByText("Remove from library")).toBeInTheDocument();
     await user.click(screen.getByText("Set tags"));
     expect(actions.openDialog).toHaveBeenCalledWith("set-tags", [book1], {
       onSelection: false,
@@ -83,8 +83,8 @@ describe("BookshelfContextMenus", () => {
     }));
     act(() => handle().openBookMenu(book1, rightClick()));
 
-    expect(screen.getByText("Remove books")).toBeInTheDocument();
-    await user.click(screen.getByText("Remove books"));
+    expect(screen.getByText("Remove 2 books from library")).toBeInTheDocument();
+    await user.click(screen.getByText("Remove 2 books from library"));
     expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
       onSelection: true,
       origin: { kind: "pointer" },
@@ -134,7 +134,7 @@ describe("BookshelfContextMenus", () => {
 
     expect(menuPaper().style.left).toBe("120px");
     expect(menuPaper().style.top).toBe("500px");
-    await user.click(screen.getByText("Remove books"));
+    await user.click(screen.getByText("Remove 2 books from library"));
     expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
       onSelection: true,
       origin,

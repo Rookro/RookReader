@@ -152,8 +152,10 @@
     "edit": "編集",
     "save": "保存",
     "delete": "削除",
-    "remove-book_one": "本を削除",
-    "remove-book_other": "本を削除",
+    "remove-from-library": "本棚から削除",
+    "remove-from-library-multiple": "{{count}} 冊を本棚から削除",
+    "remove-from-collection": "コレクションから外す",
+    "remove-from-collection-multiple": "{{count}} 冊をコレクションから外す",
     "collection": {
       "title": "コレクション",
       "create": "コレクションを作成",
@@ -363,17 +365,27 @@
       }
     },
     "book-deletion": {
-      "title": "本当に削除しますか？",
-      "title-multiple": "{{count}} 冊を本当に削除しますか？",
-      "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "cancel-button": "キャンセル",
-      "delete-button": "削除する"
+      "library": {
+        "title": "この本を本棚から削除しますか？",
+        "title-multiple": "{{count}} 冊を本棚から削除しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "files-kept": "元のファイルは削除されません。",
+        "files-kept-multiple": "元のファイルは削除されません。"
+      },
+      "collection": {
+        "title": "この本をコレクションから外しますか？",
+        "title-multiple": "{{count}} 冊をコレクションから外しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。"
+      },
+      "cancel-button": "キャンセル"
     },
     "selection": {
       "count": "{{count}} 冊選択中",
       "clear": "選択を解除",
-      "remove-short": "削除"
+      "remove-short": "削除",
+      "take-out-short": "外す"
     },
     "sort": {
       "title": "並べ替え",

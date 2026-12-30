@@ -152,8 +152,10 @@
     "edit": "Edit",
     "save": "Save",
     "delete": "Delete",
-    "remove-book_one": "Remove book",
-    "remove-book_other": "Remove books",
+    "remove-from-library": "Remove from library",
+    "remove-from-library-multiple": "Remove {{count}} books from library",
+    "remove-from-collection": "Remove from collection",
+    "remove-from-collection-multiple": "Remove {{count}} books from collection",
     "collection": {
       "title": "Collections",
       "create": "New collection",
@@ -363,17 +365,27 @@
       }
     },
     "book-deletion": {
-      "title": "Are you sure you want to delete this book?",
-      "title-multiple": "Are you sure you want to delete these {{count}} books?",
-      "description": "You are about to delete <bold>\"{{bookName}}\"</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
-      "description-multiple": "You are about to delete <bold>{{count}} books</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
-      "cancel-button": "Cancel",
-      "delete-button": "Delete"
+      "library": {
+        "title": "Remove this book from your library?",
+        "title-multiple": "Remove {{count}} books from your library?",
+        "description": "<bold>\"{{bookName}}\"</bold> will be removed from your library. Its reading position, history, bookmarks and tags are deleted too. This action cannot be undone.",
+        "description-multiple": "<bold>{{count}} books</bold> will be removed from your library. Their reading positions, history, bookmarks and tags are deleted too. This action cannot be undone.",
+        "files-kept": "The file on your disk is not deleted.",
+        "files-kept-multiple": "The files on your disk are not deleted."
+      },
+      "collection": {
+        "title": "Remove this book from the collection?",
+        "title-multiple": "Remove {{count}} books from the collection?",
+        "description": "<bold>\"{{bookName}}\"</bold> will be removed from <bold>\"{{collectionName}}\"</bold>. The book stays in your library.",
+        "description-multiple": "<bold>{{count}} books</bold> will be removed from <bold>\"{{collectionName}}\"</bold>. The books stay in your library."
+      },
+      "cancel-button": "Cancel"
     },
     "selection": {
       "count": "{{count}} selected",
       "clear": "Clear selection",
-      "remove-short": "Remove"
+      "remove-short": "Remove",
+      "take-out-short": "Take out"
     },
     "sort": {
       "title": "Sort by",

@@ -2,6 +2,7 @@ import AutoAwesomeMotion from "@mui/icons-material/AutoAwesomeMotion";
 import Delete from "@mui/icons-material/Delete";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
+import RemoveCircleOutlineOutlined from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
@@ -9,6 +10,7 @@ import ContextMenu, {
 } from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState } from "../../../domain/entities";
+import { useAppSelector } from "../../../store/store";
 import type { DialogOrigin } from "../hooks/useBookshelfDialogs";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
@@ -37,7 +39,14 @@ export default function BookContextMenu({
 }: BookContextMenuProps) {
   const { t } = useTranslation();
   const { openDialog } = useBookshelfActions();
+  const isInCollection = useAppSelector((state) => state.collection.selectedId !== null);
   const options = { onSelection, origin };
+
+  const removeKey = isInCollection
+    ? "bookshelf.remove-from-collection"
+    : "bookshelf.remove-from-library";
+  const removeLabel =
+    books.length === 1 ? t(removeKey) : t(`${removeKey}-multiple`, { count: books.length });
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
@@ -86,9 +95,13 @@ export default function BookContextMenu({
         }}
       >
         <ListItemIcon>
-          <Delete color="error" />
+          {isInCollection ? (
+            <RemoveCircleOutlineOutlined sx={{ color: "text.secondary" }} />
+          ) : (
+            <Delete color="error" />
+          )}
         </ListItemIcon>
-        <ListItemText>{t("bookshelf.remove-book", { count: books.length })}</ListItemText>
+        <ListItemText>{removeLabel}</ListItemText>
       </MenuItem>
     </ContextMenu>
   );

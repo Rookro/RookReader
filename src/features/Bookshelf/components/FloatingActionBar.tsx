@@ -3,12 +3,13 @@ import Close from "@mui/icons-material/Close";
 import Delete from "@mui/icons-material/Delete";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
+import RemoveCircleOutlineOutlined from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import { Box, Button, Divider, IconButton, Paper, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
 
 /** Below it, the full labels do not fit beside a four-digit count. */
-const NARROW = "@container (max-width: 719.95px)";
+const NARROW = "@container (max-width: 789.95px)";
 
 interface ActionButtonProps {
   /** The icon in front of the full label */
@@ -50,6 +51,8 @@ interface FloatingActionBarProps {
   ref?: React.Ref<HTMLDivElement>;
   /** Number of selected items */
   selectionCount: number;
+  /** Whether a collection is shown, which the removal then takes the books out of */
+  isInCollection: boolean;
   /** Callback to clear selection */
   onClear: () => void;
   /** Callback to open collections dialog */
@@ -68,6 +71,7 @@ interface FloatingActionBarProps {
 export default function FloatingActionBar({
   ref,
   selectionCount,
+  isInCollection,
   onClear,
   onSetCollections,
   onSetTags,
@@ -138,9 +142,15 @@ export default function FloatingActionBar({
           onClick={onSetTags}
         />
         <ActionButton
-          icon={<Delete />}
-          label={t("bookshelf.remove-book", { count: selectionCount })}
-          shortLabel={t("bookshelf.selection.remove-short")}
+          icon={isInCollection ? <RemoveCircleOutlineOutlined /> : <Delete />}
+          label={t(
+            isInCollection ? "bookshelf.remove-from-collection" : "bookshelf.remove-from-library",
+          )}
+          shortLabel={t(
+            isInCollection
+              ? "bookshelf.selection.take-out-short"
+              : "bookshelf.selection.remove-short",
+          )}
           onClick={onDelete}
         />
         <Tooltip title={t("bookshelf.selection.clear")}>
