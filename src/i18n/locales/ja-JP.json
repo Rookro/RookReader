@@ -92,6 +92,10 @@
       "left": "左のページ",
       "right": "右のページ"
     },
+    "novel-beta": {
+      "label": "ベータ",
+      "description": "EPUB 小説の表示はベータ機能です。正しく表示されないことがあります。"
+    },
     "add-bookmark": "しおりを追加",
     "remove-bookmark": "しおりを削除",
     "bookmark": {

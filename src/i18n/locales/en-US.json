@@ -92,6 +92,10 @@
       "left": "Left Page",
       "right": "Right Page"
     },
+    "novel-beta": {
+      "label": "Beta",
+      "description": "EPUB novels are a beta feature. They may not always be shown correctly."
+    },
     "add-bookmark": "Add bookmark",
     "remove-bookmark": "Remove bookmark",
     "bookmark": {

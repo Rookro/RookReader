@@ -72,6 +72,25 @@ describe("ReaderToolbar", () => {
       renderWithProviders(<ReaderToolbar />, withReader({ isNovel: true }));
       expect(names()).toContain("Page direction follows the book's writing mode");
     });
+
+    it("marks a novel as beta beside its title, and explains the mark", async () => {
+      const comic = renderWithProviders(<ReaderToolbar />, withReader({ isNovel: false }));
+      expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+      comic.unmount();
+
+      renderWithProviders(<ReaderToolbar />, withReader({ isNovel: true }));
+      const mark = screen.getByText("Beta");
+      const isBefore = (a: Element, b: Element) =>
+        (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(isBefore(screen.getByRole("textbox", { name: "Path of the book" }), mark)).toBe(true);
+      expect(isBefore(mark, screen.getByRole("button", { name: "Add bookmark" }))).toBe(true);
+      expect(mark).not.toHaveAttribute("tabindex");
+
+      await user.hover(mark);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "EPUB novels are a beta feature. They may not always be shown correctly.",
+      );
+    });
   });
 
   describe("shortcut hints", () => {

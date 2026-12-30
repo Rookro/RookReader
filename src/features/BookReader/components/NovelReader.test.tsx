@@ -144,7 +144,19 @@ describe("BookReader/NovelReader", () => {
     });
     expect(novel.paths).toContain(mockFilePath);
     await waitFor(() => expect(mockView.open).toHaveBeenCalledWith(mockBook));
-    expect(screen.getByText("Beta")).toBeTruthy();
+    // The toolbar tells that novels are a beta feature; here it would cover the text.
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+  });
+
+  it("fills the reading area and positions what is laid over it", () => {
+    renderWithProviders(<NovelReader filePath={mockFilePath} />, {
+      preloadedState: defaultPreloadedState,
+    });
+    expect(screen.getByTestId("novel-viewer").parentElement).toHaveStyle({
+      position: "relative",
+      width: "100%",
+      height: "100%",
+    });
   });
 
   // Until foliate-js adds the book's iframe, wheel events land on the empty viewer.
