@@ -15,7 +15,7 @@ Edit the settings file only while RookReader is closed. The app reads it once wh
 If RookReader cannot read the settings file when it starts (for example because another program has it open), it runs on the default settings with reading history off, leaves the file untouched, and shows a notice saying so at the top of the main window until you close it. The next time a setting is saved, it reads the file again: if it can, your settings are restored and the change is applied to them; if it still cannot, the change is not saved.
 
 ### The EPUB novel reading feature is not displaying correctly.
-The EPUB support is currently an **experimental feature**. Complex formatting, custom CSS, or certain text alignments might not render perfectly yet. We are actively working on improving the EPUB parser and rendering engine.
+EPUB novels are a **beta feature**. Complex formatting, custom CSS, or certain text alignments might not render perfectly yet. We are actively working on improving the EPUB parser and rendering engine.
 
 ### Does RookReader support Left-to-Right reading?
 Yes. While optimized for right-to-left Japanese content, you can switch the direction of any comic with the direction toggle button in the top app bar. The choice is remembered **per book**; the direction used the first time a book is opened comes from **Settings → Reader → Default page direction**.

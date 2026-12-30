@@ -55,6 +55,7 @@ The reader is made up of four areas:
   - **Move to Bookshelf** — switch to the bookshelf view.
   - **Back / Forward** — return to the books you opened before, in the order you opened them (this is separate from the folder history of the File Navigator).
   - **Title box** — shows the title of the current book. Click it, or go to it with `Tab`, to see the book's full path, already selected: copy it, or type or paste another full path and press `Enter` to open that book (right-click for cut/copy/paste). If a book failed to open, press `Enter` in the box to try it again.
+  - **Beta** — a mark shown while an EPUB novel is open (see *Novels (EPUB)* below).
   - **Add / Remove bookmark** — bookmark the current position (see *Bookmarks* below).
   - **Toggle two-page spread** — switch between single-page and two-page view. Disabled for EPUB novels.
   - **Shift the spread pairing** — shift which pages share a screen by one page; click again to reset (see *Two-Page Spread* below). Disabled in single-page view and for EPUB novels.
@@ -189,7 +190,7 @@ Save any number of positions in a book and jump back to them later.
 
 - **Add a bookmark**: press the **bookmark button** in the top app bar. The bookmark is named after the page number (for novels, after the section title when the book provides one). Press the button again on a bookmarked position to remove it.
   - In a two-page spread the bookmark is saved on the first of the two pages. The button is filled when either page has a bookmark. In a novel it is filled when the start of the bookmarked text is on the screen, even after you change the font or resize the window. Pressing a filled button removes every bookmark on the screen.
-- **Use bookmarks**: open the **Bookmarks** tab in the side pane. Click a bookmark to go to it; right-click one for **Jump**, **Rename** and **Remove bookmark**. In the **Rename** dialog, `Enter` confirms the new name.
+- **Use bookmarks**: open the **Bookmarks** tab in the side pane. Click a bookmark to go to it; right-click one for **Jump**, **Rename** and **Remove bookmark**. In the **Rename** dialog, `Enter` confirms the new name. Below the name, the list shows the page, or the section for novels, unless the name already says it.
 - Bookmarks work for both comics and EPUB novels. In a novel a bookmark returns you to the exact position in the text.
 
 > [!NOTE]
@@ -206,8 +207,11 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 - **Add books**: drop files and folders from your computer onto the bookshelf, or press **Add books** in the top bar and drop them onto the dialog, or press **Select files** or **Select folders**. Files and folders can be added together, and a folder is added as one book of images. The dialog, and the window while you drag, show which collection or series the books go to. While a series is open, books added in either way are also put in that series, at its end in the order added; a book from another series moves to this one. Added books appear in the current collection (or in *All Books*). While books are being added, the bottom of the left pane shows how many are done. A notification then tells how many were added, how many were already there, and why any could not be added.
 - **When there are no books to show**, the middle of the bookshelf says why and has a button for it: **Add books** for an empty bookshelf, collection or series, **Clear filter** when no book has the selected tag, and **Clear search** when the search finds nothing.
 - **Sort and search**: type in the search box to filter by title (right-click the box for cut/copy/paste), and choose **Sort by** Name (A→Z / Z→A) or Date (Oldest / Newest first). The buttons **S**, **M** and **L** switch between small, medium and large covers.
-- **Select several books**: point at a book and click the checkbox in the corner of its cover. While books are selected, every book shows its checkbox, and a click anywhere on a book selects or deselects it instead of opening it. **Ctrl+click** toggles a book at any time, and **Shift+click** selects a range from the last book you selected; with nothing selected, it selects the book, and the next **Shift+click** selects from there. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or **Remove books** for the whole selection at once; in a narrow window its buttons have shorter labels. Closing a dialog with **Cancel** keeps the selection; only a completed action clears it. Switching collection, tag, series or search clears the selection.
+- **Select several books**: point at a book and click the checkbox in the corner of its cover. While books are selected, every book shows its checkbox, and a click anywhere on a book selects or deselects it instead of opening it. **Ctrl+click** toggles a book at any time, and **Shift+click** selects a range from the last book you selected; with nothing selected, it selects the book, and the next **Shift+click** selects from there. The action bar that appears lets you **Set collections**, **Set series**, **Set tags** or remove the books (see *Remove books* below) for the whole selection at once; in a narrow window its buttons have shorter labels. Closing a dialog with **Cancel** keeps the selection; only a completed action clears it. Switching collection, tag, series or search clears the selection.
 - **Right-click a book** for the same actions on a single book.
+- **Remove books**: what this does depends on what the bookshelf shows. A confirmation dialog says so first, and the files on your disk are never deleted.
+  - In **All Books**, **Remove from library** takes the book off the bookshelf and deletes its reading position, history, bookmarks and tags. This cannot be undone.
+  - In a collection, **Remove from collection** only takes the book out of that collection. It stays in your library.
 - **Keyboard**: see *Using the bookshelf from the keyboard* below.
 - **Edit a collection or tag** by right-clicking it in the left pane and choosing **Edit**, which changes its name and its icon or color. The books stay assigned.
 - **Delete a collection or tag** by right-clicking it in the left pane and choosing **Delete**. A confirmation dialog is shown first; deleting a collection keeps its books in your library.
@@ -227,7 +231,7 @@ Press **Move to Bookshelf** in the reader's top app bar to open the **Bookshelve
 | `Shift+Enter` / `Shift+Space` | Select the range up to the book |
 | `Shift` + arrow keys / `Home` / `End` / `Page Up` / `Page Down` | Extend the selection as you move; moving back shrinks it |
 | `Ctrl+A` | Select every book shown |
-| `Delete` | Remove the selected books, or the book; on a series, ungroup it (after a confirmation) |
+| `Delete` | Remove the selected books, or the book, from the library or the collection shown; on a series, ungroup it (after a confirmation) |
 | `Menu` / `Shift+F10` | Open the book's or the series' menu |
 | `Esc` | Clear the selection, then leave the series |
 | `Backspace` / `Alt+Left Arrow` / `Alt+Up Arrow` | Leave the series |
@@ -280,7 +284,7 @@ RookReader opens EPUB files in a dedicated text reader. You can adjust the **fon
 - Scripts inside an EPUB are never run, so interactive content in a book does not work.
 
 > [!WARNING]
-> EPUB support is currently **experimental**. Complex formatting or custom styling may not render perfectly yet.
+> EPUB novels are a **beta** feature. Complex formatting or custom styling may not render perfectly yet.
 
 ## Settings & Customization
 
