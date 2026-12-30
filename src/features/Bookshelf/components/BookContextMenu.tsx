@@ -1,7 +1,9 @@
 import AutoAwesomeMotion from "@mui/icons-material/AutoAwesomeMotion";
 import Delete from "@mui/icons-material/Delete";
+import FolderOpen from "@mui/icons-material/FolderOpen";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import RemoveCircleOutlineOutlined from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -25,6 +27,10 @@ export interface BookContextMenuProps {
   origin: DialogOrigin;
   /** Callback to close the menu, with the reason when the menu itself asked to close */
   onClose: (reason?: ContextMenuCloseReason) => void;
+  /** Opens the one book */
+  onOpen: () => void;
+  /** Shows the file of the one book in its folder */
+  onReveal: () => void;
 }
 
 /**
@@ -36,6 +42,8 @@ export default function BookContextMenu({
   anchor,
   origin,
   onClose,
+  onOpen,
+  onReveal,
 }: BookContextMenuProps) {
   const { t } = useTranslation();
   const { openDialog } = useBookshelfActions();
@@ -50,6 +58,22 @@ export default function BookContextMenu({
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
+      {/* An array: MUI's menu takes no fragment. */}
+      {books.length === 1 && [
+        <MenuItem key="open" dense onClick={onOpen}>
+          <ListItemIcon>
+            <MenuBookOutlined sx={{ color: "text.secondary" }} />
+          </ListItemIcon>
+          <ListItemText>{t("bookshelf.menu.open")}</ListItemText>
+        </MenuItem>,
+        <MenuItem key="open-file-location" dense onClick={onReveal}>
+          <ListItemIcon>
+            <FolderOpen sx={{ color: "text.secondary" }} />
+          </ListItemIcon>
+          <ListItemText>{t("bookshelf.menu.open-file-location")}</ListItemText>
+        </MenuItem>,
+        <Divider key="divider" />,
+      ]}
       <MenuItem
         dense
         onClick={() => {

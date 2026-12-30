@@ -2,6 +2,7 @@ import { ThemeProvider } from "@mui/material";
 import { render as baseRender, type RenderOptions, screen, waitFor } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import NotificationProvider from "../../../components/ui/Notification/NotificationContext";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
@@ -70,7 +71,9 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={testTheme}>
-        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        <NotificationProvider>
+          <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        </NotificationProvider>
       </ThemeProvider>
     ),
     ...options,

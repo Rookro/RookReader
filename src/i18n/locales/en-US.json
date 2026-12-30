@@ -170,6 +170,11 @@
     "edit": "Edit",
     "save": "Save",
     "delete": "Delete",
+    "menu": {
+      "open": "Open",
+      "open-file-location": "Open file location",
+      "open-file-location-error": "Could not open the file location. The file may have been moved or deleted."
+    },
     "remove-from-library": "Remove from library",
     "remove-from-library-multiple": "Remove {{count}} books from library",
     "remove-from-collection": "Remove from collection",

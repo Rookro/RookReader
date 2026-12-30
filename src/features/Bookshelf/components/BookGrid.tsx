@@ -446,6 +446,8 @@ export default function BookGrid({
           ref={menusRef}
           targetsOf={targetsOf}
           restoreFocus={restoreGridFocus}
+          onOpenBook={handleOpenBook}
+          onOpenSeries={handleSeriesClick}
         />
       </Stack>
     </BookshelfActionsContext.Provider>

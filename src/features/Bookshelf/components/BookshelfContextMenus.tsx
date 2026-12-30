@@ -4,8 +4,11 @@ import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import type { ContextMenuCloseReason } from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState, Series } from "../../../domain/entities";
+import { useAfterCommit } from "../../../hooks/useAfterCommit";
 import { useAppDispatch } from "../../../store/store";
+import { useBookshelfKeyboard } from "../BookshelfKeyboardContext";
 import type { DialogOrigin, GridOrigin } from "../hooks/useBookshelfDialogs";
+import { useRevealBook } from "../hooks/useRevealBook";
 import { removeSeries } from "../seriesSlice";
 import BookContextMenu from "./BookContextMenu";
 import SeriesContextMenu from "./SeriesContextMenu";
@@ -38,6 +41,10 @@ export interface BookshelfContextMenusProps {
   targetsOf: (book: BookWithState) => BookMenuTarget;
   /** Puts the focus back on the grid item a keyboard menu or confirmation came from. */
   restoreFocus: (origin: GridOrigin) => void;
+  /** Opens a book. */
+  onOpenBook: (book: BookWithState) => void;
+  /** Opens a series. */
+  onOpenSeries: (seriesId: number) => void;
 }
 
 /** Where a menu is open and what it acts on; the target outlives the close. */
@@ -65,9 +72,14 @@ export default function BookshelfContextMenus({
   ref,
   targetsOf,
   restoreFocus,
+  onOpenBook,
+  onOpenSeries,
 }: BookshelfContextMenusProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const revealBook = useRevealBook();
+  const { requestGridFocus } = useBookshelfKeyboard();
+  const afterCommit = useAfterCommit();
   const [bookMenu, setBookMenu] = useState<OpenMenu<BookMenuTarget> | null>(null);
   const [seriesMenu, setSeriesMenu] = useState<OpenMenu<Series> | null>(null);
   const [ungroup, setUngroup] = useState<{ series: Series; origin: DialogOrigin } | null>(null);
@@ -127,6 +139,9 @@ export default function BookshelfContextMenus({
     }
   };
 
+  const closeBookMenu = () => setBookMenu((open) => open && { ...open, anchor: null });
+  const closeSeriesMenu = () => setSeriesMenu((open) => open && { ...open, anchor: null });
+
   return (
     <>
       {bookMenu && (
@@ -136,8 +151,19 @@ export default function BookshelfContextMenus({
           anchor={bookMenu.anchor}
           origin={bookMenu.origin}
           onClose={(reason) => {
-            setBookMenu((open) => open && { ...open, anchor: null });
+            closeBookMenu();
             restoreAfterClose(bookMenu.origin, reason);
+          }}
+          onOpen={() => {
+            closeBookMenu();
+            onOpenBook(bookMenu.target.books[0]);
+          }}
+          onReveal={() => {
+            closeBookMenu();
+            void revealBook(bookMenu.target.books[0]);
+            if (bookMenu.origin.kind === "grid") {
+              restoreFocus(bookMenu.origin);
+            }
           }}
         />
       )}
@@ -147,8 +173,16 @@ export default function BookshelfContextMenus({
           anchor={seriesMenu.anchor}
           origin={seriesMenu.origin}
           onClose={(reason) => {
-            setSeriesMenu((open) => open && { ...open, anchor: null });
+            closeSeriesMenu();
             restoreAfterClose(seriesMenu.origin, reason);
+          }}
+          onOpen={() => {
+            closeSeriesMenu();
+            onOpenSeries(seriesMenu.target.id);
+            if (seriesMenu.origin.kind === "grid") {
+              // The first volume, once the menu has let go of the focus; the card is gone.
+              afterCommit(() => requestGridFocus(0));
+            }
           }}
           onUngroupRequested={() => {
             setUngroup({ series: seriesMenu.target, origin: seriesMenu.origin });

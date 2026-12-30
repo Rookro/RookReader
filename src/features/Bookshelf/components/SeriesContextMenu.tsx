@@ -1,7 +1,8 @@
 import Edit from "@mui/icons-material/Edit";
 import LinkOff from "@mui/icons-material/LinkOff";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import Sort from "@mui/icons-material/Sort";
-import { ListItemIcon, ListItemText, MenuItem } from "@mui/material";
+import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
   type ContextMenuCloseReason,
@@ -20,6 +21,8 @@ export interface SeriesContextMenuProps {
   origin: DialogOrigin;
   /** Callback to close the menu, with the reason when the menu itself asked to close */
   onClose: (reason?: ContextMenuCloseReason) => void;
+  /** Opens the series */
+  onOpen: () => void;
   /** Asks to confirm ungrouping the series */
   onUngroupRequested: () => void;
 }
@@ -33,6 +36,7 @@ export default function SeriesContextMenu({
   anchor,
   origin,
   onClose,
+  onOpen,
   onUngroupRequested,
 }: SeriesContextMenuProps) {
   const { t } = useTranslation();
@@ -55,6 +59,13 @@ export default function SeriesContextMenu({
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
+      <MenuItem dense onClick={onOpen}>
+        <ListItemIcon>
+          <MenuBookOutlined />
+        </ListItemIcon>
+        <ListItemText>{t("bookshelf.menu.open")}</ListItemText>
+      </MenuItem>
+      <Divider />
       <MenuItem dense onClick={handleRename}>
         <ListItemIcon>
           <Edit />

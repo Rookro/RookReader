@@ -170,6 +170,11 @@
     "edit": "編集",
     "save": "保存",
     "delete": "削除",
+    "menu": {
+      "open": "開く",
+      "open-file-location": "ファイルの場所を開く",
+      "open-file-location-error": "ファイルの場所を開けませんでした。ファイルが移動または削除された可能性があります。"
+    },
     "remove-from-library": "本棚から削除",
     "remove-from-library-multiple": "{{count}} 冊を本棚から削除",
     "remove-from-collection": "コレクションから外す",

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { useGridCallbackRef } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import NotificationProvider from "../../../components/ui/Notification/NotificationContext";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
@@ -138,7 +139,9 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={testTheme}>
-        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        <NotificationProvider>
+          <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        </NotificationProvider>
       </ThemeProvider>
     ),
     ...options,
