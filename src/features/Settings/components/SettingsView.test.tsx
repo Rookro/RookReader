@@ -60,6 +60,40 @@ describe("SettingsView", () => {
     expect(screen.getByRole("tab", { name: /About/i })).toBeInTheDocument();
   });
 
+  it("gives each tab an icon that is not part of its name", () => {
+    renderWithProviders(<SettingsView />);
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(8);
+    for (const tab of tabs) {
+      const icons = tab.querySelectorAll("svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
+  });
+
+  it("has short tab names in Japanese and keeps the full page heading", async () => {
+    await testI18n.changeLanguage("ja-JP");
+    try {
+      renderWithProviders(<SettingsView />);
+
+      expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+        "一般",
+        "本棚",
+        "ファイルナビゲーター",
+        "リーダー",
+        "ショートカット",
+        "表示・パフォーマンス",
+        "開発者向け",
+        "このアプリについて",
+      ]);
+      expect(screen.getByRole("heading", { name: "一般設定" })).toBeInTheDocument();
+    } finally {
+      await testI18n.changeLanguage("en-US");
+    }
+  });
+
   it("should switch content when a tab is clicked", async () => {
     renderWithProviders(<SettingsView />);
 

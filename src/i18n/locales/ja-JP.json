@@ -392,7 +392,7 @@
       }
     },
     "general": {
-      "tab-name": "一般設定",
+      "tab-name": "一般",
       "title": "一般設定",
       "headers": {
         "display-and-language": "表示・言語",
@@ -428,7 +428,7 @@
       }
     },
     "bookshelf": {
-      "tab-name": "本棚設定",
+      "tab-name": "本棚",
       "title": "本棚設定",
       "auto-scroll": {
         "title": "長いタイトルを自動でスクロールする",
@@ -436,7 +436,7 @@
       }
     },
     "file-navigator": {
-      "tab-name": "ファイルナビゲーター設定",
+      "tab-name": "ファイルナビゲーター",
       "title": "ファイルナビゲーター設定",
       "home-directory-title": "ホームフォルダー",
       "choose-home-directory": "ホームフォルダーを選ぶ",
@@ -446,7 +446,7 @@
       }
     },
     "reader": {
-      "tab-name": "リーダー設定",
+      "tab-name": "リーダー",
       "title": "リーダー設定",
       "headers": {
         "page-turning": "ページめくり",
@@ -511,7 +511,7 @@
       }
     },
     "rendering": {
-      "tab-name": "表示・パフォーマンス設定",
+      "tab-name": "表示・パフォーマンス",
       "title": "表示・パフォーマンス設定",
       "headers": {
         "rendering": "レンダリング",
@@ -558,7 +558,7 @@
       }
     },
     "developer": {
-      "tab-name": "開発者向け設定",
+      "tab-name": "開発者向け",
       "title": "開発者向け設定",
       "log": {
         "log-directory": "ログフォルダー",
