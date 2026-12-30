@@ -91,6 +91,12 @@
       "direction-rtl": "右から左に読む",
       "direction-ltr": "左から右に読む"
     },
+    "page-number": {
+      "page-hint": "ページ番号を入力して移動",
+      "section-hint": "セクション番号を入力して移動",
+      "page-label": "ページ番号（1〜{{total}}）",
+      "section-label": "セクション番号（1〜{{total}}）"
+    },
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",

@@ -91,6 +91,12 @@
       "direction-rtl": "Right to left",
       "direction-ltr": "Left to right"
     },
+    "page-number": {
+      "page-hint": "Type a page number to go to",
+      "section-hint": "Type a section number to go to",
+      "page-label": "Page number (1 to {{total}})",
+      "section-label": "Section number (1 to {{total}})"
+    },
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
