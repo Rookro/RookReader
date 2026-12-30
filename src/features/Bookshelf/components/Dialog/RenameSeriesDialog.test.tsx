@@ -2,7 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
-import { createMockSeries } from "../../../../test/factories";
+import type { RootState } from "../../../../store/store";
+import { createMockBookWithState, createMockSeries } from "../../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
 import RenameSeriesDialog from "./RenameSeriesDialog";
@@ -15,12 +16,16 @@ describe("RenameSeriesDialog", () => {
     vi.clearAllMocks();
   });
 
-  const renderDialog = (seriesId: number | null = 1) => {
+  const renderDialog = (
+    seriesId: number | null = 1,
+    adjust: (state: RootState) => void = () => {},
+  ) => {
     const state = createBasePreloadedState();
     state.series.series = [
       createMockSeries({ id: 1, name: "Saga" }),
       createMockSeries({ id: 2, name: "Epic" }),
     ];
+    adjust(state);
     return renderWithProviders(
       <RenameSeriesDialog open={true} seriesId={seriesId} onClose={onClose} />,
       { preloadedState: state },
@@ -42,6 +47,23 @@ describe("RenameSeriesDialog", () => {
     expect(api.renameSeries).toHaveBeenCalledExactlyOnceWith(1, "Chronicle");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(store.getState().series.series.map(({ name }) => name)).toEqual(["Chronicle", "Epic"]);
+  });
+
+  it.each([
+    ["clears a search by the old name, which would hide its volumes", "saga", ""],
+    ["keeps a search that still finds a volume", "dusk", "dusk"],
+  ])("in the open series, %s", async (_what, searchText, kept) => {
+    vi.mocked(api.renameSeries).mockResolvedValue(createMockSeries({ id: 1, name: "Chronicle" }));
+    const { store } = renderDialog(1, (state) => {
+      state.series.selectedId = 1;
+      state.collection.books = [createMockBookWithState({ displayName: "Dusk", seriesId: 1 })];
+      state.collection.searchText = searchText;
+    });
+    await user.clear(nameField());
+    await user.type(nameField(), "Chronicle{Enter}");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(store.getState().collection.searchText).toBe(kept);
   });
 
   it("refuses the name of another series", async () => {

@@ -1158,7 +1158,7 @@ export type BookshelfSettings = BookshelfSettings_Serialize | BookshelfSettings_
 /**  Settings specific to the bookshelf view. */
 export type BookshelfSettings_Deserialize = {
 	/**  The criteria used to sort items in the bookshelf. */
-	sortOrder?: SortOrder,
+	sortOrder?: BookshelfSortOrder,
 	/**  The number of size to display in the bookshelf grid (index into a small/medium/large table). */
 	gridSize?: number,
 	/**  Whether to enable automatic horizontal scrolling for overflowing text. */
@@ -1168,12 +1168,28 @@ export type BookshelfSettings_Deserialize = {
 /**  Settings specific to the bookshelf view. */
 export type BookshelfSettings_Serialize = {
 	/**  The criteria used to sort items in the bookshelf. */
-	sortOrder: SortOrder,
+	sortOrder: BookshelfSortOrder,
 	/**  The number of size to display in the bookshelf grid (index into a small/medium/large table). */
 	gridSize: number,
 	/**  Whether to enable automatic horizontal scrolling for overflowing text. */
 	enableAutoScroll: boolean,
 };
+
+/**
+ *  Represents the criteria used for sorting the bookshelf: those of [`SortOrder`], and the time a
+ *  book was last read, which a file does not have.
+ */
+export type BookshelfSortOrder = 
+/**  Sort alphabetically by name, ascending (A-Z). */
+"name_asc" | 
+/**  Sort alphabetically by name, descending (Z-A). */
+"name_desc" | 
+/**  Sort by the date added, ascending (Oldest first). */
+"date_asc" | 
+/**  Sort by the date added, descending (Newest first). */
+"date_desc" | 
+/**  Sort by the time last read, descending (Newest first), then the books never read. */
+"last_read_desc";
 
 /**  Represents a collection entity used to organize books. */
 export type Collection = Collection_Serialize | Collection_Deserialize;
@@ -2039,7 +2055,7 @@ export type SidePaneSettings_Serialize = {
 	tabIndex: number,
 };
 
-/**  Represents the criteria used for sorting items. */
+/**  Represents the criteria used for sorting the files of the File Navigator. */
 export type SortOrder = 
 /**  Sort alphabetically by name, ascending (A-Z). */
 "name_asc" | 

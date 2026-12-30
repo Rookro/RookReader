@@ -310,6 +310,8 @@
     "search-label": "本を検索",
     "card": {
       "tags": "タグ：{{tags}}",
+      "matches_one": "{{count}} 冊が一致",
+      "matches_other": "{{count}} 冊が一致",
       "more-tags": "ほか {{count}} 個"
     },
     "grid": {
@@ -394,7 +396,8 @@
       "name-asc": "名前 (昇順: A→Z)",
       "name-desc": "名前 (降順: Z→A)",
       "date-asc": "日付 (古い順)",
-      "date-desc": "日付 (新しい順)"
+      "date-desc": "日付 (新しい順)",
+      "last-read-desc": "最近読んだ順"
     },
     "reading-chip-label": "読書中"
   },

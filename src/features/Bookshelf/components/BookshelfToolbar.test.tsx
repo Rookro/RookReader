@@ -135,6 +135,24 @@ describe("BookshelfToolbar", () => {
     expect(searchInput.value).toBe("initial search");
   });
 
+  it("offers the order of the last reading besides those of the File Navigator", async () => {
+    const { store } = renderWithProviders(navigationBar);
+    await user.click(screen.getByRole("combobox"));
+
+    const options = screen.getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Name (A→Z)",
+      "Name (Z→A)",
+      "Date (Oldest first)",
+      "Date (Newest first)",
+      "Recently read",
+    ]);
+    expect(within(options[4]).getByTestId("HistoryIcon")).toBeInTheDocument();
+
+    await user.click(options[4]);
+    expect(store.getState().settings.bookshelf.sortOrder).toBe("last_read_desc");
+  });
+
   // Verify that the sort order selection change is correctly reflected in the state
   it("should handle sort order change", async () => {
     const { store } = renderWithProviders(navigationBar);

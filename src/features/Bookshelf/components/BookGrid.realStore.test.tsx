@@ -946,13 +946,31 @@ describe("BookGrid on return to the bookshelf", () => {
     );
   });
 
-  it("leaving a series that shows nothing scrolls its card into view once the grid is back", () => {
+  it("keeps the search on opening a series found by a volume, and back", () => {
     const { grid, store } = renderVisits((state) => {
       withSeries(state);
       reading(null)(state);
-      // "S" names the series but none of its volumes, so the open series shows nothing.
+      state.collection.searchText = "C";
+    });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+
+    fireEvent.click(screen.getByText("S"));
+    expect(store.getState().series.selectedId).toBe(50);
+    expect(store.getState().collection.searchText).toBe("C");
+    expect(screen.getAllByRole("gridcell").map((cell) => cell.ariaLabel)).toEqual(["C"]);
+
+    fireEvent.keyDown(grid(), { key: "Backspace" });
+    expect(store.getState().series.selectedId).toBeNull();
+    expect(focusedName()).toBe("Series: S, 2 books");
+  });
+
+  it("leaving a series that shows nothing focuses the first item once the grid is back", () => {
+    const { grid, store } = renderVisits((state) => {
+      withSeries(state);
+      reading(null)(state);
+      // Typed while the series was open: no volume matches, and at the top level its card does not.
       state.series.selectedId = 50;
-      state.collection.searchText = "S";
+      state.collection.searchText = "A";
     });
     fireEvent.keyDown(document.body, { key: "Tab" }); // the user acts, so following ends
     mockScrollToCell.mockClear();
@@ -960,7 +978,7 @@ describe("BookGrid on return to the bookshelf", () => {
     fireEvent.keyDown(grid(), { key: "Backspace" });
 
     expect(store.getState().series.selectedId).toBeNull();
-    expect(focusedName()).toBe("Series: S, 2 books");
+    expect(focusedName()).toBe("A");
     expect(mockScrollToCell).toHaveBeenCalledWith(
       expect.objectContaining({ rowIndex: 0, columnIndex: 0 }),
     );

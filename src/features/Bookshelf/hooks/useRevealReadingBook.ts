@@ -65,12 +65,14 @@ export function useRevealReadingBook(enabled: boolean): void {
     }
 
     const targetSeriesId = topLevelItem.type === "series" ? topLevelItem.data.id : null;
-    if (targetSeriesId === selectedSeriesId) {
-      return;
+    if (targetSeriesId !== selectedSeriesId) {
+      dispatch(setSelectedSeriesId(targetSeriesId));
     }
-    dispatch(setSelectedSeriesId(targetSeriesId));
-    if (targetSeriesId !== null) {
-      // As when the cover is clicked: a search that matched the series name would hide its volumes.
+    // A search that found the series by other volumes would hide the reading book in it.
+    if (
+      topLevelItem.type === "series" &&
+      topLevelItem.matches?.some((book) => book.id === readingBook.id) === false
+    ) {
       dispatch(setSearchText(""));
     }
   }, [

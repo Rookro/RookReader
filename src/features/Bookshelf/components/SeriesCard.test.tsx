@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import dummy_thumbnail from "../../../assets/dummy_thumbnail.svg";
 import { createMockBookshelfActions, createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
-import { renderWithProviders } from "../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import { focusRingShadow } from "./focusRing";
 import SeriesCard, { type SeriesCardProps } from "./SeriesCard";
@@ -33,8 +33,11 @@ describe("SeriesCard", () => {
   const defaultProps = {
     series: mockSeries,
     books: mockBooks,
+    matches: null,
+    size: "medium" as const,
     onClick: vi.fn(),
   };
+  const cellAttributes = { role: "gridcell" as const, "aria-colindex": 1, id: "cell" };
 
   const seriesCardElement = (props: SeriesCardProps = defaultProps) => (
     <BookshelfActionsContext.Provider value={mockActions}>
@@ -145,6 +148,82 @@ describe("SeriesCard", () => {
     );
     expect(screen.getByAltText("Book 1")).toHaveAttribute("src", dummy_thumbnail);
     expect(screen.getByAltText("Book 2")).toHaveAttribute("src", "asset://two.jpg");
+  });
+
+  describe("while one of its volumes is read", () => {
+    const renderReading = (bookId: number, props: Partial<SeriesCardProps> = {}) => {
+      const preloadedState = createBasePreloadedState();
+      preloadedState.reader.book = createMockBookWithState({ id: bookId });
+      const { container } = renderWithProviders(
+        seriesCardElement({ ...defaultProps, cellAttributes, ...props }),
+        { preloadedState },
+      );
+      return container.querySelector(".MuiCard-root") as HTMLElement;
+    };
+    const secondary = testTheme.palette.secondary.main;
+
+    it("looks like the card of the book, with the chip over the covers", () => {
+      const card = renderReading(102);
+
+      expect(card).toHaveStyle({ outline: `3px solid ${secondary}` });
+      const chip = screen.getByText("Reading").closest(".MuiChip-root") as HTMLElement;
+      expect(chip).toHaveStyle({ left: "4px" });
+      expect(Number(getComputedStyle(chip).zIndex)).toBeGreaterThan(3);
+      expect(screen.getByRole("gridcell")).toHaveAccessibleDescription("Reading");
+    });
+
+    it("keeps the mark's color inside the focus ring", () => {
+      expect(shadowOf(renderReading(102, { isFocused: true }))).toBe(
+        normalized(focusRingShadow(testTheme, secondary, testTheme.shadows[8])),
+      );
+    });
+
+    it("describes the cell by the chip and the search result", () => {
+      renderReading(102, { matches: mockBooks });
+
+      expect(screen.getByRole("gridcell")).toHaveAccessibleDescription("Reading 2 volumes match");
+    });
+
+    it("shows nothing for a book of another series", () => {
+      const card = renderReading(103);
+
+      expect(card).not.toHaveStyle({ outline: `3px solid ${secondary}` });
+      expect(screen.queryByText("Reading")).not.toBeInTheDocument();
+      expect(screen.getByRole("gridcell")).not.toHaveAttribute("aria-describedby");
+    });
+  });
+
+  it("shows the mean of what was read of its volumes", () => {
+    const book = (id: number, more: Partial<ReturnType<typeof createMockBookWithState>>) =>
+      createMockBookWithState({ id, seriesId: 1, seriesOrder: id, totalPages: 10, ...more });
+    renderSeriesCard({
+      ...defaultProps,
+      books: [
+        book(1, { lastReadPageIndex: 9 }),
+        book(2, { progress: 0.5, totalPages: 0 }),
+        book(3, { lastReadPageIndex: null }),
+      ],
+    });
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  });
+
+  it.each([
+    [1, "1 volume matches"],
+    [2, "2 volumes match"],
+  ])("tells that the search found it by %i of its volumes", (count, text) => {
+    renderSeriesCard({ ...defaultProps, cellAttributes, matches: mockBooks.slice(0, count) });
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("gridcell")).toHaveAccessibleDescription(text);
+  });
+
+  it("keeps the height of the line without a match, so that the covers of a row line up", () => {
+    const { container } = renderSeriesCard();
+    const line = container.querySelector("[role=progressbar]")?.previousElementSibling;
+
+    expect(line).toBeEmptyDOMElement();
+    expect(line).toHaveStyle({ height: "14px", marginBottom: "4px" });
   });
 
   describe("keyboard focus", () => {

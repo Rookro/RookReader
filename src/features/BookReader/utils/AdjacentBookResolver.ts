@@ -2,7 +2,7 @@ import { basename, join } from "@tauri-apps/api/path";
 import { api } from "../../../bindings/api";
 import { getEntriesInDir } from "../../../bindings/binaryApi";
 import type { BookWithState } from "../../../domain/entities";
-import type { SortOrder } from "../../../types/AppSettings";
+import type { BookshelfSortOrder, SortOrder } from "../../../types/AppSettings";
 import { sortBySeriesOrder } from "../../../utils/BookSortUtils";
 import { decodeDirListing } from "../../../utils/DirEntryUtils";
 import { parentFolder } from "../../../utils/PathUtils";
@@ -34,7 +34,7 @@ export interface AdjacentLists {
     /** The search box text. */
     searchText: string;
     /** The sort order. */
-    sortOrder: SortOrder;
+    sortOrder: BookshelfSortOrder;
   };
 }
 
@@ -87,7 +87,7 @@ const adjacentInSeries = async (
 
 /**
  * Takes the bookshelf item beside the current book. A series is one item: going on into it opens
- * its first volume, going back into it its last.
+ * its first volume, going back into it its last, of those that the bookshelf's search shows in it.
  *
  * @returns The resolution, or null when the current book is not one of the items.
  */
@@ -101,7 +101,8 @@ const besideOnBookshelf = (
     return null;
   }
   const item = pickAdjacent(items, idx, dir);
-  const volumes = item?.type === "series" ? [...item.books].sort(sortBySeriesOrder) : [];
+  const volumes =
+    item?.type === "series" ? [...(item.matches ?? item.books)].sort(sortBySeriesOrder) : [];
   const target = item?.type === "book" ? item.data : volumes.at(dir === "next" ? 0 : -1);
   return target
     ? {
@@ -119,8 +120,11 @@ const besideOnBookshelf = (
 const adjacentInBookshelf = async (
   currentPath: string,
   dir: Direction,
-  { collectionId, tagId, searchText, sortOrder }: AdjacentLists["bookshelf"],
+  { collectionId, tagId, searchText, sortOrder: shownOrder }: AdjacentLists["bookshelf"],
 ): Promise<AdjacentResolution> => {
+  // Opening a book makes it the one read last, so along that order the next book would be the one
+  // just left, and there would never be a previous one.
+  const sortOrder = shownOrder === "last_read_desc" ? "name_asc" : shownOrder;
   const [allSeries, books] = await Promise.all([
     api.getAllSeries(),
     collectionId === null ? api.getAllBooksWithState() : api.getBooksByCollection(collectionId),
@@ -186,8 +190,8 @@ const adjacentInDirectory = async (
  * - Series (any origin): series order when the book belongs to a series and is listed in
  *   it (authoritative: the first and last volumes are a series boundary).
  * - Otherwise, opened from the bookshelf, also before a restart: the item the
- *   bookshelf shows beside it now; when it does not show the book, the one beside it among all
- *   books.
+ *   bookshelf shows beside it now, or by name while it is sorted by the last reading; when it
+ *   does not show the book, the one beside it among all books.
  * - Otherwise, any other origin (File Navigator / History / Drag&Drop / path box /
  *   Startup): the same directory order.
  *

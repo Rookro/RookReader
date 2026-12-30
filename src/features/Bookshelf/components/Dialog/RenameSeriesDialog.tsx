@@ -10,9 +10,11 @@ import {
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../../../components/ui/Tooltip";
-import { useAppDispatch, useAppSelector } from "../../../../store/store";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import { useNameForm } from "../../hooks/useNameForm";
+import { selectGridItems } from "../../selectors";
 import { renameSeries } from "../../seriesSlice";
+import { setSearchText } from "../../slice";
 import NameField from "./NameField";
 
 /** Props for the RenameSeriesDialog component */
@@ -36,6 +38,7 @@ export default function RenameSeriesDialog({
 }: RenameSeriesDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const allSeries = useAppSelector((state) => state.series.series);
   const series = allSeries.find((item) => item.id === seriesId);
   const isOpen = open && series !== undefined;
@@ -46,7 +49,15 @@ export default function RenameSeriesDialog({
     editedId: series?.id,
     onSave: async (name) => {
       if (!series || name === series.name) return true;
-      return renameSeries.fulfilled.match(await dispatch(renameSeries({ id: series.id, name })));
+      if (!renameSeries.fulfilled.match(await dispatch(renameSeries({ id: series.id, name })))) {
+        return false;
+      }
+      // A search by the old name would now hide the volumes of the open series.
+      const state = store.getState();
+      if (state.series.selectedId === series.id && selectGridItems(state).length === 0) {
+        dispatch(setSearchText(""));
+      }
+      return true;
     },
     onClose,
   });

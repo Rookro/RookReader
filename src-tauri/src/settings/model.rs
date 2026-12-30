@@ -88,7 +88,7 @@ impl Default for StartupSettings {
 pub struct BookshelfSettings {
     /// The criteria used to sort items in the bookshelf.
     #[garde(skip)]
-    pub sort_order: SortOrder,
+    pub sort_order: BookshelfSortOrder,
     /// The number of size to display in the bookshelf grid (index into a small/medium/large table).
     #[garde(range(max = 2))]
     pub grid_size: u8,
@@ -101,7 +101,7 @@ pub struct BookshelfSettings {
 impl Default for BookshelfSettings {
     fn default() -> Self {
         Self {
-            sort_order: SortOrder::default(),
+            sort_order: BookshelfSortOrder::default(),
             grid_size: 1,
             enable_auto_scroll: default_true(),
         }
@@ -419,7 +419,7 @@ pub enum InitialView {
     Bookshelf,
 }
 
-/// Represents the criteria used for sorting items.
+/// Represents the criteria used for sorting the files of the File Navigator.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SortOrder {
@@ -432,6 +432,24 @@ pub enum SortOrder {
     DateAsc,
     /// Sort by date, descending (Newest first).
     DateDesc,
+}
+
+/// Represents the criteria used for sorting the bookshelf: those of [`SortOrder`], and the time a
+/// book was last read, which a file does not have.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BookshelfSortOrder {
+    /// Sort alphabetically by name, ascending (A-Z).
+    #[default]
+    NameAsc,
+    /// Sort alphabetically by name, descending (Z-A).
+    NameDesc,
+    /// Sort by the date added, ascending (Oldest first).
+    DateAsc,
+    /// Sort by the date added, descending (Newest first).
+    DateDesc,
+    /// Sort by the time last read, descending (Newest first), then the books never read.
+    LastReadDesc,
 }
 
 /// Behavior when paging past the last/first page of a book.

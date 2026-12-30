@@ -82,8 +82,12 @@ function BookGridCellInner({
   if (item.type === "series") {
     return (
       <SeriesCard
+        // As for a book below.
+        key={item.data.id}
         series={item.data}
         books={item.books}
+        matches={item.matches}
+        size={size}
         enableAutoScroll={enableAutoScroll}
         onClick={onSeriesClick}
         style={cellStyle}
@@ -126,7 +130,12 @@ function sameGridItem(a: GridItem | undefined, b: GridItem | undefined): boolean
   if (a.type === "book" || b.type === "book") {
     return a.type === b.type;
   }
-  return a.books.length === b.books.length && a.books.every((book, i) => book === b.books[i]);
+  return (
+    a.books.length === b.books.length &&
+    a.books.every((book, i) => book === b.books[i]) &&
+    // The card shows only their number.
+    a.matches?.length === b.matches?.length
+  );
 }
 
 /** Comparison function for memoization of BookGridCell. */

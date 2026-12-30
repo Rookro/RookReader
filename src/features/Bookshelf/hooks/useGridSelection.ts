@@ -12,7 +12,6 @@ import {
 } from "../selectionSlice";
 import { selectOrderedBooks } from "../selectors";
 import { setSelectedSeriesId } from "../seriesSlice";
-import { setSearchText } from "../slice";
 import type { GridItem } from "../utils/BookshelfUtils";
 import { shiftRangeEnd } from "./useGridKeyboardNavigation";
 
@@ -30,7 +29,7 @@ export interface GridSelection {
   handleBookClick: (book: BookWithState, e: React.MouseEvent | React.KeyboardEvent) => void;
   /** Selects a book by its mark, or the range to it with Shift. */
   handleMarkClick: (book: BookWithState, e: React.MouseEvent) => void;
-  /** Opens a series and clears the search, which would hide its volumes. */
+  /** Opens a series. A search stays, and shows its volumes that match. */
   handleSeriesClick: (seriesId: number) => void;
   /** Opens a book whatever is selected. */
   handleOpenBook: (book: BookWithState) => void;
@@ -108,7 +107,6 @@ export function useGridSelection({ items, onBookSelect }: GridSelectionOptions):
   const handleSeriesClick = useCallback(
     (seriesId: number) => {
       dispatch(setSelectedSeriesId(seriesId));
-      dispatch(setSearchText(""));
     },
     [dispatch],
   );

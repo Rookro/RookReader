@@ -35,12 +35,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import DropOverlay from "../../../components/ui/DropOverlay";
-import SortOrderLabel, { SORT_ORDERS } from "../../../components/ui/SortOrderLabel";
+import SortOrderLabel, { BOOKSHELF_SORT_ORDERS } from "../../../components/ui/SortOrderLabel";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useWindowDrop } from "../../../hooks/useWindowDrop";
 import { isComposing } from "../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
-import type { SortOrder } from "../../../types/AppSettings";
+import type { BookshelfSortOrder } from "../../../types/AppSettings";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
 import FullscreenButton from "../../MainView/components/FullscreenButton";
 import { updateSettings } from "../../Settings/slice";
@@ -156,7 +156,10 @@ const BookshelfToolbar = memo(function BookshelfToolbar({
   const handleSortOrderChanged = useCallback(
     (e: SelectChangeEvent) => {
       dispatch(
-        updateSettings({ key: "bookshelf", value: { sortOrder: e.target.value as SortOrder } }),
+        updateSettings({
+          key: "bookshelf",
+          value: { sortOrder: e.target.value as BookshelfSortOrder },
+        }),
       );
     },
     [dispatch],
@@ -377,7 +380,7 @@ const BookshelfToolbar = memo(function BookshelfToolbar({
                 value={bookshelfSettings.sortOrder}
                 onChange={handleSortOrderChanged}
               >
-                {SORT_ORDERS.map((sortOrder) => (
+                {BOOKSHELF_SORT_ORDERS.map((sortOrder) => (
                   <MenuItem key={sortOrder} value={sortOrder}>
                     <SortOrderLabel sortOrder={sortOrder} />
                   </MenuItem>

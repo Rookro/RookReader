@@ -8,7 +8,7 @@ const book = (id: number, seriesId: number | null = null) =>
 const items: GridItem[] = [
   { type: "book", data: book(1) },
   { type: "book", data: book(2) },
-  { type: "series", data: createMockSeries({ id: 50 }), books: [book(3, 50)] },
+  { type: "series", data: createMockSeries({ id: 50 }), books: [book(3, 50)], matches: null },
 ];
 
 const view = (overrides: Partial<GridView> = {}): GridView => ({
@@ -85,7 +85,12 @@ describe("nextPendingFocusStep", () => {
   it.each([
     ["the first volume", firstVolume, view(), finish(0)],
     ["the series' card", seriesCard, view(), finish(2)],
-    ["no item when the card is not listed", { ...seriesCard, seriesId: 51 }, view(), finish(null)],
+    [
+      "the first item when the card is not listed",
+      { ...seriesCard, seriesId: 51 },
+      view(),
+      finish(0),
+    ],
     ["nothing before the grid", seriesCard, view({ hasGrid: false }), wait],
     ["nothing while the list is empty", firstVolume, view({ items: [] }), wait],
     ["no item after a failed load", seriesCard, view({ status: "failed" }), finish(null)],

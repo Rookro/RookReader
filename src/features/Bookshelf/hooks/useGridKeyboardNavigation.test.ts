@@ -25,9 +25,9 @@ describe("itemKey", () => {
   it("tells books and series apart", () => {
     const book = createMockBookWithState({ id: 12 });
     expect(itemKey({ type: "book", data: book })).toBe("book:12");
-    expect(itemKey({ type: "series", data: createMockSeries({ id: 3 }), books: [] })).toBe(
-      "series:3",
-    );
+    expect(
+      itemKey({ type: "series", data: createMockSeries({ id: 3 }), books: [], matches: null }),
+    ).toBe("series:3");
   });
 });
 
@@ -37,6 +37,7 @@ describe("shiftRangeEnd", () => {
     type: "series",
     data: createMockSeries({ id }),
     books: [],
+    matches: null,
   });
 
   it("returns the focused book, or skips series cards toward the anchor", () => {
@@ -58,7 +59,7 @@ describe("useGridKeyboardNavigation", () => {
   const books = [1, 2, 3, 4, 5].map((id) => createMockBookWithState({ id }));
   const items: GridItem[] = [
     ...books.slice(0, 4).map((book) => ({ type: "book" as const, data: book })),
-    { type: "series", data: createMockSeries({ id: 10 }), books: [books[4]] },
+    { type: "series", data: createMockSeries({ id: 10 }), books: [books[4]], matches: null },
   ];
   const callbacks = {
     onOpenBook: vi.fn(),
