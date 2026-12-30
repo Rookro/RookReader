@@ -1,7 +1,6 @@
-import { Divider, List } from "@mui/material";
+import { List } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import SettingsPanel from "../SettingsPanel";
-import ExperimentalFeatures from "./Items/ExperimentalFeatures";
 import LogLevelSetting from "./Items/LogLevelSetting";
 
 /**
@@ -14,8 +13,6 @@ export default function DeveloperSettings() {
     <SettingsPanel title={t("settings.developer.title")}>
       <List>
         <LogLevelSetting />
-        <Divider />
-        <ExperimentalFeatures />
       </List>
     </SettingsPanel>
   );

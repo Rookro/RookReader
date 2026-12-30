@@ -341,7 +341,6 @@ Pages may be PNG, JPEG, GIF, APNG, WebP, AVIF (still images; AVIF image sequence
 
 ### Developer
 - **Log level** (Trace … Error; restart required) and a shortcut to the **log directory**.
-- **Experimental features**: where switches for features under development appear. There are none at the moment.
 
 ### About
 Version, project page, **Check for updates** (shows the release notes of a new version, with the same **Update Now** or **Open Release Page** as the notification at startup), and the third-party licenses of the bundled libraries.

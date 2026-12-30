@@ -571,10 +571,6 @@
           "warn": "Warn",
           "error": "Error"
         }
-      },
-      "experimental-features": {
-        "title": "実験的な機能",
-        "description": "これらの機能は開発途中であり、予告なく変更・削除されたり、動作が不安定になったりする可能性があります。"
       }
     },
     "about": {

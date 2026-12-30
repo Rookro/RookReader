@@ -571,10 +571,6 @@
           "warn": "Warn",
           "error": "Error"
         }
-      },
-      "experimental-features": {
-        "title": "Experimental features",
-        "description": "These features are currently under development. They may be changed or removed without notice, and functionality may be unstable."
       }
     },
     "about": {
