@@ -89,6 +89,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The list of tabs in the settings window now has icons and is aligned to the left.
   * In the **Bookmarks** tab, a bookmark no longer shows its page twice, and bookmarks in a novel no longer show a wrong page number. A renamed one shows the name of its section instead.
   * The search boxes of the **File Navigator** and **History** tabs now say what they search.
+* Made books easier to find on the bookshelf. (#555)
+  * The search now also finds a series by the titles of its volumes. The cover tells how many match, and opening the series shows them. Before, only the name of the series was searched.
+  * The books can be sorted by **Recently read**. While this order is chosen, the next and previous book follow the names, because every book you open moves to the top.
+  * A series now shows whether you are reading one of its volumes, and a bar with how much of its volumes you have read.
+  * **Reading** is now in the upper left corner of the cover.
 
 ### Fixed
 
