@@ -1,3 +1,4 @@
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -459,6 +460,30 @@ describe("BookGrid organize: menus from the keyboard", () => {
     await waitFor(() => expect(document.activeElement).not.toBe(grid()));
     await user.keyboard("{Escape}");
     await menuGone();
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("B");
+  });
+
+  it("Open in a series' keyboard menu leads to its first volume, with the focus", async () => {
+    const { grid, store, user } = renderFocused(4); // S
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await waitFor(() => expect(document.activeElement).not.toBe(grid()));
+    await user.keyboard("{Enter}");
+    await menuGone();
+
+    expect(store.getState().series.selectedId).toBe(50);
+    await waitFor(() => expect(document.activeElement).toBe(grid()));
+    expect(focusedName()).toBe("C");
+  });
+
+  it("Open file location in a keyboard menu gives the focus back to the card", async () => {
+    const { grid, user } = renderFocused(1); // B
+    fireEvent.keyDown(grid(), { key: "ContextMenu" });
+    await waitFor(() => expect(document.activeElement).not.toBe(grid()));
+    await user.keyboard("{ArrowDown}{Enter}");
+    await menuGone();
+
+    expect(revealItemInDir).toHaveBeenCalledOnce();
     await waitFor(() => expect(document.activeElement).toBe(grid()));
     expect(focusedName()).toBe("B");
   });

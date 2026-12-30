@@ -20,6 +20,8 @@ describe("BookContextMenu", () => {
     anchor: { mouseX: 100, mouseY: 100 },
     origin: { kind: "pointer" },
     onClose: vi.fn(),
+    onOpen: vi.fn(),
+    onReveal: vi.fn(),
   };
 
   const renderBookContextMenu = (props = defaultProps, selectedId: number | null = null) => {
@@ -40,6 +42,37 @@ describe("BookContextMenu", () => {
     expect(screen.getByText(/Set Series/i)).toBeInTheDocument();
     expect(screen.getByText(/Set tags/i)).toBeInTheDocument();
     expect(screen.getByText("Remove from library")).toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    "offers to open one book and its place first, as a selection: %s",
+    async (onSelection) => {
+      renderBookContextMenu({ ...defaultProps, onSelection });
+      const items = screen.getAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual([
+        "Open",
+        "Open file location",
+        "Set collections",
+        "Set series",
+        "Set tags",
+        "Remove from library",
+      ]);
+      expect(screen.getAllByRole("separator")).toHaveLength(2);
+
+      await user.click(items[0]);
+      expect(defaultProps.onOpen).toHaveBeenCalledOnce();
+      await user.click(items[1]);
+      expect(defaultProps.onReveal).toHaveBeenCalledOnce();
+      vi.mocked(defaultProps.onOpen).mockClear();
+      vi.mocked(defaultProps.onReveal).mockClear();
+    },
+  );
+
+  it("offers neither for several books", () => {
+    renderBookContextMenu({ ...defaultProps, books: [mockBook2, mockBook3], onSelection: true });
+    expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent("Set collections");
+    expect(screen.queryByText(/^Open/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
   });
 
   it("should act on its one book", async () => {

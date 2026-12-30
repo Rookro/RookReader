@@ -16,6 +16,7 @@ import { removeSeries } from "../Bookshelf/seriesSlice";
 import { rememberShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
+  actionNoticeShown,
   bookPathOpened,
   goBackBookHistory,
   goForwardBookHistory,
@@ -70,6 +71,17 @@ describe("ReaderReducer", () => {
     });
 
     // Verify that image index is set correctly and CFI is cleared
+    it("keeps each notice apart, also of the same kind, and drops it with the book", () => {
+      const first = readerReducer(undefined, actionNoticeShown("bookmark-added"));
+      expect(first.actionNotice).toEqual({ kind: "bookmark-added" });
+      const second = readerReducer(first, actionNoticeShown("bookmark-added"));
+      expect(second.actionNotice).toEqual(first.actionNotice);
+      expect(second.actionNotice).not.toBe(first.actionNotice);
+
+      const next = readerReducer(second, loadBook.pending("requestId", "/books/b.zip"));
+      expect(next.actionNotice).toBeNull();
+    });
+
     describe("origin per history entry", () => {
       const shelf: OpenOrigin = { kind: "bookshelf" };
 

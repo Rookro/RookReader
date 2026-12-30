@@ -15,7 +15,7 @@ describe("ControlSlider", () => {
     renderWithProviders(<ControlSlider />, { preloadedState });
 
     const indicator = screen.getByTestId("page-indicator");
-    expect(indicator).toHaveTextContent(/^2 \/ 3$/);
+    expect(indicator).toHaveTextContent(/^\u200B2 \/ 3$/);
     // A name would be read in place of the number.
     expect(indicator).not.toHaveAttribute("aria-label");
   });
@@ -29,7 +29,7 @@ describe("ControlSlider", () => {
 
     renderWithProviders(<ControlSlider />, { preloadedState });
 
-    expect(screen.getByText("0 / 0")).toBeInTheDocument();
+    expect(screen.getByTestId("page-indicator")).toHaveTextContent("0 / 0");
     const slider = screen.getByRole("slider");
     // MUI Slider becomes disabled when no entries
     expect(slider).toBeDisabled();

@@ -59,6 +59,24 @@ describe("SideTabs", () => {
     expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
   });
 
+  it("marks the tab of the open panel, and none while the pane is closed", () => {
+    const { rerender } = renderWithProviders(
+      <SideTabs tabs={mockTabs} index={1} isHidden={false} />,
+    );
+    expect(screen.getByRole("tab", { selected: true })).toHaveAccessibleName("Tab 2");
+    rerender(<SideTabs tabs={mockTabs} index={1} isHidden={true} />);
+    expect(screen.queryByRole("tab", { selected: true })).not.toBeInTheDocument();
+  });
+
+  it.each(["Tab 1", "Tab 2"])("saves the pane once when %s opens it", async (name) => {
+    renderWithProviders(<SideTabs tabs={mockTabs} index={0} isHidden={true} />, {
+      preloadedState: withSavedTab(0, true),
+    });
+    await user.click(screen.getByLabelText(name));
+    const saves = mockTauri.invoke.mock.calls.filter(([command]) => command === "set_settings");
+    expect(saves).toHaveLength(1);
+  });
+
   it.each([
     { from: "shown", isHidden: false },
     { from: "hidden", isHidden: true },

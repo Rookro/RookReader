@@ -30,6 +30,7 @@ import { selectOpenSeriesId } from "../openSeriesSlice";
 import { openBook, selectIsWithoutBook } from "../slice";
 import { pageThumbnails } from "../utils/pageThumbnails";
 import { holdWheelGesture } from "../utils/wheelGesture";
+import ActionNotice from "./ActionNotice";
 import AdjacentBookHost from "./AdjacentBookHost";
 import BookmarkViewer from "./BookmarkViewer/BookmarkViewer";
 import ComicReader from "./ComicReader";
@@ -264,6 +265,7 @@ export default function BookReader({ sx }: BookReaderProps) {
               </Box>
             </Stack>
             <FullscreenHint />
+            <ActionNotice />
             <EdgeBar edge="bottom">
               <ControlSlider />
             </EdgeBar>

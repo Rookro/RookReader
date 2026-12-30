@@ -1,5 +1,5 @@
 import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
-import { alpha, Box, OutlinedInput, Stack, type Theme, Typography } from "@mui/material";
+import { Box, OutlinedInput, Stack, Typography } from "@mui/material";
 import type React from "react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,20 +10,7 @@ import { bookTitleFromPath } from "../../../utils/ArchivePathUtils";
 import { usePathBox } from "../hooks/usePathBox";
 import { REVERT_ON_LEAVE_ATTR } from "../input/revertOnLeave";
 import { openBook } from "../slice";
-
-/** A tint of the toolbar, in either theme. */
-const tint = (opacity: number) => (theme: Theme) =>
-  alpha(theme.palette.common[theme.palette.mode === "dark" ? "white" : "black"], opacity);
-
-/**
- * How the box looks while it is not edited: what it shows is no path, so it must not look like
- * the path box of the File Navigator, but still like something to click.
- */
-const TITLE_LOOK = {
-  bgcolor: tint(0.07),
-  "&:hover": { bgcolor: tint(0.12) },
-  "&&& .MuiOutlinedInput-notchedOutline": { borderColor: "transparent" },
-} as const;
+import { TOOLBAR_BOX_LOOK } from "./toolbarBoxLook";
 
 /**
  * The toolbar's box with the title of the open book. With the focus it is the book's path, to be
@@ -133,7 +120,7 @@ function PathBox({ currentPath }: { currentPath: string }) {
             [REVERT_ON_LEAVE_ATTR]: "",
           }}
           sx={{
-            ...(isEditing ? { bgcolor: "background.default" } : TITLE_LOOK),
+            ...(isEditing ? { bgcolor: "background.default" } : TOOLBAR_BOX_LOOK),
             "& .MuiOutlinedInput-input": {
               padding: "4px 8px",
               // The selection stays when only the window lost the focus.

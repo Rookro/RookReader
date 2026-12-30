@@ -260,35 +260,35 @@ export const selectShownBookmarks = createSelector(
  * new page.
  *
  * @param formatPageName - Names a bookmark after its 1-based page number.
- * @returns The thunk.
+ * @returns The thunk. It resolves once the change is saved, to what was done, or to null when
+ *   nothing was or some of it failed.
  */
 export const toggleCurrentBookmark =
   (formatPageName: (page: number) => string) =>
-  (dispatch: AppDispatch, getState: () => RootState): void => {
+  async (dispatch: AppDispatch, getState: () => RootState): Promise<"added" | "removed" | null> => {
     const state = getState();
     const { book, index, cfi, isNovel, entries } = state.reader;
     if (!selectCanToggleBookmark(state) || !book) {
-      return;
+      return null;
     }
     const shown = selectShownBookmarks(state);
     if (shown.length > 0) {
-      for (const { id } of shown) {
-        dispatch(removeBookmark(id));
-      }
-      return;
+      const results = await Promise.all(shown.map(({ id }) => dispatch(removeBookmark(id))));
+      return results.every(removeBookmark.fulfilled.match) ? "removed" : null;
     }
     const isBeingAdded = state.bookmark.pendingAdds.some(
       (add) => add.bookId === book.id && isOnScreen(selectScreen(state), add),
     );
     if (isBeingAdded) {
-      return;
+      return null;
     }
     // Name the bookmark after the novel's section label when there is one, so the
     // list reads as a table of contents; otherwise fall back to the page number.
     const pageName = formatPageName(index + 1);
     const name = isNovel ? (entries[index] ?? pageName) : pageName;
-    dispatch(
+    const result = await dispatch(
       addBookmark({ bookId: book.id, name, pageIndex: index, cfi: isNovel ? (cfi ?? null) : null }),
     );
+    return addBookmark.fulfilled.match(result) ? "added" : null;
   };
 export default bookmarkSlice.reducer;

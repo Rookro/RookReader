@@ -272,6 +272,48 @@ describe("BookReader in full screen", () => {
     expect(shownBars()).toEqual([]);
   });
 
+  it("keeps the slider's bar while a page number is typed, whose keys are no commands", async () => {
+    const user = userEvent.setup();
+    const { store, setFullscreen } = await setup();
+    setFullscreen(true);
+    await rest(500, window.innerHeight - 1);
+    const number = screen.getByRole("textbox", { name: "Page number (1 to 4)" });
+    act(() => number.focus());
+    await leave();
+    expect(shownBars()).toEqual(["bottom"]);
+
+    await user.keyboard(" bs3");
+    expect(number).toHaveValue(" bs3");
+    expect(store.getState().reader.index).toBe(0);
+    expect(store.getState().settings.reader.comic.enableSpread).toBe(false);
+    await user.keyboard("{Escape}");
+    expect(store.getState().view.isFullscreen).toBe(true);
+    await leave();
+    expect(shownBars()).toEqual([]);
+
+    act(() => number.focus());
+    await user.keyboard("3{Enter}");
+    expect(store.getState().reader.index).toBe(2);
+    await leave();
+    expect(shownBars()).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "drops a page number being typed when full screen turns %s",
+    async (to) => {
+      const user = userEvent.setup();
+      const { store, setFullscreen } = await setup();
+      setFullscreen(!to);
+      const number = screen.getByRole("textbox", { name: "Page number (1 to 4)" });
+      act(() => number.focus());
+      await user.keyboard("3");
+      setFullscreen(to);
+      expect(number).not.toHaveFocus();
+      expect(store.getState().reader.index).toBe(0);
+      expect(screen.getByTestId("page-indicator")).toHaveTextContent("1 / 4");
+    },
+  );
+
   it("hides the toolbar when the button the keyboard is on becomes disabled", async () => {
     const { store, setFullscreen } = await setup({
       prepare: (state) => {

@@ -736,6 +736,48 @@ describe("toggleCurrentBookmark", () => {
     expect(api.createBookmark).toHaveBeenCalledTimes(2);
   });
 
+  it("tells what it did once that is saved", async () => {
+    const saving = deferred<Bookmark>();
+    vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+    vi.mocked(api.deleteBookmark).mockResolvedValue(null);
+    const store = createTestStore(openAtSpread(2, []));
+
+    const first = store.dispatch(toggleCurrentBookmark(formatPageName));
+    // Nothing is done while the bookmark is still being saved.
+    await expect(store.dispatch(toggleCurrentBookmark(formatPageName))).resolves.toBeNull();
+    saving.resolve(createMockBookmark({ id: 9, bookId: 42, pageIndex: 2, cfi: null }));
+    await expect(first).resolves.toBe("added");
+    await expect(store.dispatch(toggleCurrentBookmark(formatPageName))).resolves.toBe("removed");
+  });
+
+  it("tells of the bookmarks removed from both pages of a spread", async () => {
+    vi.mocked(api.deleteBookmark).mockResolvedValue(null);
+    const store = createTestStore(openAtSpread(2, onPages(2, 3)));
+    await expect(store.dispatch(toggleCurrentBookmark(formatPageName))).resolves.toBe("removed");
+    expect(api.deleteBookmark).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells nothing when the list is not ready or a change failed", async () => {
+    const loading = openAt(3, []);
+    loading.bookmark.status = "loading";
+    await expect(
+      createTestStore(loading).dispatch(toggleCurrentBookmark(formatPageName)),
+    ).resolves.toBeNull();
+
+    const failure = new CommandError(ErrorCode.other, "failed");
+    vi.mocked(api.createBookmark).mockRejectedValueOnce(failure);
+    await expect(
+      createTestStore(openAt(3, [])).dispatch(toggleCurrentBookmark(formatPageName)),
+    ).resolves.toBeNull();
+
+    vi.mocked(api.deleteBookmark).mockResolvedValueOnce(null).mockRejectedValueOnce(failure);
+    await expect(
+      createTestStore(openAtSpread(2, onPages(2, 3))).dispatch(
+        toggleCurrentBookmark(formatPageName),
+      ),
+    ).resolves.toBeNull();
+  });
+
   it.each([null, ""] as const)("does nothing for a novel when CFI is %j", (cfi) => {
     const store = createTestStore(openAt(0, [], { isNovel: true, cfi }));
     store.dispatch(toggleCurrentBookmark(formatPageName));

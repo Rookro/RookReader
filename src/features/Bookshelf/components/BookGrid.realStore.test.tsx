@@ -388,6 +388,15 @@ describe("BookGrid keys", () => {
     expect(onBookSelect).toHaveBeenCalledWith(books[0]);
   });
 
+  it("Open in the menu opens the one selected book, which a click would deselect", async () => {
+    const { store, onBookSelect } = renderGrid();
+    fireEvent.click(screen.getByAltText("B"), { ctrlKey: true });
+    fireEvent.contextMenu(screen.getByAltText("B"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(onBookSelect).toHaveBeenCalledExactlyOnceWith(books[1]);
+    expect(store.getState().bookshelfSelection.selectedIds).toEqual({ 2: true });
+  });
+
   it("Space selects without opening", () => {
     const { grid, onBookSelect } = renderGrid();
     fireEvent.keyDown(grid, { key: "Home" });

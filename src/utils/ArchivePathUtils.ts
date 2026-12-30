@@ -18,6 +18,19 @@ export const isNavigableArchiveName = (name: string): boolean => {
 };
 
 /**
+ * Finds the archives that a path may lie in. A folder inside an archive has a path that does not
+ * exist on disk (`comic.zip/Vol.1`); the archive does.
+ *
+ * @param path - The path, with `/` or `\` separators.
+ * @returns The paths of the ancestors named as a browsable archive, the nearest first.
+ */
+export const archivesAround = (path: string): string[] =>
+  [...path.matchAll(/[/\\]/g)]
+    .map(({ index }) => path.slice(0, index))
+    .filter(isNavigableArchiveName)
+    .reverse();
+
+/**
  * Names a book from its path, the way the window title shows it.
  *
  * A folder inside an archive is named from the nearest archive down (`comic.zip/Vol.1`);

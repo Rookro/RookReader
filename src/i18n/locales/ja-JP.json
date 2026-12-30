@@ -81,6 +81,22 @@
       "edges": "画面の上端・下端・左端にマウスを移動すると、ツールバーなどが表示されます。",
       "exit": "終了: {{keys}}"
     },
+    "action-notice": {
+      "bookmark-added": "しおりを追加しました",
+      "bookmark-removed": "しおりを削除しました",
+      "spread": "見開き表示",
+      "single-page": "単ページ表示",
+      "spread-shifted": "見開きを 1 ページずらしました",
+      "spread-reset": "見開きのずらしを解除しました",
+      "direction-rtl": "右から左に読む",
+      "direction-ltr": "左から右に読む"
+    },
+    "page-number": {
+      "page-hint": "ページ番号を入力して移動",
+      "section-hint": "セクション番号を入力して移動",
+      "page-label": "ページ番号（1〜{{total}}）",
+      "section-label": "セクション番号（1〜{{total}}）"
+    },
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",
@@ -154,6 +170,11 @@
     "edit": "編集",
     "save": "保存",
     "delete": "削除",
+    "menu": {
+      "open": "開く",
+      "open-file-location": "ファイルの場所を開く",
+      "open-file-location-error": "ファイルの場所を開けませんでした。ファイルが移動または削除された可能性があります。"
+    },
     "remove-from-library": "本棚から削除",
     "remove-from-library-multiple": "{{count}} 冊を本棚から削除",
     "remove-from-collection": "コレクションから外す",

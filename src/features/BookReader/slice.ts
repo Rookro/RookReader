@@ -12,6 +12,7 @@ import { parentFolder } from "../../utils/PathUtils";
 import { removeSeries } from "../Bookshelf/seriesSlice";
 import { isShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
+import type { ActionNoticeKind } from "./types/ActionNotice";
 import type { OpenOrigin } from "./types/OpenOrigin";
 import { initialPageIndex } from "./utils/initialPageIndex";
 import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigationHistory";
@@ -196,6 +197,11 @@ const initialState = {
    * book is loaded, and for novels, which report their own direction.
    */
   readingDirection: null as Direction | null,
+  /**
+   * What the last command changed, an object of its own for each command. It stays until the next
+   * one or the end of the book: `ActionNotice` knows which it has shown.
+   */
+  actionNotice: null as { kind: ActionNoticeKind } | null,
   cfi: null as string | null,
   /**
    * The last reported `cfi` whose range may reach over other screens, or null when it was right.
@@ -284,6 +290,7 @@ const resetBookView = (state: ReaderState) => {
   state.isSpreadShifted = false;
   state.isSpreadDisplayed = false;
   state.isLoupeEnabled = false;
+  state.actionNotice = null;
   state.readingDirection = null;
   state.cfi = null;
   state.novelDirection = null;
@@ -383,6 +390,15 @@ export const readerSlice = createSlice({
      */
     setReadingDirection: (state, action: PayloadAction<Direction | null>) => {
       state.readingDirection = action.payload;
+    },
+    /**
+     * Records what a command changed, to tell it while the toolbar is hidden.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the new state.
+     */
+    actionNoticeShown: (state, action: PayloadAction<ActionNoticeKind>) => {
+      state.actionNotice = { kind: action.payload };
     },
     /**
      * Records whether the current index shows a two-page spread, for everything that
@@ -605,6 +621,7 @@ export const {
   spreadStartShown,
   setSpreadShifted,
   setReadingDirection,
+  actionNoticeShown,
   setSpreadDisplayed,
   loupeToggled,
   setEntries,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookTitleFromPath, isNavigableArchiveName } from "./ArchivePathUtils";
+import { archivesAround, bookTitleFromPath, isNavigableArchiveName } from "./ArchivePathUtils";
 
 describe("isNavigableArchiveName", () => {
   it.each([
@@ -32,5 +32,20 @@ describe("bookTitleFromPath", () => {
     ["/books/set.zip/inner.zip/ch1", "inner.zip/ch1"],
   ])("names %s as %s", (path, expected) => {
     expect(bookTitleFromPath(path)).toBe(expected);
+  });
+});
+
+describe("archivesAround", () => {
+  it.each([
+    ["C:\\books\\comic.zip\\Vol.1", ["C:\\books\\comic.zip"]],
+    ["\\\\nas\\comics\\a.CBR\\1\\2", ["\\\\nas\\comics\\a.CBR"]],
+    ["/books/comic.cbz/part/ch2", ["/books/comic.cbz"]],
+    // The nearest first.
+    ["/books/set.zip/inner.zip/ch1", ["/books/set.zip/inner.zip", "/books/set.zip"]],
+    // The book itself is not around itself.
+    ["C:\\books\\comic.zip", []],
+    ["/books/Vol 1", []],
+  ])("finds those around %s", (path, expected) => {
+    expect(archivesAround(path)).toEqual(expected);
   });
 });
