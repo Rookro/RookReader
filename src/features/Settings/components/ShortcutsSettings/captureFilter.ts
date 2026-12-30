@@ -12,9 +12,7 @@ import { CLICK_SCOPES, MOUSE_SCOPES } from "../../../Shortcuts/shortcuts";
 
 /** What the capture dialog does with an input: record it, refuse it with a note, or ignore it (null). */
 export type CaptureResult =
-  | { notation: string }
-  | { refused: "mouse-scope" | "click-scope" }
-  | null;
+  { notation: string } | { refused: "mouse-scope" | "click-scope" } | null;
 
 const CLICK_NAMES: ReadonlyMap<number, string> = new Map([
   [0, "MouseLeft"],

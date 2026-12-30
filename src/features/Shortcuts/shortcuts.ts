@@ -18,12 +18,7 @@ import type {
 
 /** An action that moves through pages. */
 export type PageCommand =
-  | "pageLeft"
-  | "pageRight"
-  | "nextPage"
-  | "previousPage"
-  | "firstPage"
-  | "lastPage";
+  "pageLeft" | "pageRight" | "nextPage" | "previousPage" | "firstPage" | "lastPage";
 
 /** An action the reader view performs: a reader command or a global one. */
 export type ReaderShortcutAction = ReaderCommand | GlobalCommand;
