@@ -82,8 +82,12 @@ function BookGridCellInner({
   if (item.type === "series") {
     return (
       <SeriesCard
+        // As for a book below.
+        key={item.data.id}
         series={item.data}
         books={item.books}
+        matches={item.matches}
+        size={size}
         enableAutoScroll={enableAutoScroll}
         onClick={onSeriesClick}
         style={cellStyle}

@@ -310,6 +310,8 @@
     "search-label": "Search books",
     "card": {
       "tags": "Tags: {{tags}}",
+      "matches_one": "{{count}} volume matches",
+      "matches_other": "{{count}} volumes match",
       "more-tags": "and {{count}} more"
     },
     "grid": {

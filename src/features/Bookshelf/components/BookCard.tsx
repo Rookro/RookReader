@@ -1,14 +1,4 @@
-import MenuBook from "@mui/icons-material/MenuBook";
-import {
-  alpha,
-  Box,
-  Card,
-  CardContent,
-  Chip,
-  LinearProgress,
-  Stack,
-  type TooltipProps,
-} from "@mui/material";
+import { Box, Card, CardContent, LinearProgress, Stack, type TooltipProps } from "@mui/material";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AutoScrollTypography from "../../../components/ui/AutoScrollTypography/AutoScrollTypography";
@@ -22,7 +12,8 @@ import { readShare } from "../../../utils/readingPosition";
 import { selectIsBookSelected } from "../selectors";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 import CardClickArea from "./CardClickArea";
-import { focusRingShadow } from "./focusRing";
+import { cardFrame } from "./cardFrame";
+import ReadingChip from "./ReadingChip";
 import SelectionMark from "./SelectionMark";
 import TagDots, { type CardSize, dotCount, TagNames } from "./TagDots";
 
@@ -146,6 +137,7 @@ export default function BookCard({
       placement: "right-start",
     };
   }
+  const readingId = cellAttributes && isReading ? `${cellAttributes.id}-reading` : undefined;
   const tagsId = cellAttributes && bookTags.length > 0 ? `${cellAttributes.id}-tags` : undefined;
 
   return (
@@ -160,52 +152,16 @@ export default function BookCard({
         ...cellAttributes,
         "aria-selected": isSelected,
         "aria-label": book.displayName,
-        "aria-describedby": tagsId,
+        "aria-describedby": [readingId, tagsId].filter(Boolean).join(" ") || undefined,
       })}
     >
       <Tooltip {...tooltip} {...tooltipProps}>
         <Card
           onMouseOver={onMouseOver}
           onMouseLeave={onMouseLeave}
-          sx={(theme) => {
-            const inner = isSelected
-              ? theme.palette.primary.main
-              : isReading
-                ? theme.palette.secondary.main
-                : null;
-            return {
-              width: "100%",
-              height: "100%",
-              bgcolor: isReading ? alpha(theme.palette.secondary.main, 0.3) : "background.paper",
-              position: "relative",
-              transition: "none",
-              ...(isFocused
-                ? {
-                    outline: "none",
-                    boxShadow: focusRingShadow(theme, inner, isReading ? theme.shadows[8] : null),
-                  }
-                : {
-                    outline: inner ? `3px solid ${inner}` : "none",
-                    boxShadow: isReading ? 8 : 1,
-                  }),
-            };
-          }}
+          sx={(theme) => cardFrame(theme, { isReading, isSelected, isFocused })}
         >
-          {isReading && (
-            <Chip
-              icon={<MenuBook fontSize="small" />}
-              label={t("bookshelf.reading-chip-label")}
-              color="secondary"
-              size="small"
-              sx={{
-                position: "absolute",
-                top: 4,
-                left: 4,
-                zIndex: 1,
-                pointerEvents: "none",
-              }}
-            />
-          )}
+          {isReading && <ReadingChip id={readingId} />}
           <SelectionMark bookId={book.id} onClick={(e) => onMarkClick?.(book, e)} />
           <CardClickArea
             onClick={(e) => onBookClick?.(book, e)}

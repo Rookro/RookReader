@@ -310,6 +310,8 @@
     "search-label": "本を検索",
     "card": {
       "tags": "タグ：{{tags}}",
+      "matches_one": "{{count}} 冊が一致",
+      "matches_other": "{{count}} 冊が一致",
       "more-tags": "ほか {{count}} 個"
     },
     "grid": {

@@ -15,6 +15,19 @@ const DOTS: Record<CardSize, { dot: number; gap: number; row: number; max: numbe
 };
 
 /**
+ * The line of a card below its title: a book's tags there, a series' search result. It has the same
+ * height with and without content, so the covers of a grid row line up.
+ *
+ * @param size - The card's size.
+ * @returns The styles for its `sx`.
+ */
+export const cardLine = (size: CardSize) => ({
+  height: DOTS[size].row,
+  flexShrink: 0,
+  marginBottom: "4px",
+});
+
+/**
  * How many of a book's tags get a dot; `+N` takes the last place when there are more than fit.
  *
  * @param tagCount - The number of tags.
@@ -45,7 +58,7 @@ export interface TagDotsProps {
  */
 export default function TagDots({ tags, size, pointed, rowRef, id }: TagDotsProps) {
   const { t, i18n } = useTranslation();
-  const { dot, gap, row } = DOTS[size];
+  const { dot, gap } = DOTS[size];
   const shown = dotCount(tags.length, size);
   const cellSx = { paddingX: `${gap / 2}px`, paddingY: "5px" };
 
@@ -67,10 +80,8 @@ export default function TagDots({ tags, size, pointed, rowRef, id }: TagDotsProp
         position: "relative",
         zIndex: 1,
         width: "fit-content",
-        height: row,
-        flexShrink: 0,
+        ...cardLine(size),
         alignItems: "center",
-        marginBottom: "4px",
         marginLeft: `${-gap / 2}px`,
       }}
     >

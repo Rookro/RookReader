@@ -428,6 +428,25 @@ describe("BookCard", () => {
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
   });
 
+  it("describes the cell by the reading chip and the tags", () => {
+    const base = createBasePreloadedState();
+    renderWithProviders(
+      bookCardElement({
+        ...defaultProps,
+        cellAttributes: { role: "gridcell", "aria-colindex": 1, id: "cell" },
+      }),
+      { preloadedState: { reader: { ...base.reader, book: mockBook } } },
+    );
+
+    const chip = screen.getByText("Reading").closest(".MuiChip-root");
+    const tags = screen.getByRole("img", { name: "Tags: Tag1, Tag2" });
+    expect(screen.getByRole("gridcell")).toHaveAttribute(
+      "aria-describedby",
+      `${chip?.id} ${tags.id}`,
+    );
+    expect(chip?.id).toBe("cell-reading");
+  });
+
   it("puts the reading chip at the left and the checkbox at the right, side by side", () => {
     const base = createBasePreloadedState();
     renderWithProviders(bookCardElement(), {
