@@ -83,8 +83,9 @@ export default function BookmarkViewer() {
       document.getElementById(nav.rowId(index))?.scrollIntoView({ block: "nearest" });
     },
     pageSize: () => {
-      const rowHeight = document.getElementById(nav.rowId(0))?.offsetHeight || 1;
-      return Math.max(1, Math.floor((scrollBoxRef.current?.clientHeight ?? 0) / rowHeight));
+      // By the rows' average height: a novel's have one or two lines.
+      const { clientHeight = 0, scrollHeight = 0 } = scrollBoxRef.current ?? {};
+      return Math.max(1, Math.floor((clientHeight * bookmarks.length) / (scrollHeight || 1)));
     },
     onOpen: (_key, index) => {
       returnToReader();

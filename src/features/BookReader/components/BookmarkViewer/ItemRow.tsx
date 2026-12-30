@@ -1,4 +1,4 @@
-import { Box, ListItem, ListItemButton, ListItemText, MenuItem } from "@mui/material";
+import { Box, ListItem, ListItemButton, ListItemText, MenuItem, Typography } from "@mui/material";
 import { memo, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
@@ -9,6 +9,7 @@ import Tooltip from "../../../../components/ui/Tooltip";
 import type { Bookmark } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useRowTooltip } from "../../../../hooks/useRowTooltip";
+import { useAppSelector } from "../../../../store/store";
 import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import PictureRowContent from "../../../SidePane/components/PictureRowContent";
@@ -101,11 +102,29 @@ export const ItemRow = memo(function ItemRow({
     [onRemove, bookmark, close, fromKeyboard, afterCommit, requestPanelFocus],
   );
 
-  const caption = t("book-reader.bookmark-viewer.page-caption", { page: bookmark.pageIndex + 1 });
+  // A novel's bookmark counts sections, not pages, so its section is named instead.
+  const sectionName = useAppSelector((state) =>
+    showsPicture ? undefined : state.reader.entries[bookmark.pageIndex],
+  );
+  const place = showsPicture
+    ? t("book-reader.bookmark-viewer.page-caption", { page: bookmark.pageIndex + 1 })
+    : sectionName;
+  // A bookmark is named after its place until it is renamed.
+  const caption = place === bookmark.name ? undefined : place;
 
   return (
     <Box component="div" onContextMenu={handleContextMenu}>
-      <Tooltip title={bookmark.name} placement="right-start" {...tooltip}>
+      <Tooltip
+        title={
+          <>
+            <Typography variant="inherit">{bookmark.name}</Typography>
+            {/* A page's number is short enough to be seen in the row. */}
+            {!showsPicture && caption && <Typography variant="inherit">{caption}</Typography>}
+          </>
+        }
+        placement="right-start"
+        {...tooltip}
+      >
         <ListItem component="div" role="none" disablePadding dense>
           <ListItemButton
             id={id}
@@ -125,7 +144,7 @@ export const ItemRow = memo(function ItemRow({
                 picture={<PagePicture index={bookmark.pageIndex} />}
                 pictureSize={PICTURE_SIZE}
                 title={bookmark.name}
-                captionStart={caption}
+                captionStart={caption ?? ""}
                 captionEnd=""
                 share={null}
               />
@@ -133,7 +152,10 @@ export const ItemRow = memo(function ItemRow({
               <ListItemText
                 primary={bookmark.name}
                 secondary={caption}
-                slotProps={{ primary: { noWrap: true }, secondary: { variant: "caption" } }}
+                slotProps={{
+                  primary: { noWrap: true },
+                  secondary: { variant: "caption", noWrap: true },
+                }}
               />
             )}
           </ListItemButton>
