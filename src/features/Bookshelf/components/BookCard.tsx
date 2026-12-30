@@ -200,8 +200,9 @@ export default function BookCard({
               sx={{
                 position: "absolute",
                 top: 4,
-                right: 4,
+                left: 4,
                 zIndex: 1,
+                pointerEvents: "none",
               }}
             />
           )}

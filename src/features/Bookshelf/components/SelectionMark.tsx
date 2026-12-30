@@ -29,9 +29,9 @@ export default function SelectionMark({ bookId, onClick }: SelectionMarkProps) {
       onClick={onClick}
       sx={{
         position: "absolute",
-        // Left, so it never sits under the "Reading" chip in the right corner.
+        // Right, so it never sits under the "Reading" chip in the left corner.
         top: 0,
-        left: 0,
+        right: 0,
         // Around the box, so it is easier to hit.
         padding: "6px",
         zIndex: 2,

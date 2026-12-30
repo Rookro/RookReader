@@ -428,6 +428,21 @@ describe("BookCard", () => {
     expect(screen.getByTestId("MenuBookIcon")).toBeInTheDocument();
   });
 
+  it("puts the reading chip at the left and the checkbox at the right, side by side", () => {
+    const base = createBasePreloadedState();
+    renderWithProviders(bookCardElement(), {
+      preloadedState: { reader: { ...base.reader, book: mockBook } },
+    });
+
+    // The chip lets the card take the click.
+    expect(screen.getByText("Reading").closest(".MuiChip-root")).toHaveStyle({
+      top: "4px",
+      left: "4px",
+      pointerEvents: "none",
+    });
+    expect(screen.getByTestId("selection-mark")).toHaveStyle({ top: "0px", right: "0px" });
+  });
+
   describe("keyboard focus", () => {
     const card = (container: HTMLElement) =>
       container.querySelector(".MuiCard-root") as HTMLElement;
