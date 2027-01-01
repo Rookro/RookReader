@@ -38,6 +38,45 @@ async fn create_returns_the_new_series() {
 }
 
 #[tokio::test]
+async fn rename_changes_only_that_series() {
+    let repo = SqliteSeriesRepository::new(setup_db().await);
+    let saga = repo.create("Saga").await.unwrap();
+    let epic = repo.create("Epic").await.unwrap();
+
+    let renamed = repo.rename(saga.id, "Chronicle").await.unwrap();
+
+    assert_eq!(renamed.id, saga.id);
+    assert_eq!(renamed.name, "Chronicle");
+    assert_eq!(renamed.created_at, saga.created_at);
+    let series: Vec<_> = repo
+        .get_all()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|series| (series.id, series.name))
+        .collect();
+    assert_eq!(
+        series,
+        [
+            (saga.id, "Chronicle".to_string()),
+            (epic.id, "Epic".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn rename_refuses_a_used_name_and_a_missing_id() {
+    let repo = SqliteSeriesRepository::new(setup_db().await);
+    let saga = repo.create("Saga").await.unwrap();
+    repo.create("Epic").await.unwrap();
+
+    assert!(repo.rename(saga.id, "Epic").await.is_err());
+    assert_eq!(repo.get_all().await.unwrap()[0].name, "Saga");
+    assert!(repo.rename(999, "Chronicle").await.is_err());
+    assert!(repo.rename(saga.id, "Saga").await.is_ok());
+}
+
+#[tokio::test]
 async fn create_stamps_the_creation_time_with_sub_second_precision() {
     let pool = setup_db().await;
     let repo = SqliteSeriesRepository::new(pool.clone());

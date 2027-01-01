@@ -1,4 +1,11 @@
 import { DEFAULT_SHORTCUTS } from "../../bindings/bindings";
+import {
+  comboToNotation,
+  isBareClick,
+  isClickCombo,
+  parseCombo,
+  sameCombo,
+} from "../../input/combo";
 import type {
   BookshelfCommand,
   GlobalCommand,
@@ -8,22 +15,10 @@ import type {
   ShortcutsPatch,
   SidePaneCommand,
 } from "../../types/AppSettings";
-import {
-  comboToNotation,
-  isBareClick,
-  isClickCombo,
-  parseCombo,
-  sameCombo,
-} from "../BookReader/input/combo";
 
 /** An action that moves through pages. */
 export type PageCommand =
-  | "pageLeft"
-  | "pageRight"
-  | "nextPage"
-  | "previousPage"
-  | "firstPage"
-  | "lastPage";
+  "pageLeft" | "pageRight" | "nextPage" | "previousPage" | "firstPage" | "lastPage";
 
 /** An action the reader view performs: a reader command or a global one. */
 export type ReaderShortcutAction = ReaderCommand | GlobalCommand;

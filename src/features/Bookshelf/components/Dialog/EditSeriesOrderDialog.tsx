@@ -16,7 +16,15 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, List } from "@mui/material";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  List,
+} from "@mui/material";
 import { error as logError } from "@tauri-apps/plugin-log";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,6 +66,7 @@ export default function EditSeriesOrderDialog({
   // Null while loading or after a failed read: saving then would renumber volumes the
   // dialog never saw.
   const [orderedBooks, setOrderedBooks] = useState<BookWithState[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [dialogContentEl, setDialogContentEl] = useState<HTMLDivElement | null>(null);
   // dnd-kit fires onDragOver immediately on pick-up with over === active; skip that first
@@ -71,6 +80,7 @@ export default function EditSeriesOrderDialog({
       return;
     }
     setOrderedBooks(null);
+    setLoadFailed(false);
     let stale = false;
     api
       .getBooksBySeries(seriesId)
@@ -79,6 +89,7 @@ export default function EditSeriesOrderDialog({
       })
       .catch((e) => {
         logError(`Failed to fetch the books of series ${seriesId}: ${e}`);
+        if (!stale) setLoadFailed(true);
       });
     return () => {
       stale = true;
@@ -192,34 +203,40 @@ export default function EditSeriesOrderDialog({
     >
       <DialogTitle>{t("bookshelf.series.edit-order.title")}</DialogTitle>
       <DialogContent ref={setDialogContentEl} sx={{ padding: 1, overflowX: "hidden" }}>
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={() => setIsDragging(true)}
-          onDragEnd={handleDragEnd}
-          onDragCancel={() => setIsDragging(false)}
-          onDragAbort={() => setIsDragging(false)}
-          accessibility={{
-            restoreFocus: open,
-            container: dialogContentEl ?? undefined,
-            screenReaderInstructions: {
-              draggable: t("bookshelf.series.edit-order.instructions"),
-            },
-            announcements,
-          }}
-          modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]}
-        >
-          <SortableContext
-            items={(orderedBooks ?? []).map((b) => b.id)}
-            strategy={verticalListSortingStrategy}
+        {loadFailed ? (
+          <Alert severity="error" variant="outlined" sx={{ marginX: 2, marginY: 1 }}>
+            {t("bookshelf.series.edit-order.load-failed")}
+          </Alert>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={() => setIsDragging(true)}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setIsDragging(false)}
+            onDragAbort={() => setIsDragging(false)}
+            accessibility={{
+              restoreFocus: open,
+              container: dialogContentEl ?? undefined,
+              screenReaderInstructions: {
+                draggable: t("bookshelf.series.edit-order.instructions"),
+              },
+              announcements,
+            }}
+            modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]}
           >
-            <List disablePadding>
-              {(orderedBooks ?? []).map((book, index) => (
-                <SortableBookItem key={book.id} book={book} index={index} />
-              ))}
-            </List>
-          </SortableContext>
-        </DndContext>
+            <SortableContext
+              items={(orderedBooks ?? []).map((b) => b.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <List disablePadding>
+                {(orderedBooks ?? []).map((book, index) => (
+                  <SortableBookItem key={book.id} book={book} index={index} />
+                ))}
+              </List>
+            </SortableContext>
+          </DndContext>
+        )}
       </DialogContent>
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
         <Button onClick={handleClose} sx={{ color: "text.secondary" }}>

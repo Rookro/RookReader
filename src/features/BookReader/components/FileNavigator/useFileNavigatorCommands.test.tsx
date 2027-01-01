@@ -40,6 +40,7 @@ describe("useFileNavigatorCommands", () => {
     expect(navigation.goBack()).toBe(true);
 
     expect(store.getState().fileNavigator.historyIndex).toBe(0);
+    expect(store.getState().fileNavigator.searchText).toBe("");
     expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
       dirPath: "/a",
       forceUpdate: true,
@@ -52,6 +53,7 @@ describe("useFileNavigatorCommands", () => {
     expect(navigation.goForward()).toBe(true);
 
     expect(store.getState().fileNavigator.historyIndex).toBe(2);
+    expect(store.getState().fileNavigator.searchText).toBe("");
     expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
       dirPath: "/c",
       forceUpdate: true,
@@ -62,10 +64,12 @@ describe("useFileNavigatorCommands", () => {
     const start = setup(0);
     expect(start.navigation.goBack()).toBe(false);
     expect(start.store.getState().fileNavigator.historyIndex).toBe(0);
+    expect(start.store.getState().fileNavigator.searchText).toBe("x");
 
     const end = setup(2);
     expect(end.navigation.goForward()).toBe(false);
     expect(end.store.getState().fileNavigator.historyIndex).toBe(2);
+    expect(end.store.getState().fileNavigator.searchText).toBe("x");
 
     expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
   });

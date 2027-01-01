@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AppDispatch } from "../../../store/store";
-import { setImageIndex } from "../slice";
+import { setImageIndex, spreadStartShown } from "../slice";
 import type { UnitChain, ViewerSettings } from "../utils/ImageUtils";
 import {
   assumedChainFrom,
@@ -208,7 +208,8 @@ export const useSpreadPairing = ({
   const target = toggleTarget ?? (pairing ? containingUnitStart(pairing, index) : null);
   const snapTarget = target !== null && target !== index ? target : null;
 
-  useEffect(() => {
+  // A layout effect: a book closed in a spread opens at its second page, which must not show.
+  useLayoutEffect(() => {
     const last = committedRef.current;
     // Survives only the toggle's own move: same book, same pairing, the index it moved to.
     const memory =
@@ -228,7 +229,7 @@ export const useSpreadPairing = ({
         toggleTarget !== null && pairing ? { before: index, after: toggleTarget, pairing } : memory,
     };
     if (snapTarget !== null) {
-      dispatch(setImageIndex(snapTarget));
+      dispatch(toggleTarget !== null ? setImageIndex(snapTarget) : spreadStartShown(snapTarget));
     }
   }, [containerPath, entries, isSpreadShifted, pairing, index, toggleTarget, snapTarget, dispatch]);
 

@@ -3,12 +3,16 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, useEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { getEntriesInDir } from "../../../../bindings/binaryApi";
 import type { DirEntry } from "../../../../domain/entities";
 import { useElementSize } from "../../../../hooks/useElementSize";
+import { TooltipShownContext } from "../../../../hooks/useViewShown";
 import { type RootState, useAppSelector } from "../../../../store/store";
+import { listingBytes } from "../../../../test/factories";
 import { mockScrollToRow } from "../../../../test/mocks/components";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
-import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, deferred, renderWithProviders } from "../../../../test/utils";
+import { CommandError, ErrorCode } from "../../../../types/Error";
 import { setActiveView } from "../../../MainView/slice";
 import { setSettings } from "../../../Settings/slice";
 import { useRegisterSidePanel } from "../../../SidePane/SidePaneFocusContext";
@@ -84,7 +88,7 @@ const finishLoad = (store: Store, path: string, entries: DirEntry[]) => {
   act(() => {
     store.dispatch({
       type: "fileNavigator/loadDirectory/fulfilled",
-      payload: { path, entries },
+      payload: { path, entries, hasPages: false },
       meta: { requestId: null, arg: { dirPath: path } },
     });
   });
@@ -158,6 +162,34 @@ describe("FileNavigator", () => {
     );
 
     expect(selectedAtMount).toEqual([true]);
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
+  });
+
+  it("does not select a file of the open book's name in another folder", () => {
+    renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/other/f41.zip"),
+    });
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "0");
+    expect(mockScrollToRow).not.toHaveBeenCalled();
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).not.toHaveClass("Mui-selected");
+    }
+  });
+
+  it("selects the open book again when its folder is shown again", () => {
+    const { store } = renderWithProviders(<FileNavigator />, {
+      preloadedState: dirWithOpenBook(fiftyFiles(), "/other/f41.zip"),
+    });
+
+    expect(screen.getByRole("option", { name: "f41.zip" })).not.toHaveClass("Mui-selected");
+
+    act(() => {
+      store.dispatch(FileNavigatorSlice.directoryPathOpened("/other"));
+    });
+    finishLoad(store, "/other", fiftyFiles());
+
+    expect(screen.getByRole("option", { name: "f41.zip" })).toHaveClass("Mui-selected");
     expect(screen.getByRole("listbox")).toHaveAttribute("data-default-scroll-offset", "1278");
   });
 
@@ -312,6 +344,7 @@ describe("FileNavigator", () => {
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/book.zip",
         origin: { kind: "fileNavigator" },
+        entersWhenEmpty: true,
       });
     });
   });
@@ -333,9 +366,6 @@ describe("FileNavigator", () => {
     await waitFor(() => expect(ReadReducer.openBook).toHaveBeenCalled());
     await user.keyboard("{ArrowRight}");
     await user.keyboard(" ");
-    // Past the 200 ms single-click delay, so a click from Space would have opened the book again.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
     expect(actions.nextPage.mock.calls.length + actions.previousPage.mock.calls.length).toBe(2);
     expect(ReadReducer.openBook).toHaveBeenCalledTimes(1);
   });
@@ -410,94 +440,13 @@ describe("FileNavigator", () => {
     });
   });
 
-  it("should dispatch loadDirectory when a directory is double-clicked", async () => {
-    const entries: DirEntry[] = [{ name: "folder", isDirectory: true, lastModified: 0 }];
-    const preloadedState = createBasePreloadedState();
-    preloadedState.fileNavigator.entries = entries;
-
-    renderWithProviders(<FileNavigator />, { preloadedState });
-
-    const rowButton = await screen.findByRole("option", { name: /folder/i });
-    await user.dblClick(rowButton);
-
-    await waitFor(() => {
-      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalled();
-    });
-  });
-
-  it("should dispatch loadDirectory when a browsable archive is double-clicked", async () => {
-    // Double-clicking a .zip steps into it like a folder rather than opening it as a
-    // book; a single click still opens it.
-    const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
-    const preloadedState = createBasePreloadedState();
-    preloadedState.fileNavigator.entries = entries;
-
-    renderWithProviders(<FileNavigator />, { preloadedState });
-
-    const rowButton = await screen.findByRole("option", { name: /book.zip/i });
-    await user.dblClick(rowButton);
-
-    await waitFor(() => {
-      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalled();
-    });
-    expect(ReadReducer.openBook).not.toHaveBeenCalled();
-  });
-
-  it("should not treat single clicks on different rows as a double-click", async () => {
-    // Single-clicking row A then row B within the double-click interval must not be
-    // misread as a double-click on B; B is selected and no directory navigation occurs.
-    const entries: DirEntry[] = [
-      { name: "folderA", isDirectory: true, lastModified: 0 },
-      { name: "folderB", isDirectory: true, lastModified: 0 },
-    ];
-    const preloadedState = createBasePreloadedState();
-    preloadedState.fileNavigator.entries = entries;
-
-    renderWithProviders(<FileNavigator />, { preloadedState });
-
-    const rowA = await screen.findByRole("option", { name: /folderA/i });
-    const rowB = await screen.findByRole("option", { name: /folderB/i });
-
-    // Two synchronous clicks land well within the 200ms double-click interval.
-    fireEvent.click(rowA);
-    fireEvent.click(rowB);
-
-    // A click on a different row must not navigate into the directory.
-    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
-
-    // The pending single-click resolves to selecting row B.
-    await waitFor(() => {
-      expect(ReadReducer.openBook).toHaveBeenCalledWith(
-        expect.objectContaining({ path: "/folderB" }),
-      );
-    });
-    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
-  });
-
-  it("should open the file when a file is double-clicked", async () => {
-    // A PDF is a single document, not a browsable archive, so a double-click opens it.
-    const entries: DirEntry[] = [{ name: "book.pdf", isDirectory: false, lastModified: 0 }];
-    const preloadedState = createBasePreloadedState();
-    preloadedState.fileNavigator.entries = entries;
-
-    renderWithProviders(<FileNavigator />, { preloadedState });
-
-    const rowButton = await screen.findByRole("option", { name: /book.pdf/i });
-    await user.dblClick(rowButton);
-
-    await waitFor(() => {
-      expect(ReadReducer.openBook).toHaveBeenCalledWith(
-        expect.objectContaining({ path: "/book.pdf" }),
-      );
-    });
-    // A file double-click must not be treated as a directory navigation.
-    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
-  });
-
   it("should scroll to the open book's row", async () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
 
     const preloadedState = createBasePreloadedState();
+    preloadedState.fileNavigator.history = ["/"];
+    preloadedState.fileNavigator.historyIndex = 0;
+    preloadedState.fileNavigator.loadedPath = "/";
     preloadedState.fileNavigator.entries = entries;
     preloadedState.reader.history = ["/book.zip"];
     preloadedState.reader.historyIndex = 0;
@@ -515,6 +464,9 @@ describe("FileNavigator", () => {
     const entries: DirEntry[] = [{ name: "book.zip", isDirectory: false, lastModified: 0 }];
 
     const preloadedState = createBasePreloadedState();
+    preloadedState.fileNavigator.history = ["/"];
+    preloadedState.fileNavigator.historyIndex = 0;
+    preloadedState.fileNavigator.loadedPath = "/";
     preloadedState.fileNavigator.entries = entries;
     preloadedState.reader.history = ["/book.zip"];
     preloadedState.reader.historyIndex = 0;
@@ -551,7 +503,7 @@ describe("FileNavigator", () => {
     // mocked in this file, so the action is written out; `requestId` matches the store's.
     const reread = (entries: DirEntry[]) => ({
       type: "fileNavigator/loadDirectory/fulfilled",
-      payload: { path: "/dir", entries },
+      payload: { path: "/dir", entries, hasPages: false },
       meta: { requestId: null, arg: { dirPath: "/dir", background: true } },
     });
 
@@ -679,31 +631,14 @@ describe("FileNavigator", () => {
       expect(activeOption()).toBe(screen.getByRole("option", { name: "b.zip" }));
       await user.keyboard("{Enter}");
 
-      // Well within the 200 ms the single-click timer waits.
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
         path: "/dir/b.zip",
         origin: { kind: "fileNavigator" },
+        entersWhenEmpty: true,
       });
       expect(listbox()).not.toHaveFocus();
       await user.keyboard("{ArrowDown}");
       expect(actions.nextPage).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not count two quick Enters as a double-click", async () => {
-      renderInPane(inFolder("/dir", [folder("sub")]));
-
-      await user.keyboard("{F6}{Enter}{F6}{Enter}");
-      // Past the 200 ms single-click delay.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-
-      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
-      expect(ReadReducer.openBook).toHaveBeenCalledWith({
-        path: "/dir/sub",
-        origin: { kind: "fileNavigator" },
-      });
-      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith(
-        expect.objectContaining({ dirPath: "/dir/sub" }),
-      );
     });
 
     it("enters a folder with Right and lands on its first row", async () => {
@@ -1251,13 +1186,14 @@ describe("FileNavigator", () => {
         expect(listbox()).toHaveAttribute("data-default-scroll-offset", AT_A41);
       });
 
-      it("does not scroll the list it takes down when a double-clicked folder starts loading", async () => {
+      it("does not scroll the list it takes down when an entered folder starts loading", async () => {
         renderInPane(
           withOpenBook(inFolder("/dir", [...aFiles(), folder("z-sub")]), "/dir/z-sub/a41.zip"),
         );
+        await user.keyboard("{F6}{End}");
         mockScrollToRow.mockClear();
 
-        await user.dblClick(screen.getByRole("option", { name: "z-sub" }));
+        await user.keyboard("{ArrowRight}");
 
         expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/dir/z-sub" });
         expect(mockScrollToRow).not.toHaveBeenCalled();
@@ -1479,52 +1415,472 @@ describe("FileNavigator", () => {
       expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalledWith({ dirPath: "/dir" });
     });
   });
-  describe("a click on a file with no double-click action", () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
 
-    const renderFiles = async (names: string[]) => {
-      const preloadedState = createBasePreloadedState();
-      preloadedState.fileNavigator.entries = names.map((name) => ({
-        name,
-        isDirectory: false,
-        lastModified: 0,
-      }));
-      renderWithProviders(<FileNavigator />, { preloadedState });
-      const rows = await Promise.all(names.map((name) => screen.findByRole("option", { name })));
-      vi.useFakeTimers();
-      return rows;
+  describe("a click", () => {
+    const folderRow = (name: string): DirEntry => ({ name, isDirectory: true, lastModified: 0 });
+    const ROWS = [folderRow("sub"), folderRow("sub2"), fileRow("a.zip"), fileRow("b.pdf")];
+    const IMAGES_ONLY = listingBytes(true, []);
+    const WITH_FOLDER = listingBytes(false, [folderRow("v1")]);
+
+    const row = (name: string) => screen.getByRole("option", { name });
+    /** Clicks a row; each has its own place, as jsdom would put them all at 0, 0. */
+    const click = (name: string, init: MouseEventInit = {}) => {
+      const y = ROWS.findIndex((entry) => entry.name === name) * 36;
+      fireEvent.click(row(name), { detail: 1, clientX: 50, clientY: y, ...init });
+    };
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const busyRow = () =>
+      screen
+        .queryByRole("progressbar", { hidden: true })
+        ?.closest('[role="none"]')
+        ?.querySelector('[role="option"]') ?? null;
+
+    /** Shows `/dir` with an open book from elsewhere, in a view and a pane that can be hidden. */
+    const renderDir = () => {
+      const ui = (isPaneShown: boolean) => (
+        <TooltipShownContext value={isPaneShown}>
+          <FileNavigator />
+        </TooltipShownContext>
+      );
+      const view = renderWithProviders(ui(true), {
+        preloadedState: dirWithOpenBook(ROWS, "/books/open.zip"),
+        view: "reader",
+      });
+      return { ...view, showPane: (isShown: boolean) => view.rerender(ui(isShown)) };
     };
 
-    it("opens a PDF without waiting for a double-click", async () => {
-      const [pdf] = await renderFiles(["book.pdf"]);
-      fireEvent.click(pdf);
-      await act(() => vi.advanceTimersByTimeAsync(0));
+    const expectNothingDone = () => {
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(ReadReducer.openBook).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      vi.mocked(getEntriesInDir).mockReset().mockResolvedValue(WITH_FOLDER);
+    });
+
+    it.each([
+      ["zip", "a.zip", { entersWhenEmpty: true }],
+      ["PDF", "b.pdf", {}],
+    ])("opens a %s at once", async (_, name, extra) => {
+      renderDir();
+
+      click(name);
+      await act(async () => {});
+
       expect(ReadReducer.openBook).toHaveBeenCalledWith({
-        path: "/book.pdf",
+        path: `/dir/${name}`,
+        origin: { kind: "fileNavigator" },
+        ...extra,
+      });
+      expect(getEntriesInDir).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["folders", { hasPages: false, entries: [folderRow("v1")] }],
+      ["books and images", { hasPages: true, entries: [fileRow("1.zip")] }],
+      ["nothing", { hasPages: false, entries: [] }],
+    ])("enters a folder that holds %s and leaves the reader alone", async (_, listing) => {
+      vi.mocked(getEntriesInDir).mockResolvedValue(listingBytes(listing.hasPages, listing.entries));
+      renderDir();
+
+      click("sub");
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledExactlyOnceWith({
+        dirPath: "/dir/sub",
+        listing,
+      });
+      expect(ReadReducer.openBook).not.toHaveBeenCalled();
+    });
+
+    it("opens a folder of images as a book and keeps the list", async () => {
+      vi.mocked(getEntriesInDir).mockResolvedValue(IMAGES_ONLY);
+      renderDir();
+
+      click("sub");
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith({
+        path: "/dir/sub",
+        origin: { kind: "fileNavigator" },
+      });
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(busyRow()).toBeNull();
+    });
+
+    it("on a folder that cannot be read reports the error once and stays", async () => {
+      vi.mocked(getEntriesInDir).mockRejectedValue(new CommandError(ErrorCode.io, "gone"));
+      const { store } = renderDir();
+
+      click("sub");
+      await settle();
+
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "explorer", code: ErrorCode.io },
+      ]);
+      expect(getEntriesInDir).toHaveBeenCalledTimes(1);
+      expect(busyRow()).toBeNull();
+      expectNothingDone();
+    });
+
+    it.each([
+      ["first", [0, 1]],
+      ["last", [1, 0]],
+    ])("counts only on the last of two folders when the other one answers %s", async (_, order) => {
+      const looks = [deferred<ArrayBuffer>(), deferred<ArrayBuffer>()];
+      vi.mocked(getEntriesInDir)
+        .mockReturnValueOnce(looks[0].promise)
+        .mockReturnValueOnce(looks[1].promise);
+      renderDir();
+
+      click("sub");
+      await settle();
+      expect(busyRow()).toBe(row("sub"));
+      click("sub2");
+      await settle();
+      for (const index of order) {
+        expect(busyRow()).toBe(row("sub2"));
+        looks[index].resolve(WITH_FOLDER);
+        await settle();
+        if (index === 1) {
+          break;
+        }
+        expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      }
+      looks[0].resolve(WITH_FOLDER);
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ dirPath: "/dir/sub2" }),
+      );
+      expect(busyRow()).toBeNull();
+    });
+
+    it.each([
+      [
+        "Entering an archive",
+        () => fireEvent.click(screen.getByTestId("browse-button"), { detail: 0 }),
+      ],
+      ["Opening a book", () => click("a.zip", { detail: 0 })],
+      ["Looking into a folder", () => click("sub", { detail: 0 })],
+    ])("%s gives way to the next click, also while its path is made", async (_, act1) => {
+      const { join } = await import("@tauri-apps/api/path");
+      const path = deferred<string>();
+      vi.mocked(join).mockReturnValueOnce(path.promise);
+      renderDir();
+
+      act1();
+      click("b.pdf", { detail: 0 });
+      await settle();
+      path.resolve("/dir/late");
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ path: "/dir/b.pdf" }),
+      );
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(getEntriesInDir).not.toHaveBeenCalled();
+    });
+
+    type Rendered = ReturnType<typeof renderDir>;
+    /** What happens meanwhile, in one or more steps that each render. */
+    const drops: [string, ...((view: Rendered) => void)[]][] = [
+      [
+        "a move to another folder",
+        ({ store }) => store.dispatch(FileNavigatorSlice.directoryPathOpened("/other")),
+      ],
+      [
+        "a book opened elsewhere",
+        ({ store }) =>
+          store.dispatch(ReadReducer.bookPathOpened({ path: "/x/new.zip", origin: null })),
+      ],
+      [
+        "the open book opened again",
+        ({ store }) =>
+          store.dispatch({
+            type: "reader/loadBook/pending",
+            meta: { requestId: "again", arg: "/books/open.zip" },
+          }),
+      ],
+      [
+        "hiding the pane and showing it again",
+        ({ showPane }) => showPane(false),
+        ({ showPane }) => showPane(true),
+      ],
+      [
+        "showing the bookshelf and coming back",
+        ({ store }) => store.dispatch(setActiveView("bookshelf")),
+        ({ store }) => store.dispatch(setActiveView("reader")),
+      ],
+      ["another tab", ({ unmount }) => unmount()],
+      ["typing in the search box", () => screen.getByRole("searchbox").focus()],
+      ["typing in the path box", () => screen.getByRole("textbox", { name: "path" }).focus()],
+    ];
+    const answers: [string, (look: ReturnType<typeof deferred<ArrayBuffer>>) => void][] = [
+      ["a folder to enter", (look) => look.resolve(WITH_FOLDER)],
+      ["a folder to open", (look) => look.resolve(IMAGES_ONLY)],
+      ["a failure", (look) => look.reject(new CommandError(ErrorCode.io, "gone"))],
+    ];
+    describe.each(drops)("on a folder is dropped by %s", (_, ...steps) => {
+      it.each(answers)("when the answer is %s", async (_, answer) => {
+        const look = deferred<ArrayBuffer>();
+        vi.mocked(getEntriesInDir).mockReturnValue(look.promise);
+        const view = renderDir();
+
+        click("sub");
+        await settle();
+        for (const step of steps) {
+          act(() => {
+            step(view);
+          });
+        }
+        vi.mocked(FileNavigatorSlice.loadDirectory).mockClear();
+        answer(look);
+        await settle();
+
+        expectNothingDone();
+        expect(view.store.getState().errorNotification.pending).toEqual([]);
+        expect(busyRow()).toBeNull();
+      });
+    });
+
+    it("on a folder is dropped by a click on a book", async () => {
+      const look = deferred<ArrayBuffer>();
+      vi.mocked(getEntriesInDir).mockReturnValue(look.promise);
+      renderDir();
+
+      click("sub");
+      await settle();
+      click("a.zip");
+      expect(busyRow()).toBeNull();
+      look.resolve(WITH_FOLDER);
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ path: "/dir/a.zip" }),
+      );
+    });
+
+    it("on a folder still counts after a background re-read of the list", async () => {
+      const look = deferred<ArrayBuffer>();
+      vi.mocked(getEntriesInDir).mockReturnValue(look.promise);
+      const { store } = renderDir();
+
+      click("sub");
+      await settle();
+      finishLoad(store, "/dir", [fileRow("0.zip"), ...ROWS]);
+      look.resolve(WITH_FOLDER);
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith(
+        expect.objectContaining({ dirPath: "/dir/sub" }),
+      );
+    });
+
+    it("on a folder counts when the search box had the focus before it", async () => {
+      renderDir();
+      act(() => screen.getByRole("searchbox").focus());
+
+      // Assistive technology clicks without moving the focus.
+      click("sub", { detail: 0 });
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith(
+        expect.objectContaining({ dirPath: "/dir/sub" }),
+      );
+    });
+
+    it("does nothing as the second half of a double click", async () => {
+      const { store } = renderDir();
+
+      click("sub", { clientX: 50, clientY: 50 });
+      await settle();
+      // The entered folder has a book where the pointer is.
+      act(() => {
+        store.dispatch(FileNavigatorSlice.directoryPathOpened("/dir/sub"));
+      });
+      finishLoad(store, "/dir/sub", ROWS);
+      click("a.zip", { detail: 2, clientX: 53, clientY: 47 });
+      await settle();
+
+      expect(ReadReducer.openBook).not.toHaveBeenCalled();
+    });
+
+    it("on the browse button enters the archive, once for a double click", async () => {
+      renderDir();
+      const browse = screen.getByTestId("browse-button");
+
+      fireEvent.click(browse, { detail: 1, clientX: 290, clientY: 90 });
+      fireEvent.click(browse, { detail: 2, clientX: 290, clientY: 90 });
+      await settle();
+
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledExactlyOnceWith({
+        dirPath: "/dir/a.zip",
+      });
+      expect(ReadReducer.openBook).not.toHaveBeenCalled();
+    });
+
+    it("on an entry of the menu is never taken for a second half", async () => {
+      renderDir();
+
+      click("a.zip", { clientX: 50, clientY: 50 });
+      await settle();
+      fireEvent.contextMenu(row("b.pdf"));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }), {
+        detail: 1,
+        clientX: 50,
+        clientY: 50,
+      });
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
+      expect(ReadReducer.openBook).toHaveBeenLastCalledWith({
+        path: "/dir/b.pdf",
         origin: { kind: "fileNavigator" },
       });
     });
 
-    it("still waits on a zip, which a double-click enters", async () => {
-      const [zip] = await renderFiles(["book.zip"]);
-      fireEvent.click(zip);
-      await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(ReadReducer.openBook).not.toHaveBeenCalled();
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      expect(ReadReducer.openBook).toHaveBeenCalledTimes(1);
+    it("acts right after another one elsewhere", async () => {
+      renderDir();
+
+      click("a.zip", { clientX: 50, clientY: 50 });
+      await settle();
+      click("b.pdf", { clientX: 50, clientY: 56 });
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
     });
 
-    it("cancels a zip's pending click", async () => {
-      const [zip, pdf] = await renderFiles(["book.zip", "book.pdf"]);
-      fireEvent.click(zip);
-      fireEvent.click(pdf);
-      await act(() => vi.advanceTimersByTimeAsync(250));
-      expect(ReadReducer.openBook).toHaveBeenCalledTimes(1);
-      expect(ReadReducer.openBook).toHaveBeenCalledWith(
-        expect.objectContaining({ path: "/book.pdf" }),
+    it("acts in the same place after 500 ms, counted from the last one that acted", async () => {
+      const now = vi.spyOn(performance, "now");
+      onTestFinished(() => now.mockRestore());
+      renderDir();
+
+      for (const time of [1000, 1499, 1500]) {
+        now.mockReturnValue(time);
+        click("a.zip", { clientX: 50, clientY: 50 });
+        await settle();
+      }
+
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
+    });
+
+    it("by assistive technology is never taken for a second half", async () => {
+      renderDir();
+
+      click("a.zip", { detail: 0, clientX: 0, clientY: 0 });
+      await settle();
+      click("b.pdf", { detail: 0, clientX: 0, clientY: 0 });
+      await settle();
+
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("the line that opens the folder shown", () => {
+    const line = () => screen.queryByRole("button", { name: "Open this folder as a book" });
+    const withImages = (entries: DirEntry[]) => {
+      const preloadedState = dirWithOpenBook(entries, "/books/open.zip");
+      preloadedState.fileNavigator.hasPages = true;
+      return preloadedState;
+    };
+
+    it("stands above the list of a folder with images", () => {
+      renderWithProviders(<FileNavigator />, { preloadedState: withImages([fileRow("a.zip")]) });
+
+      const box = vi.mocked(useElementSize).mock.calls[0][0].current;
+      expect(line()?.nextElementSibling).toBe(box);
+      expect(box).toContainElement(screen.getByRole("listbox"));
+    });
+
+    it("stands above the 'no files' text, and above a search without results", () => {
+      const { store } = renderWithProviders(<FileNavigator />, { preloadedState: withImages([]) });
+      expect(line()).toBeInTheDocument();
+      expect(screen.getByText("No supported files.")).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch({ type: "fileNavigator/setSearchText", payload: "zzz" });
+      });
+      expect(line()).toBeInTheDocument();
+    });
+
+    it("is not there without images, nor while the folder loads", () => {
+      const { store } = renderWithProviders(<FileNavigator />, {
+        preloadedState: withImages([fileRow("a.zip")]),
+      });
+
+      act(() => {
+        store.dispatch(FileNavigatorSlice.setIsDirEntriesLoading(true));
+      });
+      expect(line()).not.toBeInTheDocument();
+      finishLoad(store, "/dir", [fileRow("a.zip")]);
+      expect(line()).not.toBeInTheDocument();
+    });
+
+    // It stands where the first row was, or the first row comes where it was.
+    it.each([
+      [
+        "a row",
+        "it",
+        () => screen.getAllByRole("option")[0],
+        () => line() as HTMLElement,
+        ["/dir/a.zip"],
+      ],
+      [
+        "it",
+        "a row",
+        () => line() as HTMLElement,
+        () => screen.getAllByRole("option")[0],
+        ["/dir"],
+      ],
+    ])(
+      "takes a double click that starts on %s and ends on %s for one click",
+      async (_, _end, first, second, opened) => {
+        renderWithProviders(<FileNavigator />, { preloadedState: withImages([fileRow("a.zip")]) });
+
+        fireEvent.click(first(), { detail: 1, clientX: 50, clientY: 150 });
+        fireEvent.click(second(), { detail: 2, clientX: 50, clientY: 150 });
+        await act(async () => {});
+
+        expect(vi.mocked(ReadReducer.openBook).mock.calls.map(([{ path }]) => path)).toEqual(
+          opened,
+        );
+      },
+    );
+
+    it("opens the folder shown on a click and drops a folder being looked into", async () => {
+      const look = deferred<ArrayBuffer>();
+      vi.mocked(getEntriesInDir).mockReturnValue(look.promise);
+      const actions = createReaderActionSpies();
+      renderWithProviders(
+        <ReaderInputProvider>
+          <TestReader actions={actions} />
+          <div data-side-pane="">
+            <FileNavigator />
+          </div>
+        </ReaderInputProvider>,
+        { preloadedState: withImages([{ name: "sub", isDirectory: true, lastModified: 0 }]) },
       );
+
+      await user.click(screen.getByRole("option", { name: "sub" }));
+      // Elsewhere, so that it is no second half of a double click on the row.
+      await user.pointer({
+        keys: "[MouseLeft]",
+        target: line() as HTMLElement,
+        coords: { clientX: 50, clientY: 150 },
+      });
+      look.resolve(listingBytes(false, []));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+      expect(ReadReducer.openBook).toHaveBeenCalledExactlyOnceWith({
+        path: "/dir",
+        origin: { kind: "fileNavigator" },
+      });
+      expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+      await user.keyboard(" ");
+      expect(actions.nextPage).toHaveBeenCalledTimes(1);
+      expect(ReadReducer.openBook).toHaveBeenCalledTimes(1);
     });
   });
 });

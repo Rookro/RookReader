@@ -96,7 +96,10 @@ describe("ReaderInputProvider", () => {
   it("switches to the bookshelf with L, marked as entered from the keyboard", () => {
     const { store } = renderReader(withView("reader"));
     fireEvent.keyDown(document.body, { key: "l" });
-    expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: true });
+    expect(store.getState().view).toMatchObject({
+      activeView: "bookshelf",
+      enteredByKeyboard: true,
+    });
   });
 
   it("ignores every key press while the bookshelf view is active", () => {
@@ -255,7 +258,13 @@ describe("ReaderInputProvider: common actions", () => {
     preloadedState.reader.book = createMockBookWithState({ id: 42 });
     preloadedState.reader.index = 3;
     preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-    preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
+    preloadedState.bookmark = {
+      bookId: 42,
+      bookmarks: [],
+      status: "succeeded",
+      pendingAdds: [],
+      changeCount: 0,
+    };
     vi.mocked(api.createBookmark).mockResolvedValue(
       createMockBookmark({ id: 1, bookId: 42, pageIndex: 3, cfi: null }),
     );
@@ -487,7 +496,10 @@ describe("ReaderInputProvider: mouse side buttons", () => {
 
       fireEvent.mouseDown(appendPaneRow(), { button: 3 });
 
-      expect(store.getState().view).toEqual({ activeView: "bookshelf", enteredByKeyboard: false });
+      expect(store.getState().view).toMatchObject({
+        activeView: "bookshelf",
+        enteredByKeyboard: false,
+      });
     });
   });
 

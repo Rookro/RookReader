@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bindings/api";
-import { bookOpened, readingProgressChanged } from "../../store/actions";
+import { bookOpened, bookThumbnailUpdated, readingProgressChanged } from "../../store/actions";
 import { createMockBookWithState } from "../../test/factories";
 import { type AppStore, createTestStore, deferred } from "../../test/utils";
 import { ErrorCode } from "../../types/Error";
-import historyReducer, { clearAllHistory, clearHistory, fetchRecentlyReadBooks } from "./slice";
+import { bookPathOpened, historyMovedBack, historyMovedForward } from "../BookReader/slice";
+import type { OpenOrigin } from "../BookReader/types/OpenOrigin";
+import historyReducer, {
+  clearAllHistory,
+  clearHistory,
+  fetchRecentlyReadBooks,
+  historyListHidden,
+} from "./slice";
 
 describe("HistoryReducer", () => {
   let store: AppStore;
@@ -12,6 +19,7 @@ describe("HistoryReducer", () => {
   const initialState = {
     recentlyReadBooks: [],
     status: "idle" as const,
+    holdsOrder: false,
   };
 
   beforeEach(() => {
@@ -70,6 +78,116 @@ describe("HistoryReducer", () => {
     });
   });
 
+  describe("the order while the list is on screen", () => {
+    type State = ReturnType<typeof historyReducer>;
+    type Action = Parameters<typeof historyReducer>[1];
+    const book = (id: number, day: number) =>
+      createMockBookWithState({
+        id,
+        filePath: `/${id}.zip`,
+        lastOpenedAt: `2026-01-${String(day).padStart(2, "0")}T00:00:00Z`,
+      });
+    const listed: State = {
+      ...initialState,
+      recentlyReadBooks: [book(1, 9), book(2, 8), book(3, 7)],
+    };
+    const run = (...actions: Action[]) => actions.reduce(historyReducer, listed);
+    const ids = (state: State) => state.recentlyReadBooks.map((b) => b.id);
+
+    const pressed = (origin: OpenOrigin | null, id = 3) =>
+      bookPathOpened({ path: `/${id}.zip`, origin });
+    const fromList = (id = 3) =>
+      bookPathOpened({ path: `/${id}.zip`, origin: { kind: "history" }, fromHistoryList: true });
+    const recorded = (id: number, day: number) =>
+      bookOpened({ book: book(id, day), updateHistory: true });
+
+    it("keeps a book opened from the list in its place, with its new time", () => {
+      const state = run(fromList(), recorded(3, 10));
+      expect(ids(state)).toEqual([1, 2, 3]);
+      expect(state.recentlyReadBooks[2].lastOpenedAt).toBe("2026-01-10T00:00:00Z");
+    });
+
+    it("keeps both of two books opened quickly one after the other", () => {
+      expect(ids(run(fromList(3), fromList(2), recorded(3, 10), recorded(2, 11)))).toEqual([
+        1, 2, 3,
+      ]);
+    });
+
+    it.each<[string, OpenOrigin | null]>([
+      ["the File Navigator", { kind: "fileNavigator" }],
+      ["the bookshelf", { kind: "bookshelf" }],
+      ["a drop", { kind: "dragDrop" }],
+      ["the startup", { kind: "startup" }],
+      ["the path box", null],
+      // Trying a book again there, and the next book, take over the origin of the book before.
+      ["elsewhere with the origin of a book from the list", { kind: "history" }],
+    ])("moves a book opened from %s to the top", (_, origin) => {
+      expect(ids(run(fromList(2), pressed(origin), recorded(3, 10)))).toEqual([3, 1, 2]);
+    });
+
+    it.each([
+      ["Back", historyMovedBack()],
+      ["Forward", historyMovedForward()],
+    ])("puts the whole list in order after %s", (_, moved) => {
+      expect(ids(run(fromList(3), recorded(3, 10), moved, recorded(2, 11)))).toEqual([2, 3, 1]);
+    });
+
+    it("puts an unlisted book first without moving the others", () => {
+      expect(ids(run(fromList(3), recorded(3, 10), recorded(4, 11)))).toEqual([4, 1, 2, 3]);
+    });
+
+    it("keeps the order over a fetch, with new books first", () => {
+      const fetched = fetchRecentlyReadBooks.fulfilled(
+        [book(4, 11), book(3, 10), book(1, 9)],
+        "fetch",
+      );
+      expect(ids(run(fromList(3), recorded(3, 10), fetched))).toEqual([4, 1, 3]);
+      expect(ids(run(fetched))).toEqual([4, 3, 1]);
+    });
+
+    it("puts the list in order when it leaves the screen", () => {
+      const state = run(fromList(3), recorded(3, 10), historyListHidden());
+      expect(ids(state)).toEqual([3, 1, 2]);
+      expect(state.holdsOrder).toBe(false);
+    });
+
+    // An opening that fails, or one of the open book, is followed by no record.
+    it.each([
+      ["an opening from elsewhere", pressed(null, 9)],
+      ["Back at the first book", historyMovedBack()],
+    ])("puts it in order also when no record followed %s", (_, action) => {
+      const state = run(fromList(3), recorded(3, 10), action);
+      expect(ids(state)).toEqual([1, 2, 3]);
+      expect(ids(historyReducer(state, historyListHidden()))).toEqual([3, 1, 2]);
+    });
+
+    it("leaves a list in order untouched when it leaves the screen", () => {
+      expect(historyReducer(listed, historyListHidden())).toBe(listed);
+    });
+
+    it("moves a book to the top that is recorded after the list left the screen", () => {
+      expect(ids(run(fromList(3), historyListHidden(), recorded(3, 10)))).toEqual([3, 1, 2]);
+    });
+
+    it("puts books without a readable time last", () => {
+      const broken = createMockBookWithState({ id: 5, lastOpenedAt: "not-a-date" });
+      const state = { ...listed, recentlyReadBooks: [broken, ...listed.recentlyReadBooks] };
+      expect(ids(historyReducer(state, historyListHidden()))).toEqual([1, 2, 3, 5]);
+    });
+  });
+
+  it("sets the cover of a listed book on bookThumbnailUpdated", () => {
+    const state = { ...initialState, recentlyReadBooks: [createMockBookWithState({ id: 1 })] };
+    const next = historyReducer(
+      state,
+      bookThumbnailUpdated({ bookId: 1, thumbnailPath: "/t.jpg" }),
+    );
+    expect(next.recentlyReadBooks[0].thumbnailPath).toBe("/t.jpg");
+    expect(
+      historyReducer(state, bookThumbnailUpdated({ bookId: 9, thumbnailPath: "/t.jpg" })),
+    ).toBe(state);
+  });
+
   // Verify that readingProgressChanged patches the matching book in place.
   it("should patch the matching book on readingProgressChanged", () => {
     const state = {
@@ -85,6 +203,7 @@ describe("HistoryReducer", () => {
         bookId: 2,
         lastReadPageIndex: 9,
         cfi: null,
+        progress: null,
         lastOpenedAt: "2026-07-04T10:00:00Z",
       }),
     );
@@ -111,6 +230,7 @@ describe("HistoryReducer", () => {
         bookId: 1,
         lastReadPageIndex: 4,
         cfi: null,
+        progress: null,
         lastOpenedAt: null,
       }),
     );
@@ -129,10 +249,12 @@ describe("HistoryReducer", () => {
         bookId: 2,
         lastReadPageIndex: 3,
         cfi: "epubcfi(/6/8!/4/2/1:0)",
+        progress: 0.5,
         lastOpenedAt: null,
       }),
     );
     expect(nextState.recentlyReadBooks[0].cfi).toBe("epubcfi(/6/8!/4/2/1:0)");
+    expect(nextState.recentlyReadBooks[0].progress).toBe(0.5);
   });
 
   // Verify that readingProgressChanged for an unknown book id is a no-op.
@@ -147,6 +269,7 @@ describe("HistoryReducer", () => {
         bookId: 999,
         lastReadPageIndex: 42,
         cfi: null,
+        progress: null,
         lastOpenedAt: "2026-07-04T10:00:00Z",
       }),
     );

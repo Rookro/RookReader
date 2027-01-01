@@ -12,7 +12,7 @@ import { isInSidePane } from "../sidePaneDom";
 export interface SidePanelHeaderProps {
   /** The panel's title. */
   title: string;
-  /** Buttons shown before the close button. */
+  /** What is shown before the close button. */
   actions?: ReactNode;
 }
 
@@ -53,7 +53,7 @@ export default function SidePanelHeader({ title, actions }: SidePanelHeaderProps
               size="small"
               sx={{ padding: 0 }}
               onClick={handleCloseClicked}
-              aria-label="close-side-panel"
+              aria-label={t("common.close")}
             >
               <Close fontSize="small" />
             </IconButton>

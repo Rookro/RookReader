@@ -110,7 +110,7 @@ describe("ErrorNotifier", () => {
       ErrorCode.io,
       "Failed to load folder contents. Reading or writing the file failed.",
     ],
-    ["history", ErrorCode.other, "Failed to load history. (Error code: 90001)"],
+    ["history", ErrorCode.other, "History operation failed. (Error code: 90001)"],
     ["bookshelf", ErrorCode.other, "Bookshelf operation failed. (Error code: 90001)"],
     ["tag", ErrorCode.other, "Tag operation failed. (Error code: 90001)"],
     ["series", ErrorCode.other, "Series operation failed. (Error code: 90001)"],

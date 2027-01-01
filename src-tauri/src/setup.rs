@@ -5,7 +5,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
     SqlitePool,
 };
-use std::{fs, path::Path, str::FromStr, sync::Arc};
+use std::{fs, path::Path, sync::Arc};
 use tauri::{window::Color, App, AppHandle, Manager, Runtime, Theme};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tokio::sync::RwLock;
@@ -60,7 +60,7 @@ pub fn setup(app: &App) -> error::Result<()> {
     let log_settings: LogSettings = provider
         .get_all_settings()
         .ok()
-        .and_then(|raw| raw.pointer("/general/log").cloned())
+        .and_then(|stored| stored.into_document().pointer("/general/log").cloned())
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default();
     setup_logger(app, &log_settings)?;
@@ -92,7 +92,7 @@ pub fn setup(app: &App) -> error::Result<()> {
         handle.add_capability(include_str!("../runtime-capabilities/wdio-webdriver.json"))?;
     }
 
-    let (settings, unread) = AppSettings::load_and_persist_normalized(&provider)?;
+    let (settings, file_status) = AppSettings::load_and_persist_normalized(&provider)?;
 
     set_theme(app, &settings.general.theme);
     paint_main_window(app, &settings.general.theme);
@@ -100,7 +100,7 @@ pub fn setup(app: &App) -> error::Result<()> {
 
     setup_container_settings(app, &settings)?;
     app.manage(CurrentSettings::new(settings.clone()));
-    app.manage(unread);
+    app.manage(file_status);
 
     // Provide the settings file provider as managed state so `set_settings`
     // reuses this single instance instead of reconstructing one (and
@@ -306,13 +306,13 @@ fn setup_database(app: &App) -> error::Result<()> {
 
 /// Helper function to open the database at `db_path` and apply pending migrations.
 async fn connect_database(db_path: &Path) -> error::Result<SqlitePool> {
-    let db_url = format!("sqlite:{}", db_path.display());
     // WAL + synchronous=NORMAL avoids an fsync per commit while remaining crash-safe;
     // temp_store=MEMORY and a 16 MiB cache (-16384 KiB) keep sorts and hot pages in RAM.
     // `mmap_size` is intentionally omitted to avoid SIGBUS on network-mounted databases.
     // `PRAGMA optimize` on close keeps the query planner's statistics current; 400 is the
     // analysis limit SQLite recommends.
-    let options = SqliteConnectOptions::from_str(&db_url)?
+    let options = SqliteConnectOptions::new()
+        .filename(db_path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
@@ -416,6 +416,26 @@ mod tests {
             !shm.exists(),
             "the -shm file should be removed after teardown"
         );
+    }
+
+    #[rstest::rstest]
+    #[case("a%20b")]
+    #[case("100% books")]
+    #[case("本 100%E3")]
+    #[cfg_attr(unix, case("a?b"))]
+    #[tokio::test]
+    async fn connect_database_takes_the_path_as_it_is(#[case] folder: &str) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data_dir = dir.path().join(folder);
+        fs::create_dir(&data_dir).expect("create the data folder");
+        let db_path = data_dir.join("library.db");
+
+        let pool = connect_database(&db_path)
+            .await
+            .expect("open the test database");
+        pool.close().await;
+
+        assert!(db_path.is_file());
     }
 
     #[tokio::test]

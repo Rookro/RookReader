@@ -101,6 +101,7 @@ export default function ShortcutsSettings() {
       action={
         <Button
           variant="outlined"
+          size="small"
           disabled={pending || isAllDefault}
           onClick={() => setIsResetAllOpen(true)}
         >

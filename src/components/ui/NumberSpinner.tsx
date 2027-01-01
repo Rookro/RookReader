@@ -9,7 +9,8 @@ import FormControl from "@mui/material/FormControl";
 import FormLabel from "@mui/material/FormLabel";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import * as React from "react";
-import { registerPendingEdit } from "../../features/Settings/pendingEdits";
+import { useTranslation } from "react-i18next";
+import { registerPendingEdit } from "../../input/pendingEdits";
 
 interface NumberSpinnerInputProps {
   inputProps: React.ComponentPropsWithRef<"input">;
@@ -71,6 +72,8 @@ export default function NumberSpinner({
   style,
   onValueChange,
   onValueCommitted,
+  "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
   ...other
 }: BaseNumberField.Root.Props & {
   label?: React.ReactNode;
@@ -78,11 +81,17 @@ export default function NumberSpinner({
   error?: boolean;
   helperText?: string;
   sx?: SxProps<Theme>;
+  /** The id of the element that names the input. */
+  "aria-labelledby"?: string;
+  /** The id of the element that describes the input, besides the helper text. */
+  "aria-describedby"?: string;
 }) {
+  const { t } = useTranslation();
   let id = React.useId();
   if (idProp) {
     id = idProp;
   }
+  const helperTextId = React.useId();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const dirtyRef = React.useRef(false);
 
@@ -187,7 +196,7 @@ export default function NumberSpinner({
           render={
             <Button
               variant="outlined"
-              aria-label="Decrease"
+              aria-label={t("common.decrease")}
               size={size}
               sx={{
                 borderTopRightRadius: 0,
@@ -206,6 +215,13 @@ export default function NumberSpinner({
         <BaseNumberField.Input
           id={id}
           ref={inputRef}
+          aria-labelledby={labelledBy}
+          aria-describedby={
+            [describedBy, helperText && helperTextId].filter(Boolean).join(" ") || undefined
+          }
+          aria-invalid={error || undefined}
+          // Base UI describes the field as "Number field", in English in every language.
+          aria-roledescription={undefined}
           render={(props, state) => (
             <NumberSpinnerInput
               inputProps={props}
@@ -220,7 +236,7 @@ export default function NumberSpinner({
           render={
             <Button
               variant="outlined"
-              aria-label="Increase"
+              aria-label={t("common.increase")}
               size={size}
               sx={{
                 borderTopLeftRadius: 0,
@@ -238,7 +254,10 @@ export default function NumberSpinner({
       </Box>
       {/* width:0 + minWidth:100% lets a long error message wrap within the control's
           existing width instead of stretching the FormControl (and the spinner) wider. */}
-      <FormHelperText sx={{ ml: 0, width: 0, minWidth: "100%", "&:empty": { mt: 0 } }}>
+      <FormHelperText
+        id={helperTextId}
+        sx={{ ml: 0, width: 0, minWidth: "100%", "&:empty": { mt: 0 } }}
+      >
         {helperText}
       </FormHelperText>
     </BaseNumberField.Root>

@@ -6,12 +6,12 @@ mod validation;
 
 pub use model::*;
 pub use patch::SettingsPatch;
-pub use provider::{SettingsFileProvider, SettingsStoreProvider};
+pub use provider::{SettingsFileProvider, SettingsStoreProvider, StoredSettings};
 pub use shortcuts::*;
 
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use garde::Validate;
 use serde::{Deserialize, Serialize};
@@ -60,38 +60,70 @@ pub enum ViolationKind {
 /// changes cannot be saved A, B and then applied B, A.
 pub type CurrentSettings = tokio::sync::RwLock<AppSettings>;
 
-/// Set while the session runs on the fallback because the settings file could not be read
-/// at start-up. The next change reads the file again instead of saving over it.
-#[derive(Default)]
-pub struct SettingsUnread(AtomicBool);
+/// What start-up found wrong with the settings file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SettingsFileProblem {
+    /// The file could not be read. The session runs on the fallback, and the next change
+    /// reads the file again instead of saving over it.
+    Unread,
+    /// The file was not a valid JSON object, and the defaults took its place.
+    Damaged {
+        /// The name of the file it was kept as; `None` when it could not be kept.
+        kept_as: Option<String>,
+    },
+}
 
-impl SettingsUnread {
-    /// Creates the marker.
+/// The [`SettingsFileProblem`] of this session, if any.
+#[derive(Default)]
+pub struct SettingsFileStatus(Mutex<Option<SettingsFileProblem>>);
+
+impl SettingsFileStatus {
+    /// Creates the status.
     ///
     /// # Arguments
     ///
-    /// * `unread` - Whether the session runs on the fallback.
+    /// * `problem` - What start-up found wrong with the settings file.
     ///
     /// # Returns
     ///
-    /// The marker, set when `unread` is true.
-    pub fn new(unread: bool) -> Self {
-        Self(AtomicBool::new(unread))
+    /// The status holding `problem`.
+    pub fn new(problem: Option<SettingsFileProblem>) -> Self {
+        Self(Mutex::new(problem))
+    }
+
+    /// Returns what is wrong with the settings file.
+    ///
+    /// # Returns
+    ///
+    /// `Unread` until a change has been saved over the re-read file, `Damaged` for the
+    /// whole session, `None` when start-up found nothing wrong.
+    pub fn problem(&self) -> Option<SettingsFileProblem> {
+        self.lock().clone()
     }
 
     /// Returns whether the session still runs on the fallback.
     ///
     /// # Returns
     ///
-    /// `true` from a start-up that could not read the settings file until a change has
-    /// been saved over the re-read file; `false` otherwise.
-    pub fn is_set(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+    /// `true` while the problem is `Unread`.
+    pub fn is_unread(&self) -> bool {
+        *self.lock() == Some(SettingsFileProblem::Unread)
     }
 
-    /// Records that the settings file has been read and saved again.
-    pub fn clear(&self) {
-        self.0.store(false, Ordering::SeqCst);
+    /// Records that the settings file has been read and saved again. A damaged file stays
+    /// reported, since a change may be saved before the main window asks.
+    pub fn clear_unread(&self) {
+        self.lock()
+            .take_if(|problem| *problem == SettingsFileProblem::Unread);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<SettingsFileProblem>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -149,7 +181,7 @@ impl AppSettings {
     /// file, which reads as defaults).
     pub fn load<P: SettingsStoreProvider>(provider: &P) -> Result<Self> {
         Ok(Self::normalize(
-            provider.get_all_settings()?,
+            provider.get_all_settings()?.into_document(),
             provider.default_home_dir(),
         ))
     }
@@ -172,8 +204,9 @@ impl AppSettings {
     ///
     /// This is the single place a "read" may write, and is intended to be called once
     /// at startup so a stale or out-of-range file is healed on disk. An unreadable file is
-    /// left alone and the session runs on a fallback, the defaults with reading history off,
-    /// with the returned marker set so the next change reads the file again.
+    /// left alone and the session runs on a fallback, the defaults with reading history off;
+    /// the returned status is then `Unread`, so the next change reads the file again. A file
+    /// that is not a valid JSON object is replaced by the defaults and reported as `Damaged`.
     ///
     /// # Arguments
     ///
@@ -181,7 +214,7 @@ impl AppSettings {
     ///
     /// # Returns
     ///
-    /// The settings to run with, and a marker that is set when they are the fallback.
+    /// The settings to run with, and what was wrong with the file.
     ///
     /// # Errors
     ///
@@ -189,9 +222,9 @@ impl AppSettings {
     /// normalized settings are still returned, leaving the file as it was.
     pub fn load_and_persist_normalized<P: SettingsStoreProvider>(
         provider: &P,
-    ) -> Result<(Self, SettingsUnread)> {
-        let raw = match provider.get_all_settings() {
-            Ok(raw) => raw,
+    ) -> Result<(Self, SettingsFileStatus)> {
+        let stored = match provider.get_all_settings() {
+            Ok(stored) => stored,
             // An unreadable file (share lock, permissions) must not be healed: writing
             // defaults back would clobber the user's real settings. Run with in-memory
             // defaults and leave the file untouched so it can recover on the next change.
@@ -203,9 +236,18 @@ impl AppSettings {
                     Self::normalize(serde_json::json!({}), provider.default_home_dir());
                 // The reader may have turned history off; the default would turn it back on.
                 settings.history.record_reading_history = false;
-                return Ok((settings, SettingsUnread::new(true)));
+                return Ok((
+                    settings,
+                    SettingsFileStatus::new(Some(SettingsFileProblem::Unread)),
+                ));
             }
         };
+        let damaged = match &stored {
+            StoredSettings::Damaged { kept_as } => Some(kept_as.clone()),
+            StoredSettings::Document(_) => None,
+        };
+        let mut is_kept = true;
+        let raw = stored.into_document();
         let config = Self::normalize(raw.clone(), provider.default_home_dir());
         if serde_json::to_value(&config)? != raw {
             // Healing the file is optional: the normalized settings work from memory.
@@ -213,9 +255,13 @@ impl AppSettings {
                 log::error!(
                     "Could not save the repaired settings; running without persisting: {e}"
                 );
+                is_kept = false;
             }
         }
-        Ok((config, SettingsUnread::default()))
+        let problem = damaged.map(|kept_as| SettingsFileProblem::Damaged {
+            kept_as: is_kept.then_some(kept_as),
+        });
+        Ok((config, SettingsFileStatus::new(problem)))
     }
 
     /// These settings with `patch` deep-merged in, validated as a whole. Writes nothing.
@@ -390,8 +436,8 @@ mod tests {
     }
 
     impl SettingsStoreProvider for MockProvider {
-        fn get_all_settings(&self) -> Result<Value> {
-            Ok(self.mock_json.clone())
+        fn get_all_settings(&self) -> Result<StoredSettings> {
+            Ok(StoredSettings::Document(self.mock_json.clone()))
         }
         fn save_all_settings(&self, _settings: Value) -> Result<()> {
             Ok(())
@@ -426,13 +472,14 @@ mod tests {
     }
 
     impl SettingsStoreProvider for RecordingProvider {
-        fn get_all_settings(&self) -> Result<Value> {
-            Ok(self
-                .last_saved
-                .lock()
-                .unwrap()
-                .clone()
-                .unwrap_or_else(|| self.initial.clone()))
+        fn get_all_settings(&self) -> Result<StoredSettings> {
+            Ok(StoredSettings::Document(
+                self.last_saved
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or_else(|| self.initial.clone()),
+            ))
         }
         fn save_all_settings(&self, settings: Value) -> Result<()> {
             self.saves.fetch_add(1, Ordering::SeqCst);
@@ -558,6 +605,29 @@ mod tests {
         assert!(!cfg.reader.comic.enable_spread); // preserved
     }
 
+    #[test]
+    fn normalize_takes_last_read_for_the_bookshelf_only() {
+        let mut doc = default_doc_with_home();
+        doc["bookshelf"]["sortOrder"] = json!("last_read_desc");
+        doc["fileNavigator"]["sortOrder"] = json!("last_read_desc"); // it has no reading times
+        let saved = serde_json::to_value(AppSettings::normalize(doc, "/mock/home".into())).unwrap();
+        assert_eq!(saved["bookshelf"]["sortOrder"], "last_read_desc");
+        assert_eq!(saved["fileNavigator"]["sortOrder"], "name_asc");
+    }
+
+    #[test]
+    fn normalize_keeps_the_orders_that_both_lists_have() {
+        for order in ["name_asc", "name_desc", "date_asc", "date_desc"] {
+            let mut doc = default_doc_with_home();
+            doc["bookshelf"]["sortOrder"] = json!(order);
+            doc["fileNavigator"]["sortOrder"] = json!(order);
+            let saved =
+                serde_json::to_value(AppSettings::normalize(doc, "/mock/home".into())).unwrap();
+            assert_eq!(saved["bookshelf"]["sortOrder"], order);
+            assert_eq!(saved["fileNavigator"]["sortOrder"], order);
+        }
+    }
+
     // ---- repair_invalid_fields ----
 
     #[test]
@@ -670,7 +740,7 @@ mod tests {
 
         AppSettings::load_and_persist_normalized(&provider).unwrap();
 
-        let stored = provider.get_all_settings().unwrap();
+        let stored = provider.get_all_settings().unwrap().into_document();
         assert_eq!(stored["reader"].get("clickToTurnPages"), None);
         assert_eq!(stored["reader"]["autoOpenAdjacentBook"], json!("auto"));
     }
@@ -738,7 +808,7 @@ mod tests {
     }
 
     impl SettingsStoreProvider for FailingReadProvider {
-        fn get_all_settings(&self) -> Result<Value> {
+        fn get_all_settings(&self) -> Result<StoredSettings> {
             Err(Error::Settings("read failed".to_string()))
         }
         fn save_all_settings(&self, _settings: Value) -> Result<()> {
@@ -756,13 +826,27 @@ mod tests {
             saves: AtomicUsize::new(0),
         };
 
-        let (settings, unread) = AppSettings::load_and_persist_normalized(&provider).unwrap();
+        let (settings, status) = AppSettings::load_and_persist_normalized(&provider).unwrap();
 
         // Runs with in-memory defaults...
         assert!(matches!(settings.general.theme, AppTheme::System));
         // ...and must never persist, which would clobber the real file with defaults.
         assert_eq!(provider.saves.load(Ordering::SeqCst), 0);
-        assert!(unread.is_set());
+        assert_eq!(status.problem(), Some(SettingsFileProblem::Unread));
+    }
+
+    #[test]
+    fn only_an_unread_file_stops_being_a_problem() {
+        let unread = SettingsFileStatus::new(Some(SettingsFileProblem::Unread));
+        assert!(unread.is_unread());
+        unread.clear_unread();
+        assert_eq!(unread.problem(), None);
+
+        let problem = SettingsFileProblem::Damaged { kept_as: None };
+        let damaged = SettingsFileStatus::new(Some(problem.clone()));
+        assert!(!damaged.is_unread());
+        damaged.clear_unread();
+        assert_eq!(damaged.problem(), Some(problem));
     }
 
     #[test]

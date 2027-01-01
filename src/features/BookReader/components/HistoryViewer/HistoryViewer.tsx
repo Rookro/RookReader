@@ -2,7 +2,7 @@ import DeleteSweep from "@mui/icons-material/DeleteSweep";
 import Search from "@mui/icons-material/Search";
 import { Box, IconButton, InputAdornment, OutlinedInput, Stack, Typography } from "@mui/material";
 import { error } from "@tauri-apps/plugin-log";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   List,
@@ -18,26 +18,31 @@ import { useElementSize } from "../../../../hooks/useElementSize";
 import { useListKeyboardNavigation } from "../../../../hooks/useListKeyboardNavigation";
 import { usePointerFocusRelease } from "../../../../hooks/usePointerFocusRelease";
 import { useViewShown } from "../../../../hooks/useViewShown";
+import { isBareEscape, isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector } from "../../../../store/store";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
-import { clearAllHistory } from "../../../History/slice";
+import { clearAllHistory, historyListHidden } from "../../../History/slice";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
   type PanelFocusRequest,
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "../../../SidePane/selectors";
 import { useHistoryIndex } from "../../hooks/useHistoryIndex";
-import { isBareEscape, isComposing } from "../../input/guards";
 import { openBook } from "../../slice";
 import { andSearch } from "../../utils/HistoryViewerUtils";
 import { ItemRow } from "./ItemRow";
+
+/** The height of a row: a cover of 48 px, or a title of two lines, a caption and a bar. */
+const ROW_HEIGHT = 66;
 
 /** Props for the row component. */
 interface RowProps {
   entries: BookWithState[];
   selectedIndex: number;
+  today: number;
   onClick: (e: React.MouseEvent<HTMLElement>, entry: BookWithState, index: number) => void;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
@@ -50,6 +55,7 @@ function Row({
   entries,
   style,
   selectedIndex,
+  today,
   onClick,
   rowId,
   isKeyboardActive,
@@ -64,6 +70,7 @@ function Row({
       entry={entry}
       index={index}
       selected={selectedIndex === index}
+      today={today}
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
@@ -97,6 +104,8 @@ export default function HistoryViewer() {
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
+  const isPaneHidden = useAppSelector(selectIsSidePaneHidden);
+  const isListShown = isReaderShown && !isPaneHidden;
   const { height: listHeight } = useElementSize(boxRef, 100, isReaderShown, "height");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelPointer = usePointerFocusRelease();
@@ -122,15 +131,24 @@ export default function HistoryViewer() {
       error(`Failed to scroll to row ${index}: ${e}`);
     }
   }, []);
+  const openFromList = useCallback(
+    (entry: BookWithState) => {
+      dispatch(
+        openBook({ path: entry.filePath, origin: { kind: "history" }, fromHistoryList: true }),
+      );
+    },
+    [dispatch],
+  );
   const nav = useListKeyboardNavigation({
     rowKeys,
     currentKey: filteredEntries[selectedIndex]?.id ?? null,
     label: t("book-reader.history-viewer.title"),
     scrollToIndex,
-    pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
+    pageSize: () =>
+      Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / ROW_HEIGHT)),
     onOpen: (_key, index) => {
       returnToReader();
-      dispatch(openBook({ path: filteredEntries[index].filePath, origin: { kind: "history" } }));
+      openFromList(filteredEntries[index]);
     },
     onOpenMenu: openMenu,
     onBecameEmpty: focusEmptyTarget,
@@ -147,9 +165,26 @@ export default function HistoryViewer() {
     filteredEntries.length === 0 || list?.element != null,
   );
 
-  // Scroll to make the selected item visible before the browser paints.
+  // The list keeps its order only while it is on screen; closing the panel hides it too.
+  useEffect(() => {
+    if (!isListShown) {
+      return;
+    }
+    return () => {
+      dispatch(historyListHidden());
+    };
+  }, [isListShown, dispatch]);
+
+  // Scroll to make the selected item visible before the browser paints. A hidden list does not
+  // scroll, and it may have been put in order meanwhile, so it scrolls when it is shown again.
   useLayoutEffect(() => {
-    if (selectedIndex === -1 || filteredEntries.length === 0 || !list?.element || keyboardHasList) {
+    if (
+      !isListShown ||
+      selectedIndex === -1 ||
+      filteredEntries.length === 0 ||
+      !list?.element ||
+      keyboardHasList
+    ) {
       return;
     }
     try {
@@ -159,15 +194,15 @@ export default function HistoryViewer() {
         `Failed to scroll to row ${selectedIndex} (List length: ${filteredEntries.length}): ${e}`,
       );
     }
-  }, [selectedIndex, filteredEntries.length, list, keyboardHasList]);
+  }, [isListShown, selectedIndex, filteredEntries.length, list, keyboardHasList]);
 
   const { setActiveKey, rowId, isKeyboardActive } = nav;
   const handleListItemClicked = useCallback(
     async (_e: React.MouseEvent<HTMLElement>, entry: BookWithState, _index: number) => {
       setActiveKey(entry.id);
-      dispatch(openBook({ path: entry.filePath, origin: { kind: "history" } }));
+      openFromList(entry);
     },
-    [dispatch, setActiveKey],
+    [openFromList, setActiveKey],
   );
 
   const handleSearchTextChanged = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -185,25 +220,32 @@ export default function HistoryViewer() {
     [searchText],
   );
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const handleClearAllConfirmed = useCallback(() => {
     setIsClearAllDialogOpen(false);
     dispatch(clearAllHistory());
   }, [dispatch]);
 
+  // The rows render again only when the day changes, not with each render of the panel.
+  const today = new Date().setHours(0, 0, 0, 0);
   const rowProps: RowProps = useMemo(
     () => ({
       entries: filteredEntries,
       selectedIndex,
+      today,
       onClick: handleListItemClicked,
       rowId,
       isKeyboardActive,
       registerMenu,
     }),
-    [filteredEntries, selectedIndex, handleListItemClicked, rowId, isKeyboardActive, registerMenu],
+    [
+      filteredEntries,
+      selectedIndex,
+      today,
+      handleListItemClicked,
+      rowId,
+      isKeyboardActive,
+      registerMenu,
+    ],
   );
 
   return (
@@ -220,7 +262,7 @@ export default function HistoryViewer() {
       <SidePanelHeader
         title={t("book-reader.history-viewer.title")}
         actions={
-          <Tooltip title={t("book-reader.history-viewer.clear-all")}>
+          <Tooltip title={t("book-reader.history-viewer.clear-all")} describeChild>
             <span>
               <IconButton
                 size="small"
@@ -241,10 +283,11 @@ export default function HistoryViewer() {
       <OutlinedInput
         type="search"
         inputRef={searchInputRef}
+        inputProps={{ "aria-label": t("book-reader.history-viewer.search-label") }}
+        placeholder={t("book-reader.history-viewer.search-placeholder")}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}
-        onContextMenu={handleContextMenu}
         size="small"
         fullWidth
         sx={{
@@ -275,12 +318,12 @@ export default function HistoryViewer() {
               rowComponent={Row}
               rowProps={rowProps}
               rowCount={filteredEntries.length}
-              rowHeight={36}
+              rowHeight={ROW_HEIGHT}
               overscanCount={5}
               defaultHeight={listHeight}
               defaultScrollOffset={initialScrollTop({
                 targetIndex: selectedIndex,
-                rowHeight: 36,
+                rowHeight: ROW_HEIGHT,
                 rowCount: filteredEntries.length,
                 viewportHeight: listHeight,
               })}

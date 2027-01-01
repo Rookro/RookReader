@@ -2,14 +2,7 @@ import FilterListOutlined from "@mui/icons-material/FilterListOutlined";
 import FolderOpen from "@mui/icons-material/FolderOpen";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import type { SelectChangeEvent } from "@mui/material";
-import {
-  IconButton,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  MenuItem,
-  TextField,
-} from "@mui/material";
+import { IconButton, MenuItem, TextField } from "@mui/material";
 import { appLogDir } from "@tauri-apps/api/path";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
@@ -18,6 +11,7 @@ import { useAppDispatch, useAppSelector } from "../../../../../store/store";
 import type { LogLevel } from "../../../../../types/AppSettings";
 import { updateSettings } from "../../../slice";
 import SelectSettingItem from "../../ui/SelectSettingItem";
+import SettingRow from "../../ui/SettingRow";
 
 /**
  * Log setting component.
@@ -51,26 +45,33 @@ export default function LogLevelSetting() {
 
   return (
     <>
-      <ListItem>
-        <ListItemIcon>
-          <SourceOutlined />
-        </ListItemIcon>
-        <ListItemText primary={t("settings.developer.log.log-directory")} />
-        <TextField
-          variant="standard"
-          value={logDir}
-          size="small"
-          slotProps={{ input: { readOnly: true } }}
-          sx={{
-            width: "80%",
-            marginLeft: "4px",
-            marginRight: "4px",
-          }}
-        />
-        <IconButton size="small" onClick={handleFolderClicked}>
-          <FolderOpen />
-        </IconButton>
-      </ListItem>
+      <SettingRow
+        icon={<SourceOutlined />}
+        primaryText={t("settings.developer.log.log-directory")}
+        fillWidth
+      >
+        {({ labelId }) => (
+          <>
+            <TextField
+              variant="standard"
+              value={logDir}
+              size="small"
+              slotProps={{
+                input: { readOnly: true },
+                htmlInput: { "aria-labelledby": labelId },
+              }}
+              sx={{ flex: 1, minWidth: 0, marginRight: "4px" }}
+            />
+            <IconButton
+              size="small"
+              aria-label={t("error-screen.open-log-folder")}
+              onClick={handleFolderClicked}
+            >
+              <FolderOpen />
+            </IconButton>
+          </>
+        )}
+      </SettingRow>
       <SelectSettingItem
         icon={<FilterListOutlined />}
         primaryText={t("settings.developer.log.log-level.title")}

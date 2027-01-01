@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { comboParts, parseCombo } from "../BookReader/input/combo";
+import { comboParts, parseCombo } from "../../input/combo";
 
 // Keys with a name in `settings.shortcuts.keys`; any other key shows as it is.
 const NAMED_KEYS = [

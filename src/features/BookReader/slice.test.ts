@@ -3,7 +3,7 @@ import { api } from "../../bindings/api";
 import * as binaryApi from "../../bindings/binaryApi";
 import type { BookWithState } from "../../domain/entities";
 import { booksDeleted, booksSeriesUpdated } from "../../store/actions";
-import { createMockBookWithState } from "../../test/factories";
+import { createMockBookWithState, createMockDirEntry, listingBytes } from "../../test/factories";
 import {
   type AppStore,
   createBasePreloadedState,
@@ -12,15 +12,21 @@ import {
   type RootState,
 } from "../../test/utils";
 import { CommandError, ErrorCode } from "../../types/Error";
+import { removeSeries } from "../Bookshelf/seriesSlice";
+import { rememberShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
 import readerReducer, {
+  actionNoticeShown,
   bookPathOpened,
   goBackBookHistory,
   goForwardBookHistory,
   historyMovedBack,
   historyMovedForward,
+  lastShownPageIndex,
   loadBook,
+  loupeToggled,
   novelLoadFailed,
+  novelRelocated,
   openBook,
   restoreLastBook,
   setEntries,
@@ -30,6 +36,7 @@ import readerReducer, {
   setReadingDirection,
   setSpreadDisplayed,
   setSpreadShifted,
+  spreadStartShown,
   toggleReadingDirection,
   toggleSpreadShift,
 } from "./slice";
@@ -64,8 +71,19 @@ describe("ReaderReducer", () => {
     });
 
     // Verify that image index is set correctly and CFI is cleared
+    it("keeps each notice apart, also of the same kind, and drops it with the book", () => {
+      const first = readerReducer(undefined, actionNoticeShown("bookmark-added"));
+      expect(first.actionNotice).toEqual({ kind: "bookmark-added" });
+      const second = readerReducer(first, actionNoticeShown("bookmark-added"));
+      expect(second.actionNotice).toEqual(first.actionNotice);
+      expect(second.actionNotice).not.toBe(first.actionNotice);
+
+      const next = readerReducer(second, loadBook.pending("requestId", "/books/b.zip"));
+      expect(next.actionNotice).toBeNull();
+    });
+
     describe("origin per history entry", () => {
-      const shelf: OpenOrigin = { kind: "bookshelf", collectionId: 5, sortOrder: "name_asc" };
+      const shelf: OpenOrigin = { kind: "bookshelf" };
 
       // A typed path has no shelf behind it, so "next book" must not search the shelf
       it("typing a path drops the previous book's origin", () => {
@@ -125,6 +143,29 @@ describe("ReaderReducer", () => {
       const initialState = { isSpreadDisplayed: false } as RootState["reader"];
       const state = readerReducer(initialState, setSpreadDisplayed(true));
       expect(state.isSpreadDisplayed).toBe(true);
+    });
+
+    it("switches the loupe on and off, and off when a book starts opening", () => {
+      const off = { isLoupeEnabled: false } as RootState["reader"];
+      const on = readerReducer(off, loupeToggled());
+      expect(on.isLoupeEnabled).toBe(true);
+      expect(readerReducer(on, loupeToggled()).isLoupeEnabled).toBe(false);
+      expect(readerReducer(on, loadBook.pending("requestId", "/books/a.zip")).isLoupeEnabled).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      ["a single page", 1, false, 1],
+      ["a spread", 1, true, 2],
+      ["the last page, whatever the flag says", 3, true, 3],
+    ])("tells the last page on screen for %s", (_, index, isSpreadDisplayed, last) => {
+      const reader = {
+        index,
+        isSpreadDisplayed,
+        entries: ["1", "2", "3", "4"],
+      } as RootState["reader"];
+      expect(lastShownPageIndex(reader)).toBe(last);
     });
 
     // Verify that opening another book never leaves a stale spread flag behind
@@ -230,6 +271,36 @@ describe("ReaderReducer", () => {
       expect(state.cfi).toBe("epub-cfi");
     });
 
+    // Otherwise a novel opened at its end would reopen there, not at the chosen place.
+    it.each([
+      ["setImageIndex", setImageIndex(5)],
+      ["setNovelLocation", setNovelLocation({ index: 5, cfi: "epubcfi(/6/12)" })],
+    ])("%s ends the stay at the end a novel was opened at", (_, action) => {
+      const initialState = { index: 0, cfi: null, novelStart: "last" } as RootState["reader"];
+      expect(readerReducer(initialState, action).novelStart).toBeNull();
+    });
+
+    it("spreadStartShown moves to the first page of the spread", () => {
+      const state = readerReducer({ index: 5 } as RootState["reader"], spreadStartShown(4));
+      expect(state.index).toBe(4);
+    });
+
+    it.each([
+      [true, null],
+      [false, "last"],
+    ] as const)("novelRelocated with isSaved %s leaves novelStart %s", (isSaved, novelStart) => {
+      const initialState = {
+        index: 0,
+        cfi: null,
+        novelStart: "last",
+      } as RootState["reader"];
+      const state = readerReducer(
+        initialState,
+        novelRelocated({ index: 5, cfi: "epub-cfi", progress: 0.4, isSaved, isTooLong: false }),
+      );
+      expect(state).toMatchObject({ index: 5, cfi: "epub-cfi", novelStart });
+    });
+
     // Verify that the detected novel direction is stored as given
     it("should handle setNovelDirection", () => {
       const initialState = { novelDirection: null } as RootState["reader"];
@@ -251,13 +322,11 @@ describe("ReaderReducer", () => {
         initialState,
         bookPathOpened({
           path: "new",
-          origin: { kind: "bookshelf", collectionId: 3, sortOrder: "name_asc" },
+          origin: { kind: "bookshelf" },
         }),
       );
       expect(state.origin).toEqual({
         kind: "bookshelf",
-        collectionId: 3,
-        sortOrder: "name_asc",
       });
       expect(state.history).toEqual(["old", "new"]);
       expect(state.historyIndex).toBe(1);
@@ -412,6 +481,20 @@ describe("ReaderReducer", () => {
       expect(
         readerReducer(closed, booksSeriesUpdated({ bookIds: [42], seriesId: 3 })).book,
       ).toBeNull();
+    });
+
+    it("forgets the open book's series when that is ungrouped", () => {
+      const inSeries = {
+        history: ["/books/a.zip"],
+        historyIndex: 0,
+        book: createMockBookWithState({ id: 42, seriesId: 3, seriesOrder: 2 }),
+      } as RootState["reader"];
+
+      const other = readerReducer(inSeries, removeSeries.fulfilled(undefined, "", 4));
+      expect(other.book).toEqual(inSeries.book);
+
+      const ungrouped = readerReducer(inSeries, removeSeries.fulfilled(undefined, "", 3));
+      expect(ungrouped.book).toMatchObject({ id: 42, seriesId: null, seriesOrder: null });
     });
 
     // Verify that bookPathOpened preserves initialPosition on a detached open, but not on a normal no-op
@@ -871,6 +954,48 @@ describe("ReaderReducer", () => {
         expect(state.cfi).toBeNull();
       });
 
+      // The entries of a novel are its images, which say nothing about its sections.
+      it.each([
+        { position: undefined, images: 16, read: 20, index: 20, cfi: "stored", start: null },
+        { position: undefined, images: 30, read: 5, index: 5, cfi: "stored", start: null },
+        { position: undefined, images: 0, read: 5, index: 5, cfi: "stored", start: null },
+        { position: "first" as const, images: 16, read: 20, index: 0, cfi: null, start: "first" },
+        { position: "last" as const, images: 16, read: 20, index: 0, cfi: null, start: "last" },
+      ])(
+        "opens a novel with $images images at $position, last read in section $read",
+        async ({ position, images, read, index, cfi, start }) => {
+          vi.mocked(api.openBook).mockResolvedValue(
+            opened({
+              entries: Array.from({ length: images }, (_, i) => `image${i}`),
+              isNovel: true,
+              book: createMockBookWithState({ id: 1, lastReadPageIndex: read, cfi: "stored" }),
+            }),
+          );
+
+          store.dispatch(
+            bookPathOpened({ path: "path.epub", origin: null, initialPosition: position }),
+          );
+          await store.dispatch(loadBook("path.epub"));
+
+          expect(store.getState().reader).toMatchObject({
+            entries: [],
+            index,
+            cfi,
+            novelStart: start,
+            pendingInitialPosition: null,
+          });
+        },
+      );
+
+      it("leaves novelStart unset for a comic opened at its last page", async () => {
+        vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1", "p2"] }));
+
+        store.dispatch(bookPathOpened({ path: "path.zip", origin: null, initialPosition: "last" }));
+        await store.dispatch(loadBook("path.zip"));
+
+        expect(store.getState().reader).toMatchObject({ index: 1, novelStart: null });
+      });
+
       // Verify handling of EPUB novel format
       it("should handle EPUB novel", async () => {
         const mockBook = createMockBookWithState({ id: 1, lastReadPageIndex: 0 });
@@ -966,24 +1091,28 @@ describe("ReaderReducer", () => {
         ]);
       });
 
+      it("opens the top of a drive, which has no parent folder to list", async () => {
+        const { dirname } = await import("@tauri-apps/api/path");
+        vi.mocked(dirname).mockRejectedValueOnce(new Error("path does not have a parent"));
+        vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"], isDirectory: true }));
+
+        await store.dispatch(openBook({ path: "N:\\", origin: null }));
+
+        expect(store.getState().reader).toMatchObject({ entries: ["p1"], loadFailed: false });
+        expect(store.getState().errorNotification.pending).toEqual([]);
+        expect(binaryApi.getEntriesInDir).not.toHaveBeenCalled();
+      });
+
       // Dropping an archive whose pages all live in sub-folders must not strand the
       // user on the previously opened book: the navigator moves into the dropped path
       // so its folders can be opened from there.
       it("should move the file navigator into the path when it has no readable pages", async () => {
-        // A folder row, so the listing looks like an archive with sub-folders.
-        const name = "ch1";
-        const nameBuffer = new TextEncoder().encode(name);
-        const buffer = new ArrayBuffer(1 + 4 + nameBuffer.byteLength + 8);
-        const view = new DataView(buffer);
-        view.setUint8(0, 1); // isDirectory = true
-        view.setUint32(1, nameBuffer.byteLength);
-        new Uint8Array(buffer).set(nameBuffer, 5);
-        view.setBigUint64(5 + nameBuffer.byteLength, BigInt(0));
-
         vi.mocked(api.openBook).mockRejectedValue(
           new CommandError(ErrorCode.emptyContainer, "Empty Container Error: multi.zip"),
         );
-        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(buffer);
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(
+          listingBytes(false, [createMockDirEntry({ name: "ch1", isDirectory: true })]),
+        );
 
         store.dispatch(bookPathOpened({ path: "multi.zip", origin: null }));
         await store.dispatch(loadBook("multi.zip"));
@@ -994,6 +1123,125 @@ describe("ReaderReducer", () => {
         // The reader sits on the dropped path with no pages, not on the previous book.
         expect(reader.history[reader.historyIndex]).toBe("multi.zip");
         expect(reader.entries).toEqual([]);
+      });
+
+      describe("opening an archive from a row that can be entered instead", () => {
+        const folders = listingBytes(false, [
+          createMockDirEntry({ name: "ch1", isDirectory: true }),
+        ]);
+        const emptyError = { context: "open-container", code: ErrorCode.emptyContainer };
+        const fromRow = { path: "/d/multi.zip", origin: null, entersWhenEmpty: true as const };
+
+        const pending = () => store.getState().errorNotification.pending;
+        const shownFolder = () => {
+          const { history, historyIndex } = store.getState().fileNavigator;
+          return history[historyIndex];
+        };
+
+        beforeEach(() => {
+          vi.mocked(api.openBook).mockRejectedValue(
+            new CommandError(ErrorCode.emptyContainer, "Empty Container Error"),
+          );
+          vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(folders);
+        });
+
+        it("enters it without an error when it has folders", async () => {
+          await store.dispatch(openBook(fromRow));
+
+          expect(shownFolder()).toBe("/d/multi.zip");
+          expect(pending()).toEqual([]);
+          expect(store.getState().reader.isLoading).toBe(false);
+        });
+
+        it("shows the error when it was opened in another way", async () => {
+          await store.dispatch(openBook({ path: "/d/multi.zip", origin: null }));
+
+          expect(shownFolder()).toBe("/d/multi.zip");
+          expect(pending()).toEqual([emptyError]);
+        });
+
+        it("shows the error when it has nothing to list", async () => {
+          vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(listingBytes(false, []));
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toEqual([emptyError]);
+        });
+
+        it("shows the error when it cannot be listed", async () => {
+          vi.mocked(binaryApi.getEntriesInDir).mockRejectedValue(
+            new CommandError(ErrorCode.zip, "corrupt"),
+          );
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toContainEqual(emptyError);
+        });
+
+        it("shows any other error", async () => {
+          vi.mocked(api.openBook).mockRejectedValue(new CommandError(ErrorCode.zip, "corrupt"));
+
+          await store.dispatch(openBook(fromRow));
+
+          expect(pending()).toEqual([{ context: "open-container", code: ErrorCode.zip }]);
+        });
+
+        it("does not hand it on to the next book or to a move in the history", async () => {
+          await store.dispatch(openBook(fromRow));
+          await store.dispatch(openBook({ path: "/d/next.zip", origin: null }));
+          expect(pending()).toEqual([emptyError]);
+
+          await store.dispatch(openBook({ ...fromRow, path: "/d/third.zip" }));
+          expect(pending()).toEqual([emptyError]);
+          await store.dispatch(goBackBookHistory());
+          expect(pending()).toEqual([emptyError, emptyError]);
+        });
+
+        it.each([
+          ["keeps it when its row is pressed again", fromRow, []],
+          [
+            "drops it for another way of opening",
+            { path: fromRow.path, origin: null },
+            [emptyError],
+          ],
+        ])("%s while it still opens", async (_, second, errors) => {
+          const opening = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValue(opening.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await store.dispatch(openBook(second));
+          opening.reject(new CommandError(ErrorCode.emptyContainer, "Empty Container Error"));
+          await first;
+
+          expect(pending()).toEqual(errors);
+        });
+
+        it("shows no error when the panel already entered it meanwhile", async () => {
+          const opening = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValue(opening.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await store.dispatch(loadDirectory({ dirPath: fromRow.path }));
+          opening.reject(new CommandError(ErrorCode.emptyContainer, "Empty Container Error"));
+          await first;
+
+          expect(pending()).toEqual([]);
+        });
+
+        it("is superseded by a book opened while its folders are listed", async () => {
+          const listing = deferred<ArrayBuffer>();
+          vi.mocked(binaryApi.getEntriesInDir).mockReturnValueOnce(listing.promise);
+
+          const first = store.dispatch(openBook(fromRow));
+          await vi.waitFor(() => expect(binaryApi.getEntriesInDir).toHaveBeenCalled());
+          vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"] }));
+          await store.dispatch(openBook({ path: "/d/other.zip", origin: null }));
+          listing.resolve(listingBytes(false, []));
+          await first;
+
+          expect(pending()).toEqual([]);
+          expect(store.getState().reader.entries).toEqual(["p1"]);
+        });
       });
 
       // A slow failure must not drag the navigator away from a book opened after it.
@@ -1413,7 +1661,7 @@ describe("ReaderReducer", () => {
         await store.dispatch(
           openBook({
             path: "/books/a.zip",
-            origin: { kind: "bookshelf", collectionId: null, sortOrder: "name_asc" },
+            origin: { kind: "bookshelf" },
           }),
         );
         expect(store.getState().reader.book?.id).toBe(1);
@@ -1441,9 +1689,11 @@ describe("ReaderReducer", () => {
       it("a new book starts from a clean view", async () => {
         vi.mocked(api.openBook).mockResolvedValueOnce({
           ...pages(5),
+          isNovel: true,
           hasPreviews: true,
         });
-        await store.dispatch(openBook({ path: "/a.zip", origin: null }));
+        await store.dispatch(openBook({ path: "/a.zip", origin: null, initialPosition: "last" }));
+        expect(store.getState().reader.novelStart).toBe("last");
         store.dispatch(setNovelLocation({ index: 2, cfi: "epubcfi(/6/2)" }));
         store.dispatch(setSpreadShifted(true));
         store.dispatch(setSpreadDisplayed(true));
@@ -1463,6 +1713,7 @@ describe("ReaderReducer", () => {
         expect(state.readingDirection).toBeNull();
         expect(state.cfi).toBeNull();
         expect(state.novelDirection).toBeNull();
+        expect(state.novelStart).toBeNull();
         expect(state.hasPreviews).toBe(false);
       });
     });
@@ -1476,6 +1727,7 @@ describe("ReaderReducer", () => {
       };
 
       beforeEach(() => {
+        localStorage.clear();
         vi.mocked(api.openBook).mockResolvedValue(opened({ entries: ["p1"] }));
       });
 
@@ -1491,6 +1743,19 @@ describe("ReaderReducer", () => {
         expect(state.history).toEqual(["/last/book.zip"]);
         expect(state.origin).toEqual({ kind: "startup" });
         expect(api.openBook).toHaveBeenCalledWith("/last/book.zip");
+      });
+
+      it.each([
+        ["it was opened from the bookshelf", 7, { kind: "startup", fromBookshelf: true }],
+        ["another book was", 8, { kind: "startup" }],
+      ])("restoreLastBook knows whether %s", async (_, shelfBook, origin) => {
+        rememberShelfBook(shelfBook);
+        vi.mocked(api.getLatestReadBook).mockResolvedValue(createMockBookWithState({ id: 7 }));
+        store = storeWith(true, true);
+
+        await store.dispatch(restoreLastBook());
+
+        expect(store.getState().reader.origin).toEqual(origin);
       });
 
       it("restoreLastBook opens nothing when restore or history recording is off", async () => {
@@ -1554,6 +1819,74 @@ describe("ReaderReducer", () => {
 
         expect(api.getLatestReadBook).toHaveBeenCalledTimes(1);
         expect(store.getState().reader.history).toEqual([]);
+      });
+
+      describe("when the user opens a book during the lookup", () => {
+        const USER_BOOK = "/user/book.zip";
+        const origin: OpenOrigin = { kind: "fileNavigator" };
+
+        /** Starts the restore, opens the user's book, and returns the restore and its lookup. */
+        const openDuringLookup = () => {
+          const lookup = deferred<BookWithState | null>();
+          store = storeWith(true, true);
+          const restoring = store.dispatch(restoreLastBook(lookup.promise));
+          const opening = store.dispatch(openBook({ path: USER_BOOK, origin }));
+          return { lookup, restoring, opening };
+        };
+        const lastBook = (filePath: string) => createMockBookWithState({ filePath });
+
+        it("keeps the user's book when it has loaded", async () => {
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], origin });
+          expect(api.openBook).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the user's book while it is loading", async () => {
+          const load = deferred<Opened>();
+          vi.mocked(api.openBook).mockReturnValueOnce(load.promise);
+          const { lookup, restoring, opening } = openDuringLookup();
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+          load.resolve(opened({ entries: ["u1", "u2"] }));
+          await opening;
+
+          expect(store.getState().reader).toMatchObject({
+            history: [USER_BOOK],
+            entries: ["u1", "u2"],
+            isLoading: false,
+          });
+        });
+
+        it("keeps showing that the user's book failed to open", async () => {
+          vi.mocked(api.openBook).mockRejectedValueOnce(new Error("broken"));
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook("/last/book.zip"));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], loadFailed: true });
+        });
+
+        // The origin decides which book is next or previous.
+        it("keeps where the user opened the last book from", async () => {
+          vi.mocked(api.openBook).mockResolvedValueOnce(
+            opened({ entries: ["p1"], book: lastBook(USER_BOOK) }),
+          );
+          const { lookup, restoring, opening } = openDuringLookup();
+          await opening;
+
+          lookup.resolve(lastBook(USER_BOOK));
+          await restoring;
+
+          expect(store.getState().reader).toMatchObject({ history: [USER_BOOK], origin });
+        });
       });
     });
   });

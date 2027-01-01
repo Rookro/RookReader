@@ -1,4 +1,5 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
+import ArrowDownward from "@mui/icons-material/ArrowDownward";
 import ArrowForward from "@mui/icons-material/ArrowForward";
 import ArrowUpward from "@mui/icons-material/ArrowUpward";
 import Home from "@mui/icons-material/Home";
@@ -19,14 +20,17 @@ import { warn } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import SortOrderLabel, { SORT_ORDERS } from "../../../../components/ui/SortOrderLabel";
 import Tooltip from "../../../../components/ui/Tooltip";
+import { isBareEscape, isComposing } from "../../../../input/guards";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../../store/store";
 import type { SortOrder } from "../../../../types/AppSettings";
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { updateSettings } from "../../../Settings/slice";
 import { useShortcutHint } from "../../../Shortcuts/useShortcutHint";
 import { loadDirectory, setSearchText } from "../../fileNavigatorSlice";
-import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../../input/guards";
+import { usePathBox } from "../../hooks/usePathBox";
+import { REVERT_ON_LEAVE_ATTR } from "../../input/revertOnLeave";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 /** Props for {@link NavBar}. */
@@ -35,6 +39,39 @@ export interface NavBarProps {
   searchInputRef?: React.Ref<HTMLInputElement>;
   /** The path box's input, which the panel focuses and reverts. */
   pathInputRef?: React.Ref<HTMLInputElement>;
+}
+
+/** The chosen sort order in the box: short, as the row has no room for the names of the list. */
+function SortValue({ sortOrder }: { sortOrder: SortOrder }) {
+  const { t } = useTranslation();
+  const Arrow = sortOrder.endsWith("_asc") ? ArrowUpward : ArrowDownward;
+  return (
+    <>
+      <Box
+        component="span"
+        aria-hidden
+        sx={{ display: "flex", alignItems: "center", gap: "2px", whiteSpace: "nowrap" }}
+      >
+        {sortOrder.startsWith("name")
+          ? t("book-reader.file-navigator.sort-order.name")
+          : t("book-reader.file-navigator.sort-order.date")}
+        <Arrow sx={{ fontSize: 16 }} />
+      </Box>
+      {/* Screen readers get the full name: the arrow alone does not tell which date is first. */}
+      <Box
+        component="span"
+        sx={{
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          overflow: "hidden",
+          clipPath: "inset(50%)",
+        }}
+      >
+        <SortOrderLabel sortOrder={sortOrder} />
+      </Box>
+    </>
+  );
 }
 
 /**
@@ -79,21 +116,14 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     };
   }, [historyIndex, fileNavigatorSettings.homeDirectory, dispatch, store]);
 
-  const formAction = useCallback(
-    (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-
-      if (inputPath?.trim() && inputPath !== currentPath) {
-        dispatch(setSearchText(""));
-        dispatch(loadDirectory({ dirPath: inputPath }));
-      }
+  const { handleSubmit, handleBlur } = usePathBox({
+    currentPath,
+    errorContext: "explorer",
+    onPath: (path) => {
+      dispatch(setSearchText(""));
+      dispatch(loadDirectory({ dirPath: path }));
     },
-    [dispatch, currentPath],
-  );
-
-  const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.form?.requestSubmit();
-  }, []);
+  });
 
   // With no edit to revert, Esc is left to the side pane's keys, which return to the reader.
   const handlePathKeyDown = useCallback(
@@ -200,25 +230,25 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
     }
   }, []);
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
+  const sortOrderLabel = t("book-reader.file-navigator.sort-order.label");
 
   return (
     <Stack>
-      <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
+      <Box component="form" onSubmit={handleSubmit} sx={{ flexGrow: 1 }}>
         <OutlinedInput
           // Force DOM recreation to update the initial value on external state changes.
           key={currentPath}
           name="path"
           inputRef={pathInputRef}
           defaultValue={currentPath}
-          onContextMenu={handleContextMenu}
           onKeyDown={handlePathKeyDown}
           onBlur={handleBlur}
           size="small"
           fullWidth
-          inputProps={{ [REVERT_ON_LEAVE_ATTR]: "" }}
+          inputProps={{
+            "aria-label": t("book-reader.file-navigator.path-label"),
+            [REVERT_ON_LEAVE_ATTR]: "",
+          }}
           sx={{
             "& .MuiOutlinedInput-input": {
               padding: "4px 8px",
@@ -242,7 +272,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
         <Tooltip title={homeHint.tooltip(t("book-reader.file-navigator.home"))}>
           <IconButton
             onClick={handleHomeClicked}
-            aria-label="home"
+            aria-label={t("book-reader.file-navigator.home")}
             aria-keyshortcuts={homeHint.aria}
           >
             <Home />
@@ -253,7 +283,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
             <IconButton
               onClick={handleBackClicked}
               disabled={!canGoBack}
-              aria-label="back"
+              aria-label={t("common.back")}
               aria-keyshortcuts={canGoBack ? backHint.aria : undefined}
             >
               <ArrowBack />
@@ -265,7 +295,7 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
             <IconButton
               onClick={handleForwardClicked}
               disabled={!canGoForward}
-              aria-label="forward"
+              aria-label={t("common.forward")}
               aria-keyshortcuts={canGoForward ? forwardHint.aria : undefined}
             >
               <ArrowForward />
@@ -273,14 +303,18 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           </span>
         </Tooltip>
         <Tooltip title={upHint.tooltip(t("common.up"))}>
-          <IconButton onClick={handleParentClicked} aria-label="up" aria-keyshortcuts={upHint.aria}>
+          <IconButton
+            onClick={handleParentClicked}
+            aria-label={t("common.up")}
+            aria-keyshortcuts={upHint.aria}
+          >
             <ArrowUpward />
           </IconButton>
         </Tooltip>
         <Tooltip title={refreshHint.tooltip(t("common.refresh"))}>
           <IconButton
             onClick={handleRefreshClicked}
-            aria-label="refresh"
+            aria-label={t("common.refresh")}
             aria-keyshortcuts={refreshHint.aria}
           >
             <Refresh />
@@ -290,32 +324,45 @@ export default function NavBar({ searchInputRef, pathInputRef }: NavBarProps) {
           ref={sortSelectRef}
           size="small"
           value={fileNavigatorSettings.sortOrder}
-          sx={{ minWidth: "100px" }}
+          sx={{
+            // As high as the path and search boxes around it.
+            "& .MuiSelect-select.MuiOutlinedInput-input": {
+              display: "flex",
+              alignItems: "center",
+              minHeight: 0,
+              height: 31,
+              boxSizing: "border-box",
+              padding: "0 28px 0 8px",
+              fontSize: "0.875rem",
+            },
+            "& .MuiSelect-icon": { right: "4px" },
+          }}
+          renderValue={(sortOrder) => <SortValue sortOrder={sortOrder} />}
           onChange={handleSortOrderChanged}
           onClose={handleSortClosed}
-          MenuProps={{ slotProps: { transition: { onExited: handleSortMenuExited } } }}
+          inputProps={{ "aria-label": sortOrderLabel }}
+          MenuProps={{
+            slotProps: {
+              transition: { onExited: handleSortMenuExited },
+              list: { "aria-label": sortOrderLabel },
+            },
+          }}
         >
-          <MenuItem value={"name_asc"}>
-            {t("book-reader.file-navigator.sort-order.name-asc")}
-          </MenuItem>
-          <MenuItem value={"name_desc"}>
-            {t("book-reader.file-navigator.sort-order.name-desc")}
-          </MenuItem>
-          <MenuItem value={"date_asc"}>
-            {t("book-reader.file-navigator.sort-order.date-asc")}
-          </MenuItem>
-          <MenuItem value={"date_desc"}>
-            {t("book-reader.file-navigator.sort-order.date-desc")}
-          </MenuItem>
+          {SORT_ORDERS.map((sortOrder) => (
+            <MenuItem key={sortOrder} value={sortOrder}>
+              <SortOrderLabel sortOrder={sortOrder} />
+            </MenuItem>
+          ))}
         </Select>
       </Box>
       <OutlinedInput
         type="search"
         inputRef={searchInputRef}
+        inputProps={{ "aria-label": t("book-reader.file-navigator.search-label") }}
+        placeholder={t("book-reader.file-navigator.search-placeholder")}
         value={searchText}
         onChange={handleSearchTextChanged}
         onKeyDown={handleSearchKeyDown}
-        onContextMenu={handleContextMenu}
         size="small"
         fullWidth
         sx={{

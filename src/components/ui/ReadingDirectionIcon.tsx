@@ -33,7 +33,7 @@ const ARROW_PATH: Record<Direction, string> = {
  * rather than navigation, and the arrow gives the direction.
  *
  * The book and the arrow share one path so the even-odd rule knocks the arrow out as
- * negative space, the way MUI draws the digit in the neighbouring LooksOne/LooksTwo.
+ * negative space.
  *
  * @param direction - The reading direction to depict.
  * @returns The icon for the given reading direction.

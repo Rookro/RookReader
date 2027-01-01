@@ -130,6 +130,24 @@ impl SeriesRepository for SqliteSeriesRepository {
         Ok(series)
     }
 
+    async fn rename(&self, id: i64, name: &str) -> Result<Series> {
+        let series = sqlx::query_as!(
+            Series,
+            r#"
+            UPDATE series
+            SET name = ?
+            WHERE id = ?
+            RETURNING id, name, created_at as "created_at: chrono::DateTime<chrono::Utc>"
+            "#,
+            name,
+            id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(series)
+    }
+
     async fn get_all(&self) -> Result<Vec<Series>> {
         let series_list = sqlx::query_as!(
             Series,
@@ -154,6 +172,7 @@ impl SeriesRepository for SqliteSeriesRepository {
                 thumbnail_path, created_at, is_spread_shifted, NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE series_id = ?

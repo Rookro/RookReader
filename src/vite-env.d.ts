@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import type { Channel } from "@tauri-apps/api/core";
 import type { Api } from "./bindings/api";
 import type { events } from "./bindings/bindings";
 
@@ -7,6 +8,8 @@ import type { events } from "./bindings/bindings";
 export interface E2eBridge {
   readonly api: Api;
   readonly events: typeof events;
+  /** For the commands that report their progress. */
+  readonly Channel: typeof Channel;
 }
 
 declare global {

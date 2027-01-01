@@ -11,12 +11,14 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { ActionSource } from "../../input/bindings";
+import { comboOf, mouseButtonName } from "../../input/combo";
+import { windowMouseReleaseGuard } from "../../input/mouseReleaseGuard";
+import { useKeyboardFocus } from "../../input/useKeyboardFocus";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../store/store";
 import { isSyntheticKeyEvent } from "../../utils/syntheticKeyEvent";
 import { openSettingsWindow } from "../../utils/WindowOpener";
-import { comboOf, mouseButtonName } from "../BookReader/input/combo";
-import { type ActionSource, windowMouseReleaseGuard } from "../BookReader/input/dispatch";
-import { useKeyboardFocus } from "../BookReader/input/useKeyboardFocus";
+import { useToggleFullscreen } from "../MainView/hooks/useToggleFullscreen";
 import { setActiveView } from "../MainView/slice";
 import { selectBookshelfBindings } from "../Shortcuts/selectors";
 import type { BookshelfAction } from "./input/bindings";
@@ -96,6 +98,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
   const store = useAppStore();
   const enteredByKeyboard = useAppSelector((state) => state.view.enteredByKeyboard);
   const bindings = useAppSelector(selectBookshelfBindings);
+  const toggleFullscreen = useToggleFullscreen();
   const [isKeyboardInUse, setIsKeyboardInUse] = useState(isActive && enteredByKeyboard);
   // Each activation starts from how the bookshelf was entered, before its first paint, and hiding
   // the bookshelf forgets the keyboard.
@@ -222,6 +225,9 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
       openSettings: ({ byKeyboard }) => {
         void openSettingsWindow(t("common.settings"), byKeyboard, theme.palette.background.paper);
       },
+      toggleFullscreen: () => {
+        void toggleFullscreen();
+      },
     };
     const ctx: BookshelfKeyContext = {
       bindings,
@@ -266,6 +272,7 @@ export function BookshelfKeyboardProvider({ isActive, children }: BookshelfKeybo
     focusArea,
     goToReadingBook,
     isKeyboardFocused,
+    toggleFullscreen,
     t,
     theme,
   ]);

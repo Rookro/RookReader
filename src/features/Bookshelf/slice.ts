@@ -1,7 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { Channel } from "@tauri-apps/api/core";
 import { api } from "../../bindings/api";
 import type { BookWithState, Collection } from "../../domain/entities";
 import {
+  bookAdditionProgressed,
   bookOpened,
   booksDeleted,
   booksSeriesUpdated,
@@ -9,6 +11,7 @@ import {
   bookThumbnailUpdated,
   readingProgressChanged,
 } from "../../store/actions";
+import { patchReadingState, patchThumbnail } from "../../store/bookPatches";
 import { createCommandThunk } from "../../store/createCommandThunk";
 import { createCommandError, type ErrorCode } from "../../types/Error";
 
@@ -24,6 +27,23 @@ export const addCollection = createCommandThunk(
   "collection/addCollection",
   ({ name, iconId }: { name: string; iconId: string }) => api.createCollection(name, iconId),
   ({ name, iconId }) => `Failed to add collection(name: ${name}, iconId: ${iconId}).`,
+);
+
+/**
+ * Changes the name and the icon of a collection.
+ *
+ * @param params - The parameters for changing a collection.
+ * @param params.id - The ID of the collection to change.
+ * @param params.name - The new name.
+ * @param params.iconId - The string identifier for the new UI icon.
+ * @returns A thunk that resolves to the changed Collection object.
+ */
+export const updateCollection = createCommandThunk(
+  "collection/updateCollection",
+  ({ id, name, iconId }: { id: number; name: string; iconId: string }) =>
+    api.updateCollection(id, name, iconId),
+  ({ id, name, iconId }) =>
+    `Failed to update collection(id: ${id}, name: ${name}, iconId: ${iconId}).`,
 );
 
 /**
@@ -104,15 +124,18 @@ export const setCollectionsForBooks = createCommandThunk(
 
 /** What adding books to the bookshelf did. */
 export interface BookAdditionResult {
-  /** How many paths are on the bookshelf now, books that were already there included. */
+  /** How many books are new where they were added. */
   added: number;
+  /** How many books were already in the library and, if given, in the collection and the series. */
+  alreadyThere: number;
   /** Why each of the other paths could not be added, one code per path. */
   failures: ErrorCode[];
 }
 
 /**
  * Registers books and adds them to a collection and/or series in one batch command,
- * reporting how many could not be added instead of failing on the first.
+ * reporting how many were already there and how many could not be added instead of failing on
+ * the first.
  *
  * @param params - The batch registration parameters.
  * @param params.collectionId - The collection to add the books to, or null for the library only.
@@ -132,15 +155,19 @@ export const addBooksToBookshelf = createCommandThunk(
       seriesId: number | null;
       paths: string[];
     },
-    { dispatch },
+    { dispatch, requestId },
   ): Promise<BookAdditionResult> => {
-    const result = await api.registerBooks(paths, collectionId, seriesId);
+    const onProgress = new Channel<number>((done) => {
+      dispatch(bookAdditionProgressed({ requestId, done }));
+    });
+    const result = await api.registerBooks(paths, collectionId, seriesId, onProgress);
     // Registering moves books already in the library into the series too.
     if (seriesId !== null && result.bookIds.length > 0) {
       dispatch(booksSeriesUpdated({ bookIds: result.bookIds, seriesId }));
     }
     return {
-      added: result.bookIds.length,
+      added: result.bookIds.length - result.alreadyPresent,
+      alreadyThere: result.alreadyPresent,
       failures: result.failures.map((failure) => createCommandError(failure.error).code),
     };
   },
@@ -183,15 +210,6 @@ const collectionSlice = createSlice({
   },
   reducers: {
     /**
-     * Optimistically adds a newly created collection to the state.
-     *
-     * @param state - The current Redux state slice.
-     * @param action - Payload containing the new Collection object.
-     */
-    collectionAdded(state, action: PayloadAction<Collection>) {
-      state.collections.push(action.payload);
-    },
-    /**
      * Sets the search text for the bookshelf view.
      *
      * @param state - The current Redux state slice.
@@ -222,6 +240,11 @@ const collectionSlice = createSlice({
         if (!state.collections.some((c) => c.id === action.payload.id)) {
           state.collections.push(action.payload);
         }
+      })
+      .addCase(updateCollection.fulfilled, (state, action) => {
+        state.collections = state.collections.map((c) =>
+          c.id === action.payload.id ? action.payload : c,
+        );
       })
       // The collection list is not the grid's books, so `status` is left alone.
       .addCase(fetchCollections.fulfilled, (state, action) => {
@@ -266,12 +289,7 @@ const collectionSlice = createSlice({
       })
       .addCase(readingProgressChanged, (state, action) => {
         // Patch the book if it is in this collection; a page turn never adds one to it.
-        const book = state.books.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.lastReadPageIndex = action.payload.lastReadPageIndex;
-          book.cfi = action.payload.cfi;
-          book.lastOpenedAt = action.payload.lastOpenedAt ?? book.lastOpenedAt;
-        }
+        patchReadingState(state.books, action.payload);
       })
       .addCase(bookOpened, (state, action) => {
         const { book } = action.payload;
@@ -284,10 +302,7 @@ const collectionSlice = createSlice({
         }
       })
       .addCase(bookThumbnailUpdated, (state, action) => {
-        const book = state.books.find((b) => b.id === action.payload.bookId);
-        if (book) {
-          book.thumbnailPath = action.payload.thumbnailPath;
-        }
+        patchThumbnail(state.books, action.payload);
       })
       .addCase(booksTagsUpdated, (state, action) => {
         const updatesByBook = new Map(action.payload.map((u) => [u.bookId, u.tagIds]));
@@ -312,5 +327,5 @@ const collectionSlice = createSlice({
   },
 });
 
-export const { collectionAdded, setSearchText, setSelectedCollection } = collectionSlice.actions;
+export const { setSearchText, setSelectedCollection } = collectionSlice.actions;
 export default collectionSlice.reducer;

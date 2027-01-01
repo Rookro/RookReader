@@ -149,6 +149,8 @@ pub enum GlobalCommand {
     ToggleReaderBookshelf,
     /// Opens the settings window.
     OpenSettings,
+    /// Turns full screen on or off.
+    ToggleFullscreen,
     /// Moves the keyboard to the next area.
     NextArea,
     /// Moves the keyboard to the previous area.
@@ -313,6 +315,7 @@ pub fn default_shortcuts() -> ShortcutSettings {
         global: bindings(vec![
             (G::ToggleReaderBookshelf, vec!["L"]),
             (G::OpenSettings, vec!["Ctrl+,"]),
+            (G::ToggleFullscreen, vec!["F11"]),
             (G::NextArea, vec!["F6"]),
             (G::PreviousArea, vec!["Shift+F6"]),
         ]),
@@ -1109,6 +1112,7 @@ mod tests {
                 "global": {
                     "toggleReaderBookshelf": ["L"],
                     "openSettings": ["Ctrl+,"],
+                    "toggleFullscreen": ["F11"],
                     "nextArea": ["F6"],
                     "previousArea": ["Shift+F6"],
                 },

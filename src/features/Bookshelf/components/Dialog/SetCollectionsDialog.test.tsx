@@ -6,7 +6,7 @@ import { api } from "../../../../bindings/api";
 import type { BookCollections } from "../../../../bindings/bindings";
 import type { Collection } from "../../../../domain/entities";
 import { createMockCollection } from "../../../../test/factories";
-import { renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
 import { ErrorCode } from "../../../../types/Error";
 import SetCollectionsDialog from "./SetCollectionsDialog";
 
@@ -103,6 +103,33 @@ describe("SetCollectionsDialog", () => {
     ]);
   });
 
+  it("goes through the states of a row on clicks on its name", async () => {
+    vi.mocked(api.getCollectionsForBooks).mockResolvedValue([
+      { bookId: 10, collectionIds: [1] },
+      { bookId: 11, collectionIds: [] },
+    ]);
+    renderWithProviders(
+      <SetCollectionsDialog
+        open={true}
+        bookIds={[10, 11]}
+        availableCollections={mockCollections}
+        onClose={vi.fn()}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox", { name: "Shelf 1" });
+    await waitFor(() => expect(checkbox).toBePartiallyChecked());
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).toBeChecked();
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).not.toBePartiallyChecked();
+
+    await user.click(screen.getByText("Shelf 1"));
+    expect(checkbox).toBePartiallyChecked();
+  });
+
   it("reports cancelled on Cancel and on Esc", async () => {
     vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
     const onClose = vi.fn();
@@ -147,25 +174,35 @@ describe("SetCollectionsDialog", () => {
   });
 
   // Saving after a failed read would remove the books from collections the dialog never saw
-  it("disables OK when the books' collections could not be read", async () => {
-    vi.mocked(api.getCollectionsForBooks).mockRejectedValue(new Error("boom"));
+  it.each([
+    ["some collections", mockCollections],
+    ["no collections", []],
+  ])(
+    "says that the books' collections could not be read and disables OK, with %s",
+    async (_name, availableCollections) => {
+      vi.mocked(api.getCollectionsForBooks).mockRejectedValue(new Error("boom"));
 
-    renderWithProviders(
-      <SetCollectionsDialog
-        open={true}
-        bookIds={[10]}
-        availableCollections={mockCollections}
-        onClose={vi.fn()}
-      />,
-    );
+      renderWithProviders(
+        <SetCollectionsDialog
+          open={true}
+          bookIds={[10]}
+          availableCollections={availableCollections}
+          onClose={vi.fn()}
+        />,
+      );
 
-    await waitFor(() =>
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The books' collections could not be loaded. Close this dialog and open it again.",
+      );
       expect(logError).toHaveBeenCalledWith(
         expect.stringContaining("Failed to fetch collections for books"),
-      ),
-    );
-    expect(screen.getByRole("button", { name: /ok|決定/i })).toBeDisabled();
-  });
+      );
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByText("No collections available.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "New collection" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /ok|決定/i })).toBeDisabled();
+    },
+  );
 
   it("should show 'no collections available' message when availableCollections is empty", () => {
     renderWithProviders(
@@ -220,10 +257,23 @@ describe("SetCollectionsDialog", () => {
       await user.click(screen.getByRole("button", { name: "New collection" }));
     };
 
-    const createCollectionFromDialog = async () => {
+    /** Enters the new collection and presses Create; the dialog closes once it is saved. */
+    const submitNewCollection = async () => {
       await clickNewCollection();
       await user.type(screen.getByLabelText("Collection name"), "New Shelf");
       await user.click(screen.getByRole("button", { name: "Create" }));
+    };
+
+    /** Presses Cancel in the create dialog, which hides the dialog behind it from the queries. */
+    const cancelNewCollection = async () => {
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Create a Collection")).not.toBeInTheDocument(),
+      );
+    };
+
+    const createCollectionFromDialog = async () => {
+      await submitNewCollection();
       await waitFor(() =>
         expect(screen.queryByText("Create a Collection")).not.toBeInTheDocument(),
       );
@@ -317,7 +367,8 @@ describe("SetCollectionsDialog", () => {
           onClose={onClose}
         />,
       );
-      await createCollectionFromDialog();
+      await submitNewCollection();
+      await cancelNewCollection();
 
       rerender(
         <SetCollectionsDialog
@@ -457,7 +508,7 @@ describe("SetCollectionsDialog", () => {
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
     });
 
-    it("records a failed creation in the collection slice and checks nothing", async () => {
+    it("records a failed creation, keeps what was typed and checks nothing", async () => {
       vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
       vi.mocked(api.createCollection).mockRejectedValue(new Error("Duplicate"));
       const onClose = vi.fn();
@@ -474,16 +525,41 @@ describe("SetCollectionsDialog", () => {
         expect(screen.getByRole("button", { name: /ok|決定/i })).not.toBeDisabled(),
       );
 
-      await createCollectionFromDialog();
+      await submitNewCollection();
 
       await waitFor(() =>
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "bookshelf", code: ErrorCode.other },
         ]),
       );
+      expect(screen.getByLabelText("Collection name")).toHaveValue("New Shelf");
+      await cancelNewCollection();
       await user.click(screen.getByRole("button", { name: /ok|決定/i }));
       await waitFor(() => expect(onClose).toHaveBeenCalledWith("confirmed"));
       expect(api.setCollectionsForBooks).not.toHaveBeenCalled();
+    });
+
+    it("does not create a collection with a used name", async () => {
+      vi.mocked(api.getCollectionsForBooks).mockResolvedValue([{ bookId: 10, collectionIds: [] }]);
+      const state = createBasePreloadedState();
+      state.collection.collections = mockCollections;
+      renderWithProviders(
+        <SetCollectionsDialog
+          open={true}
+          bookIds={[10]}
+          availableCollections={mockCollections}
+          onClose={vi.fn()}
+        />,
+        { preloadedState: state },
+      );
+
+      await clickNewCollection();
+      await user.type(screen.getByLabelText("Collection name"), "Shelf 1{Enter}");
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "A collection with this name already exists.",
+      );
+      expect(api.createCollection).not.toHaveBeenCalled();
     });
 
     it("shows the create button when there are no collections", () => {

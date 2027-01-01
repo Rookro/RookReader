@@ -20,13 +20,13 @@ describe("RookReader E2E Tests - Page Navigation", () => {
 
     await openPath(path.join(process.cwd(), "e2e", "fixtures", "dummy_book"));
 
-    const pageIndicator = $('[aria-label="page-indicator"]');
+    const pageIndicator = $('[data-testid="page-indicator"]');
     await pageIndicator.waitForDisplayed();
 
     await browser.waitUntil(
       async () => {
         const text = await pageIndicator.getText();
-        return text.includes("/3");
+        return text.includes("/ 3");
       },
       { timeout: 10000, timeoutMsg: "Expected page indicator to show out of 3 pages" },
     );

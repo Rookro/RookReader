@@ -68,8 +68,21 @@ describe("useRevealReadingBook", () => {
     expect(store.getState().series.selectedId).toBe(10);
   });
 
-  it("clears the search that found the series, as clicking its cover does", () => {
-    const store = setup({ searchText: "Saga" });
+  it.each([
+    ["the series' name", "Saga"],
+    ["the reading book", "2"],
+  ])("keeps a search for %s, as clicking the cover does", (_what, searchText) => {
+    const store = setup({ searchText });
+
+    expect(store.getState().series.selectedId).toBe(10);
+    expect(store.getState().collection.searchText).toBe(searchText);
+  });
+
+  it.each([
+    ["opens the series", null],
+    ["finds the series open", 10],
+  ])("clears a search that shows only another volume when it %s", (_what, selectedSeriesId) => {
+    const store = setup({ searchText: "1", selectedSeriesId });
 
     expect(store.getState().series.selectedId).toBe(10);
     expect(store.getState().collection.searchText).toBe("");

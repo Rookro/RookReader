@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { useGridCallbackRef } from "react-window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import NotificationProvider from "../../../components/ui/Notification/NotificationContext";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector, useAppStore } from "../../../store/store";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
@@ -27,13 +28,6 @@ vi.mock("../hooks/useRevealReadingBook");
 vi.mock("../../../hooks/useElementSize");
 vi.mock("../slice", async (importOriginal) => {
   return await importOriginal<typeof import("../slice")>();
-});
-vi.mock("../../Settings/slice", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../Settings/slice")>();
-  return {
-    ...actual,
-    updateSettings: vi.fn((payload) => ({ type: "settings/updateSettings", payload })),
-  };
 });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -63,15 +57,6 @@ vi.mock("./BookshelfToolbar", () => ({
       </div>
     );
   },
-}));
-vi.mock("./GridSizeControl", () => ({
-  default: ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
-    <div data-testid="grid-size-control">
-      <button type="button" onClick={() => onChange(value + 1)}>
-        Increase
-      </button>
-    </div>
-  ),
 }));
 vi.mock("./FloatingActionBar", () => ({
   default: ({
@@ -114,19 +99,19 @@ vi.mock("./FloatingActionBar", () => ({
 vi.mock("./Dialog/BookshelfDialogs", () => ({
   default: ({
     dialogType,
-    editSeriesOrderSeriesId,
+    dialogSeriesId,
     onBookDialogClose,
-    onEditSeriesOrderClose,
+    onSeriesDialogClose,
   }: {
     dialogType: string | null;
-    editSeriesOrderSeriesId: number | null;
+    dialogSeriesId: number | null;
     onBookDialogClose: (outcome: "confirmed" | "cancelled") => void;
-    onEditSeriesOrderClose: () => void;
+    onSeriesDialogClose: () => void;
   }) => (
     <div
       data-testid="bookshelf-dialogs"
       data-dialog-type={dialogType ?? ""}
-      data-series-id={editSeriesOrderSeriesId ?? ""}
+      data-series-id={dialogSeriesId ?? ""}
     >
       <button
         type="button"
@@ -142,7 +127,7 @@ vi.mock("./Dialog/BookshelfDialogs", () => ({
       >
         Confirm
       </button>
-      <button type="button" data-testid="edit-series-order-close" onClick={onEditSeriesOrderClose}>
+      <button type="button" data-testid="series-dialog-close" onClick={onSeriesDialogClose}>
         Close
       </button>
     </div>
@@ -154,7 +139,9 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={testTheme}>
-        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        <NotificationProvider>
+          <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        </NotificationProvider>
       </ThemeProvider>
     ),
     ...options,
@@ -182,7 +169,8 @@ describe("BookGrid", () => {
       books: [],
       collections: [],
       selectedId: 1,
-      status: "idle",
+      booksCollection: { id: 1 },
+      status: "succeeded",
     },
     tag: {
       selectedId: null,
@@ -206,7 +194,7 @@ describe("BookGrid", () => {
     dialogType: null,
     dialogBooks: [],
     dialogBookIds: [],
-    editSeriesOrderSeriesId: null,
+    dialogSeriesId: null,
     dialogOnSelection: false,
     dialogOrigin: { kind: "pointer" },
     openDialog: mockOpenDialog,
@@ -341,18 +329,6 @@ describe("BookGrid", () => {
     expect(screen.getByText("bookshelf.no-search-results:nothing")).toBeInTheDocument();
   });
 
-  it("handles grid size change", () => {
-    render(<BookGrid />);
-
-    fireEvent.click(screen.getByText("Increase"));
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: expect.stringContaining("updateSettings"),
-        payload: { key: "bookshelf", value: expect.objectContaining({ gridSize: 2 }) },
-      }),
-    );
-  });
-
   it("drills down into a series when clicked", () => {
     const series = createMockSeries({ id: 10, name: "Series Name" });
     const seriesBook = createMockBookWithState({
@@ -380,11 +356,8 @@ describe("BookGrid", () => {
         payload: 10, // setSelectedSeriesId payload
       }),
     );
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "collection/setSearchText",
-        payload: "",
-      }),
+    expect(mockDispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "collection/setSearchText" }),
     );
   });
 
@@ -592,7 +565,7 @@ describe("BookGrid", () => {
     vi.mocked(useBookshelfDialogs).mockReturnValue({
       ...mockDialogsValue,
       dialogType: "edit-series-order",
-      editSeriesOrderSeriesId: 10,
+      dialogSeriesId: 10,
     } as unknown as ReturnType<typeof useBookshelfDialogs>);
 
     render(<BookGrid />);
@@ -622,7 +595,7 @@ describe("BookGrid", () => {
     expect(mockCloseDialog).toHaveBeenCalledTimes(2);
     expect(clears()).toBe(1);
 
-    fireEvent.click(screen.getByTestId("edit-series-order-close"));
+    fireEvent.click(screen.getByTestId("series-dialog-close"));
     expect(mockCloseDialog).toHaveBeenCalledTimes(3);
     expect(clears()).toBe(1);
     unmount();

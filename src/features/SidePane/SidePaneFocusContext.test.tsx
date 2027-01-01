@@ -10,7 +10,7 @@ import {
   mockSettingsCommands,
   renderWithProviders,
 } from "../../test/utils";
-import { setActiveView } from "../MainView/slice";
+import { fullscreenChanged, setActiveView } from "../MainView/slice";
 import type { FileNavigatorCommand } from "../Shortcuts/shortcuts";
 import {
   type PanelFocusRequest,
@@ -19,6 +19,7 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "./SidePaneFocusContext";
+import { selectIsSidePaneHidden } from "./selectors";
 
 interface ProbeProps {
   apiRef: { current: SidePaneFocusApi | null };
@@ -33,7 +34,7 @@ function Probe({ apiRef, focus, ready, commands }: ProbeProps) {
     apiRef.current = api;
   });
   useRegisterSidePanel(focus, ready, commands);
-  const isHidden = useAppSelector((state) => state.settings.layout.sidePane.isHidden);
+  const isHidden = useAppSelector(selectIsSidePaneHidden);
   return (
     <>
       <div data-side-pane data-testid="pane" data-hidden={String(isHidden)}>
@@ -52,18 +53,22 @@ const TAB_IDS = [0, 1, 2, 3];
 const setup = ({
   ready = true,
   isHidden = false,
+  isFullscreen = false,
   tabIndex = 0,
   tabIds = TAB_IDS,
   commands,
 }: {
   ready?: boolean;
   isHidden?: boolean;
+  isFullscreen?: boolean;
   tabIndex?: number;
   tabIds?: readonly number[];
   commands?: ProbeProps["commands"];
 } = {}) => {
   const preloadedState = createBasePreloadedState();
   preloadedState.settings.layout.sidePane = { isHidden, tabIndex };
+  preloadedState.reader.entries = ["1.jpg"];
+  preloadedState.view.isFullscreen = isFullscreen;
   const apiRef: { current: SidePaneFocusApi | null } = { current: null };
   const focus = vi.fn<(request: PanelFocusRequest) => void>();
   const ui = (
@@ -208,6 +213,17 @@ describe("SidePaneFocusProvider", () => {
     expect(focus).toHaveBeenCalledWith("active");
   });
 
+  it("keeps a request that waits for the panel when it recovers", () => {
+    const { api, focus, rerenderPanel } = setup({ ready: false });
+
+    act(() => api().enterPane());
+    act(() => api().recoverFocus());
+    rerenderPanel(focus, true);
+
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledWith("current");
+  });
+
   it("sets the flag on a keydown inside the pane", () => {
     const { api } = setup();
 
@@ -275,6 +291,62 @@ describe("SidePaneFocusProvider", () => {
 
     expect(api().isKeyboardInPaneNow()).toBe(false);
     expect(api().isKeyboardInPane).toBe(false);
+  });
+
+  describe("in full screen", () => {
+    it("opens the panel over the page to enter it, and closes it on the way back", () => {
+      const { api, focus, store } = setup({ isFullscreen: true });
+      expect(screen.getByTestId("pane")).toHaveAttribute("data-hidden", "true");
+
+      act(() => api().enterPane());
+      expect(store.getState().view.isOverlayPanelOpen).toBe(true);
+      expect(focus).toHaveBeenCalledExactlyOnceWith("current");
+      expect(api().isKeyboardInPaneNow()).toBe(true);
+
+      act(() => api().returnToReader());
+      expect(store.getState().view.isOverlayPanelOpen).toBe(false);
+      expect(api().isKeyboardInPaneNow()).toBe(false);
+      expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
+    });
+
+    it.each([true, false])(
+      "takes the keyboard out of the pane when it starts there (pane hidden: %s)",
+      (isHidden) => {
+        const { api, store } = setup({ isHidden });
+        const paneButton = screen.getByRole("button", { name: "pane" });
+        act(() => paneButton.focus());
+        fireEvent.keyDown(paneButton, { key: "F11" });
+        expect(api().isKeyboardInPaneNow()).toBe(true);
+
+        act(() => {
+          store.dispatch(fullscreenChanged(true));
+        });
+
+        expect(document.activeElement).toBe(document.body);
+        expect(api().isKeyboardInPaneNow()).toBe(false);
+      },
+    );
+  });
+
+  it("takes the keyboard out of the panel when full screen ends and the pane is hidden", () => {
+    const { api, store } = setup({ isFullscreen: true, isHidden: true });
+    act(() => api().enterPane());
+    act(() => screen.getByRole("button", { name: "pane" }).focus());
+    expect(api().isKeyboardInPaneNow()).toBe(true);
+
+    act(() => {
+      store.dispatch(fullscreenChanged(false));
+    });
+
+    expect(document.activeElement).toBe(document.body);
+    expect(api().isKeyboardInPaneNow()).toBe(false);
+  });
+
+  it("leaves the pane shown in a window on the way back to the reader", () => {
+    const { api, store } = setup();
+    act(() => api().enterPane());
+    act(() => api().returnToReader());
+    expect(store.getState().settings.layout.sidePane.isHidden).toBe(false);
   });
 
   describe("panel commands", () => {

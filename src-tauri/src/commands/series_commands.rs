@@ -35,6 +35,36 @@ pub async fn create_series<R: tauri::Runtime>(
     Ok(series)
 }
 
+/// Renames a series and returns its complete entity.
+///
+/// # Arguments
+///
+/// * `id` - The ID of the series to rename.
+/// * `name` - The new name.
+/// * `repo` - The managed series repository state.
+///
+/// # Returns
+///
+/// A `Result` containing the changed `Series` entity.
+///
+/// # Errors
+///
+/// This function will return an `Err` if the underlying repository operation fails
+/// (e.g., because the name is already used or no series has this ID).
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_series<R: tauri::Runtime>(
+    id: i64,
+    name: String,
+    repo: State<'_, Arc<dyn SeriesRepository>>,
+    app: tauri::AppHandle<R>,
+) -> Result<Series> {
+    log::debug!("Rename series. (id:{}, name:{})", id, name);
+    let series = repo.rename(id, &name).await?;
+    emit(&app, &SeriesChanged);
+    Ok(series)
+}
+
 /// Retrieves all series from the database.
 ///
 /// # Arguments
@@ -199,6 +229,57 @@ mod tests {
         let series = result.unwrap();
         assert_eq!(series.id, 1);
         assert_eq!(series.name, "New Series");
+    }
+
+    #[tokio::test]
+    async fn test_rename_series() {
+        let mut mock_repo = MockSeriesRepository::new();
+        mock_repo
+            .expect_rename()
+            .with(
+                mockall::predicate::eq(7),
+                mockall::predicate::eq("Chronicle"),
+            )
+            .times(1)
+            .returning(|id, name| {
+                Ok(Series {
+                    id,
+                    name: name.to_string(),
+                    created_at: chrono::Utc::now(),
+                })
+            });
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn SeriesRepository>);
+        let state = app.state::<Arc<dyn SeriesRepository>>();
+        let events = record_events(app.handle());
+
+        let series = rename_series(7, "Chronicle".to_string(), state, app.handle().clone())
+            .await
+            .unwrap();
+
+        assert_eq!(*events.lock().unwrap(), [SeriesChanged::NAME]);
+        assert_eq!(series.id, 7);
+        assert_eq!(series.name, "Chronicle");
+    }
+
+    #[tokio::test]
+    async fn test_rename_series_error() {
+        let mut mock_repo = MockSeriesRepository::new();
+        mock_repo
+            .expect_rename()
+            .returning(|_, _| Err(sqlx::Error::RowNotFound.into()));
+
+        let app = tauri::test::mock_app();
+        app.manage(Arc::new(mock_repo) as Arc<dyn SeriesRepository>);
+        let state = app.state::<Arc<dyn SeriesRepository>>();
+        let events = record_events(app.handle());
+
+        let result = rename_series(7, "Chronicle".to_string(), state, app.handle().clone()).await;
+
+        let error_code: ErrorCode = (&result.unwrap_err()).into();
+        assert_eq!(error_code.code(), 70001);
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

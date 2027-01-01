@@ -1,13 +1,13 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageReader};
+use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageDecoder, ImageReader, Limits};
 
 use crate::{
     error::Result,
     image::{
         resizer::{shrink_to_fit, ResizeFilter},
-        types::Image,
+        types::{stored_orientation, Image},
     },
 };
 
@@ -43,7 +43,14 @@ pub const COVER: ThumbnailSpec = ThumbnailSpec {
     min_embedded_size: 600,
 };
 
-/// Generates a JPEG thumbnail from raw image data.
+/// A page in the reader's page list. The list draws it up to 140 CSS px tall, and a landscape
+/// page up to about 160 wide, which is 320 device px at 200% display scaling.
+pub const PAGE_THUMBNAIL: ThumbnailSpec = ThumbnailSpec {
+    max_size: 320,
+    ..COVER
+};
+
+/// Generates an upright JPEG thumbnail from raw image data.
 ///
 /// # Arguments
 ///
@@ -58,9 +65,15 @@ pub const COVER: ThumbnailSpec = ThumbnailSpec {
 ///
 /// Returns an `Err` if the image data cannot be decoded or the resizing/encoding fails.
 pub fn generate_thumbnail(data: &[u8], spec: &ThumbnailSpec) -> Result<Arc<Image>> {
-    let dyn_image = ImageReader::new(Cursor::new(data))
-        .with_guessed_format()?
-        .decode()?;
+    let reader = ImageReader::new(Cursor::new(data)).with_guessed_format()?;
+    let format = reader.format();
+    let mut decoder = reader.into_decoder()?;
+    // The check of `ImageReader::decode`, which would not turn the image. Unlike there, what is
+    // left of the limit is not handed on: the TIFF decoder takes it for its whole budget.
+    Limits::default().reserve(decoder.total_bytes())?;
+    let orientation = stored_orientation(&mut decoder, format, data)?;
+    let mut dyn_image = DynamicImage::from_decoder(decoder)?;
+    dyn_image.apply_orientation(orientation);
     Ok(Arc::new(encode_thumbnail(&dyn_image, spec)?))
 }
 
@@ -94,7 +107,18 @@ pub fn encode_thumbnail(image: &DynamicImage, spec: &ThumbnailSpec) -> Result<Im
 
 #[cfg(test)]
 mod tests {
+    use image::ImageError;
+    use rstest::rstest;
+
     use super::*;
+    use crate::{
+        error::Error,
+        image::{
+            avif::tests::transformed_avif,
+            types::tests::{tagged_jpeg, TiffFixture},
+        },
+        page::pipeline::tests::oversized_png,
+    };
 
     // A valid 1x1 transparent PNG
     const DUMMY_PNG_DATA: &[u8] = &[
@@ -120,6 +144,36 @@ mod tests {
     fn test_generate_thumbnail_from_an_avif() {
         let thumbnail = generate_thumbnail(&crate::image::avif::tests::avif(), &PREVIEW).unwrap();
         assert_eq!((thumbnail.width, thumbnail.height), (8, 4));
+    }
+
+    #[rstest]
+    #[case::exif(tagged_jpeg(6), (2, 4))]
+    #[case::avif(transformed_avif(&[(b"irot", &[1u8][..])]), (4, 8))]
+    fn a_turned_image_gives_an_upright_thumbnail(#[case] data: Vec<u8>, #[case] size: (u32, u32)) {
+        let thumbnail = generate_thumbnail(&data, &COVER).unwrap();
+
+        assert_eq!((thumbnail.width, thumbnail.height), size);
+    }
+
+    #[test]
+    fn an_image_over_the_decode_limit_gives_no_thumbnail() {
+        let result = generate_thumbnail(&oversized_png(), &COVER);
+
+        assert!(matches!(result, Err(Error::Image(e)) if matches!(*e, ImageError::Limits(_))));
+    }
+
+    #[test]
+    fn a_tiff_of_300_mib_is_within_the_limit_of_a_cover() {
+        let tiff = TiffFixture {
+            with_pixels: false,
+            ..TiffFixture::new(10000, 10000)
+        };
+
+        let result = generate_thumbnail(&tiff.bytes(), &COVER);
+
+        // The pixels are missing, so it fails either way, but not for its decoded size. (A file
+        // that holds them all in one strip is still refused, by the decoder's own limit.)
+        assert!(matches!(result, Err(Error::Image(e)) if !matches!(*e, ImageError::Limits(_))));
     }
 
     #[test]

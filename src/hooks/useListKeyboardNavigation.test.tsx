@@ -841,4 +841,78 @@ describe("useListKeyboardNavigation", () => {
     act(() => nav().setActiveKey("r1"));
     expect(ul).toHaveAttribute("aria-activedescendant", screen.getByText("r1").id);
   });
+
+  it("setActiveKey stays the same function when the rows change", () => {
+    const { nav, rerender } = setup();
+    const { setActiveKey } = nav();
+
+    rerender({ rowKeys: ["d", "a", "b"] });
+    expect(nav().setActiveKey).toBe(setActiveKey);
+    act(() => setActiveKey("d"));
+    expect(nav().activeIndex).toBe(0);
+  });
+
+  describe("with several columns", () => {
+    // 0 1 2
+    // 3 4 5
+    // 6 7
+    const eight = Array.from({ length: 8 }, (_, i) => `r${i}`);
+    const grid = (overrides: Partial<Options> = {}) =>
+      setup({ rowKeys: eight, columns: 3, pageSize: () => 2, ...overrides });
+
+    it.each([
+      ["{ArrowRight}", 0, 1],
+      ["{ArrowRight}", 2, 3],
+      ["{ArrowRight}", 7, 7],
+      ["{ArrowLeft}", 3, 2],
+      ["{ArrowLeft}", 0, 0],
+      ["{ArrowDown}", 1, 4],
+      ["{ArrowDown}", 4, 7],
+      ["{ArrowDown}", 5, 7],
+      ["{ArrowDown}", 6, 6],
+      ["{ArrowUp}", 7, 4],
+      ["{ArrowUp}", 1, 1],
+      ["{PageDown}", 1, 7],
+      ["{PageDown}", 2, 7],
+      ["{PageDown}", 6, 6],
+      ["{PageUp}", 7, 1],
+      ["{PageUp}", 4, 1],
+      ["{Home}", 7, 0],
+      ["{End}", 0, 7],
+    ])("%s goes from %i to %i", async (key, from, to) => {
+      const { ul, nav, props, user } = grid();
+      act(() => ul.focus());
+      act(() => nav().setActiveKey(`r${from}`));
+
+      await user.keyboard(key);
+      expect(nav().activeIndex).toBe(to);
+      expect(props().scrollToIndex).toHaveBeenLastCalledWith(to);
+    });
+
+    it.each(["{ArrowRight}", "{ArrowLeft}"])(
+      "%s without an active item goes to the first",
+      async (key) => {
+        const { ul, nav, rerender, user } = grid({ rowKeys: [] });
+        act(() => ul.focus());
+        rerender({ rowKeys: eight });
+        expect(nav().activeIndex).toBe(-1);
+
+        await user.keyboard(key);
+        expect(nav().activeIndex).toBe(0);
+      },
+    );
+
+    it("draws and points at an item of the ranges reported in items", () => {
+      const { ul, nav } = grid();
+      act(() => ul.focus());
+      act(() => nav().setActiveKey("r4"));
+      act(() =>
+        nav().onRowsRendered({ startIndex: 3, stopIndex: 5 }, { startIndex: 0, stopIndex: 7 }),
+      );
+
+      expect(nav().isKeyboardActive(4)).toBe(true);
+      expect(nav().isKeyboardActive(3)).toBe(false);
+      expect(ul).toHaveAttribute("aria-activedescendant", nav().rowId(4));
+    });
+  });
 });

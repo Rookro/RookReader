@@ -2,7 +2,7 @@ use crate::error::Result;
 use async_trait::async_trait;
 
 use super::entity::{
-    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState, RegisteredBatch,
 };
 
 /// Defines the data access operations for the `Book` aggregate.
@@ -78,7 +78,8 @@ pub trait BookRepository: Send + Sync {
     ///
     /// # Returns
     ///
-    /// A `Result` containing the registered book IDs in input order.
+    /// A `Result` containing the registered book IDs in input order, and how many of the books
+    /// were already in the library and, if given, in the collection and the series.
     ///
     /// # Errors
     ///
@@ -88,7 +89,7 @@ pub trait BookRepository: Send + Sync {
         books: &[NewBook],
         collection_id: Option<i64>,
         series_id: Option<i64>,
-    ) -> Result<Vec<i64>>;
+    ) -> Result<RegisteredBatch>;
 
     /// Records the event of a book being opened, updating its last opened time.
     ///
@@ -159,6 +160,7 @@ pub trait BookRepository: Send + Sync {
     /// * `book_id` - The book being read.
     /// * `page_index` - The page the reader is on.
     /// * `cfi` - The EPUB position, `None` for comics.
+    /// * `progress` - How much of an EPUB novel's text has been read (0–1), `None` for comics.
     ///
     /// # Returns
     ///
@@ -173,6 +175,7 @@ pub trait BookRepository: Send + Sync {
         book_id: i64,
         page_index: i64,
         cfi: Option<String>,
+        progress: Option<f64>,
     ) -> Result<ReadingState>;
 
     /// Records the reader's correction to how a book pairs into spreads.

@@ -1,9 +1,11 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../bindings/api";
+import { createMockCollection, createMockTag } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
 import { setActiveView } from "../../MainView/slice";
-import { removeCollection } from "../slice";
+import { addBooksToBookshelf, fetchCollections, removeCollection } from "../slice";
 import { removeTag, setSelectedTag } from "../tagSlice";
 import MenuList from "./MenuList";
 
@@ -191,6 +193,65 @@ describe("MenuList", () => {
     );
   });
 
+  describe("editing", () => {
+    const openEdit = async (name: string) => {
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByText(name) });
+      const items = screen.getAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(["Edit", "Delete"]);
+      await user.click(items[0]);
+    };
+
+    it("changes a collection from its menu, trying again after a failure", async () => {
+      vi.mocked(api.updateCollection)
+        .mockRejectedValueOnce(new Error("Save failed"))
+        .mockResolvedValueOnce(createMockCollection({ id: 1, name: "Renamed" }));
+      renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+
+      await openEdit("Bookshelf 1");
+      const dialog = screen.getByRole("dialog", { name: "Edit Collection" });
+      const field = within(dialog).getByRole("textbox", { name: "Collection name" });
+      expect(field).toHaveValue("Bookshelf 1");
+      expect(within(dialog).getByRole("radio", { name: "Folder" })).toBeChecked();
+      await user.clear(field);
+      await user.type(field, "Renamed{Enter}");
+      expect(api.updateCollection).toHaveBeenCalledExactlyOnceWith(1, "Renamed", "folder");
+      expect(field).toHaveValue("Renamed");
+      expect(dialog).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(screen.getByRole("option", { name: "Renamed" })).toBeInTheDocument();
+      expect(screen.queryByText("Bookshelf 1")).not.toBeInTheDocument();
+    });
+
+    it("changes a tag from its menu", async () => {
+      vi.mocked(api.updateTag).mockResolvedValue(createMockTag({ id: 10, name: "Renamed" }));
+      renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+
+      await openEdit("Tag 1");
+      const dialog = screen.getByRole("dialog", { name: "Edit Tag" });
+      const field = within(dialog).getByRole("textbox", { name: "Tag name" });
+      await user.clear(field);
+      await user.type(field, "Renamed{Enter}");
+
+      expect(api.updateTag).toHaveBeenCalledExactlyOnceWith(10, "Renamed", "#ff0000");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(screen.getByRole("option", { name: "Renamed" })).toBeInTheDocument();
+    });
+
+    // The dialog without an item would create a new collection.
+    it("opens nothing for a collection that went away while its menu was open", async () => {
+      const { store } = renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Bookshelf 1") });
+      act(() => {
+        store.dispatch(fetchCollections.fulfilled([], "r1"));
+      });
+      await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("should close context menu on backdrop click", async () => {
     renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
     const collectionItem = screen.getByText("Bookshelf 1");
@@ -232,5 +293,28 @@ describe("MenuList", () => {
     const addButtons = screen.getAllByTestId("AddIcon");
     await user.click(addButtons[1]);
     expect(defaultProps.onClickAddBookTag).toHaveBeenCalled();
+  });
+
+  it("shows the progress of an addition below both lists", () => {
+    vi.useFakeTimers();
+    try {
+      const { store } = renderWithProviders(<MenuList {...defaultProps} />, { preloadedState });
+      act(() => {
+        store.dispatch(
+          addBooksToBookshelf.pending("a", {
+            collectionId: null,
+            seriesId: null,
+            paths: ["/a.zip"],
+          }),
+        );
+      });
+      act(() => vi.advanceTimersByTime(500));
+
+      const bar = screen.getByRole("progressbar", { name: "Adding books" });
+      const tags = screen.getByText("Tag 1");
+      expect(tags.compareDocumentPosition(bar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

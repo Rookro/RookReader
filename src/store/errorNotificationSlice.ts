@@ -35,8 +35,9 @@ const errorNotificationSlice = createSlice({
     builder.addMatcher(isRejectedWithValue, (state, action) => {
       const context = CONTEXT_BY_SLICE[action.type.split("/")[0]];
       const value = action.payload as ThunkRejectValue;
-      // Not shown: an unmapped slice, a superseded request, field violations (shown beside their field).
-      if (!context || value.superseded || value.details?.length) {
+      // Not shown: an unmapped slice, a superseded request, a failure the thunk dealt with,
+      // field violations (shown beside their field).
+      if (!context || value.superseded || value.handled || value.details?.length) {
         return;
       }
       state.pending.push({ context, code: value.code });

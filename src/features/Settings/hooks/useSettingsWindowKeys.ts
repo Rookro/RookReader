@@ -1,10 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
 import { useEffect } from "react";
+import { commitPendingEdit } from "../../../input/pendingEdits";
 import { useAppSelector } from "../../../store/store";
 import { selectSettingsWindowBindings } from "../../Shortcuts/selectors";
 import { dispatchSettingsWindowKey } from "../input/dispatch";
-import { commitPendingEdit } from "../pendingEdits";
 
 /**
  * Handles the settings window's keyboard shortcuts, read from the settings.

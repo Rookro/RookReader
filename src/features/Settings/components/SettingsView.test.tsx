@@ -60,6 +60,40 @@ describe("SettingsView", () => {
     expect(screen.getByRole("tab", { name: /About/i })).toBeInTheDocument();
   });
 
+  it("gives each tab an icon that is not part of its name", () => {
+    renderWithProviders(<SettingsView />);
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(8);
+    for (const tab of tabs) {
+      const icons = tab.querySelectorAll("svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
+  });
+
+  it("has short tab names in Japanese and keeps the full page heading", async () => {
+    await testI18n.changeLanguage("ja-JP");
+    try {
+      renderWithProviders(<SettingsView />);
+
+      expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+        "一般",
+        "本棚",
+        "ファイルナビゲーター",
+        "リーダー",
+        "ショートカット",
+        "表示・パフォーマンス",
+        "開発者向け",
+        "このアプリについて",
+      ]);
+      expect(screen.getByRole("heading", { name: "一般設定" })).toBeInTheDocument();
+    } finally {
+      await testI18n.changeLanguage("en-US");
+    }
+  });
+
   it("should switch content when a tab is clicked", async () => {
     renderWithProviders(<SettingsView />);
 
@@ -108,6 +142,29 @@ describe("SettingsView", () => {
     expect(tab).toHaveAttribute("aria-controls", panel.id);
     expect(panel).toHaveAttribute("aria-labelledby", tab.id);
     expect(screen.getByRole("tablist")).toHaveAccessibleName("Settings sections");
+  });
+
+  it.each([
+    "General",
+    "Bookshelf",
+    "File Navigator",
+    "Reader",
+    "Shortcuts",
+    "Rendering & Performance",
+    "Developer",
+    "About",
+  ])("gives every control of the %s tab a name", async (tab) => {
+    renderSettings();
+    await user.click(screen.getByRole("tab", { name: tab }));
+
+    const panel = within(screen.getByRole("tabpanel"));
+    const controls = ["combobox", "switch", "textbox", "group", "button"].flatMap((role) =>
+      panel.queryAllByRole(role),
+    );
+    expect(controls).not.toHaveLength(0);
+    for (const control of controls) {
+      expect(control).toHaveAccessibleName();
+    }
   });
 
   it("focuses the selected tab when the window is focused with nothing focused", async () => {
@@ -192,6 +249,22 @@ describe("SettingsView", () => {
 
       await user.keyboard("{Escape}");
       expect(close).toHaveBeenCalledOnce();
+    });
+
+    it("refuses a home folder that is not a full path on first Esc and closes on second Esc", async () => {
+      const { store } = renderSettings();
+      await user.click(screen.getByRole("tab", { name: /File Navigator/i }));
+      const input = await screen.findByDisplayValue("/saved/path");
+      await user.clear(input);
+      await user.type(input, "books");
+
+      await user.keyboard("{Escape}");
+      expect(await screen.findByText('"Home folder" must be a full path.')).toBeInTheDocument();
+      expect(close).not.toHaveBeenCalled();
+
+      await user.keyboard("{Escape}");
+      expect(close).toHaveBeenCalledOnce();
+      expect(store.getState().settings.fileNavigator.homeDirectory).toBe("/saved/path");
     });
 
     it("saves an edited number field on first Esc and closes on second Esc", async () => {

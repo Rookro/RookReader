@@ -59,12 +59,12 @@ describe("api", () => {
   it("passes through a command that returns no Result", async () => {
     vi.mocked(invoke).mockResolvedValue(true);
 
-    await expect(api.isUpdaterSupported()).resolves.toBe(true);
+    await expect(api.canInstallUpdates()).resolves.toBe(true);
   });
 
   it("types each command by its data", () => {
     expectTypeOf(api.getAllTags).returns.resolves.toEqualTypeOf<Tag[]>();
     expectTypeOf(api.deleteTag).parameters.toEqualTypeOf<[number]>();
-    expectTypeOf(api.isUpdaterSupported).returns.resolves.toEqualTypeOf<boolean>();
+    expectTypeOf(api.canInstallUpdates).returns.resolves.toEqualTypeOf<boolean>();
   });
 });

@@ -17,15 +17,15 @@ use crate::{
     settings::AppSettings,
 };
 
-/// A collection was created or deleted.
+/// A collection was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct CollectionsChanged;
 
-/// A tag was created or deleted.
+/// A tag was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct TagsChanged;
 
-/// A series was created or deleted.
+/// A series was created, changed or deleted.
 #[derive(Serialize, specta::Type, Event)]
 pub(crate) struct SeriesChanged;
 
@@ -232,6 +232,7 @@ mod tests {
             book_id: 7,
             last_read_page_index: 3,
             cfi: Some("epubcfi(/6/2)".to_string()),
+            progress: Some(0.25),
             last_opened_at: None,
         };
         assert_eq!(
@@ -279,6 +280,7 @@ mod tests {
                 last_read_page_index: None,
                 last_opened_at: None,
                 cfi: None,
+                progress: None,
                 tag_ids: vec![],
             },
             recorded_history: true,

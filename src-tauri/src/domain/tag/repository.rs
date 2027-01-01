@@ -23,6 +23,24 @@ pub trait TagRepository: Send + Sync {
     /// Returns an `Err` if the database insertion fails (e.g., name already exists).
     async fn create(&self, name: &str, color_code: &str) -> Result<Tag>;
 
+    /// Changes the name and color of a tag and returns its complete entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The ID of the tag to change.
+    /// * `name` - The new name. Must be unique.
+    /// * `color_code` - The new color code (e.g., "#FF5733").
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the changed `Tag` entity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the name already exists, no tag has this ID, or the
+    /// database execution fails.
+    async fn update(&self, id: i64, name: &str, color_code: &str) -> Result<Tag>;
+
     /// Retrieves all tags from the database.
     ///
     /// # Returns

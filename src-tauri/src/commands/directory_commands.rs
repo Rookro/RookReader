@@ -4,7 +4,8 @@ use tauri::ipc::Response;
 
 use crate::blocking::run_blocking;
 use crate::container::{archive_listing, archive_path, traits::Container};
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::image::types::Image;
 use crate::perf;
 use crate::perf::Span;
 
@@ -20,7 +21,9 @@ use crate::perf::Span;
 /// # Returns
 ///
 /// A `Result` which is `Ok` with a `tauri::ipc::Response`. The response body uses a custom
-/// binary format to encode a list of directory entries. Each entry is structured as follows:
+/// binary format. It starts with one byte, `1` when an image that would be a page lies
+/// directly in the directory and `0` otherwise, followed by the list of directory entries.
+/// Each entry is structured as follows:
 ///
 /// * `is_directory` (1 byte): `1` if the entry is a directory, `0` if it is a file.
 /// * `name_length` (4 bytes): The length of the entry's name as a Big-Endian `u32`.
@@ -60,6 +63,33 @@ pub async fn get_entries_in_dir(dir_path: &str) -> Result<Response> {
     Ok(Response::new(listing.buffer))
 }
 
+/// Tells which of `paths` are directories, for paths that were dropped on the window.
+///
+/// # Arguments
+///
+/// * `paths` - The paths to look at.
+///
+/// # Returns
+///
+/// The paths that are directories or links to one, in input order. A path that does not exist
+/// or cannot be read is left out.
+///
+/// # Errors
+///
+/// Returns an `Err` if the blocking task fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn filter_directories(paths: Vec<String>) -> Result<Vec<String>> {
+    run_blocking(move || {
+        let directories = paths
+            .into_iter()
+            .filter(|path| Path::new(path).is_dir())
+            .collect();
+        Ok::<_, Error>(directories)
+    })
+    .await
+}
+
 /// Encoded directory listing along with counts for performance logging.
 struct DirListing {
     buffer: Vec<u8>,
@@ -68,7 +98,7 @@ struct DirListing {
 }
 
 /// Lists the sub-folders and supported books directly inside `dir_path`, encoded as
-/// [`push_entry`] writes them.
+/// [`get_entries_in_dir`] describes.
 ///
 /// # Arguments
 ///
@@ -99,7 +129,9 @@ fn list_entries(dir_path: &str) -> Result<DirListing> {
         }
     };
 
-    let mut buffer = Vec::new();
+    // The first byte tells whether an image was found; it is set at the end.
+    let mut buffer = vec![0];
+    let mut has_pages = false;
     let mut entries = 0usize;
     let mut scanned = 0usize;
     for entry in dir_iter {
@@ -146,6 +178,8 @@ fn list_entries(dir_path: &str) -> Result<DirListing> {
                 }
             };
             let target_type = metadata.file_type();
+            has_pages =
+                has_pages || (target_type.is_file() && Image::is_supported_format(&file_name));
             if target_type.is_dir() {
                 (true, metadata)
             } else if target_type.is_file() && <dyn Container>::is_supported_format(&file_name) {
@@ -154,6 +188,8 @@ fn list_entries(dir_path: &str) -> Result<DirListing> {
                 continue;
             }
         } else {
+            has_pages =
+                has_pages || (entry_type.is_file() && Image::is_supported_format(&file_name));
             let is_dir = if entry_type.is_dir() {
                 true
             } else if entry_type.is_file() && <dyn Container>::is_supported_format(&file_name) {
@@ -186,6 +222,7 @@ fn list_entries(dir_path: &str) -> Result<DirListing> {
         push_entry(&mut buffer, is_dir, &file_name, last_modified_timestamp_ms);
         entries += 1;
     }
+    buffer[0] = u8::from(has_pages);
     Ok(DirListing {
         buffer,
         entries,
@@ -223,10 +260,10 @@ fn list_archive_dirs(archive: &Path, inner_dir: &str) -> Result<DirListing> {
         })
         .unwrap_or_default();
 
-    let mut buffer = Vec::new();
-    let dirs = archive_listing::list_child_dirs(archive, inner_dir)?;
-    let count = dirs.len();
-    for name in &dirs {
+    let level = archive_listing::list_level(archive, inner_dir)?;
+    let mut buffer = vec![u8::from(level.has_pages)];
+    let count = level.dirs.len();
+    for name in &level.dirs {
         push_entry(&mut buffer, true, name, last_modified_timestamp_ms);
     }
     // Archive entry scanning is encapsulated inside `archive_listing`, so `scanned`
@@ -270,10 +307,10 @@ mod tests {
         pub last_modified: i64,
     }
 
-    // Helper function to parse the binary buffer
+    // Helper function to parse the records that follow the leading "has pages" byte
     fn parse_entries(buffer: &[u8]) -> Vec<TestDirEntry> {
         let mut entries = Vec::new();
-        let mut cursor = 0;
+        let mut cursor = 1;
 
         while cursor < buffer.len() {
             // is_directory (1 byte)
@@ -313,7 +350,7 @@ mod tests {
             .await
             .unwrap();
         let bytes = get_bytes_from_response(result);
-        assert!(bytes.is_empty());
+        assert_eq!(bytes, [0]);
     }
 
     #[tokio::test]
@@ -330,6 +367,88 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert!(entries[0].is_directory);
         assert_eq!(entries[0].name, "subdir");
+    }
+
+    /// Lists `path` and returns the "has pages" byte and the names.
+    async fn list(path: &std::path::Path) -> (u8, Vec<String>) {
+        let result = get_entries_in_dir(path.to_string_lossy().as_ref())
+            .await
+            .unwrap();
+        let bytes = get_bytes_from_response(result);
+        let names = parse_entries(&bytes).into_iter().map(|e| e.name).collect();
+        (bytes[0], names)
+    }
+
+    #[tokio::test]
+    async fn tells_that_images_lie_beside_folders_and_books() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join("v1")).unwrap();
+        fs::write(dir.path().join("b.zip"), b"").unwrap();
+        fs::write(dir.path().join("Cover.JPG"), b"").unwrap();
+
+        let (has_pages, mut names) = list(dir.path()).await;
+
+        names.sort();
+        assert_eq!((has_pages, names), (1, vec!["b.zip".into(), "v1".into()]));
+    }
+
+    #[tokio::test]
+    async fn tells_that_no_image_lies_directly_in_the_folder() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join("v1")).unwrap();
+        fs::write(dir.path().join("v1").join("1.jpg"), b"").unwrap();
+        fs::create_dir(dir.path().join("photos.jpg")).unwrap();
+        fs::write(dir.path().join("b.zip"), b"").unwrap();
+        fs::write(dir.path().join("notes.txt"), b"").unwrap();
+
+        assert_eq!(list(dir.path()).await.0, 0);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_counts_as_an_image_when_it_points_at_a_file() {
+        use std::os::unix::fs::symlink;
+
+        let target = TempDir::new().unwrap();
+        fs::write(target.path().join("real.jpg"), b"").unwrap();
+        let dir = TempDir::new().unwrap();
+        symlink(target.path().join("missing"), dir.path().join("a.jpg")).unwrap();
+        symlink(target.path(), dir.path().join("b.jpg")).unwrap();
+        assert_eq!(list(dir.path()).await, (0, vec!["b.jpg".into()]));
+
+        symlink(target.path().join("real.jpg"), dir.path().join("c.jpg")).unwrap();
+        assert_eq!(list(dir.path()).await.0, 1);
+    }
+
+    #[tokio::test]
+    async fn tells_whether_images_lie_at_a_level_of_an_archive() {
+        let dir = TempDir::new().unwrap();
+        let zip = create_test_zip(dir.path(), &["cover.jpg", "v1/1.jpg"]);
+        assert_eq!(list(&zip).await, (1, vec!["v1".into()]));
+        assert_eq!(list(&zip.join("v1")).await, (1, vec![]));
+
+        let zip = create_test_zip(dir.path(), &["v1/1.jpg"]);
+        assert_eq!(list(&zip).await, (0, vec!["v1".into()]));
+    }
+
+    #[tokio::test]
+    async fn filter_directories_keeps_only_folders_in_order() {
+        let dir = TempDir::new().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        fs::create_dir(dir.path().join("b.zip")).unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        fs::write(dir.path().join("book.zip"), b"").unwrap();
+
+        let folders = filter_directories(vec![
+            path("b.zip"),
+            path("book.zip"),
+            path("missing"),
+            path("a"),
+        ])
+        .await
+        .unwrap();
+
+        assert_eq!(folders, [path("b.zip"), path("a")]);
     }
 
     #[tokio::test]
@@ -605,7 +724,7 @@ mod tests {
     }
 
     #[test]
-    fn push_entry_matches_the_shared_fixture() {
+    fn the_listing_format_matches_the_shared_fixture() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../src/test/fixtures/binaryPayloads.json"
@@ -614,7 +733,7 @@ mod tests {
         let dir_entries = &fixture["dirEntries"];
         let expected: Vec<u8> = serde_json::from_value(dir_entries["bytes"].clone()).unwrap();
 
-        let mut buffer = Vec::new();
+        let mut buffer = vec![u8::from(dir_entries["hasPages"].as_bool().unwrap())];
         for entry in dir_entries["entries"].as_array().unwrap() {
             push_entry(
                 &mut buffer,

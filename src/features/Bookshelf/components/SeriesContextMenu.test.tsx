@@ -18,6 +18,7 @@ describe("SeriesContextMenu", () => {
     anchor: { mouseX: 100, mouseY: 100 },
     origin: { kind: "pointer" },
     onClose: vi.fn(),
+    onOpen: vi.fn(),
     onUngroupRequested: vi.fn(),
   };
 
@@ -68,6 +69,30 @@ describe("SeriesContextMenu", () => {
     await user.click(screen.getByText(/Edit Series Order/i));
 
     expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(mockSeries.id, origin);
+  });
+
+  it("offers to open the series first", async () => {
+    renderSeriesContextMenu();
+    await user.click(screen.getAllByRole("menuitem")[0]);
+    expect(defaultProps.onOpen).toHaveBeenCalledOnce();
+    expect(screen.getByRole("separator")).toBeInTheDocument();
+  });
+
+  it("offers Rename Series, which opens its dialog with the origin", async () => {
+    const origin = { kind: "grid", key: "series:1", index: 2 } as const;
+    renderSeriesContextMenu({ ...defaultProps, origin });
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Open",
+      "Rename Series",
+      "Edit Series Order",
+      "Ungroup series",
+    ]);
+
+    await user.click(items[1]);
+
+    expect(mockActions.openRenameSeriesDialog).toHaveBeenCalledWith(mockSeries.id, origin);
+    expect(defaultProps.onClose).toHaveBeenCalledWith();
   });
 
   it("should not render menu when anchor is null", () => {

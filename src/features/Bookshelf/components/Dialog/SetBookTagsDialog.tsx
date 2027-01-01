@@ -3,14 +3,12 @@ import LocalOffer from "@mui/icons-material/LocalOffer";
 import {
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +18,8 @@ import { useAppDispatch } from "../../../../store/store";
 import { useBookCheckStates } from "../../hooks/useBookCheckStates";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addTag, updateBooksTags } from "../../tagSlice";
-import CreateBookTagDialog from "./CreateBookTagDialog";
+import BookTagDialog from "./BookTagDialog";
+import CheckStateRow from "./CheckStateRow";
 
 /** Props for the SetBookTagsDialog component */
 export interface SetBookTagsDialogProps {
@@ -79,9 +78,11 @@ export default function SetBookTagsDialog({
     async (name: string, colorCode: string) => {
       const result = await dispatch(addTag({ name, colorCode }));
       // The `tags-changed` refetch may list the tag only later; checking it now still saves it.
-      if (addTag.fulfilled.match(result) && sessionRef.current === books) {
+      const isSaved = addTag.fulfilled.match(result);
+      if (isSaved && sessionRef.current === books) {
         toggle(result.payload.id);
       }
+      return isSaved;
     },
     [books, dispatch, toggle],
   );
@@ -100,29 +101,18 @@ export default function SetBookTagsDialog({
             maxHeight: 300,
             overflowY: "auto",
             overflowX: "hidden",
-            paddingX: 2,
           }}
         >
           <List disablePadding>
-            {availableTags.map((tag) => {
-              return (
-                <ListItem key={tag.id} disablePadding>
-                  <ListItemIcon sx={{ minWidth: "auto", marginRight: "12px" }}>
-                    <LocalOffer sx={{ color: tag.colorCode }} />
-                  </ListItemIcon>
-                  <ListItemText id={`checkbox-tag-list-label-${tag.id}`} primary={tag.name} />
-                  <Checkbox
-                    edge="end"
-                    onChange={() => toggle(tag.id)}
-                    checked={stateOf(tag.id) === "checked"}
-                    indeterminate={stateOf(tag.id) === "mixed"}
-                    slotProps={{
-                      input: { "aria-labelledby": `checkbox-tag-list-label-${tag.id}` },
-                    }}
-                  />
-                </ListItem>
-              );
-            })}
+            {availableTags.map((tag) => (
+              <CheckStateRow
+                key={tag.id}
+                icon={<LocalOffer sx={{ color: tag.colorCode }} />}
+                name={tag.name}
+                state={stateOf(tag.id)}
+                onToggle={() => toggle(tag.id)}
+              />
+            ))}
             {availableTags.length === 0 && (
               <ListItem>
                 <ListItemText primary={t("bookshelf.tag.set.no-tags-available")} />
@@ -152,9 +142,9 @@ export default function SetBookTagsDialog({
           {t("bookshelf.tag.set.ok-button")}
         </Button>
       </DialogActions>
-      <CreateBookTagDialog
+      <BookTagDialog
         open={isCreateDialogOpen}
-        onCreate={handleCreate}
+        onSave={handleCreate}
         onClose={() => setIsCreateDialogOpen(false)}
       />
     </Dialog>

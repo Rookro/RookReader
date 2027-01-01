@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use sqlx::SqlitePool;
 
 use crate::domain::book::entity::{
-    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState,
+    Book, BookWithState, DeletedBooks, Direction, ItemType, NewBook, ReadingState, RegisteredBatch,
 };
 use crate::domain::book::repository::BookRepository;
 use crate::error::Result;
@@ -98,6 +98,7 @@ impl BookRepository for SqliteBookRepository {
                 thumbnail_path, created_at, is_spread_shifted, landscape_bits, reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE id = ?
@@ -137,12 +138,40 @@ impl BookRepository for SqliteBookRepository {
         books: &[NewBook],
         collection_id: Option<i64>,
         series_id: Option<i64>,
-    ) -> Result<Vec<i64>> {
+    ) -> Result<RegisteredBatch> {
         if books.is_empty() {
-            return Ok(vec![]);
+            return Ok(RegisteredBatch {
+                book_ids: vec![],
+                already_present: 0,
+            });
         }
 
-        let mut tx = self.pool.begin().await?;
+        // Takes the write lock before the read below. A transaction that starts with a read
+        // cannot write once another connection has written: SQLite then fails it at once,
+        // without waiting for the busy timeout.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+
+        let paths: Vec<&str> = books.iter().map(|book| book.file_path.as_str()).collect();
+        let paths_json = serde_json::to_string(&paths)?;
+        let already_present = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*)
+            FROM books AS b
+            WHERE b.file_path IN (SELECT value FROM json_each(?1))
+                AND (?2 IS NULL OR EXISTS (
+                    SELECT 1
+                    FROM collection_items AS ci
+                    WHERE ci.collection_id = ?2 AND ci.book_id = b.id
+                ))
+                AND (?3 IS NULL OR b.series_id = ?3)
+            "#,
+            paths_json,
+            collection_id,
+            series_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+
         let now = chrono::Utc::now().naive_utc();
         let mut book_ids = Vec::with_capacity(books.len());
 
@@ -168,7 +197,10 @@ impl BookRepository for SqliteBookRepository {
         }
 
         tx.commit().await?;
-        Ok(book_ids)
+        Ok(RegisteredBatch {
+            book_ids,
+            already_present,
+        })
     }
 
     async fn record_opened(
@@ -281,20 +313,23 @@ impl BookRepository for SqliteBookRepository {
         book_id: i64,
         page_index: i64,
         cfi: Option<String>,
+        progress: Option<f64>,
     ) -> Result<ReadingState> {
         let state = sqlx::query_as!(
             ReadingState,
             r#"
-            INSERT INTO reading_state (book_id, last_read_page_index, cfi, last_opened_at)
-            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            INSERT INTO reading_state (book_id, last_read_page_index, cfi, progress, last_opened_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(book_id) DO UPDATE SET
                 last_read_page_index = excluded.last_read_page_index,
-                cfi = excluded.cfi
-            RETURNING book_id, last_read_page_index, cfi, last_opened_at as "last_opened_at: chrono::DateTime<chrono::Utc>"
+                cfi = excluded.cfi,
+                progress = excluded.progress
+            RETURNING book_id, last_read_page_index, cfi, progress, last_opened_at as "last_opened_at: chrono::DateTime<chrono::Utc>"
             "#,
             book_id,
             page_index,
-            cfi
+            cfi,
+            progress
         )
         .fetch_one(&self.pool)
         .await?;
@@ -311,6 +346,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE last_opened_at IS NOT NULL
@@ -335,6 +371,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             WHERE last_opened_at IS NOT NULL
@@ -359,6 +396,7 @@ impl BookRepository for SqliteBookRepository {
                 NULL as "landscape_bits?: String", reading_direction,
                 last_read_page_index, last_opened_at,
                 cfi as "cfi?: String",
+                progress as "progress?: f64",
                 tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view
             ORDER BY id DESC

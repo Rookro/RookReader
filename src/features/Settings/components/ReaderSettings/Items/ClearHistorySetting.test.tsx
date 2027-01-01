@@ -60,4 +60,12 @@ describe("ClearHistorySetting", () => {
     await waitFor(() => expect(api.clearAllReadingHistory).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Reading history cleared.")).not.toBeInTheDocument();
   });
+
+  it("describes the button by what it clears", () => {
+    renderWithProviders(<ClearHistorySetting />);
+
+    expect(screen.getByRole("button", { name: "Clear all" })).toHaveAccessibleDescription(
+      /^Removes every book from the reading history/,
+    );
+  });
 });

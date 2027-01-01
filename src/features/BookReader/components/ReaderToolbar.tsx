@@ -1,35 +1,69 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
 import ArrowForward from "@mui/icons-material/ArrowForward";
-import LocalLibrary from "@mui/icons-material/LocalLibrary";
-import LooksOne from "@mui/icons-material/LooksOne";
-import LooksTwo from "@mui/icons-material/LooksTwo";
 import Settings from "@mui/icons-material/Settings";
-import ViewColumn from "@mui/icons-material/ViewColumn";
-import { Box, IconButton, OutlinedInput, Toolbar, useTheme } from "@mui/material";
+import { Box, Divider, IconButton, Toolbar, useTheme } from "@mui/material";
 import { debug } from "@tauri-apps/plugin-log";
 import type React from "react";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import BookshelfIcon from "../../../components/ui/BookshelfIcon";
 import ReadingDirectionIcon from "../../../components/ui/ReadingDirectionIcon";
+import SpreadIcon from "../../../components/ui/SpreadIcon";
+import SpreadShiftIcon from "../../../components/ui/SpreadShiftIcon";
 import Tooltip from "../../../components/ui/Tooltip";
 import { useAppDispatch, useAppSelector } from "../../../store/store";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import FullscreenButton from "../../MainView/components/FullscreenButton";
 import { setActiveView } from "../../MainView/slice";
 import { updateSettings } from "../../Settings/slice";
 import { useShortcutHint } from "../../Shortcuts/useShortcutHint";
 import { useReadingDirection } from "../hooks/useReadingDirection";
-import { isBareEscape, isComposing, REVERT_ON_LEAVE_ATTR } from "../input/guards";
 import {
   goBackBookHistory,
   goForwardBookHistory,
-  openBook,
   toggleReadingDirection,
   toggleSpreadShift,
 } from "../slice";
 import BookmarkToggleButton from "./BookmarkToggleButton";
+import BookTitleBox from "./BookTitleBox";
+import LoupeToggleButton from "./LoupeToggleButton";
+
+/** Sets the buttons for the page view apart from their neighbours. */
+const GroupDivider = () => (
+  <Divider orientation="vertical" flexItem sx={{ marginX: 0.5, marginY: 1 }} />
+);
+
+/** Tells that the open book is a novel, which is a beta feature. */
+const BetaMark = () => {
+  const { t } = useTranslation();
+  return (
+    <Tooltip title={t("book-reader.novel-beta.description")} describeChild>
+      <Box
+        component="span"
+        sx={{
+          display: "inline-flex",
+          alignItems: "center",
+          boxSizing: "border-box",
+          flexShrink: 0,
+          height: 20,
+          marginX: 1,
+          paddingX: 1,
+          border: 1,
+          borderRadius: "10px",
+          color: "text.secondary",
+          fontSize: 12,
+          whiteSpace: "nowrap",
+          cursor: "default",
+        }}
+      >
+        {t("book-reader.novel-beta.label")}
+      </Box>
+    </Tooltip>
+  );
+};
 
 /**
- * Toolbar of the reader: back/forward, path input, and view controls.
+ * Toolbar of the reader: back/forward, the book's title and path, and view controls.
  */
 export default function ReaderToolbar() {
   const { t } = useTranslation();
@@ -42,9 +76,6 @@ export default function ReaderToolbar() {
   const shiftSpread = useShortcutHint({ scope: "reader", command: "shiftSpread" });
   const toggleDirection = useShortcutHint({ scope: "reader", command: "toggleDirection" });
   const enableSpread = useAppSelector((state) => state.settings.reader.comic.enableSpread);
-  const currentPath = useAppSelector(
-    (state) => state.reader.history[state.reader.historyIndex] ?? "",
-  );
   const canGoBack = useAppSelector((state) => state.reader.historyIndex > 0);
   const canGoForward = useAppSelector(
     (state) => state.reader.history.length - state.reader.historyIndex > 1,
@@ -55,35 +86,6 @@ export default function ReaderToolbar() {
 
   // A novel reports its own direction and cannot be switched; comics follow the setting.
   const isRtl = useReadingDirection() === "rtl";
-
-  const formAction = useCallback(
-    (formData: FormData) => {
-      const inputPath = formData.get("path")?.toString();
-
-      if (inputPath?.trim() && inputPath !== currentPath) {
-        dispatch(openBook({ path: inputPath, origin: null }));
-      }
-    },
-    [dispatch, currentPath],
-  );
-
-  const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.form?.requestSubmit();
-  }, []);
-
-  const handlePathKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (isBareEscape(e) && !isComposing(e.nativeEvent)) {
-        e.preventDefault();
-        if (e.currentTarget.value !== currentPath) {
-          e.currentTarget.value = currentPath;
-        } else {
-          e.currentTarget.blur();
-        }
-      }
-    },
-    [currentPath],
-  );
 
   const handleSwitchTwoPagedClicked = useCallback(
     (_e: React.MouseEvent<HTMLButtonElement>) => {
@@ -142,23 +144,23 @@ export default function ReaderToolbar() {
     [t, theme],
   );
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-  }, []);
-
   const shiftSpreadLabel = isSpreadShifted
     ? t("book-reader.reset-spread")
     : t("book-reader.shift-spread");
+  const directionLabel = isNovel
+    ? t("book-reader.direction-auto")
+    : t(isRtl ? "book-reader.switch-to-ltr" : "book-reader.switch-to-rtl");
 
   return (
     <Toolbar variant="dense" disableGutters sx={{ minHeight: "40px" }}>
       <Tooltip title={toggleShelf.tooltip(t("book-reader.move-to-bookshelf"))}>
         <IconButton
           onClick={handleLibraryClicked}
-          aria-label="library"
+          aria-label={t("book-reader.move-to-bookshelf")}
+          data-testid="reader-to-bookshelf"
           aria-keyshortcuts={toggleShelf.aria}
         >
-          <LocalLibrary />
+          <BookshelfIcon />
         </IconButton>
       </Tooltip>
       <Tooltip title={historyBack.tooltip(t("common.back"))} describeChild>
@@ -166,7 +168,8 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleBackClicked}
             disabled={!canGoBack}
-            aria-label="back"
+            aria-label={t("common.back")}
+            data-testid="reader-back"
             aria-keyshortcuts={canGoBack ? historyBack.aria : undefined}
           >
             <ArrowBack />
@@ -178,34 +181,18 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleForwardClicked}
             disabled={!canGoForward}
-            aria-label="forward"
+            aria-label={t("common.forward")}
+            data-testid="reader-forward"
             aria-keyshortcuts={canGoForward ? historyForward.aria : undefined}
           >
             <ArrowForward />
           </IconButton>
         </span>
       </Tooltip>
-      <Box component="form" action={formAction} sx={{ flexGrow: 1 }}>
-        <OutlinedInput
-          // Force DOM recreation to update the initial value on external state changes.
-          key={currentPath}
-          name="path"
-          defaultValue={currentPath}
-          onContextMenu={handleContextMenu}
-          onKeyDown={handlePathKeyDown}
-          onBlur={handleBlur}
-          size="small"
-          fullWidth
-          inputProps={{ "aria-label": "container-path-input", [REVERT_ON_LEAVE_ATTR]: "" }}
-          sx={{
-            bgcolor: (theme) => theme.palette.background.default,
-            "& .MuiOutlinedInput-input": {
-              padding: "4px 8px",
-            },
-          }}
-        />
-      </Box>
+      <BookTitleBox />
+      {isNovel && <BetaMark />}
       <BookmarkToggleButton />
+      <GroupDivider />
       {/* The spread and direction keys do nothing in a novel, so its buttons show none. */}
       <Tooltip
         title={
@@ -219,10 +206,11 @@ export default function ReaderToolbar() {
           <IconButton
             onClick={handleSwitchTwoPagedClicked}
             disabled={isNovel}
-            aria-label="toggle-two-paged"
+            aria-label={t("book-reader.toggle-spread")}
+            data-testid="reader-toggle-spread"
             aria-keyshortcuts={isNovel ? undefined : toggleSpread.aria}
           >
-            {enableSpread ? <LooksTwo /> : <LooksOne />}
+            <SpreadIcon isSpread={enableSpread} />
           </IconButton>
         </span>
       </Tooltip>
@@ -235,38 +223,37 @@ export default function ReaderToolbar() {
             onClick={handleShiftSpreadClicked}
             disabled={!enableSpread || isNovel}
             color={isSpreadShifted ? "primary" : "default"}
-            aria-label="shift-spread"
+            aria-label={shiftSpreadLabel}
             aria-keyshortcuts={enableSpread && !isNovel ? shiftSpread.aria : undefined}
           >
-            <ViewColumn />
+            <SpreadShiftIcon isShifted={isSpreadShifted} />
           </IconButton>
         </span>
       </Tooltip>
       <Tooltip
-        title={
-          isNovel
-            ? t("book-reader.direction-auto")
-            : toggleDirection.tooltip(
-                isRtl ? t("book-reader.switch-to-ltr") : t("book-reader.switch-to-rtl"),
-              )
-        }
+        title={isNovel ? directionLabel : toggleDirection.tooltip(directionLabel)}
         describeChild
       >
         <span>
           <IconButton
             onClick={handleSwitchDirectionClicked}
             disabled={isNovel}
-            aria-label="toggle-direction"
+            aria-label={directionLabel}
+            data-testid="reader-toggle-direction"
             aria-keyshortcuts={isNovel ? undefined : toggleDirection.aria}
           >
             <ReadingDirectionIcon direction={isRtl ? "rtl" : "ltr"} />
           </IconButton>
         </span>
       </Tooltip>
+      <LoupeToggleButton />
+      <GroupDivider />
+      <FullscreenButton />
       <Tooltip title={openSettings.tooltip(t("common.settings"))}>
         <IconButton
           onClick={handleSettingsClicked}
-          aria-label="settings"
+          aria-label={t("common.settings")}
+          data-testid="reader-settings"
           aria-keyshortcuts={openSettings.aria}
         >
           <Settings />

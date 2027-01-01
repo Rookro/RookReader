@@ -11,15 +11,17 @@ import {
   OutlinedInput,
   Radio,
   RadioGroup,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BookWithState, Series } from "../../../../domain/entities";
+import { isComposing } from "../../../../input/guards";
 import { useAppDispatch } from "../../../../store/store";
-import { isComposing } from "../../../BookReader/input/guards";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addSeries, updateBooksSeries } from "../../seriesSlice";
+import { isNameTaken } from "../../utils/names";
 
 /** Props for the SetSeriesDialog component */
 export interface SetSeriesDialogProps {
@@ -34,6 +36,9 @@ export interface SetSeriesDialogProps {
   /** Leaves the focus where the closing puts it instead of on the element that opened it. */
   disableRestoreFocus?: boolean;
 }
+
+/** Shows the text under the new series field, which a low window has below the visible part. */
+const scrollToText = (text: HTMLElement | null) => text?.scrollIntoView?.({ block: "nearest" });
 
 /** Dialog for setting a series for one or more books */
 export default function SetSeriesDialog({
@@ -56,12 +61,15 @@ export default function SetSeriesDialog({
   const focusAfterFieldRef = useRef<"created" | "cancelled" | null>(null);
   const sessionIdRef = useRef(0);
   const isSubmittingRef = useRef(false);
+  // The new series joins `availableSeries` before its creation closes the field.
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset state when dialog opens, starting from the series the books are already in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: seed only when the dialog opens.
   useEffect(() => {
     sessionIdRef.current += 1;
     isSubmittingRef.current = false;
+    setIsSubmitting(false);
     focusAfterFieldRef.current = null;
     if (open) {
       const seriesIds = new Set(books.map((book) => book.seriesId));
@@ -127,11 +135,14 @@ export default function SetSeriesDialog({
     }
   }, [books, selectedSeriesId, dispatch, onClose]);
 
+  const isNewSeriesNameTaken = !isSubmitting && isNameTaken(newSeriesName, availableSeries);
+
   const handleCreateSeries = useCallback(async () => {
     const trimmed = newSeriesName.trim();
-    if (!trimmed || isSubmittingRef.current) return;
+    if (!trimmed || isNewSeriesNameTaken || isSubmittingRef.current) return;
     const session = sessionIdRef.current;
     isSubmittingRef.current = true;
+    setIsSubmitting(true);
     try {
       const result = await dispatch(addSeries(trimmed));
       if (sessionIdRef.current !== session) return;
@@ -144,9 +155,10 @@ export default function SetSeriesDialog({
     } finally {
       if (sessionIdRef.current === session) {
         isSubmittingRef.current = false;
+        setIsSubmitting(false);
       }
     }
-  }, [newSeriesName, dispatch]);
+  }, [newSeriesName, isNewSeriesNameTaken, dispatch]);
 
   return (
     <Dialog
@@ -213,15 +225,18 @@ export default function SetSeriesDialog({
 
         <Box sx={{ mt: 2 }}>
           {isCreating ? (
-            <Box sx={{ display: "flex", gap: 1 }}>
-              <OutlinedInput
+            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+              <TextField
                 fullWidth
                 size="small"
                 value={newSeriesName}
                 onChange={(e) => setNewSeriesName(e.target.value)}
                 placeholder={t("bookshelf.series.creation.name-placeholder")}
+                error={isNewSeriesNameTaken}
+                helperText={isNewSeriesNameTaken ? t("bookshelf.series.name-taken") : undefined}
                 slotProps={{
-                  input: { "aria-label": t("bookshelf.series.creation.name-placeholder") },
+                  htmlInput: { "aria-label": t("bookshelf.series.creation.name-placeholder") },
+                  formHelperText: { role: "alert", ref: scrollToText },
                 }}
                 autoFocus
                 onKeyDown={(e) => {
@@ -239,6 +254,7 @@ export default function SetSeriesDialog({
                     e.stopPropagation();
                     sessionIdRef.current += 1;
                     isSubmittingRef.current = false;
+                    setIsSubmitting(false);
                     focusAfterFieldRef.current = "cancelled";
                     setIsCreating(false);
                   }
@@ -247,7 +263,8 @@ export default function SetSeriesDialog({
               <Button
                 variant="contained"
                 onClick={handleCreateSeries}
-                disabled={!newSeriesName.trim()}
+                disabled={!newSeriesName.trim() || isNewSeriesNameTaken}
+                sx={{ flexShrink: 0 }}
               >
                 {t("bookshelf.series.creation.creation-button")}
               </Button>

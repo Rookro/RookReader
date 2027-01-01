@@ -1,17 +1,17 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BY_SIDE_READER_SHORTCUTS } from "../../../test/factories";
 import { createBasePreloadedState } from "../../../test/utils";
 import type { ShortcutSettings } from "../../../types/AppSettings";
 import { selectReaderBindings, selectSidePaneBindings } from "../../Shortcuts/selectors";
+import type { FileNavigatorCommand } from "../../Shortcuts/shortcuts";
 import type { PageMove } from "../hooks/usePageNavigation";
-import type { FileNavigatorCommand } from "./bindings";
 import {
   type CommonActions,
   clickPosition,
   type DispatchContext,
   dispatchReaderInput,
-  windowMouseReleaseGuard,
 } from "./dispatch";
+import { REVERT_ON_LEAVE_ATTR } from "./revertOnLeave";
 import type { PointerPosition, ReaderActions } from "./types";
 
 const key = (k: string, init: KeyboardEventInit = {}) =>
@@ -49,6 +49,7 @@ const commonActions = (): CommonActions => ({
   nextBook: vi.fn(),
   previousBook: vi.fn(),
   toggleReaderBookshelf: vi.fn(),
+  toggleFullscreen: vi.fn(),
   openSettings: vi.fn(),
   returnToReader: vi.fn(),
   nextSidePanel: vi.fn(),
@@ -72,6 +73,7 @@ const sidePane = (
   overrides: Partial<DispatchContext["sidePane"]> = {},
 ): DispatchContext["sidePane"] => ({
   isHidden: false,
+  isOverlayOpen: false,
   isKeyboardInPane: () => false,
   recoverFocus: vi.fn(),
   hasPanelCommand: () => false,
@@ -81,6 +83,7 @@ const sidePane = (
 
 const ctx: DispatchContext = {
   isReaderActive: true,
+  isFullscreen: false,
   direction: "ltr",
   readingArea: () => ({ left: 0, width: 100 }),
   ...tables(),
@@ -680,6 +683,23 @@ describe("dispatchReaderInput: text fields", () => {
     expect(common.enterPane).toHaveBeenCalledWith(KEYBOARD);
   });
 
+  it.each([
+    ["the page", () => document.body],
+    ["a text field", () => field()],
+    ["a side-pane row", () => paneElement()],
+    ["a side-pane text field", () => paneElement("input")],
+  ])("turns full screen on or off with F11 from %s, once while it is held", (_, target) => {
+    const common = commonActions();
+    const element = target();
+    const input = at(element, key("F11"));
+    expect(dispatchReaderInput(input, { ...ctx, common })).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(dispatchReaderInput(at(element, key("F11", { repeat: true })), { ...ctx, common })).toBe(
+      true,
+    );
+    expect(common.toggleFullscreen).toHaveBeenCalledExactlyOnceWith(KEYBOARD);
+  });
+
   it("never runs toggleReaderBookshelf from the path box, even bound to Ctrl+L", () => {
     const common = commonActions();
     const input = at(field(), key("l", { ctrlKey: true }));
@@ -1091,6 +1111,102 @@ describe("dispatchReaderInput: side pane", () => {
   });
 });
 
+describe("dispatchReaderInput: full screen", () => {
+  it.each([
+    ["the title box", () => document.body.appendChild(document.createElement("input"))],
+    ["the side pane's path box", () => paneElement("input") as HTMLInputElement],
+  ])("F11 drops an unsubmitted path in %s, which the blur would open", (_, create) => {
+    const box = create();
+    box.setAttribute(REVERT_ON_LEAVE_ATTR, "");
+    box.defaultValue = "/books";
+    box.value = "/boo";
+    dispatchReaderInput(at(box, key("F11")), { ...ctx, common: commonActions() });
+    expect(box.value).toBe("/books");
+  });
+
+  const fullscreen = (overrides: Partial<DispatchContext> = {}) => {
+    const common = commonActions();
+    return { common, context: { ...ctx, isFullscreen: true, common, ...overrides } };
+  };
+  const open = { sidePane: sidePane({ isOverlayOpen: true }) };
+
+  it("leaves full screen with Esc, once while it is held", () => {
+    const { common, context } = fullscreen();
+    const input = key("Escape");
+    expect(dispatchReaderInput(input, context)).toBe(true);
+    expect(input.event.defaultPrevented).toBe(true);
+    expect(dispatchReaderInput(key("Escape", { repeat: true }), context)).toBe(true);
+    expect(common.toggleFullscreen).toHaveBeenCalledExactlyOnceWith(KEYBOARD);
+  });
+
+  it("closes the open panel with Esc instead, from the page and from the panel", () => {
+    const { common, context } = fullscreen(open);
+    expect(dispatchReaderInput(key("Escape"), context)).toBe(true);
+    expect(dispatchReaderInput(at(paneElement(), key("Escape")), context)).toBe(true);
+    expect(common.returnToReader).toHaveBeenCalledTimes(2);
+    expect(common.toggleFullscreen).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the reader with Esc from a pane beside the page, as in a window", () => {
+    const { common, context } = fullscreen();
+    dispatchReaderInput(at(paneElement(), key("Escape")), context);
+    expect(common.returnToReader).toHaveBeenCalledOnce();
+    expect(common.toggleFullscreen).not.toHaveBeenCalled();
+  });
+
+  it("puts Esc before the user's shortcuts", () => {
+    const { common, context } = fullscreen({
+      ...tables({
+        reader: { toggleBookmark: ["Escape"] },
+        sidePane: { returnToReader: [], fileNavigatorHome: ["Escape"] },
+      }),
+    });
+    dispatchReaderInput(key("Escape"), context);
+    expect(common.toggleFullscreen).toHaveBeenCalledOnce();
+    dispatchReaderInput(at(paneElement(), key("Escape")), { ...context, ...open });
+    expect(common.returnToReader).toHaveBeenCalledOnce();
+    expect(common.toggleBookmark).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["in a window", { isFullscreen: false }, () => key("Escape")],
+    ["with a modifier", {}, () => key("Escape", { ctrlKey: true })],
+    ["from a text field", {}, () => at(document.createElement("input"), key("Escape"))],
+    [
+      "that a component has handled",
+      {},
+      () => {
+        const input = key("Escape");
+        input.event.preventDefault();
+        return input;
+      },
+    ],
+  ])("leaves Esc alone %s", (_, overrides, input) => {
+    const { common, context } = fullscreen(overrides);
+    expect(dispatchReaderInput(input(), context)).toBe(false);
+    expect(common.toggleFullscreen).not.toHaveBeenCalled();
+  });
+
+  it.each(["left", "right"] as const)(
+    "closes the open panel with a %s click, turning no page",
+    (b) => {
+      const r = reader();
+      const { common, context } = fullscreen({ ...open, reader: r });
+      expect(dispatchReaderInput(click(b, 50), context)).toBe(true);
+      expect(common.returnToReader).toHaveBeenCalledExactlyOnceWith(POINTER);
+      expect(r.nextPage).not.toHaveBeenCalled();
+      expect(r.previousPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("turns pages with the wheel beside the open panel", () => {
+    const r = reader();
+    const { context } = fullscreen({ ...open, reader: r });
+    dispatchReaderInput({ kind: "wheel", direction: 1, steps: 1, crossBook: true }, context);
+    expect(r.nextPage).toHaveBeenCalledOnce();
+  });
+});
+
 describe("dispatchReaderInput: Space on a button", () => {
   const appendButton = (tagName: "button" | "div" = "button", role?: string) => {
     const el = document.createElement(tagName);
@@ -1343,29 +1459,5 @@ describe("clickPosition", () => {
     expect(clickPosition(pos(Number.NaN), area)).toBeNull();
     expect(clickPosition(pos(200), null)).toBeNull();
     expect(clickPosition(pos(200), { left: 100, width: 0 })).toBeNull();
-  });
-});
-
-describe("windowMouseReleaseGuard.hold", () => {
-  const releaseBack = () => {
-    const e = new MouseEvent("mouseup", { button: 3, cancelable: true });
-    window.dispatchEvent(e);
-    return e.defaultPrevented;
-  };
-
-  it("keeps the listeners until every holder has released, each release counting once", () => {
-    const first = windowMouseReleaseGuard.hold();
-    const second = windowMouseReleaseGuard.hold();
-    onTestFinished(() => {
-      first();
-      second();
-    });
-
-    first();
-    first();
-    expect(releaseBack()).toBe(true);
-
-    second();
-    expect(releaseBack()).toBe(false);
   });
 });

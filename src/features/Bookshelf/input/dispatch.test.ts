@@ -10,6 +10,7 @@ import {
 
 const runs = (): BookshelfKeyContext["run"] => ({
   toggleReaderBookshelf: vi.fn(),
+  toggleFullscreen: vi.fn(),
   nextArea: vi.fn(),
   previousArea: vi.fn(),
   focusSearch: vi.fn(),
@@ -243,6 +244,13 @@ describe("dispatchBookshelfKey", () => {
     expect(ctx.run.nextArea).toHaveBeenCalledOnce();
     expect(ctx.run.previousArea).toHaveBeenCalledOnce();
     expect(ctx.run.focusSearch).toHaveBeenCalledOnce();
+  });
+
+  it("F11 turns full screen on or off, from the search box too", () => {
+    const ctx = context();
+    expect(dispatchBookshelfKey(keyAt(button(), "F11"), ctx)).toBe(true);
+    expect(dispatchBookshelfKey(keyAt(searchBox(), "F11"), ctx)).toBe(true);
+    expect(ctx.run.toggleFullscreen).toHaveBeenCalledTimes(2);
   });
 
   it("openSettings on a plain key does not act from the search box, on Ctrl+O it does", () => {

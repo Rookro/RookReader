@@ -1,6 +1,6 @@
 [package]
 name = "rook-reader"
-version = "2.9.0"
+version = "2.10.0"
 description = "Comic Reader"
 authors = ["Rookro"]
 edition = "2021"
@@ -41,7 +41,20 @@ zip = "9.2.1"
 tauri-plugin-log = "2"
 log = "0.4"
 # `avif-native` decodes AVIF through libdav1d, built by vcpkg; see CONTRIBUTING.md.
-image = { version = "0.25", features = ["avif-native"] }
+# The other features are the page formats of `PAGE_EXTENSIONS` in src/image/types.rs.
+image = { version = "0.25", default-features = false, features = [
+    "avif-native",
+    "bmp",
+    "dds",
+    "ff",
+    "gif",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "tiff",
+    "webp",
+] }
 encoding_rs = "0.8.44"
 fast_image_resize = { version = "6", features = ["image", "rayon"] }
 tauri-plugin-os = "2"
@@ -50,7 +63,6 @@ unrar = "0.5.8"
 natord = "1.0.9"
 tauri-plugin-dialog = "2"
 pdfium-render = "0.9.5"
-rayon = "1.12.0"
 thiserror = "2.0.21"
 mini-moka = { version = "0.10", features = ["sync"] }
 rbook = "0.7.12"
@@ -90,9 +102,13 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", 
 
 [dev-dependencies]
 crc32fast = "1"
+# `avif` is the encoder, which only the tests' fixtures need. Without the default features, or
+# the tests would read formats the app does not.
+image = { version = "0.25", default-features = false, features = ["avif"] }
 mockall = "0.15.0"
 png = "0.18"
-rstest = "0.28.0"
+rayon = "1.12.0"
+rstest = "0.29.1"
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

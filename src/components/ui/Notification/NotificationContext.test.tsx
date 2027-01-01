@@ -2,7 +2,7 @@ import type { AlertColor } from "@mui/material";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders } from "../../../test/utils";
+import { renderWithProviders, testI18n } from "../../../test/utils";
 import NotificationProvider, { useNotification } from "./NotificationContext";
 
 // Helper component to test useNotification
@@ -71,6 +71,33 @@ const ShowButton = ({
   return (
     <button type="button" onClick={() => showNotification(message, severity, { persist })}>
       {label}
+    </button>
+  );
+};
+
+// A button showing a persistent notification with two buttons of its own.
+const ShowWithActions = ({
+  onDetails = () => {},
+  onUpdate = () => {},
+}: {
+  onDetails?: () => void;
+  onUpdate?: () => void;
+}) => {
+  const { showNotification } = useNotification();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        showNotification("Update", "info", {
+          persist: true,
+          actions: [
+            { label: "Details", onClick: onDetails },
+            { label: "Update Now", onClick: onUpdate, primary: true },
+          ],
+        })
+      }
+    >
+      show
     </button>
   );
 };
@@ -157,6 +184,23 @@ describe("NotificationContext", () => {
     await waitFor(() => {
       expect(screen.queryByText("Close Me")).not.toBeInTheDocument();
     });
+  });
+
+  it("names the close button in the app's language, also after it changes", async () => {
+    renderWithProviders(
+      <NotificationProvider>
+        <PersistentNotification />
+      </NotificationProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "show" }));
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+
+    await act(() => testI18n.changeLanguage("ja-JP"));
+    try {
+      expect(screen.getByRole("button", { name: "閉じる" })).toBeInTheDocument();
+    } finally {
+      await act(() => testI18n.changeLanguage("en-US"));
+    }
   });
 
   it("shows a later notification after the one on screen is closed", async () => {
@@ -657,6 +701,120 @@ describe("NotificationContext", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows a persistent notification below the toolbar", async () => {
+    renderWithProviders(
+      <NotificationProvider>
+        <ShowButton label="ordinary" message="Hello" />
+        <ShowButton label="persistent" message="Stay" severity="warning" persist />
+      </NotificationProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "ordinary" }));
+    await user.click(screen.getByRole("button", { name: "persistent" }));
+
+    expect(screen.getByText("Stay").closest(".MuiSnackbar-root")).toHaveStyle({ top: "48px" });
+    expect(screen.getByText("Hello").closest(".MuiSnackbar-root")).not.toHaveStyle({ top: "48px" });
+  });
+
+  describe("a notification with buttons", () => {
+    it("shows the buttons and a close button in the app's language", async () => {
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowWithActions />
+        </NotificationProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "show" }));
+
+      expect(screen.getByRole("button", { name: "Details" })).toHaveClass("MuiButton-text");
+      expect(screen.getByRole("button", { name: "Update Now" })).toHaveClass("MuiButton-contained");
+      expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+
+      await act(() => testI18n.changeLanguage("ja-JP"));
+      try {
+        expect(screen.getByRole("button", { name: "閉じる" })).toBeInTheDocument();
+      } finally {
+        await act(() => testI18n.changeLanguage("en-US"));
+      }
+    });
+
+    it("closes and runs the action when a button is pressed", async () => {
+      const onDetails = vi.fn();
+      const onUpdate = vi.fn();
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowWithActions onDetails={onDetails} onUpdate={onUpdate} />
+        </NotificationProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "show" }));
+
+      await user.click(screen.getByRole("button", { name: "Update Now" }));
+
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(onDetails).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.queryByText("Update")).not.toBeInTheDocument();
+      });
+    });
+
+    it("runs an action once when the buttons are pressed again while it leaves", async () => {
+      const onDetails = vi.fn();
+      const onUpdate = vi.fn();
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowWithActions onDetails={onDetails} onUpdate={onUpdate} />
+        </NotificationProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "show" }));
+
+      const update = screen.getByRole("button", { name: "Update Now" });
+      const details = screen.getByRole("button", { name: "Details" });
+      fireEvent.click(update);
+      fireEvent.click(update);
+      fireEvent.click(details);
+
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(onDetails).not.toHaveBeenCalled();
+    });
+
+    it("closes without running an action when the close button is pressed", async () => {
+      const onDetails = vi.fn();
+      const onUpdate = vi.fn();
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowWithActions onDetails={onDetails} onUpdate={onUpdate} />
+        </NotificationProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "show" }));
+
+      await user.click(screen.getByRole("button", { name: "Close" }));
+
+      await waitFor(() => {
+        expect(screen.queryByText("Update")).not.toBeInTheDocument();
+      });
+      expect(onDetails).not.toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it("comes after the persistent notification before it, with working buttons", async () => {
+      const onUpdate = vi.fn();
+      renderWithProviders(
+        <NotificationProvider>
+          <ShowButton label="warn" message="Stay" severity="warning" persist />
+          <ShowWithActions onUpdate={onUpdate} />
+        </NotificationProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "warn" }));
+      await user.click(screen.getByRole("button", { name: "show" }));
+      expect(screen.getByText("Stay")).toBeInTheDocument();
+      expect(screen.queryByText("Update")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      await user.click(await screen.findByRole("button", { name: "Update Now" }));
+
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("the newest information notification", () => {

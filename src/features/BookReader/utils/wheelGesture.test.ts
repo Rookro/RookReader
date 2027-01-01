@@ -257,6 +257,29 @@ describe("WheelGestureTracker", () => {
     tracker.handle(notch(400), next);
     expect(next.mock.calls).toEqual([[1, 1, true]]);
   });
+
+  // A novel learns only after the turn that it was made at the end.
+  it("turns nothing more in a gesture stopped from outside, and turns again in the next", () => {
+    const tracker = new WheelGestureTracker();
+    const move = vi.fn<WheelMove>(() => true);
+    tracker.handle(notch(0), move);
+    tracker.stop();
+    tracker.handle(notch(60), move);
+    tracker.handle(notch(120), move);
+    expect(move).toHaveBeenCalledTimes(1);
+
+    tracker.handle(notch(300), move);
+    expect(move).toHaveBeenLastCalledWith(1, 1, true);
+    expect(move).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not block a gesture when stopped before any", () => {
+    const tracker = new WheelGestureTracker();
+    const move = vi.fn<WheelMove>(() => true);
+    tracker.stop();
+    tracker.handle(notch(0), move);
+    expect(move).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("toWheelSample", () => {

@@ -44,7 +44,6 @@ const REASON_KEY_BY_CODE = {
   [ErrorCode.path]: "error-message.reason.invalid-path",
   [ErrorCode.pathNotFound]: "error-message.reason.not-found",
   [ErrorCode.tauri]: null,
-  [ErrorCode.rayonThreadPool]: null,
   [ErrorCode.serdeJson]: null,
   [ErrorCode.strumParse]: null,
   [ErrorCode.parseInt]: null,

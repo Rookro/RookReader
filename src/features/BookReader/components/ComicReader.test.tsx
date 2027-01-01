@@ -6,6 +6,7 @@ import {
   createBasePreloadedState,
   createTestStore,
   renderWithProviders,
+  testI18n,
 } from "../../../test/utils";
 import { ErrorCode } from "../../../types/Error";
 import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
@@ -64,6 +65,7 @@ describe("ComicReader", () => {
       isLoupeEnabled: false,
       containerRef: { current: null },
       handleMouseMove: vi.fn(),
+      handleMouseLeave: vi.fn(),
       toggleLoupe: vi.fn(),
       lens: {
         positionRef: { current: { x: 0, y: 0 } },
@@ -199,6 +201,7 @@ describe("ComicReader", () => {
         isLoupeEnabled: true,
         containerRef: { current: null },
         handleMouseMove: vi.fn(),
+        handleMouseLeave: vi.fn(),
         toggleLoupe: vi.fn(),
         lens: {
           positionRef: { current: { x: 10, y: 10 } },
@@ -417,6 +420,36 @@ describe("ComicReader", () => {
 
     expect(leftImg).toHaveAttribute("src", "blob:p1");
     expect(rightImg).toHaveAttribute("src", "blob:p2");
+  });
+
+  it.each([
+    [false, ["ページ"]],
+    [true, ["左のページ", "右のページ"]],
+  ])("names the page images in the app's language (spread: %s)", async (isSpread, names) => {
+    vi.mocked(viewerController.useViewerController).mockReturnValue({
+      displayedLayout: {
+        isSpread,
+        firstImage: { url: "blob:p1", width: 100, height: 100 },
+        secondImage: isSpread ? { url: "blob:p2", width: 100, height: 100 } : undefined,
+        nextIndexIncrement: isSpread ? 2 : 1,
+      },
+      moveForward: vi.fn(),
+      moveBack: vi.fn(),
+      moveToFirst: vi.fn(),
+      moveToLast: vi.fn(),
+      isImageLoading: false,
+    });
+
+    await testI18n.changeLanguage("ja-JP");
+    try {
+      const { unmount } = renderWithProviders(<ProvidedComicReader />);
+
+      const images = screen.getAllByRole("img");
+      expect(images.map((image) => image.getAttribute("alt"))).toEqual(names);
+      unmount();
+    } finally {
+      await testI18n.changeLanguage("en-US");
+    }
   });
 
   it("sizes spread slots from the live CSS custom property without flex shrinking", () => {
@@ -651,7 +684,7 @@ describe("ComicReader", () => {
     expect(moveForward).toHaveBeenCalledTimes(1);
   });
 
-  it("makes the reader area the loupe's container and feeds it the pointer moves", () => {
+  it("makes the reader area the loupe's container and feeds it the pointer", () => {
     vi.mocked(viewerController.useViewerController).mockReturnValue({
       displayedLayout: {
         isSpread: false,
@@ -669,10 +702,13 @@ describe("ComicReader", () => {
 
     const readerArea = screen.getByTestId("comic-reader-area");
     fireEvent.mouseMove(readerArea, { clientX: 5, clientY: 6 });
+    fireEvent.mouseLeave(readerArea);
 
-    const { containerRef, handleMouseMove } = vi.mocked(loupe.useLoupe).mock.results[0].value;
+    const { containerRef, handleMouseMove, handleMouseLeave } = vi.mocked(loupe.useLoupe).mock
+      .results[0].value;
     expect(containerRef.current).toBe(readerArea);
     expect(handleMouseMove).toHaveBeenCalledTimes(1);
+    expect(handleMouseLeave).toHaveBeenCalledTimes(1);
   });
 
   // Verify the reason stands in the failed page's own place, not over the whole reader

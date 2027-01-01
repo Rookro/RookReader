@@ -1,9 +1,13 @@
 import type { BookWithState } from "../domain/entities";
-import type { SortOrder } from "../types/AppSettings";
 
-/** The instant of a creation timestamp; a missing or unparseable one counts as the oldest. */
-const createdAtMs = (createdAt: string | null | undefined) => {
-  const ms = createdAt ? Date.parse(createdAt) : Number.NaN;
+/**
+ * Reads a timestamp from the backend.
+ *
+ * @param timestamp - The timestamp (RFC 3339), if any.
+ * @returns The instant in milliseconds; 0, the oldest, when it is missing or unparseable.
+ */
+export const timestampMs = (timestamp: string | null | undefined): number => {
+  const ms = timestamp ? Date.parse(timestamp) : Number.NaN;
   return Number.isNaN(ms) ? 0 : ms;
 };
 
@@ -20,39 +24,7 @@ const createdAtMs = (createdAt: string | null | undefined) => {
  * both fall in the same millisecond.
  */
 export const compareCreatedAt = (a: string | null | undefined, b: string | null | undefined) =>
-  createdAtMs(a) - createdAtMs(b);
-
-/**
- * Comparison function for sorting an array of BookWithState objects based on a specified criterion and order.
- *
- * This function is designed to be passed directly to the native JavaScript Array.prototype.sort() method.
- *
- * @param a - The first BookWithState object for comparison.
- * @param b - The second BookWithState object for comparison.
- * @param sortOrder - The specified criterion (e.g., 'name_asc', 'date_desc') for sorting.
- * @returns A number indicating the sort order:
- * - A negative number if 'a' should come before 'b'.
- * - Zero if 'a' and 'b' are considered equal for sorting.
- * - A positive number if 'a' should come after 'b'.
- *
- * @example
- * const books: BookWithState[] = [{ name: "b", ... }, { name: "c", ... }, { name: "a", ... }];
- * books.sort((a, b) => sortBooks(a, b, 'name_asc'));  // Returns [{ name: "a", ... }, { name: "b", ... }, { name: "c", ... }]
- */
-export const sortBooks = (a: BookWithState, b: BookWithState, sortOrder: SortOrder) => {
-  switch (sortOrder) {
-    case "name_asc":
-      return a.displayName.localeCompare(b.displayName) || a.id - b.id;
-    case "name_desc":
-      return b.displayName.localeCompare(a.displayName) || b.id - a.id;
-    case "date_asc":
-      // Sort by the real creation timestamp, falling back to id so the
-      // order stays consistent with the bookshelf grid and adjacent-book navigation.
-      return compareCreatedAt(a.createdAt, b.createdAt) || a.id - b.id;
-    case "date_desc":
-      return compareCreatedAt(b.createdAt, a.createdAt) || b.id - a.id;
-  }
-};
+  timestampMs(a) - timestampMs(b);
 
 /**
  * Comparison function for sorting an array of BookWithState objects by their seriesOrder.

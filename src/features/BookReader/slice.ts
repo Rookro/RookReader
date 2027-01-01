@@ -1,5 +1,4 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { dirname } from "@tauri-apps/api/path";
 import { debug, error, info } from "@tauri-apps/plugin-log";
 import { api } from "../../bindings/api";
 import type { BookWithState } from "../../domain/entities";
@@ -9,7 +8,11 @@ import { errorReported } from "../../store/errorNotificationSlice";
 import { handleThunkError } from "../../store/thunkErrorHandler";
 import type { Direction } from "../../types/AppSettings";
 import { CommandError, createCommandError, ErrorCode } from "../../types/Error";
+import { parentFolder } from "../../utils/PathUtils";
+import { removeSeries } from "../Bookshelf/seriesSlice";
+import { isShelfBook } from "./adjacentBook/shelfBook";
 import { loadDirectory } from "./fileNavigatorSlice";
+import type { ActionNoticeKind } from "./types/ActionNotice";
 import type { OpenOrigin } from "./types/OpenOrigin";
 import { initialPageIndex } from "./utils/initialPageIndex";
 import { goBackHistory, goForwardHistory, pushHistory } from "./utils/navigationHistory";
@@ -45,7 +48,7 @@ export const loadBook = createAppAsyncThunk(
     try {
       // The book reopens at whatever position was just recorded for it.
       await extra.readingState.flush();
-      const [opened, dirPath] = await Promise.all([api.openBook(path), dirname(path)]);
+      const [opened, dirPath] = await Promise.all([api.openBook(path), parentFolder(path)]);
       extra.readingState.syncHistoryEpoch(opened.historyEpoch);
 
       const isEpubNovel = opened.isNovel;
@@ -56,7 +59,7 @@ export const loadBook = createAppAsyncThunk(
         debug(`Loaded an EPUB novel.`);
       }
 
-      if (!isSuperseded()) {
+      if (dirPath !== null && !isSuperseded()) {
         dispatch(loadDirectory({ dirPath }));
       }
 
@@ -93,11 +96,26 @@ export const loadBook = createAppAsyncThunk(
       //
       // Guarded like the fulfilled/rejected reducers: a slow failure must not drag the
       // navigator away from a book the user opened in the meantime.
-      const superseded = isSuperseded();
-      if (!superseded && e instanceof CommandError && e.code === ErrorCode.emptyContainer) {
-        dispatch(loadDirectory({ dirPath: path }));
+      let handled = false;
+      if (!isSuperseded() && e instanceof CommandError && e.code === ErrorCode.emptyContainer) {
+        if (getState().reader.entersWhenEmpty) {
+          // Forced: a listing already on screen would otherwise answer without its entries.
+          const listing = await dispatch(loadDirectory({ dirPath: path, forceUpdate: true }));
+          // Asked again: the same path may have been opened in another way meanwhile.
+          handled =
+            getState().reader.entersWhenEmpty &&
+            loadDirectory.fulfilled.match(listing) &&
+            listing.payload.entries.length > 0;
+        } else {
+          dispatch(loadDirectory({ dirPath: path }));
+        }
       }
-      return handleThunkError(e, `Failed to load the book(${path}).`, rejectWithValue, superseded);
+      return handleThunkError(
+        e,
+        `Failed to load the book(${path}).`,
+        (value) => rejectWithValue(handled ? { ...value, handled } : value),
+        isSuperseded(),
+      );
     }
   },
 );
@@ -169,15 +187,27 @@ const initialState = {
    * cover setting, to line up an archive whose pages are offset.
    */
   isSpreadShifted: false,
-  /** Whether the reader is currently showing two pages side by side. */
+  /** Whether two pages stand side by side at `index`, also while they still load. */
   isSpreadDisplayed: false,
+  /** Whether the loupe is switched on. It ends with the book. */
+  isLoupeEnabled: false,
   /**
    * Page-turn direction of the open comic, restored with the book and seeded from
    * `reader.comic.readingDirection` the first time the book is opened. Null while no
    * book is loaded, and for novels, which report their own direction.
    */
   readingDirection: null as Direction | null,
+  /**
+   * What the last command changed, an object of its own for each command. It stays until the next
+   * one or the end of the book: `ActionNotice` knows which it has shown.
+   */
+  actionNotice: null as { kind: ActionNoticeKind } | null,
   cfi: null as string | null,
+  /**
+   * The last reported `cfi` whose range may reach over other screens, or null when it was right.
+   * Any other `cfi` is not concerned, so nothing else has to reset it.
+   */
+  tooLongCfi: null as string | null,
   isNovel: false,
   /** Whether the open book can send a page's preview more cheaply than the page. */
   hasPreviews: false,
@@ -211,6 +241,16 @@ const initialState = {
    */
   pendingInitialPosition: null as "first" | "last" | null,
   /**
+   * Whether the current book was opened from a row that can be entered instead: an archive
+   * that turns out to hold only folders is then entered without an error.
+   */
+  entersWhenEmpty: false,
+  /**
+   * The end of the open novel that next/previous-book navigation opened it at. The novel's
+   * stored position is kept as long as this is set: until the reader moves in it.
+   */
+  novelStart: null as "first" | "last" | null,
+  /**
    * Whether the startup restore of the last book is running. It holds back the empty-state
    * guidance while the last book is looked up and opened.
    */
@@ -220,6 +260,28 @@ const initialState = {
 /** The reader's state: the open book, its pages and position, and the book history. */
 export type ReaderState = typeof initialState;
 
+/**
+ * Tells the last page on screen: the second one of a spread.
+ *
+ * @param reader - The reader's state.
+ * @returns The page's index.
+ */
+export const lastShownPageIndex = ({ index, isSpreadDisplayed, entries }: ReaderState): number =>
+  isSpreadDisplayed && index + 1 < entries.length ? index + 1 : index;
+
+/**
+ * Whether the reader has nothing to show: no book was opened, or a comic could not be. Not while
+ * the last book is looked up, so that nothing for this case flashes before it opens.
+ *
+ * @param state - The store's state.
+ * @returns `true` without a book.
+ */
+export const selectIsWithoutBook = ({ reader }: { reader: ReaderState }): boolean =>
+  reader.entries.length === 0 &&
+  !reader.isNovel &&
+  !reader.isLoading &&
+  !reader.isRestoringLastBook;
+
 /** Clears what the reader shows of a book, before the next one loads or after one fails to. */
 const resetBookView = (state: ReaderState) => {
   state.book = null;
@@ -227,9 +289,12 @@ const resetBookView = (state: ReaderState) => {
   state.index = 0;
   state.isSpreadShifted = false;
   state.isSpreadDisplayed = false;
+  state.isLoupeEnabled = false;
+  state.actionNotice = null;
   state.readingDirection = null;
   state.cfi = null;
   state.novelDirection = null;
+  state.novelStart = null;
   state.hasPreviews = false;
 };
 
@@ -250,8 +315,9 @@ export const readerSlice = createSlice({
      * Loading the book is left to {@link openBook}.
      *
      * @param state - The current Redux state slice.
-     * @param action - Payload containing the path, its origin, the page to start on, and
-     * whether adjacent-book navigation opened it.
+     * @param action - Payload containing the path, its origin, the page to start on,
+     * whether adjacent-book navigation or the History list opened it, and whether its row can be
+     * entered instead.
      */
     bookPathOpened: (
       state,
@@ -260,10 +326,13 @@ export const readerSlice = createSlice({
         origin: OpenOrigin | null;
         initialPosition?: "first" | "last";
         fromAdjacentBook?: true;
+        fromHistoryList?: true;
+        entersWhenEmpty?: true;
       }>,
     ) => {
-      const { path, origin, initialPosition } = action.payload;
+      const { path, origin, initialPosition, entersWhenEmpty } = action.payload;
       state.origin = origin;
+      state.entersWhenEmpty = entersWhenEmpty ?? false;
       const kept = state.historyIndex + 1;
       if (!pushHistory(state, path)) {
         state.originHistory[state.historyIndex] = origin;
@@ -292,6 +361,17 @@ export const readerSlice = createSlice({
       }
       state.index = action.payload;
       state.cfi = null;
+      state.novelStart = null;
+    },
+    /**
+     * Moves to the first page of the spread on screen. Unlike {@link setImageIndex} this is
+     * not the reader's move, so the position of the book is not stored for it.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the index of the spread's first page.
+     */
+    spreadStartShown: (state, action: PayloadAction<number>) => {
+      state.index = action.payload;
     },
     /**
      * Shifts this book's spread pairing by one, or restores the natural pairing.
@@ -312,14 +392,31 @@ export const readerSlice = createSlice({
       state.readingDirection = action.payload;
     },
     /**
-     * Records whether the reader is currently showing a two-page spread, so the page
-     * list can highlight both displayed pages.
+     * Records what a command changed, to tell it while the toolbar is hidden.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the new state.
+     */
+    actionNoticeShown: (state, action: PayloadAction<ActionNoticeKind>) => {
+      state.actionNotice = { kind: action.payload };
+    },
+    /**
+     * Records whether the current index shows a two-page spread, for everything that
+     * tells which pages are on screen.
      *
      * @param state - The current Redux state slice.
      * @param action - Payload containing whether two pages are on screen.
      */
     setSpreadDisplayed: (state, action: PayloadAction<boolean>) => {
       state.isSpreadDisplayed = action.payload;
+    },
+    /**
+     * Switches the loupe on or off.
+     *
+     * @param state - The current Redux state slice.
+     */
+    loupeToggled: (state) => {
+      state.isLoupeEnabled = !state.isLoupeEnabled;
     },
     /**
      * Moves one book back in the history. Loading it is left to
@@ -331,6 +428,7 @@ export const readerSlice = createSlice({
       if (goBackHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
         state.pendingInitialPosition = null;
+        state.entersWhenEmpty = false;
         state.loadFailed = false;
       }
     },
@@ -344,6 +442,7 @@ export const readerSlice = createSlice({
       if (goForwardHistory(state)) {
         state.origin = state.originHistory[state.historyIndex] ?? null;
         state.pendingInitialPosition = null;
+        state.entersWhenEmpty = false;
         state.loadFailed = false;
       }
     },
@@ -357,7 +456,7 @@ export const readerSlice = createSlice({
       state.entries = action.payload;
     },
     /**
-     * Sets the reading location within a novel (EPUB).
+     * Asks the novel reader to go to a place in the novel (EPUB), such as a bookmark's.
      *
      * @param state - The current Redux state slice.
      * @param action - Payload containing the chapter index and CFI string.
@@ -365,6 +464,33 @@ export const readerSlice = createSlice({
     setNovelLocation: (state, action: PayloadAction<{ index: number; cfi: string }>) => {
       state.index = action.payload.index;
       state.cfi = action.payload.cfi;
+      state.novelStart = null;
+    },
+    /**
+     * Records where the open novel is shown, as the novel reader reports it.
+     *
+     * @param state - The current Redux state slice.
+     * @param action - Payload containing the section index, the CFI, the share of the text up
+     * to the end of the page shown (0–1, or null when unknown), and whether this is the
+     * reader's place. It is not while a novel opened as the next or previous book is
+     * untouched; the stored position is then kept.
+     */
+    novelRelocated: (
+      state,
+      action: PayloadAction<{
+        index: number;
+        cfi: string;
+        progress: number | null;
+        isSaved: boolean;
+        isTooLong: boolean;
+      }>,
+    ) => {
+      state.index = action.payload.index;
+      state.cfi = action.payload.cfi;
+      state.tooLongCfi = action.payload.isTooLong ? action.payload.cfi : null;
+      if (action.payload.isSaved) {
+        state.novelStart = null;
+      }
     },
     /**
      * Records the page-turn direction detected from the open novel's writing mode.
@@ -415,37 +541,36 @@ export const readerSlice = createSlice({
         if (isStaleLoad(state, action.meta)) {
           return;
         }
-        if (action.payload.entries) {
-          state.entries = action.payload.entries;
-        }
+        const { isNovel, book } = action.payload;
+        // A novel's entries are its images; the novel reader replaces them with its sections.
+        state.entries = isNovel ? [] : action.payload.entries;
         state.isDirectory = action.payload.isDirectory;
         state.hasPreviews = action.payload.hasPreviews;
         state.isLoading = false;
         state.loadFailed = false;
-        state.book = action.payload.book;
-        state.index = initialPageIndex(
-          state.entries.length,
-          state.pendingInitialPosition,
-          action.payload.book?.lastReadPageIndex,
-        );
-        if (state.pendingInitialPosition !== null) {
-          state.cfi = null;
+        state.book = book;
+        if (isNovel) {
+          // Novels resume at the persisted CFI, or else at the section; NovelReader passes
+          // it to view.init({ lastLocation }) on mount.
+          const resumes = state.pendingInitialPosition === null;
+          state.novelStart = state.pendingInitialPosition;
+          state.index = resumes ? (book?.lastReadPageIndex ?? 0) : 0;
+          state.cfi = resumes ? (book?.cfi ?? null) : null;
         } else {
-          // Novels resume at the persisted CFI; NovelReader passes it to
-          // view.init({ lastLocation }) on mount. Comics never carry a CFI.
-          state.cfi = action.payload.isNovel ? (action.payload.book?.cfi ?? null) : null;
+          state.index = initialPageIndex(
+            state.entries.length,
+            state.pendingInitialPosition,
+            book?.lastReadPageIndex,
+          );
+          state.cfi = null;
         }
         // The reader's own correction to how this book pairs, restored with the book rather
         // than inferred from the restored page, so where they stopped reading does not
         // decide the pairing. Novels do not use two-page spread.
-        state.isSpreadShifted = action.payload.isNovel
-          ? false
-          : (action.payload.book?.isSpreadShifted ?? false);
+        state.isSpreadShifted = isNovel ? false : (book?.isSpreadShifted ?? false);
         state.readingDirection = action.payload.readingDirection;
         state.pendingInitialPosition = null;
-        if (action.payload.isNovel !== undefined) {
-          state.isNovel = action.payload.isNovel;
-        }
+        state.isNovel = isNovel;
       })
       .addCase(loadBook.rejected, (state, action) => {
         // Same staleness guard as fulfilled: a stale rejection must not clobber the
@@ -478,6 +603,12 @@ export const readerSlice = createSlice({
             state.book.seriesOrder = null;
           }
         }
+      })
+      .addCase(removeSeries.fulfilled, (state, action) => {
+        if (state.book !== null && state.book.seriesId === action.meta.arg) {
+          state.book.seriesId = null;
+          state.book.seriesOrder = null;
+        }
       });
   },
 });
@@ -487,11 +618,15 @@ export const {
   historyMovedBack,
   historyMovedForward,
   setImageIndex,
+  spreadStartShown,
   setSpreadShifted,
   setReadingDirection,
+  actionNoticeShown,
   setSpreadDisplayed,
+  loupeToggled,
   setEntries,
   setNovelLocation,
+  novelRelocated,
   setNovelDirection,
   novelLoadFailed,
 } = readerSlice.actions;
@@ -507,6 +642,10 @@ export default readerSlice.reducer;
  * last-read one.
  * @param args.fromAdjacentBook - Set by adjacent-book navigation, so its own open keeps a
  * waiting press.
+ * @param args.fromHistoryList - Set when the book was opened from the History list, which then
+ * keeps its order. The origin does not tell: the next book, or a book tried again, takes it over.
+ * @param args.entersWhenEmpty - Set when the book was opened from a row that can be entered
+ * instead, so that an archive that holds only folders is entered without an error.
  * @returns A thunk that resolves once the book has loaded, or at once if it was already open.
  */
 export const openBook = createAppAsyncThunk(
@@ -517,18 +656,31 @@ export const openBook = createAppAsyncThunk(
       origin,
       initialPosition,
       fromAdjacentBook,
+      fromHistoryList,
+      entersWhenEmpty,
     }: {
       path: string;
       origin: OpenOrigin | null;
       initialPosition?: "first" | "last";
       fromAdjacentBook?: true;
+      fromHistoryList?: true;
+      entersWhenEmpty?: true;
     },
     { dispatch, getState },
   ) => {
     const { history, historyIndex, loadFailed, book, isLoading } = getState().reader;
     const isAlreadyOpen =
       history[historyIndex] === path && !loadFailed && (book !== null || isLoading);
-    dispatch(bookPathOpened({ path, origin, initialPosition, fromAdjacentBook }));
+    dispatch(
+      bookPathOpened({
+        path,
+        origin,
+        initialPosition,
+        fromAdjacentBook,
+        fromHistoryList,
+        entersWhenEmpty,
+      }),
+    );
     if (!isAlreadyOpen) {
       await dispatch(loadBook(path));
     }
@@ -571,12 +723,12 @@ export const goForwardBookHistory = createAppAsyncThunk(
 
 /**
  * Opens the most recently read book, when reading history is recorded and the startup
- * setting asks for it.
+ * setting asks for it. A book opened while the last one is looked up stays open.
  *
  * @param lookedUp - The most recently read book, when it was looked up in advance; omitted,
  * it is looked up here.
- * @returns A thunk that resolves once the book has loaded, or at once when there is none
- * to restore.
+ * @returns A thunk that resolves once the book has loaded, or without opening one when
+ * there is none to restore or another book is open.
  */
 export const restoreLastBook = createAppAsyncThunk(
   "reader/restoreLastBook",
@@ -587,8 +739,12 @@ export const restoreLastBook = createAppAsyncThunk(
     }
     try {
       const latest = await (lookedUp ?? api.getLatestReadBook());
-      if (latest) {
-        await dispatch(openBook({ path: latest.filePath, origin: { kind: "startup" } }));
+      // The history starts empty, so a book in it is one the user opened during the lookup.
+      if (latest && getState().reader.history.length === 0) {
+        const origin: OpenOrigin = isShelfBook(latest.id)
+          ? { kind: "startup", fromBookshelf: true }
+          : { kind: "startup" };
+        await dispatch(openBook({ path: latest.filePath, origin }));
       }
     } catch (e) {
       error(`Failed to restore the last book: ${String(e)}`);

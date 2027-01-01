@@ -14,6 +14,7 @@ const SelectionActionBar = memo(function SelectionActionBar() {
   const store = useAppStore();
   const { openDialog } = useBookshelfActions();
   const selectionCount = useAppSelector(selectSelectionCount);
+  const isInCollection = useAppSelector((state) => state.collection.selectedId !== null);
   const { requestGridFocus, registerArea } = useBookshelfKeyboard();
   const afterCommit = useAfterCommit();
   const barRef = useRef<HTMLDivElement>(null);
@@ -40,6 +41,7 @@ const SelectionActionBar = memo(function SelectionActionBar() {
     <FloatingActionBar
       ref={barRef}
       selectionCount={selectionCount}
+      isInCollection={isInCollection}
       onClear={() => {
         dispatch(clearBookSelection());
         // The bar goes away with the selection.

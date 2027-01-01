@@ -30,6 +30,56 @@ async fn test_create_and_get_all_collections() {
 }
 
 #[tokio::test]
+async fn test_update_collection_changes_only_that_collection() {
+    let repository = SqliteCollectionRepository::new(setup_db().await);
+    let favorites = repository.create("Favorites", "star").await.unwrap();
+    let to_read = repository.create("To Read", "book").await.unwrap();
+
+    let updated = repository
+        .update(favorites.id, "Best", "folder")
+        .await
+        .unwrap();
+
+    assert_eq!(updated.id, favorites.id);
+    assert_eq!(updated.name, "Best");
+    assert_eq!(updated.icon_id, "folder");
+    assert_eq!(updated.created_at, favorites.created_at);
+    let collections: Vec<_> = repository
+        .get_all()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|collection| (collection.id, collection.name, collection.icon_id))
+        .collect();
+    assert_eq!(
+        collections,
+        [
+            (favorites.id, "Best".to_string(), "folder".to_string()),
+            (to_read.id, "To Read".to_string(), "book".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_update_collection_refuses_a_used_name_and_a_missing_id() {
+    let repository = SqliteCollectionRepository::new(setup_db().await);
+    let favorites = repository.create("Favorites", "star").await.unwrap();
+    repository.create("To Read", "book").await.unwrap();
+
+    assert!(repository
+        .update(favorites.id, "To Read", "star")
+        .await
+        .is_err());
+    assert_eq!(repository.get_all().await.unwrap()[0].name, "Favorites");
+    assert!(repository.update(999, "Best", "star").await.is_err());
+    // Its own name again, with another icon.
+    assert!(repository
+        .update(favorites.id, "Favorites", "folder")
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
 async fn test_delete_collection() {
     let pool = setup_db().await;
     let repository = SqliteCollectionRepository::new(pool.clone());

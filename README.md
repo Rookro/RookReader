@@ -18,9 +18,9 @@ RookReader is a fast, modern, cross-platform desktop e-book and comic reader for
 
 ## Features
 
-- **Wide format support:** `zip`, `cbz`, `rar`, `cbr` (including folders inside archives), image directories, `pdf`, and `epub` *(experimental novel reader)*. Supports `png` / `apng`, `jpeg`, `gif`, `webp`, and `avif` page images.
+- **Wide format support:** `zip`, `cbz`, `rar`, `cbr` (including folders inside archives), image directories, `pdf`, and `epub` *(novel reader in beta)*. Supports `png` / `apng`, `jpeg`, `gif`, `webp`, `avif`, `bmp`, `tiff`, `pnm`, `qoi`, `dds`, and `farbfeld` page images.
 - **Built for Japanese comics & novels:** Right-to-left binding by default, with a per-book reading direction toggle for left-to-right titles.
-- **Comfortable page display:** Two-page spread view (with cover detection and spread pairing shift) and a high-detail magnifier (loupe) for small text and artwork.
+- **Comfortable page display:** Two-page spread view (with cover detection and spread pairing shift), a high-detail magnifier (loupe) for small text and artwork, and a full-screen mode with nothing but the page.
 - **Continuous reading & resume:** Automatically open the next or previous volume at book boundaries, save named bookmarks, and resume from your reading history.
 - **Bookshelf organization:** Organize books into custom collections with icons, group volumes into ordered series, filter with colored tags, and search or sort your library.
 - **Keyboard & mouse control:** Use the reader, side pane, bookshelf, and settings window from the keyboard, and change shortcut keys, the middle / back / forward mouse buttons, and clicks in the reading area in **Settings → Shortcuts**.
@@ -48,7 +48,7 @@ Pre-built binaries are available on the [GitHub Releases](https://github.com/Roo
 
 #### Arch Linux Instructions
 
-1. Download `PKGBUILD` from the `PKGBUILD/` directory of this repository.
+1. Download `PKGBUILD` from the [Releases](https://github.com/Rookro/RookReader/releases) page.
 2. In the directory containing it, build and install the package:
 
    ```bash

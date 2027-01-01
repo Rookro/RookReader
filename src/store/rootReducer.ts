@@ -2,7 +2,9 @@ import { combineReducers } from "@reduxjs/toolkit";
 import AdjacentBookReducer from "../features/BookReader/adjacentBook/adjacentBookSlice";
 import BookmarkReducer from "../features/BookReader/bookmarkSlice";
 import FileNavigatorReducer from "../features/BookReader/fileNavigatorSlice";
+import OpenSeriesReducer from "../features/BookReader/openSeriesSlice";
 import ReaderReducer from "../features/BookReader/slice";
+import BookAdditionReducer from "../features/Bookshelf/additionSlice";
 import BookshelfSelectionReducer from "../features/Bookshelf/selectionSlice";
 import SeriesReducer from "../features/Bookshelf/seriesSlice";
 import CollectionReducer from "../features/Bookshelf/slice";
@@ -17,12 +19,14 @@ export const rootReducer = combineReducers({
   adjacentBook: AdjacentBookReducer,
   fileNavigator: FileNavigatorReducer,
   bookmark: BookmarkReducer,
+  openSeries: OpenSeriesReducer,
   view: ViewReducer,
   history: HistoryReducer,
   collection: CollectionReducer,
   tag: TagReducer,
   series: SeriesReducer,
   bookshelfSelection: BookshelfSelectionReducer,
+  bookAddition: BookAdditionReducer,
   settings: SettingsReducer,
   errorNotification: ErrorNotificationReducer,
 });

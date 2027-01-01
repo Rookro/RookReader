@@ -151,6 +151,7 @@ describe("ImageEntriesViewer", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.reader.entries = ["p1.jpg", "p2.jpg", "p3.jpg"];
     preloadedState.reader.index = 2;
+    preloadedState.reader.isNovel = true;
 
     renderWithProviders(<ImageEntriesViewer />, { preloadedState });
 
@@ -167,6 +168,7 @@ describe("ImageEntriesViewer", () => {
   describe("keyboard", () => {
     const threePages = () => {
       const preloadedState = createBasePreloadedState();
+      preloadedState.reader.isNovel = true;
       preloadedState.reader.entries = ["p1.jpg", "p2.jpg", "p3.jpg"];
       preloadedState.reader.index = 1;
       return preloadedState;
@@ -214,7 +216,8 @@ describe("ImageEntriesViewer", () => {
 
     it("scrolls to the current page when the pane is entered before the panel mounts", async () => {
       const preloadedState = createBasePreloadedState();
-      preloadedState.reader.entries = Array.from({ length: 50 }, (_, i) => `p${i + 1}.jpg`);
+      preloadedState.reader.isNovel = true;
+      preloadedState.reader.entries = pages(50);
       preloadedState.reader.index = 40;
       const actions = createReaderActionSpies();
       const ui = (showPanel: boolean) => (
@@ -425,6 +428,7 @@ describe("ImageEntriesViewer", () => {
     ["at the top when it is on the first screen", 3, "0"],
   ])("starts the list at the current page, %s", (_label, index, offset) => {
     const preloadedState = createBasePreloadedState();
+    preloadedState.reader.isNovel = true;
     preloadedState.reader.entries = pages(50);
     preloadedState.reader.index = index;
 
@@ -434,9 +438,9 @@ describe("ImageEntriesViewer", () => {
   });
 
   it("starts a book loaded with the tab open at its page", () => {
-    const { store } = renderWithProviders(<ImageEntriesViewer />, {
-      preloadedState: createBasePreloadedState(),
-    });
+    const preloadedState = createBasePreloadedState();
+    preloadedState.reader.isNovel = true;
+    const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
 
     act(() => {
       store.dispatch(ReadReducer.setEntries(pages(50)));
@@ -448,6 +452,7 @@ describe("ImageEntriesViewer", () => {
 
   it("scrolls to a turned-to page without waiting on a timer", () => {
     const preloadedState = createBasePreloadedState();
+    preloadedState.reader.isNovel = true;
     preloadedState.reader.entries = pages(50);
     const { store } = renderWithProviders(<ImageEntriesViewer />, { preloadedState });
     mockScrollToRow.mockClear();
@@ -472,6 +477,7 @@ describe("ImageEntriesViewer", () => {
       callsAtPassive.push(mockScrollToRow.mock.calls.length);
     };
     const preloadedState = createBasePreloadedState();
+    preloadedState.reader.isNovel = true;
     preloadedState.reader.entries = pages(50);
     const { store } = renderWithProviders(
       <>
@@ -496,6 +502,7 @@ describe("ImageEntriesViewer", () => {
       enabled ? { width: 300, height: 360 } : { width: 0, height: 0 },
     );
     const preloadedState = createBasePreloadedState();
+    preloadedState.reader.isNovel = true;
     preloadedState.reader.entries = pages(50);
     const { store } = renderWithProviders(<ImageEntriesViewer />, {
       preloadedState,

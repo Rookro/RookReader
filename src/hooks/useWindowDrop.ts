@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { isModalOpen } from "../features/BookReader/input/guards";
+import { isModalOpen } from "../input/guards";
 import { useDragDropEvent } from "./useDragDropEvent";
 
 /**

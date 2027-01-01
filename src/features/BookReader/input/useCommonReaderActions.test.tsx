@@ -3,16 +3,20 @@ import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
+import { mockTauri } from "../../../test/mocks/tauri";
 import {
   createBasePreloadedState,
   createTestStore,
   createTestWrapper,
+  deferred,
   mockSettingsCommands,
   type RootState,
 } from "../../../test/utils";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { fullscreenChanged } from "../../MainView/slice";
 import { SidePaneFocusProvider } from "../../SidePane/SidePaneFocusContext";
 import { adjacentBookRequested } from "../adjacentBook/adjacentBookSlice";
+import { loadBook } from "../slice";
 import { useCommonReaderActions } from "./useCommonReaderActions";
 
 vi.mock("../../../utils/WindowOpener", () => ({
@@ -54,7 +58,13 @@ const stateWithOpenBook = () => {
   preloadedState.reader.book = createMockBookWithState({ id: 42 });
   preloadedState.reader.index = 3;
   preloadedState.reader.entries = ["p1", "p2", "p3", "p4"];
-  preloadedState.bookmark = { bookId: 42, bookmarks: [], status: "succeeded", pendingAdds: [] };
+  preloadedState.bookmark = {
+    bookId: 42,
+    bookmarks: [],
+    status: "succeeded",
+    pendingAdds: [],
+    changeCount: 0,
+  };
   return preloadedState;
 };
 
@@ -140,6 +150,7 @@ describe("useCommonReaderActions", () => {
     preloadedState.bookmark = {
       ...list,
       pendingAdds: [],
+      changeCount: 0,
       bookmarks: [createMockBookmark({ id: 1, bookId: list.bookId, pageIndex: 3, cfi: null })],
     };
     const { store, actions } = renderActions(preloadedState);
@@ -177,10 +188,176 @@ describe("useCommonReaderActions", () => {
 
     act(() => actions.toggleReaderBookshelf({ byKeyboard }));
 
-    expect(store.getState().view).toEqual({
+    expect(store.getState().view).toMatchObject({
       activeView: "bookshelf",
       enteredByKeyboard: byKeyboard,
     });
+  });
+});
+
+describe("useCommonReaderActions: what a command tells in full screen", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSettingsCommands(undefined, { stateful: true });
+    vi.mocked(api.createBookmark).mockResolvedValue(
+      createMockBookmark({ id: 1, bookId: 42, pageIndex: 3 }),
+    );
+    vi.mocked(api.deleteBookmark).mockResolvedValue(null);
+  });
+
+  const setup = (prepare: (state: RootState) => void = () => {}) => {
+    const preloadedState = stateWithOpenBook();
+    preloadedState.view.isFullscreen = true;
+    preloadedState.settings.reader.comic.enableSpread = true;
+    preloadedState.settings.reader.comic.readingDirection = "rtl";
+    prepare(preloadedState);
+    const store = createTestStore(preloadedState);
+    const { result } = renderHook(() => useCommonReaderActions(), {
+      wrapper: createTestWrapper({ store }),
+    });
+    const run = (action: "toggleBookmark" | "toggleSpread" | "shiftSpread" | "toggleDirection") =>
+      act(async () => result.current[action](KEYBOARD));
+    return { store, run, notice: () => store.getState().reader.actionNotice?.kind ?? null };
+  };
+
+  it.each([
+    ["toggleBookmark", "bookmark-added", "bookmark-removed"],
+    ["toggleSpread", "single-page", "spread"],
+    ["shiftSpread", "spread-shifted", "spread-reset"],
+    ["toggleDirection", "direction-ltr", "direction-rtl"],
+  ] as const)("tells the new state after %s", async (action, first, second) => {
+    const { run, notice } = setup();
+    await run(action);
+    expect(notice()).toBe(first);
+    await run(action);
+    expect(notice()).toBe(second);
+  });
+
+  it.each(["toggleSpread", "shiftSpread", "toggleDirection"] as const)(
+    "tells nothing after %s in a novel",
+    async (action) => {
+      const { run, notice } = setup((state) => {
+        state.reader.isNovel = true;
+      });
+      await run(action);
+      expect(notice()).toBeNull();
+    },
+  );
+
+  it("tells nothing for the shift in single-page view", async () => {
+    const { run, notice } = setup((state) => {
+      state.settings.reader.comic.enableSpread = false;
+    });
+    await run("shiftSpread");
+    expect(notice()).toBeNull();
+  });
+
+  it("waits until the change is saved, and tells nothing when that failed", async () => {
+    const saving = deferred<ReturnType<typeof createMockBookmark>>();
+    vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+    const { run, notice } = setup();
+    await run("toggleBookmark");
+    expect(notice()).toBeNull();
+    await act(async () => saving.reject(new Error("failed")));
+    expect(notice()).toBeNull();
+
+    mockTauri.invoke.mockRejectedValue({ code: 1, message: "failed" });
+    await run("toggleSpread");
+    expect(notice()).toBeNull();
+  });
+
+  it("tells nothing once another book was opened", async () => {
+    const saving = deferred<ReturnType<typeof createMockBookmark>>();
+    vi.mocked(api.createBookmark).mockReturnValueOnce(saving.promise);
+    const { store, run, notice } = setup((state) => {
+      state.reader.history = ["/books/b.zip"];
+      state.reader.historyIndex = 0;
+    });
+    await run("toggleBookmark");
+    act(() => {
+      store.dispatch(loadBook.pending("next", "/books/b.zip"));
+      store.dispatch(
+        loadBook.fulfilled(
+          {
+            entries: ["q1"],
+            isDirectory: false,
+            isNovel: false,
+            hasPreviews: false,
+            book: createMockBookWithState({ id: 43 }),
+            readingDirection: "rtl",
+          } as never,
+          "next",
+          "/books/b.zip",
+        ),
+      );
+    });
+    expect(store.getState().reader).toMatchObject({ isLoading: false, book: { id: 43 } });
+    await act(async () => saving.resolve(createMockBookmark({ id: 1, bookId: 42, pageIndex: 3 })));
+    expect(notice()).toBeNull();
+  });
+
+  it.each([
+    [
+      "in the window, though full screen has begun meanwhile",
+      (state: RootState) => {
+        state.view.isFullscreen = false;
+      },
+      fullscreenChanged(true),
+    ],
+    [
+      "while a book loaded that is open by then",
+      (state: RootState) => {
+        state.reader.isLoading = true;
+        state.reader.loadRequestId = "next";
+        state.reader.history = ["/books/b.epub"];
+        state.reader.historyIndex = 0;
+      },
+      loadBook.fulfilled(
+        {
+          entries: [],
+          isDirectory: false,
+          isNovel: true,
+          hasPreviews: false,
+          book: createMockBookWithState({ id: 43 }),
+          readingDirection: null,
+        } as never,
+        "next",
+        "/books/b.epub",
+      ),
+    ],
+  ])("tells nothing of a spread switched %s", async (_, prepare, meanwhile) => {
+    const { store, run, notice } = setup(prepare);
+    const { reader } = store.getState().settings;
+    const saving = deferred<unknown>();
+    mockTauri.invoke.mockReturnValue(saving.promise);
+    await run("toggleSpread");
+    act(() => {
+      store.dispatch(meanwhile);
+    });
+    expect(store.getState().reader.isLoading).toBe(false);
+    await act(async () =>
+      saving.resolve({
+        ...store.getState().settings,
+        reader: { ...reader, comic: { ...reader.comic, enableSpread: false } },
+      }),
+    );
+    expect(store.getState().settings.reader.comic.enableSpread).toBe(false);
+    expect(notice()).toBeNull();
+  });
+
+  it("tells nothing in the window, nor while a book loads", async () => {
+    const { store, run, notice } = setup();
+    act(() => {
+      store.dispatch(fullscreenChanged(false));
+    });
+    await run("shiftSpread");
+    expect(notice()).toBeNull();
+
+    const loading = setup((state) => {
+      state.reader.isLoading = true;
+    });
+    await loading.run("shiftSpread");
+    expect(loading.notice()).toBeNull();
   });
 });
 

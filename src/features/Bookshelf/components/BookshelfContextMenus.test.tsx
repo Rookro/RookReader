@@ -1,4 +1,5 @@
 import { error } from "@tauri-apps/plugin-log";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
@@ -44,16 +45,32 @@ describe("BookshelfContextMenus", () => {
     const actions = createMockBookshelfActions();
     const ref = createRef<BookshelfContextMenusHandle>();
     const restoreFocus = vi.fn();
+    const onOpenBook = vi.fn();
+    const onOpenSeries = vi.fn();
     const utils = renderWithProviders(
       <BookshelfActionsContext.Provider value={actions}>
-        <BookshelfContextMenus ref={ref} targetsOf={targetsOf} restoreFocus={restoreFocus} />
+        <BookshelfContextMenus
+          ref={ref}
+          targetsOf={targetsOf}
+          restoreFocus={restoreFocus}
+          onOpenBook={onOpenBook}
+          onOpenSeries={onOpenSeries}
+        />
       </BookshelfActionsContext.Provider>,
     );
     const handle = () => {
       if (!ref.current) throw new Error("not mounted");
       return ref.current;
     };
-    return { ...utils, actions, handle, restoreFocus, user: userEvent.setup() };
+    return {
+      ...utils,
+      actions,
+      handle,
+      restoreFocus,
+      onOpenBook,
+      onOpenSeries,
+      user: userEvent.setup(),
+    };
   };
 
   it("renders no menu before the first open", () => {
@@ -68,12 +85,41 @@ describe("BookshelfContextMenus", () => {
 
     expect(e.preventDefault).toHaveBeenCalled();
     expect(e.stopPropagation).toHaveBeenCalled();
-    expect(screen.getByText("Remove book")).toBeInTheDocument();
+    expect(screen.getByText("Remove from library")).toBeInTheDocument();
     await user.click(screen.getByText("Set tags"));
     expect(actions.openDialog).toHaveBeenCalledWith("set-tags", [book1], {
       onSelection: false,
       origin: { kind: "pointer" },
     });
+  });
+
+  it("opens a book or a series, and closes", async () => {
+    const { handle, user, onOpenBook, onOpenSeries, restoreFocus } = renderHost();
+    act(() => handle().openBookMenu(book1, rightClick()));
+    await user.click(screen.getByText("Open"));
+    expect(onOpenBook).toHaveBeenCalledExactlyOnceWith(book1);
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    act(() => handle().openSeriesMenu(series, rightClick()));
+    await user.click(screen.getByText("Open"));
+    expect(onOpenSeries).toHaveBeenCalledExactlyOnceWith(10);
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(restoreFocus).not.toHaveBeenCalled();
+  });
+
+  it("shows a book's file, and gives the focus back to the card it was asked for by key", async () => {
+    const { handle, user, restoreFocus } = renderHost();
+    const origin: GridOrigin = { kind: "grid", key: "book:1", index: 0 };
+    const target = { books: [book1], onSelection: false };
+    act(() => handle().openBookMenuAt(target, document.createElement("div"), origin));
+    await user.click(screen.getByText("Open file location"));
+    expect(revealItemInDir).toHaveBeenCalledExactlyOnceWith(book1.filePath);
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(origin);
+
+    act(() => handle().openBookMenu(book1, rightClick()));
+    await user.click(screen.getByText("Open file location"));
+    expect(revealItemInDir).toHaveBeenCalledTimes(2);
+    expect(restoreFocus).toHaveBeenCalledTimes(1);
   });
 
   it("acts on every target the book stands for", async () => {
@@ -83,8 +129,8 @@ describe("BookshelfContextMenus", () => {
     }));
     act(() => handle().openBookMenu(book1, rightClick()));
 
-    expect(screen.getByText("Remove books")).toBeInTheDocument();
-    await user.click(screen.getByText("Remove books"));
+    expect(screen.getByText("Remove 2 books from library")).toBeInTheDocument();
+    await user.click(screen.getByText("Remove 2 books from library"));
     expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
       onSelection: true,
       origin: { kind: "pointer" },
@@ -134,7 +180,7 @@ describe("BookshelfContextMenus", () => {
 
     expect(menuPaper().style.left).toBe("120px");
     expect(menuPaper().style.top).toBe("500px");
-    await user.click(screen.getByText("Remove books"));
+    await user.click(screen.getByText("Remove 2 books from library"));
     expect(actions.openDialog).toHaveBeenCalledWith("delete-books", [book1, book2], {
       onSelection: true,
       origin,

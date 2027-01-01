@@ -36,29 +36,34 @@ vi.mock("./BookDeleteDialog", () => ({
       </button>
     ) : null,
 }));
-vi.mock("./EditSeriesOrderDialog", () => ({
-  default: ({
-    open,
-    seriesId,
-    onClose,
-    disableRestoreFocus,
-  }: {
-    open: boolean;
-    seriesId: number | null;
-    onClose: () => void;
-    disableRestoreFocus?: boolean;
-  }) =>
-    open ? (
-      <button
-        type="button"
-        data-testid="edit-series-order"
-        data-restore={String(!disableRestoreFocus)}
-        onClick={onClose}
-      >
-        {String(seriesId)}
-      </button>
-    ) : null,
+/** A stub of a dialog that acts on one series. */
+const { seriesStub } = vi.hoisted(() => ({
+  seriesStub:
+    (testId: string) =>
+    ({
+      open,
+      seriesId,
+      onClose,
+      disableRestoreFocus,
+    }: {
+      open: boolean;
+      seriesId: number | null;
+      onClose: () => void;
+      disableRestoreFocus?: boolean;
+    }) =>
+      open ? (
+        <button
+          type="button"
+          data-testid={testId}
+          data-restore={String(!disableRestoreFocus)}
+          onClick={onClose}
+        >
+          {String(seriesId)}
+        </button>
+      ) : null,
 }));
+vi.mock("./EditSeriesOrderDialog", () => ({ default: seriesStub("edit-series-order") }));
+vi.mock("./RenameSeriesDialog", () => ({ default: seriesStub("rename-series") }));
 
 describe("BookshelfDialogs", () => {
   const vol1 = createMockBookWithState({
@@ -79,9 +84,9 @@ describe("BookshelfDialogs", () => {
     dialogType: null,
     dialogBooks: [],
     dialogBookIds: [],
-    editSeriesOrderSeriesId: null,
+    dialogSeriesId: null,
     onBookDialogClose: vi.fn(),
-    onEditSeriesOrderClose: vi.fn(),
+    onSeriesDialogClose: vi.fn(),
     disableRestoreFocus: false,
   };
 
@@ -102,6 +107,7 @@ describe("BookshelfDialogs", () => {
       "set-series",
       "delete-books",
       "edit-series-order",
+      "rename-series",
     ]) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
@@ -130,30 +136,31 @@ describe("BookshelfDialogs", () => {
     "set-series",
     "delete-books",
     "edit-series-order",
+    "rename-series",
   ] as const)("passes disableRestoreFocus to the %s dialog", (type) => {
     renderDialogs({
       dialogType: type,
       dialogBooks: [vol1],
       dialogBookIds: [1],
-      editSeriesOrderSeriesId: 10,
+      dialogSeriesId: 10,
       disableRestoreFocus: true,
     });
     expect(screen.getByTestId(type)).toHaveAttribute("data-restore", "false");
   });
 
-  // The dialog loads the whole series itself; it only needs to know which one
-  it("gives the edit-order dialog the series to edit", () => {
-    const onEditSeriesOrderClose = vi.fn();
-    renderDialogs({
-      dialogType: "edit-series-order",
-      editSeriesOrderSeriesId: 10,
-      onEditSeriesOrderClose,
-    });
+  // The dialogs look the series up themselves; they only need to know which one.
+  it.each(["edit-series-order", "rename-series"] as const)(
+    "opens only the %s dialog, for its series",
+    (type) => {
+      const onSeriesDialogClose = vi.fn();
+      renderDialogs({ dialogType: type, dialogSeriesId: 10, onSeriesDialogClose });
 
-    const dialog = screen.getByTestId("edit-series-order");
-    expect(dialog.textContent).toBe("10");
+      const dialog = screen.getByRole("button");
+      expect(dialog).toHaveAttribute("data-testid", type);
+      expect(dialog.textContent).toBe("10");
 
-    dialog.click();
-    expect(onEditSeriesOrderClose).toHaveBeenCalled();
-  });
+      dialog.click();
+      expect(onSeriesDialogClose).toHaveBeenCalled();
+    },
+  );
 });

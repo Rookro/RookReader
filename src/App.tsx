@@ -2,7 +2,7 @@ import { CssBaseline, ThemeProvider } from "@mui/material";
 import ErrorNotifier from "./components/ui/ErrorNotifier";
 import NotificationProvider from "./components/ui/Notification/NotificationContext";
 import MainView from "./features/MainView/components/MainView";
-import SettingsUnreadNotifier from "./features/Settings/components/SettingsUnreadNotifier";
+import SettingsFileNotifier from "./features/Settings/components/SettingsFileNotifier";
 import { useAppTheme } from "./hooks/useAppTheme";
 import { useWindowBackground } from "./hooks/useWindowBackground";
 
@@ -15,7 +15,7 @@ export default function App() {
       <CssBaseline />
       <NotificationProvider>
         <ErrorNotifier />
-        <SettingsUnreadNotifier />
+        <SettingsFileNotifier />
         <MainView
           sx={{
             width: "100vw",

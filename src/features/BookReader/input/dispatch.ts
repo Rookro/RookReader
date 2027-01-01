@@ -1,16 +1,11 @@
 import { LIST_NAVIGATION_KEYS } from "../../../hooks/useListKeyboardNavigation";
-import { isInSidePane } from "../../SidePane/sidePaneDom";
 import {
+  type ActionSource,
   type Binding,
-  type FileNavigatorCommand,
   findAction,
   findClickAction,
-  type PageCommand,
-  REPEATABLE_ACTIONS,
-  type ReaderAction,
-  type SidePaneAction,
-} from "./bindings";
-import { type Combo, comboOf, mouseButtonName } from "./combo";
+} from "../../../input/bindings";
+import { type Combo, comboOf } from "../../../input/combo";
 import {
   cannotTypeText,
   isBare,
@@ -19,14 +14,26 @@ import {
   isModalOpen,
   isTextEntryTarget,
   isTopDocumentRoot,
-  revertPathInputOnLeave,
-} from "./guards";
+} from "../../../input/guards";
+import type {
+  FileNavigatorCommand,
+  PageCommand,
+  ReaderShortcutAction as ReaderAction,
+  SidePaneAction,
+} from "../../Shortcuts/shortcuts";
+import { isInSidePane } from "../../SidePane/sidePaneDom";
+import { revertPathInputOnLeave } from "./revertOnLeave";
 import type { PointerPosition, ReaderActions, ReaderInput } from "./types";
 
-/** How an action was started: by a key, or by a mouse button or click. */
-export interface ActionSource {
-  byKeyboard: boolean;
-}
+// Actions that run again while their key is held down.
+const REPEATABLE_ACTIONS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
+  "pageLeft",
+  "pageRight",
+  "nextPage",
+  "previousPage",
+  "firstPage",
+  "lastPage",
+]);
 
 /** The actions that do not depend on the active reader, keyed by their command. */
 export type CommonActions = {
@@ -45,6 +52,8 @@ export type CommonActions = {
 export interface DispatchContext {
   /** Whether the reader view, not the bookshelf, is shown. */
   isReaderActive: boolean;
+  /** Whether the window is full screen. */
+  isFullscreen: boolean;
   /** The open book's reading direction, which decides what the left and right keys do. */
   direction: "ltr" | "rtl";
   /** The bindings of keys outside the side pane, of every mouse button and of clicks. */
@@ -61,6 +70,8 @@ export interface DispatchContext {
   sidePane: {
     /** Whether the panels are hidden; the tab strip stays shown. */
     isHidden: boolean;
+    /** Whether a panel is open over the page, in full screen. */
+    isOverlayOpen: boolean;
     /** Whether the keyboard is working in the side pane right now. */
     isKeyboardInPane: () => boolean;
     /** Refocuses the active panel after its focused element was lost. */
@@ -92,6 +103,7 @@ const isFileNavigatorCommand = (action: SidePaneAction): action is FileNavigator
 // Reader actions that may act from a text field outside the side pane, on a combo that cannot type.
 const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>([
   "openSettings",
+  "toggleFullscreen",
   "nextArea",
   "previousArea",
 ]);
@@ -99,6 +111,7 @@ const READER_FROM_TEXT_FIELDS: ReadonlySet<ReaderAction> = new Set<ReaderAction>
 // Side-pane actions that may act from a side-pane text field, on a combo that cannot type.
 const SIDE_PANE_FROM_TEXT_FIELDS: ReadonlySet<SidePaneAction> = new Set<SidePaneAction>([
   "openSettings",
+  "toggleFullscreen",
   "returnToReader",
   "nextArea",
   "previousArea",
@@ -119,6 +132,7 @@ const SIDE_PANE_LEAVE_ACTIONS: ReadonlySet<SidePaneAction> = new Set<SidePaneAct
   "previousArea",
   "nextSidePanel",
   "previousSidePanel",
+  "toggleFullscreen",
 ]);
 
 const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContext): void => {
@@ -147,6 +161,10 @@ const runAction = (action: ReaderAction, input: ReaderInput, ctx: DispatchContex
     return;
   }
   if (!isPageCommand(action)) {
+    // The box goes off the screen, and would open the unsubmitted path on the way.
+    if (action === "toggleFullscreen" && input.kind === "key") {
+      revertPathInputOnLeave(input.event.target);
+    }
     common[action](source);
     return;
   }
@@ -233,11 +251,12 @@ const dispatchSidePaneKey = (event: KeyboardEvent, combo: Combo, ctx: DispatchCo
  * Keys, mouse buttons and clicks are ignored outside the reader view, while a modal is open, when
  * a component already handled them, and (keys only) during IME composition. Bare `Space` and
  * `Enter` on a button or combobox reached with the keyboard, and bare `Enter` on a keyboard-focused
- * link, are left to the control. A key pressed in the side
- * pane, or on the body while the keyboard is in the pane, runs only the side pane's bindings;
- * mouse buttons and clicks always run the reader's. A click is looked up by the half of the
- * reading area it lands in. From a text field only a combo that cannot type acts,
- * and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
+ * link, are left to the control. In full screen bare `Esc`, outside a text field, goes back from
+ * the side pane, closing a panel over the page, or else leaves full screen, and a click only closes
+ * such a panel. A key pressed in the side pane, or on the body while the keyboard is in the pane,
+ * runs only the side pane's bindings; mouse buttons and clicks always run the reader's. A click is
+ * looked up by the half of the reading area it lands in. From a text field only a combo that cannot
+ * type acts, and only for the actions allowed there. The loupe yields where it cannot act (in a novel, or a
  * button outside the reading area). A handled key or button gets `preventDefault()`.
  *
  * @param input - The received input.
@@ -259,6 +278,11 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
   }
 
   if (input.kind === "click") {
+    // The click that closes the panel over the page is spent on that.
+    if (ctx.sidePane.isOverlayOpen) {
+      ctx.common.returnToReader({ byKeyboard: false });
+      return true;
+    }
     const combo: Combo = {
       key: input.button === "left" ? "MouseLeft" : "MouseRight",
       ctrl: event.ctrlKey,
@@ -295,6 +319,15 @@ export const dispatchReaderInput = (input: ReaderInput, ctx: DispatchContext): b
     }
     const inPane =
       isInSidePane(target) || (isTopDocumentRoot(target) && ctx.sidePane.isKeyboardInPane());
+    // Fixed, and before every shortcut, so that there is always a way out of full screen.
+    if (ctx.isFullscreen && combo.key === "Escape" && isBare(combo) && !isTextEntryTarget(target)) {
+      event.preventDefault();
+      if (!input.event.repeat) {
+        const leave = ctx.sidePane.isOverlayOpen || inPane ? "returnToReader" : "toggleFullscreen";
+        ctx.common[leave]({ byKeyboard: true });
+      }
+      return true;
+    }
     if (inPane) {
       return dispatchSidePaneKey(input.event, combo, ctx);
     }
@@ -341,87 +374,4 @@ export const clickPosition = (
     return null;
   }
   return Math.min(1, Math.max(0, (at.clientX - area.left) / area.width));
-};
-
-const isSideButton = (e: MouseEvent): boolean => {
-  const name = mouseButtonName(e.button);
-  return name === "MouseBack" || name === "MouseForward";
-};
-
-/**
- * Tracks a handled MouseMiddle press, so both its `mouseup` and its `auxclick` are prevented, as
- * for the side buttons; on these the webview navigates back or forward, follows a link, pastes
- * (Linux) or starts autoscroll. The presses themselves are handled on `mousedown`, which calls
- * `clearHandledMiddle()` before it dispatches and `markHandledMiddle()` once a middle press is
- * handled, so the next press resets the mark.
- *
- * @returns The mark's controls and the `mouseup` / `auxclick` listeners, which accept events from
- *   an iframe's realm.
- */
-export const createMouseReleaseGuard = (): {
-  markHandledMiddle: () => void;
-  clearHandledMiddle: () => void;
-  onMouseUp: (e: MouseEvent) => void;
-  onAuxClick: (e: MouseEvent) => void;
-} => {
-  let handledMiddle = false;
-  const isHandledMiddle = (e: MouseEvent) =>
-    handledMiddle && mouseButtonName(e.button) === "MouseMiddle";
-  return {
-    markHandledMiddle: () => {
-      handledMiddle = true;
-    },
-    clearHandledMiddle: () => {
-      handledMiddle = false;
-    },
-    // The mark stays, since the auxclick follows.
-    onMouseUp: (e) => {
-      if (isSideButton(e) || isHandledMiddle(e)) {
-        e.preventDefault();
-      }
-    },
-    onAuxClick: (e) => {
-      if (isSideButton(e)) {
-        e.preventDefault();
-      } else if (isHandledMiddle(e)) {
-        handledMiddle = false;
-        e.preventDefault();
-      }
-    },
-  };
-};
-
-const windowGuard = createMouseReleaseGuard();
-let windowGuardHolders = 0;
-
-/**
- * The top window's release guard, shared by the reader and the bookshelf: a press that switches
- * the view is released after the other view's listeners replace its own.
- */
-export const windowMouseReleaseGuard = {
-  markHandledMiddle: windowGuard.markHandledMiddle,
-  clearHandledMiddle: windowGuard.clearHandledMiddle,
-  /**
-   * Keeps the guard's `mouseup` and `auxclick` listeners on `window` until every holder has
-   * released them.
-   *
-   * @returns The release; calling it again does nothing.
-   */
-  hold: (): (() => void) => {
-    if (windowGuardHolders++ === 0) {
-      window.addEventListener("mouseup", windowGuard.onMouseUp);
-      window.addEventListener("auxclick", windowGuard.onAuxClick);
-    }
-    let released = false;
-    return () => {
-      if (released) {
-        return;
-      }
-      released = true;
-      if (--windowGuardHolders === 0) {
-        window.removeEventListener("mouseup", windowGuard.onMouseUp);
-        window.removeEventListener("auxclick", windowGuard.onAuxClick);
-      }
-    };
-  },
 };

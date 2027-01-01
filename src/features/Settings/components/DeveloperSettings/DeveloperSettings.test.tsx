@@ -4,7 +4,7 @@ import { renderWithProviders } from "../../../../test/utils";
 import DeveloperSettings from "./DeveloperSettings";
 
 describe("DeveloperSettings", () => {
-  it("should render log and experimental features sections", async () => {
+  it("should render the log settings", async () => {
     renderWithProviders(<DeveloperSettings />);
 
     await waitFor(() => {
@@ -13,6 +13,6 @@ describe("DeveloperSettings", () => {
 
     // "Log Level" might appear in primary text and description
     expect(screen.getAllByText(/Log Level/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Experimental Features/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Experimental Features/i)).not.toBeInTheDocument();
   });
 });

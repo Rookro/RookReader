@@ -15,7 +15,7 @@ erDiagram
         TEXT file_path UK "NOT NULL"
         TEXT item_type "NOT NULL; 'file' or 'directory'"
         TEXT display_name "NOT NULL"
-        INTEGER total_pages "NOT NULL; default 0"
+        INTEGER total_pages "NOT NULL; default 0; 0 for EPUB novels"
         TEXT thumbnail_path "nullable"
         INTEGER series_id FK "series.id; ON DELETE SET NULL; nullable"
         INTEGER series_order "nullable"
@@ -36,6 +36,7 @@ erDiagram
         INTEGER last_read_page_index "NOT NULL; default 0"
         DATETIME last_opened_at "nullable; default CURRENT_TIMESTAMP"
         TEXT cfi "nullable; EPUB CFI, NULL for comics"
+        REAL progress "nullable; share of an EPUB novel's text read (0-1), NULL for comics"
     }
 
     collections {
@@ -87,6 +88,7 @@ erDiagram
         INTEGER last_read_page_index "reading_state; NULL when unread"
         DATETIME last_opened_at "reading_state; NULL when unread"
         TEXT cfi "reading_state; NULL when unread"
+        REAL progress "reading_state; NULL when unread"
         TEXT tag_ids_str "GROUP_CONCAT of book_tags.tag_id"
     }
 

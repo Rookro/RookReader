@@ -52,9 +52,12 @@ export default function BookDeleteDialog({
     onClose("confirmed");
   }, [books, dispatch, onClose, selectedId]);
 
+  const isInCollection = selectedId !== null;
+  const isMultiple = books.length !== 1;
+  // "..." while the name is not known, as in the breadcrumb.
   const collectionName =
-    collections.find((collection) => collection.id === selectedId)?.name ??
-    t("bookshelf.collection.all-books");
+    collections.find((collection) => collection.id === selectedId)?.name ?? "...";
+  const texts = `bookshelf.book-deletion.${isInCollection ? "collection" : "library"}` as const;
 
   return (
     <Dialog
@@ -63,47 +66,43 @@ export default function BookDeleteDialog({
       disableRestoreFocus={disableRestoreFocus}
     >
       <DialogTitle>
-        {books.length === 1
-          ? t("bookshelf.book-deletion.title")
-          : t("bookshelf.book-deletion.title-multiple", { count: books.length })}
+        {isMultiple ? t(`${texts}.title-multiple`, { count: books.length }) : t(`${texts}.title`)}
       </DialogTitle>
 
       <DialogContent>
         <DialogContentText>
           <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
-            {books.length === 1 ? (
-              <Trans
-                i18nKey="bookshelf.book-deletion.description"
-                values={{
-                  bookName: books[0].displayName,
-                  collectionName,
-                }}
-                components={{
-                  bold: <Box component="span" sx={{ fontWeight: "bold", color: "text.primary" }} />,
-                }}
-              />
-            ) : (
-              <Trans
-                i18nKey="bookshelf.book-deletion.description-multiple"
-                values={{
-                  count: books.length,
-                  collectionName,
-                }}
-                components={{
-                  bold: <Box component="span" sx={{ fontWeight: "bold", color: "text.primary" }} />,
-                }}
-              />
-            )}
+            <Trans
+              i18nKey={isMultiple ? `${texts}.description-multiple` : `${texts}.description`}
+              values={{
+                ...(isMultiple ? { count: books.length } : { bookName: books[0].displayName }),
+                ...(isInCollection && { collectionName }),
+              }}
+              components={{
+                bold: <Box component="span" sx={{ fontWeight: "bold", color: "text.primary" }} />,
+              }}
+            />
           </Box>
         </DialogContentText>
+        {!isInCollection && (
+          <DialogContentText sx={{ marginTop: 1 }}>
+            {isMultiple
+              ? t("bookshelf.book-deletion.library.files-kept-multiple")
+              : t("bookshelf.book-deletion.library.files-kept")}
+          </DialogContentText>
+        )}
       </DialogContent>
 
       <DialogActions sx={{ paddingBottom: 3, paddingRight: 3 }}>
         <Button onClick={() => onClose("cancelled")} autoFocus sx={{ color: "text.secondary" }}>
           {t("bookshelf.book-deletion.cancel-button")}
         </Button>
-        <Button onClick={handleDelete} color="error" variant="contained">
-          {t("bookshelf.book-deletion.delete-button")}
+        <Button
+          onClick={handleDelete}
+          color={isInCollection ? "primary" : "error"}
+          variant="contained"
+        >
+          {t(isInCollection ? "bookshelf.remove-from-collection" : "bookshelf.remove-from-library")}
         </Button>
       </DialogActions>
     </Dialog>

@@ -1,11 +1,19 @@
+import CodeOutlined from "@mui/icons-material/CodeOutlined";
+import FolderOutlined from "@mui/icons-material/FolderOutlined";
+import InfoOutlined from "@mui/icons-material/InfoOutlined";
+import KeyboardOutlined from "@mui/icons-material/KeyboardOutlined";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
+import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
+import SpeedOutlined from "@mui/icons-material/SpeedOutlined";
 import { Box, Tab, Tabs } from "@mui/material";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
 import React, { type JSX, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import BookshelfIcon from "../../../components/ui/BookshelfIcon";
 import TabPanel from "../../../components/ui/TabPanel/TabPanel";
+import { isTopDocumentRoot } from "../../../input/guards";
 import { wasSettingsOpenedByKeyboard } from "../../../utils/WindowOpener";
-import { isTopDocumentRoot } from "../../BookReader/input/guards";
 import { useSettingsWindowKeys } from "../hooks/useSettingsWindowKeys";
 import AboutPage from "./AboutPage/AboutPage";
 import BookshelfSettings from "./BookshelfSettings/BookshelfSettings";
@@ -86,19 +94,55 @@ export default function SettingsView() {
     setValue(newValue);
   }, []);
 
-  const tabs: { id: string; label: string; panel: JSX.Element }[] = [
-    { id: "general", label: t("settings.general.tab-name"), panel: <GeneralSettings /> },
-    { id: "bookshelf", label: t("settings.bookshelf.tab-name"), panel: <BookshelfSettings /> },
+  const tabs: { id: string; icon: JSX.Element; label: string; panel: JSX.Element }[] = [
+    {
+      id: "general",
+      icon: <SettingsOutlined />,
+      label: t("settings.general.tab-name"),
+      panel: <GeneralSettings />,
+    },
+    {
+      id: "bookshelf",
+      icon: <BookshelfIcon />,
+      label: t("settings.bookshelf.tab-name"),
+      panel: <BookshelfSettings />,
+    },
     {
       id: "file-navigator",
+      icon: <FolderOutlined />,
       label: t("settings.file-navigator.tab-name"),
       panel: <FileNavigatorSettings />,
     },
-    { id: "reader", label: t("settings.reader.tab-name"), panel: <ReaderSettings /> },
-    { id: "shortcuts", label: t("settings.shortcuts.tab-name"), panel: <ShortcutsSettings /> },
-    { id: "rendering", label: t("settings.rendering.tab-name"), panel: <RenderingSettings /> },
-    { id: "developer", label: t("settings.developer.tab-name"), panel: <DeveloperSettings /> },
-    { id: "about", label: t("settings.about.tab-name"), panel: <AboutPage /> },
+    {
+      id: "reader",
+      icon: <MenuBookOutlined />,
+      label: t("settings.reader.tab-name"),
+      panel: <ReaderSettings />,
+    },
+    {
+      id: "shortcuts",
+      icon: <KeyboardOutlined />,
+      label: t("settings.shortcuts.tab-name"),
+      panel: <ShortcutsSettings />,
+    },
+    {
+      id: "rendering",
+      icon: <SpeedOutlined />,
+      label: t("settings.rendering.tab-name"),
+      panel: <RenderingSettings />,
+    },
+    {
+      id: "developer",
+      icon: <CodeOutlined />,
+      label: t("settings.developer.tab-name"),
+      panel: <DeveloperSettings />,
+    },
+    {
+      id: "about",
+      icon: <InfoOutlined />,
+      label: t("settings.about.tab-name"),
+      panel: <AboutPage />,
+    },
   ];
 
   const tabCount = tabs.length;
@@ -127,21 +171,33 @@ export default function SettingsView() {
         value={value}
         onChange={handleChange}
         aria-label={t("settings.tabs-label")}
-        sx={{ borderRight: 2, borderColor: "divider" }}
+        sx={{ flexShrink: 0, borderRight: 2, borderColor: "divider" }}
       >
         {tabs.map((tab, index) => (
           <Tab
             key={tab.id}
             id={`settings-tab-${index}`}
             aria-controls={`settings-tabpanel-${index}`}
+            icon={tab.icon}
+            iconPosition="start"
             label={tab.label}
+            sx={{
+              justifyContent: "flex-start",
+              // With an icon MUI makes a tab 72 px high.
+              minHeight: 48,
+              maxWidth: "none",
+              textTransform: "none",
+              whiteSpace: "nowrap",
+              "& > .MuiTab-icon": { marginRight: 1.5, fontSize: 20 },
+            }}
           />
         ))}
       </Tabs>
       <Box
         sx={{
           padding: "12px",
-          width: "100%",
+          flex: 1,
+          minWidth: 0,
           height: "100%",
           overflow: "auto",
           bgcolor: (theme) => theme.palette.background.default,
@@ -155,7 +211,6 @@ export default function SettingsView() {
             id={`settings-tabpanel-${index}`}
             role="tabpanel"
             aria-labelledby={`settings-tab-${index}`}
-            sx={{ minWidth: "650px" }}
           >
             {tab.panel}
           </TabPanel>

@@ -1,5 +1,7 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import i18n from "../../../i18n/config";
@@ -14,6 +16,7 @@ import {
   renderWithProviders,
 } from "../../../test/utils";
 import { openSettingsWindow } from "../../../utils/WindowOpener";
+import { fullscreenChanged } from "../../MainView/slice";
 import { setSettings } from "../../Settings/slice";
 import { BookshelfActionsContext } from "./BookshelfActionsContext";
 import BookshelfToolbar from "./BookshelfToolbar";
@@ -74,15 +77,33 @@ const windowEvent = (type: "over" | "drop" | "leave", paths: string[] = []) =>
     }
   });
 
+/** Holds the state of the Add books dialog, as the grid does. */
+function ToolbarWithDialog() {
+  const [isAddBooksOpen, setIsAddBooksOpen] = useState(false);
+  return (
+    <BookshelfToolbar isAddBooksOpen={isAddBooksOpen} onAddBooksOpenChange={setIsAddBooksOpen} />
+  );
+}
+
 describe("BookshelfToolbar", () => {
   const user = userEvent.setup();
   const mockActions = createMockBookshelfActions();
   // The toolbar opens grid-hosted dialogs through the actions context.
   const navigationBar = (
     <BookshelfActionsContext.Provider value={mockActions}>
-      <BookshelfToolbar />
+      <ToolbarWithDialog />
     </BookshelfActionsContext.Provider>
   );
+
+  const inSeries = () => {
+    const state = createBasePreloadedState();
+    state.series = {
+      series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
+      selectedId: 1,
+      status: "idle",
+    };
+    return state;
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -114,17 +135,22 @@ describe("BookshelfToolbar", () => {
     expect(searchInput.value).toBe("initial search");
   });
 
-  // The app suppresses the native context menu at `document`; the search field must stop the
-  // event before it gets there so the browser's edit menu can open.
-  it("should stop context menu propagation on the search input", () => {
-    renderWithProviders(navigationBar);
+  it("offers the order of the last reading besides those of the File Navigator", async () => {
+    const { store } = renderWithProviders(navigationBar);
+    await user.click(screen.getByRole("combobox"));
 
-    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    const stopPropagationSpy = vi.spyOn(event, "stopPropagation");
+    const options = screen.getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Name (A→Z)",
+      "Name (Z→A)",
+      "Date (Oldest first)",
+      "Date (Newest first)",
+      "Recently read",
+    ]);
+    expect(within(options[4]).getByTestId("HistoryIcon")).toBeInTheDocument();
 
-    screen.getByPlaceholderText(i18n.t("bookshelf.search-placeholder")).dispatchEvent(event);
-
-    expect(stopPropagationSpy).toHaveBeenCalled();
+    await user.click(options[4]);
+    expect(store.getState().settings.bookshelf.sortOrder).toBe("last_read_desc");
   });
 
   // Verify that the sort order selection change is correctly reflected in the state
@@ -167,6 +193,16 @@ describe("BookshelfToolbar", () => {
     expect(openSettingsWindow).toHaveBeenLastCalledWith("Settings", true, "#fff");
   });
 
+  it("has a way out of full screen, and no button for it in a window", () => {
+    const { store } = renderWithProviders(navigationBar);
+    expect(screen.queryByTestId("toggle-fullscreen")).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fullscreenChanged(true));
+    });
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+  });
+
   it("settings button aria-keyshortcuts follows openSettings", () => {
     const first = renderWithProviders(navigationBar);
     expect(screen.getByRole("button", { name: /settings/i })).toHaveAttribute(
@@ -197,7 +233,9 @@ describe("BookshelfToolbar", () => {
     await user.click(addButton);
 
     // Check if dialog title is present
-    expect(screen.getByText(i18n.t("bookshelf.book-addition.title"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: i18n.t("bookshelf.book-addition.title") }),
+    ).toBeInTheDocument();
   });
 
   it("should render breadcrumbs when a series is selected", () => {
@@ -205,7 +243,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -215,12 +252,11 @@ describe("BookshelfToolbar", () => {
     expect(screen.getByText("Selected Series")).toBeInTheDocument();
   });
 
-  it("should render breadcrumbs in the row of the edit order button, below the search box", () => {
+  it("should render breadcrumbs in the row of the grid size buttons, below the search box", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -229,15 +265,15 @@ describe("BookshelfToolbar", () => {
     const breadcrumbRow = screen
       .getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") })
       .closest(".MuiToolbar-root");
-    const editOrderRow = screen
-      .getByRole("button", { name: i18n.t("bookshelf.series.edit-order.title") })
+    const sizeRow = screen
+      .getByRole("group", { name: i18n.t("bookshelf.grid-size-change") })
       .closest(".MuiToolbar-root");
     const searchRow = screen
       .getByPlaceholderText(i18n.t("bookshelf.search-placeholder"))
       .closest(".MuiToolbar-root");
 
     expect(breadcrumbRow).not.toBeNull();
-    expect(breadcrumbRow).toBe(editOrderRow);
+    expect(breadcrumbRow).toBe(sizeRow);
     expect(breadcrumbRow).not.toBe(searchRow);
   });
 
@@ -246,7 +282,6 @@ describe("BookshelfToolbar", () => {
     preloadedState.series = {
       series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
       selectedId: 1,
-      books: [],
       status: "idle",
     };
 
@@ -258,6 +293,48 @@ describe("BookshelfToolbar", () => {
     expect(store.getState().series.selectedId).toBeNull();
   });
 
+  it("an open series shows its name with Rename Series, and Edit order beside the size", () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+
+    const breadcrumb = screen.getByRole("navigation", {
+      name: i18n.t("bookshelf.breadcrumb-label"),
+    });
+    const row = breadcrumb.closest(".MuiToolbar-root") as HTMLElement;
+    expect(within(breadcrumb).getByText("Selected Series")).toBeInTheDocument();
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .slice(0, 4)
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Bookshelves", "Rename Series", "Edit order", "Grid size: Small"]);
+  });
+
+  it("the open series' whole name is in a tooltip", async () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+    await user.hover(screen.getByText("Selected Series"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Selected Series");
+  });
+
+  it("a series that is not loaded yet cannot be renamed or reordered", () => {
+    const state = inSeries();
+    state.series.series = [];
+    renderWithProviders(navigationBar, { preloadedState: state });
+
+    expect(
+      screen.getByRole("navigation", { name: i18n.t("bookshelf.breadcrumb-label") }),
+    ).toHaveTextContent("...");
+    expect(screen.queryByRole("button", { name: "Rename Series" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit order" })).not.toBeInTheDocument();
+  });
+
+  it("the way back keeps its name, also as a tooltip, where only its icon is shown", async () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
+    const back = screen.getByRole("button", { name: i18n.t("bookshelf.title") });
+    expect(back).toHaveAttribute("aria-label", i18n.t("bookshelf.title"));
+    await user.hover(back);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(i18n.t("bookshelf.title"));
+  });
+
   describe("keyboard", () => {
     const withBooks = () => {
       const state = createBasePreloadedState();
@@ -265,16 +342,6 @@ describe("BookshelfToolbar", () => {
         ...state.collection,
         books: [createMockBookWithState({ id: 1, displayName: "A" })],
         status: "succeeded",
-      };
-      return state;
-    };
-    const inSeries = () => {
-      const state = createBasePreloadedState();
-      state.series = {
-        series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
-        selectedId: 1,
-        books: [],
-        status: "idle",
       };
       return state;
     };
@@ -394,33 +461,31 @@ describe("BookshelfToolbar", () => {
     const precedes = (a: Element, b: Element) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-    it("comes first in the second row, before Sort by and Add books", () => {
-      renderWithProviders(navigationBar, { preloadedState: withReading() });
-      const sortLabel = screen.getByText(i18n.t("bookshelf.sort.title"));
-      const add = screen.getByRole("button", { name: i18n.t("bookshelf.add-books") });
-      expect(goButton().closest(".MuiToolbar-root")).toBe(sortLabel.closest(".MuiToolbar-root"));
-      expect(precedes(goButton(), sortLabel)).toBe(true);
-      expect(precedes(sortLabel, add)).toBe(true);
+    it.each([
+      ["at the top level", createBasePreloadedState],
+      ["in an open series", inSeries],
+    ])("keeps its place in the first row %s", (_where, state) => {
+      renderWithProviders(navigationBar, { preloadedState: state() });
+      const search = screen.getByRole("searchbox");
+      const row = search.closest(".MuiToolbar-root") as HTMLElement;
+      expect([search, ...within(row).getAllByRole("button")]).toEqual([
+        search,
+        goButton(),
+        screen.getByRole("button", { name: i18n.t("bookshelf.add-books") }),
+        screen.getByRole("button", { name: i18n.t("common.settings") }),
+      ]);
+      expect(precedes(search, goButton())).toBe(true);
     });
 
-    it("sits between the breadcrumb and Edit Series Order in a series", () => {
-      renderWithProviders(navigationBar, {
-        preloadedState: withReading((state) => {
-          state.series = {
-            ...state.series,
-            series: [{ id: 1, name: "S", createdAt: "2026-03-01T15:30:00Z" }],
-            selectedId: 1,
-          };
-        }),
-      });
-      const breadcrumb = screen.getByRole("navigation", {
-        name: i18n.t("bookshelf.breadcrumb-label"),
-      });
-      const editOrder = screen.getByRole("button", {
-        name: i18n.t("bookshelf.series.edit-order.title"),
-      });
-      expect(precedes(breadcrumb, goButton())).toBe(true);
-      expect(precedes(goButton(), editOrder)).toBe(true);
+    it("keeps its name where only its icon is shown", () => {
+      const name = i18n.t("bookshelf.go-to-reading-book");
+      const { unmount } = renderWithProviders(navigationBar, { preloadedState: withReading() });
+      expect(goButton()).toBeEnabled();
+      expect(goButton()).toHaveAttribute("aria-label", name);
+      unmount();
+      renderWithProviders(navigationBar);
+      expect(goButton()).toBeDisabled();
+      expect(goButton()).toHaveAttribute("aria-label", name);
     });
 
     it("is disabled, in place, with no reading book or while it loads", () => {
@@ -498,38 +563,14 @@ describe("BookshelfToolbar", () => {
     });
   });
 
-  it("should hide sort controls and add button when a series is selected", () => {
-    const preloadedState = createBasePreloadedState();
-    preloadedState.series = {
-      series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
-      selectedId: 1,
-      books: [],
-      status: "idle",
-    };
-
-    renderWithProviders(navigationBar, { preloadedState });
+  it("hides the sort order but not Add books in an open series", () => {
+    renderWithProviders(navigationBar, { preloadedState: inSeries() });
 
     expect(screen.queryByText(i18n.t("bookshelf.sort.title"))).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("bookshelf.add-books"))).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: i18n.t("bookshelf.add-books") })).toBeEnabled();
   });
 
-  it("should open edit series order dialog when 'Edit Order' button is clicked", async () => {
-    const preloadedState = createBasePreloadedState();
-    preloadedState.series = {
-      series: [{ id: 1, name: "Selected Series", createdAt: "2026-03-01T15:30:00Z" }],
-      selectedId: 1,
-      books: [],
-      status: "idle",
-    };
-
-    renderWithProviders(navigationBar, { preloadedState });
-
-    const editOrderButton = screen.getByText(i18n.t("bookshelf.series.edit-order.title"));
-    await user.click(editOrderButton);
-
-    expect(mockActions.openEditSeriesOrderDialog).toHaveBeenCalledWith(1, { kind: "pointer" });
-  });
   it("should reflect the stored sort order rather than only its initial value", () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.bookshelf.sortOrder = "date_desc";
@@ -558,6 +599,17 @@ describe("BookshelfToolbar", () => {
     );
   });
 
+  it.each([
+    ["at the top level", createBasePreloadedState],
+    ["in an open series", inSeries],
+  ])("the grid size buttons save the size %s", async (_where, state) => {
+    const { store } = renderWithProviders(navigationBar, { preloadedState: state() });
+
+    await user.click(screen.getByRole("button", { name: "Grid size: Large" }));
+
+    await waitFor(() => expect(store.getState().settings.bookshelf.gridSize).toBe(2));
+  });
+
   describe("dropping books", () => {
     const onBookshelf = (collectionId: number | null = 3) => {
       const preloadedState = createBasePreloadedState();
@@ -568,12 +620,18 @@ describe("BookshelfToolbar", () => {
     };
 
     it("adds books dropped on the bookshelf to the collection shown", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, null, expect.anything()),
+      );
       expect(await screen.findByText("Added 1 book.")).toBeInTheDocument();
     });
 
@@ -597,21 +655,92 @@ describe("BookshelfToolbar", () => {
       expect(screen.queryByText('Drop to add to "Manga"')).not.toBeInTheDocument();
     });
 
-    it("names All Books as the target when no collection is chosen", async () => {
-      renderWithProviders(navigationBar, { preloadedState: onBookshelf(null) });
-
+    // The box measures the width for the narrow look, and would hold an absolute child inside it.
+    it("the drop overlay lies outside the box around the two rows", async () => {
+      renderWithProviders(navigationBar, { preloadedState: onBookshelf() });
       await windowEvent("over");
 
-      expect(screen.getByText('Drop to add to "All Books"')).toBeInTheDocument();
+      const rows = screen
+        .getByPlaceholderText(i18n.t("bookshelf.search-placeholder"))
+        .closest(".MuiToolbar-root")?.parentElement;
+      expect(rows).toContainElement(screen.getByRole("combobox"));
+      expect(rows).not.toContainElement(screen.getByText('Drop to add to "Manga"'));
+    });
+
+    describe("where the books go", () => {
+      const saga = { id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" };
+      const withSeries = (series: (typeof saga)[]) => {
+        const state = onBookshelf();
+        state.series = { series, selectedId: 5, status: "idle" };
+        return state;
+      };
+      const withoutCollections = () => {
+        const state = onBookshelf();
+        state.collection.collections = [];
+        return state;
+      };
+
+      it.each([
+        ["a collection", onBookshelf(), "Adding to: Manga", 'Drop to add to "Manga"'],
+        ["no collection", onBookshelf(null), "Adding to: All Books", 'Drop to add to "All Books"'],
+        [
+          "an open series",
+          withSeries([saga]),
+          "Adding to the series: Saga",
+          'Drop to add to the series "Saga"',
+        ],
+        [
+          "a collection not loaded yet",
+          withoutCollections(),
+          "Adding to: ...",
+          'Drop to add to "..."',
+        ],
+        [
+          "a series not loaded yet",
+          withSeries([]),
+          "Adding to the series: ...",
+          'Drop to add to the series "..."',
+        ],
+      ])("is told by the dialog and the overlay with %s", async (_with, state, line, overlay) => {
+        renderWithProviders(navigationBar, { preloadedState: state });
+
+        await windowEvent("over");
+        expect(screen.getByText(overlay)).toBeInTheDocument();
+        await windowEvent("leave");
+
+        await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.add-books") }));
+        expect(screen.getByRole("dialog")).toHaveAccessibleDescription(line);
+      });
+
+      it("is the open series for files chosen in the dialog too", async () => {
+        vi.mocked(open).mockResolvedValue(["C:\\b.zip"]);
+        vi.mocked(api.registerBooks).mockResolvedValue({
+          bookIds: [7],
+          alreadyPresent: 0,
+          failures: [],
+        });
+        renderWithProviders(navigationBar, { preloadedState: withSeries([saga]) });
+
+        await user.click(screen.getByRole("button", { name: i18n.t("bookshelf.add-books") }));
+        await user.click(screen.getByRole("button", { name: "Select files" }));
+        await user.click(await screen.findByRole("button", { name: "Add" }));
+
+        await waitFor(() =>
+          expect(api.registerBooks).toHaveBeenCalledWith(["C:\\b.zip"], 3, 5, expect.anything()),
+        );
+      });
     });
 
     it("adds books dropped while a series is open to that series", async () => {
-      vi.mocked(api.registerBooks).mockResolvedValue({ bookIds: [7], failures: [] });
+      vi.mocked(api.registerBooks).mockResolvedValue({
+        bookIds: [7],
+        alreadyPresent: 0,
+        failures: [],
+      });
       const preloadedState = onBookshelf();
       preloadedState.series = {
         series: [{ id: 5, name: "Saga", createdAt: "2026-03-01T15:30:00Z" }],
         selectedId: 5,
-        books: [],
         status: "idle",
       };
       renderWithProviders(navigationBar, { preloadedState });
@@ -621,7 +750,9 @@ describe("BookshelfToolbar", () => {
 
       await windowEvent("drop", ["/a.zip"]);
 
-      await waitFor(() => expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5));
+      await waitFor(() =>
+        expect(api.registerBooks).toHaveBeenCalledWith(["/a.zip"], 3, 5, expect.anything()),
+      );
     });
   });
 });

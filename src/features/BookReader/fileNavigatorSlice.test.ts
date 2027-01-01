@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as binaryApi from "../../bindings/binaryApi";
 import type { DirEntry } from "../../domain/entities";
-import { createMockDirEntry } from "../../test/factories";
+import { createMockDirEntry, listingBytes } from "../../test/factories";
 import {
   type AppStore,
   createBasePreloadedState,
@@ -72,6 +72,31 @@ describe("FileNavigatorReducer", () => {
       expect(state.historyIndex).toBe(2);
     });
 
+    it.each([
+      ["back", goBackNavigatorHistory, 1],
+      ["forward", goForwardNavigatorHistory, 0],
+    ])("clears the search on a move %s", (_name, move, historyIndex) => {
+      const initialState = {
+        history: ["/d1", "/d2"],
+        historyIndex,
+        searchText: "query",
+      } as RootState["fileNavigator"];
+      expect(fileNavigatorReducer(initialState, move()).searchText).toBe("");
+    });
+
+    it.each([
+      ["back at the start", goBackNavigatorHistory(), 0],
+      ["forward at the end", goForwardNavigatorHistory(), 1],
+      ["on a refresh", directoryPathOpened("/d2"), 1],
+    ])("keeps the search %s", (_name, action, historyIndex) => {
+      const initialState = {
+        history: ["/d1", "/d2"],
+        historyIndex,
+        searchText: "query",
+      } as RootState["fileNavigator"];
+      expect(fileNavigatorReducer(initialState, action).searchText).toBe("query");
+    });
+
     // Verify that File Navigator state (search text, loading flag) is updated correctly
     it("should handle File Navigator state (searchText, loading)", () => {
       const initialState = {
@@ -112,7 +137,7 @@ describe("FileNavigatorReducer", () => {
       it("ignores a superseded listing of the same folder", () => {
         const state = fileNavigatorReducer(
           navigatorAt("/a", "r2"),
-          loadDirectory.fulfilled({ path: "/a", entries: [] }, "r1", {
+          loadDirectory.fulfilled({ path: "/a", entries: [], hasPages: false }, "r1", {
             dirPath: "/a",
             forceUpdate: true,
           }),
@@ -133,7 +158,9 @@ describe("FileNavigatorReducer", () => {
         );
         state = fileNavigatorReducer(
           state,
-          loadDirectory.fulfilled({ path: "/a", entries: [] }, "r1", { dirPath: "/a" }),
+          loadDirectory.fulfilled({ path: "/a", entries: [], hasPages: false }, "r1", {
+            dirPath: "/a",
+          }),
         );
         expect(state.pendingPath).toBe("/b");
         state = fileNavigatorReducer(
@@ -150,7 +177,9 @@ describe("FileNavigatorReducer", () => {
         state = fileNavigatorReducer(state, loadDirectory.pending("r1", { dirPath: "/a" }));
         state = fileNavigatorReducer(
           state,
-          loadDirectory.fulfilled({ path: "/a", entries: [] }, "r1", { dirPath: "/a" }),
+          loadDirectory.fulfilled({ path: "/a", entries: [], hasPages: false }, "r1", {
+            dirPath: "/a",
+          }),
         );
         expect(state.loadedPath).toBe("/a");
 
@@ -174,7 +203,9 @@ describe("FileNavigatorReducer", () => {
         // Superseded request
         let state = fileNavigatorReducer(
           base,
-          loadDirectory.fulfilled({ path: "/b", entries: [] }, "r1", { dirPath: "/b" }),
+          loadDirectory.fulfilled({ path: "/b", entries: [], hasPages: false }, "r1", {
+            dirPath: "/b",
+          }),
         );
         expect(state.loadedPath).toBe("/a");
         expect(state.entries).toHaveLength(1);
@@ -182,7 +213,9 @@ describe("FileNavigatorReducer", () => {
         // Matching requestId, but user already moved to /b while /a settled
         state = fileNavigatorReducer(
           base,
-          loadDirectory.fulfilled({ path: "/a", entries: [] }, "r2", { dirPath: "/a" }),
+          loadDirectory.fulfilled({ path: "/a", entries: [], hasPages: false }, "r2", {
+            dirPath: "/a",
+          }),
         );
         expect(state.loadedPath).toBe("/a");
         expect(state.entries).toHaveLength(1);
@@ -364,23 +397,15 @@ describe("FileNavigatorReducer", () => {
     describe("loadDirectory thunk", () => {
       // Verify that directory entries are updated and added to history
       it("should update entries for directory", async () => {
-        // Construct binary data matching convertEntriesInDir's expectation
-        const name = "file.jpg";
-        const nameBuffer = new TextEncoder().encode(name);
-        const buffer = new ArrayBuffer(1 + 4 + nameBuffer.byteLength + 8);
-        const view = new DataView(buffer);
-
-        view.setUint8(0, 0); // isDirectory = false
-        view.setUint32(1, nameBuffer.byteLength); // name length
-        new Uint8Array(buffer).set(nameBuffer, 5); // name data
-        view.setBigUint64(5 + nameBuffer.byteLength, BigInt(0)); // lastModified = 0
-
-        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(buffer);
+        vi.mocked(binaryApi.getEntriesInDir).mockResolvedValue(
+          listingBytes(true, [createMockDirEntry({ name: "book.zip" })]),
+        );
 
         await store.dispatch(loadDirectory({ dirPath: "/test/dir", forceUpdate: true }));
 
         const state = store.getState().fileNavigator;
-        expect(state.entries[0].name).toBe("file.jpg");
+        expect(state.entries[0].name).toBe("book.zip");
+        expect(state.hasPages).toBe(true);
         expect(state.history).toContain("/test/dir");
       });
 
@@ -391,6 +416,7 @@ describe("FileNavigatorReducer", () => {
             history: ["/current"],
             historyIndex: 0,
             entries: [] as DirEntry[],
+            hasPages: false,
             searchText: "",
             isLoading: false,
             requestId: null,
@@ -423,6 +449,40 @@ describe("FileNavigatorReducer", () => {
         expect(store.getState().errorNotification.pending).toEqual([
           { context: "explorer", code: ErrorCode.other },
         ]);
+      });
+
+      it("shows a listing that was read already without reading it again", async () => {
+        const entries = [createMockDirEntry({ name: "v1", isDirectory: true })];
+
+        const loading = store.dispatch(
+          loadDirectory({ dirPath: "/a", listing: { hasPages: true, entries } }),
+        );
+        for (let i = 0; i < 20; i++) {
+          await Promise.resolve();
+        }
+        // The loading state lasts for a task, not only for microtasks, so that it is rendered.
+        expect(store.getState().fileNavigator).toMatchObject({ isLoading: true, entries: [] });
+        await loading;
+
+        expect(store.getState().fileNavigator).toMatchObject({
+          history: ["/a"],
+          isLoading: false,
+          loadedPath: "/a",
+          hasPages: true,
+          entries,
+        });
+        expect(binaryApi.getEntriesInDir).not.toHaveBeenCalled();
+      });
+
+      it("forgets the images of the folder before when a listing fails", async () => {
+        vi.mocked(binaryApi.getEntriesInDir)
+          .mockResolvedValueOnce(listingBytes(true, []))
+          .mockRejectedValueOnce(new CommandError(ErrorCode.other, "dir failed"));
+
+        await store.dispatch(loadDirectory({ dirPath: "/a" }));
+        await store.dispatch(loadDirectory({ dirPath: "/b" }));
+
+        expect(store.getState().fileNavigator.hasPages).toBe(false);
       });
 
       // Verify handling of generic error during entry conversion

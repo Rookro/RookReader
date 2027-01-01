@@ -33,6 +33,7 @@ export const createMockBookWithState = (overrides?: Partial<BookWithState>): Boo
   lastReadPageIndex: 0,
   lastOpenedAt: "2026-03-18T12:00:00Z",
   cfi: null,
+  progress: null,
   seriesId: null,
   seriesOrder: null,
   thumbnailPath: null,
@@ -95,6 +96,26 @@ export const createMockDirEntry = (overrides?: Partial<DirEntry>): DirEntry => (
 });
 
 /**
+ * Encodes a directory listing as the backend sends it.
+ *
+ * @param hasPages - Whether images lie directly in the folder.
+ * @param entries - The listed folders and books.
+ * @returns The bytes of the listing.
+ */
+export const listingBytes = (hasPages: boolean, entries: DirEntry[]): ArrayBuffer => {
+  const bytes = [Number(hasPages)];
+  for (const { isDirectory, name, lastModified } of entries) {
+    const nameBytes = new TextEncoder().encode(name);
+    const numbers = new DataView(new ArrayBuffer(12));
+    numbers.setUint32(0, nameBytes.length);
+    numbers.setBigUint64(4, BigInt(lastModified));
+    const encoded = new Uint8Array(numbers.buffer);
+    bytes.push(Number(isDirectory), ...encoded.slice(0, 4), ...nameBytes, ...encoded.slice(4));
+  }
+  return Uint8Array.from(bytes).buffer;
+};
+
+/**
  * Builds bookshelf actions whose every entry is a mock.
  *
  * @param overrides - Entries to replace.
@@ -105,6 +126,7 @@ export const createMockBookshelfActions = (
 ): BookshelfActions => ({
   openDialog: vi.fn(),
   openEditSeriesOrderDialog: vi.fn(),
+  openRenameSeriesDialog: vi.fn(),
   openBookMenu: vi.fn(),
   openSeriesMenu: vi.fn(),
   ...overrides,

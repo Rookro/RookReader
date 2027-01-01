@@ -1,16 +1,15 @@
 import Add from "@mui/icons-material/Add";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import {
+  Alert,
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,7 +21,8 @@ import { useBookCheckStates } from "../../hooks/useBookCheckStates";
 import type { DialogOutcome } from "../../hooks/useBookshelfDialogs";
 import { addCollection, setCollectionsForBooks } from "../../slice";
 import { CollectionIcons } from "../CollectionIcons";
-import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import CheckStateRow from "./CheckStateRow";
+import { CollectionDialog } from "./CollectionDialog";
 
 /** Props for the SetCollectionsDialog component */
 export interface SetCollectionsDialogProps {
@@ -53,7 +53,7 @@ export default function SetCollectionsDialog({
 }: SetCollectionsDialogProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const { stateOf, toggle, changes } = useBookCheckStates({
+  const { stateOf, toggle, changes, loadFailed } = useBookCheckStates({
     open,
     bookIds,
     ids: availableCollections.map((collection) => collection.id),
@@ -88,9 +88,11 @@ export default function SetCollectionsDialog({
     async (name: string, iconId: string) => {
       const result = await dispatch(addCollection({ name, iconId }));
       // The `collections-changed` refetch may list it only later; checking it now still saves it.
-      if (addCollection.fulfilled.match(result) && sessionRef.current === bookIds) {
+      const isSaved = addCollection.fulfilled.match(result);
+      if (isSaved && sessionRef.current === bookIds) {
         toggle(result.payload.id);
       }
+      return isSaved;
     },
     [bookIds, dispatch, toggle],
   );
@@ -104,51 +106,41 @@ export default function SetCollectionsDialog({
     >
       <DialogTitle>{t("bookshelf.collection.set-title")}</DialogTitle>
       <DialogContent>
-        <Box
-          sx={{
-            maxHeight: 300,
-            overflowY: "auto",
-            overflowX: "hidden",
-            paddingX: 2,
-          }}
-        >
-          <List disablePadding>
-            {availableCollections.map((collection) => {
-              const icon = CollectionIcons.find((i) => i.key === collection.iconId)?.icon ?? (
-                <LibraryBooks color="action" />
-              );
-              return (
-                <ListItem key={collection.id} disablePadding>
-                  <ListItemIcon
-                    sx={{ minWidth: "auto", marginRight: "12px", color: "text.secondary" }}
-                  >
-                    {icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    id={`checkbox-collection-list-label-${collection.id}`}
-                    primary={collection.name}
+        {loadFailed ? (
+          <Alert severity="error" variant="outlined">
+            {t("bookshelf.collection.load-failed")}
+          </Alert>
+        ) : (
+          <Box
+            sx={{
+              maxHeight: 300,
+              overflowY: "auto",
+              overflowX: "hidden",
+            }}
+          >
+            <List disablePadding>
+              {availableCollections.map((collection) => {
+                const icon = CollectionIcons.find((i) => i.key === collection.iconId)?.icon ?? (
+                  <LibraryBooks color="action" />
+                );
+                return (
+                  <CheckStateRow
+                    key={collection.id}
+                    icon={icon}
+                    name={collection.name}
+                    state={stateOf(collection.id)}
+                    onToggle={() => toggle(collection.id)}
                   />
-                  <Checkbox
-                    edge="end"
-                    onChange={() => toggle(collection.id)}
-                    checked={stateOf(collection.id) === "checked"}
-                    indeterminate={stateOf(collection.id) === "mixed"}
-                    slotProps={{
-                      input: {
-                        "aria-labelledby": `checkbox-collection-list-label-${collection.id}`,
-                      },
-                    }}
-                  />
+                );
+              })}
+              {availableCollections.length === 0 && (
+                <ListItem>
+                  <ListItemText primary={t("bookshelf.collection.no-collections-available")} />
                 </ListItem>
-              );
-            })}
-            {availableCollections.length === 0 && (
-              <ListItem>
-                <ListItemText primary={t("bookshelf.collection.no-collections-available")} />
-              </ListItem>
-            )}
-          </List>
-        </Box>
+              )}
+            </List>
+          </Box>
+        )}
         <Button
           startIcon={<Add />}
           fullWidth
@@ -171,9 +163,9 @@ export default function SetCollectionsDialog({
           {t("bookshelf.collection.ok-button")}
         </Button>
       </DialogActions>
-      <CreateCollectionDialog
+      <CollectionDialog
         open={isCreateDialogOpen}
-        onCreate={handleCreate}
+        onSave={handleCreate}
         onClose={() => setIsCreateDialogOpen(false)}
       />
     </Dialog>

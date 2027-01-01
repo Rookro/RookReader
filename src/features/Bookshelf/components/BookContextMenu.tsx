@@ -1,7 +1,10 @@
 import AutoAwesomeMotion from "@mui/icons-material/AutoAwesomeMotion";
 import Delete from "@mui/icons-material/Delete";
+import FolderOpen from "@mui/icons-material/FolderOpen";
 import LibraryBooks from "@mui/icons-material/LibraryBooks";
 import LocalOffer from "@mui/icons-material/LocalOffer";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
+import RemoveCircleOutlineOutlined from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ContextMenu, {
@@ -9,6 +12,7 @@ import ContextMenu, {
 } from "../../../components/ui/ContextMenu/ContextMenu";
 import type { ContextMenuAnchor } from "../../../components/ui/ContextMenu/useContextMenuAnchor";
 import type { BookWithState } from "../../../domain/entities";
+import { useAppSelector } from "../../../store/store";
 import type { DialogOrigin } from "../hooks/useBookshelfDialogs";
 import { useBookshelfActions } from "./BookshelfActionsContext";
 
@@ -23,6 +27,10 @@ export interface BookContextMenuProps {
   origin: DialogOrigin;
   /** Callback to close the menu, with the reason when the menu itself asked to close */
   onClose: (reason?: ContextMenuCloseReason) => void;
+  /** Opens the one book */
+  onOpen: () => void;
+  /** Shows the file of the one book in its folder */
+  onReveal: () => void;
 }
 
 /**
@@ -34,13 +42,38 @@ export default function BookContextMenu({
   anchor,
   origin,
   onClose,
+  onOpen,
+  onReveal,
 }: BookContextMenuProps) {
   const { t } = useTranslation();
   const { openDialog } = useBookshelfActions();
+  const isInCollection = useAppSelector((state) => state.collection.selectedId !== null);
   const options = { onSelection, origin };
+
+  const removeKey = isInCollection
+    ? "bookshelf.remove-from-collection"
+    : "bookshelf.remove-from-library";
+  const removeLabel =
+    books.length === 1 ? t(removeKey) : t(`${removeKey}-multiple`, { count: books.length });
 
   return (
     <ContextMenu anchor={anchor} onClose={onClose}>
+      {/* An array: MUI's menu takes no fragment. */}
+      {books.length === 1 && [
+        <MenuItem key="open" dense onClick={onOpen}>
+          <ListItemIcon>
+            <MenuBookOutlined sx={{ color: "text.secondary" }} />
+          </ListItemIcon>
+          <ListItemText>{t("bookshelf.menu.open")}</ListItemText>
+        </MenuItem>,
+        <MenuItem key="open-file-location" dense onClick={onReveal}>
+          <ListItemIcon>
+            <FolderOpen sx={{ color: "text.secondary" }} />
+          </ListItemIcon>
+          <ListItemText>{t("bookshelf.menu.open-file-location")}</ListItemText>
+        </MenuItem>,
+        <Divider key="divider" />,
+      ]}
       <MenuItem
         dense
         onClick={() => {
@@ -86,9 +119,13 @@ export default function BookContextMenu({
         }}
       >
         <ListItemIcon>
-          <Delete color="error" />
+          {isInCollection ? (
+            <RemoveCircleOutlineOutlined sx={{ color: "text.secondary" }} />
+          ) : (
+            <Delete color="error" />
+          )}
         </ListItemIcon>
-        <ListItemText>{t("bookshelf.remove-book", { count: books.length })}</ListItemText>
+        <ListItemText>{removeLabel}</ListItemText>
       </MenuItem>
     </ContextMenu>
   );

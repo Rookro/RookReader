@@ -23,6 +23,7 @@ describe("useBookshelfDialogs", () => {
       lastReadPageIndex: null,
       lastOpenedAt: null,
       cfi: null,
+      progress: null,
       tagIds: [],
     },
     {
@@ -41,6 +42,7 @@ describe("useBookshelfDialogs", () => {
       lastReadPageIndex: null,
       lastOpenedAt: null,
       cfi: null,
+      progress: null,
       tagIds: [],
     },
   ];
@@ -51,7 +53,7 @@ describe("useBookshelfDialogs", () => {
     expect(result.current.dialogType).toBeNull();
     expect(result.current.dialogBookIds).toEqual([]);
     expect(result.current.dialogBooks).toEqual([]);
-    expect(result.current.editSeriesOrderSeriesId).toBeNull();
+    expect(result.current.dialogSeriesId).toBeNull();
     expect(result.current.dialogOnSelection).toBe(false);
     expect(result.current.dialogOrigin).toEqual({ kind: "pointer" });
   });
@@ -76,10 +78,25 @@ describe("useBookshelfDialogs", () => {
     });
 
     expect(result.current.dialogType).toBe("edit-series-order");
-    expect(result.current.editSeriesOrderSeriesId).toBe(7);
+    expect(result.current.dialogSeriesId).toBe(7);
     expect(result.current.dialogBooks).toEqual([]);
     expect(result.current.dialogOnSelection).toBe(false);
     expect(result.current.dialogOrigin).toEqual({ kind: "actionBar" });
+  });
+
+  it("should open the rename dialog for a series", () => {
+    const { result } = renderHook(() => useBookshelfDialogs());
+    const origin = { kind: "grid", key: "series:5", index: 2 } as const;
+
+    act(() => {
+      result.current.openRenameSeriesDialog(5, origin);
+    });
+
+    expect(result.current.dialogType).toBe("rename-series");
+    expect(result.current.dialogSeriesId).toBe(5);
+    expect(result.current.dialogBooks).toEqual([]);
+    expect(result.current.dialogOnSelection).toBe(false);
+    expect(result.current.dialogOrigin).toEqual(origin);
   });
 
   it("should close the dialog but keep the selected data", () => {

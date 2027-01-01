@@ -20,11 +20,10 @@ use crate::{
 // `read_entry_checked` will attempt to read.
 
 /// Compression ratio we trust when anchoring the preallocation on the compressed
-/// size. This path only reads image entries (PNG/JPEG/WebP), which are already
-/// compressed and re-deflate at roughly 1:1, so 4x is generous real-world headroom
-/// while still tightly bounding a lying header. (DEFLATE's theoretical worst case is
-/// ~1032:1, but that does not occur for image data; the 1 GiB absolute cap covers any
-/// outlier.)
+/// size. This path only reads image entries. Most are already compressed (PNG, JPEG,
+/// WebP) and re-deflate at roughly 1:1, so 4x is generous real-world headroom while
+/// still tightly bounding a lying header. An uncompressed page (BMP, PNM, some TIFFs) can
+/// exceed it, which only costs a few reallocations as the buffer grows.
 const MAX_COMPRESSION_RATIO: u64 = 4;
 
 /// Computes a safe preallocation capacity for a ZIP entry.
@@ -582,6 +581,41 @@ mod tests {
         assert!(reader.read_page("absent.png").is_err());
         // No format but PDF can preview a page more cheaply than it can read it.
         assert_eq!(reader.read_preview("image1.png").unwrap(), None);
+    }
+
+    #[test]
+    fn a_tiff_that_states_its_size_at_the_end_is_measured() {
+        let tiff = crate::image::types::tests::tiff_with_its_size_at_the_end();
+        let dir = tempdir().unwrap();
+        let zip_path = create_dummy_zip(dir.path(), "scan.zip", &[("1.tif", &tiff)]);
+        let container = ZipContainer::new(zip_path.to_str().unwrap(), "").unwrap();
+
+        let mut reader = container.open_reader().unwrap();
+
+        assert_eq!(
+            reader.page_dimensions("1.tif").unwrap(),
+            ImageDimensions {
+                width: 300,
+                height: 200
+            }
+        );
+    }
+
+    #[test]
+    fn an_unreadable_page_leaves_the_rest_readable() {
+        let dir = tempdir().unwrap();
+        let zip_path = create_dummy_zip(
+            dir.path(),
+            "mixed.zip",
+            &[("1.tif", b"II*\0"), ("2.png", DUMMY_PNG_DATA)],
+        );
+
+        let container = ZipContainer::new(zip_path.to_str().unwrap(), "").unwrap();
+        let mut reader = container.open_reader().unwrap();
+
+        assert_eq!(container.get_entries(), &["1.tif", "2.png"]);
+        assert!(reader.page_dimensions("1.tif").is_err());
+        assert!(reader.page_dimensions("2.png").is_ok());
     }
 
     #[test]

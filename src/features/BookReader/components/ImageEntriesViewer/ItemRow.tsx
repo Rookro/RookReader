@@ -1,4 +1,3 @@
-import Image from "@mui/icons-material/Image";
 import { ListItem, ListItemButton, ListItemText } from "@mui/material";
 import { type CSSProperties, memo } from "react";
 import Tooltip from "../../../../components/ui/Tooltip";
@@ -7,14 +6,14 @@ import { preventRightClickFocus } from "../../../../utils/preventRightClickFocus
 import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 
 /**
- * Row component for an image entry.
+ * Row component for a section of a novel.
  *
- * @param entry - The image entry to display.
- * @param index - The index of the entry in the list.
- * @param selected - Whether the entry is selected.
+ * @param entry - The section's title.
+ * @param index - The index of the section in the list.
+ * @param selected - Whether the section is the one being read.
  * @param id - Optional id, which the listbox's `aria-activedescendant` points at.
  * @param keyboardActive - Whether the row is drawn as the keyboard's active row.
- * @param onClick - Optional callback for when the entry is clicked.
+ * @param onClick - Optional callback for when the section is clicked.
  * @param style - Optional CSS style for the row.
  */
 export const ItemRow = memo(function ItemRow({
@@ -31,7 +30,7 @@ export const ItemRow = memo(function ItemRow({
   selected: boolean;
   id?: string;
   keyboardActive?: boolean;
-  onClick?: (e: React.MouseEvent<HTMLDivElement>, index: number) => void;
+  onClick?: (index: number) => void;
   style?: CSSProperties;
 }) {
   const tooltip = useRowTooltip(keyboardActive === true);
@@ -48,18 +47,13 @@ export const ItemRow = memo(function ItemRow({
           selected={selected}
           onClick={(e) => {
             releaseMouseFocus(e);
-            onClick?.(e, index);
+            onClick?.(index);
           }}
           onMouseDown={preventRightClickFocus}
           key={entry}
           sx={{ padding: "4px 8px" }}
         >
-          <Image fontSize="small" />
-          <ListItemText
-            primary={entry}
-            slotProps={{ primary: { noWrap: true } }}
-            sx={{ marginLeft: "5px" }}
-          />
+          <ListItemText primary={entry} slotProps={{ primary: { noWrap: true } }} />
         </ListItemButton>
       </ListItem>
     </Tooltip>

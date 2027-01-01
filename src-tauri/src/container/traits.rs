@@ -89,6 +89,14 @@ pub trait Container: Send + Sync + 'static {
         true
     }
 
+    /// Whether reaching an earlier page means reading the book from its start again.
+    ///
+    /// Work that is nice to have but not asked for by the reader, such as the images of the
+    /// page list, then only uses pages that are in the cache.
+    fn reads_in_order(&self) -> bool {
+        false
+    }
+
     /// Opens an independent reader over this container's pages.
     ///
     /// Called on the thread that will use the reader, so the returned value never crosses

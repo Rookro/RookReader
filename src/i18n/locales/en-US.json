@@ -5,32 +5,55 @@
     "up": "Up one level",
     "refresh": "Refresh",
     "settings": "Settings",
+    "fullscreen": "Full screen",
+    "exit-fullscreen": "Exit full screen",
     "cancel": "Cancel",
     "close": "Close",
+    "increase": "Increase",
+    "decrease": "Decrease",
     "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
     "move-to-bookshelf": "Move to Bookshelf",
     "drop-to-open": "Drop to open in the reader",
     "empty-state": {
-      "how-to-open": "Drop a file or folder here, or choose one from the File Navigator.",
+      "open-file": "Open file",
+      "open-folder": "Open folder",
+      "move-to-bookshelf": "Move to Bookshelf",
+      "drop": "You can also drop a file or folder here.",
       "formats": "Supported formats: zip / cbz, rar / cbr, pdf, epub, image folders"
     },
     "file-navigator": {
       "title": "File Navigator",
       "home": "Home folder",
+      "path-label": "Path of the folder",
+      "search-label": "Search files",
+      "search-placeholder": "Search by name…",
       "sort-order": {
-        "name-asc": "Name↑",
-        "name-desc": "Name↓",
-        "date-asc": "Date↑",
-        "date-desc": "Date↓"
+        "label": "Sort order",
+        "name": "Name",
+        "date": "Date"
       },
+      "menu": {
+        "open": "Open",
+        "open-folder": "Open folder",
+        "open-as-book": "Open as book",
+        "browse-folders": "Browse folders"
+      },
+      "open-this-folder": "Open this folder as a book",
       "no-files": "No supported files.",
       "no-search-results": "No results for \"{{searchText}}\"."
     },
     "history-viewer": {
       "last-opened-at": "Last opened: {{date}}",
+      "yesterday": "Yesterday",
+      "position-page": "page {{page}} of {{total}}",
+      "position-percent": "{{percent}}% read",
+      "row-label": "{{title}}, {{position}}, {{lastOpened}}",
+      "row-label-no-position": "{{title}}, {{lastOpened}}",
       "title": "History",
+      "search-label": "Search history",
+      "search-placeholder": "Search by title…",
       "menu": {
         "open": "Open",
         "remove": "Remove history"
@@ -46,19 +69,62 @@
     },
     "pages-viewer": {
       "title": "Pages",
-      "no-pages": "No pages."
+      "no-pages": "No pages.",
+      "page-label": "Page {{page}}",
+      "page-label-with-name": "Page {{page}}, {{name}}"
     },
     "shift-spread": "Shift the spread pairing by one page",
     "reset-spread": "Reset the spread pairing",
     "toggle-spread": "Toggle two-page spread",
+    "toggle-loupe": "Toggle the loupe",
+    "fullscreen-hint": {
+      "edges": "Move the mouse to the top, bottom or left edge to show the toolbar and the other controls.",
+      "exit": "Exit: {{keys}}"
+    },
+    "action-notice": {
+      "bookmark-added": "Bookmark added",
+      "bookmark-removed": "Bookmark removed",
+      "spread": "Two-page spread",
+      "single-page": "Single page",
+      "spread-shifted": "Spread shifted by one page",
+      "spread-reset": "Spread pairing reset",
+      "direction-rtl": "Right to left",
+      "direction-ltr": "Left to right"
+    },
+    "page-number": {
+      "page-hint": "Type a page number to go to",
+      "section-hint": "Type a section number to go to",
+      "page-label": "Page number (1 to {{total}})",
+      "section-label": "Section number (1 to {{total}})"
+    },
     "switch-to-ltr": "Switch to left-to-right",
     "switch-to-rtl": "Switch to right-to-left",
     "direction-auto": "Page direction follows the book's writing mode",
+    "path-label": "Path of the book",
+    "path-placeholder": "Enter a path to open a book",
+    "edit-path-hint": "Click to edit the path",
+    "side-panel-label": "Side panel",
     "page-slider": "Page position",
+    "page-image": {
+      "single": "Single Page",
+      "left": "Left Page",
+      "right": "Right Page"
+    },
+    "novel-beta": {
+      "label": "Beta",
+      "description": "EPUB novels are a beta feature. They may not always be shown correctly."
+    },
     "add-bookmark": "Add bookmark",
     "remove-bookmark": "Remove bookmark",
     "bookmark": {
       "default-page-name": "Page {{page}}"
+    },
+    "series-viewer": {
+      "title": "Series",
+      "list-label": "Series: {{name}}",
+      "place": "Book {{place}} of {{total}}",
+      "row-label": "{{title}}, {{position}}",
+      "load-failed": "The books of this series could not be loaded."
     },
     "bookmark-viewer": {
       "title": "Bookmarks",
@@ -101,21 +167,33 @@
     "title": "Bookshelves",
     "drop-to-add": "Drop to add to \"{{name}}\"",
     "drop-to-add-to-series": "Drop to add to the series \"{{name}}\"",
+    "edit": "Edit",
+    "save": "Save",
     "delete": "Delete",
-    "remove-book_one": "Remove book",
-    "remove-book_other": "Remove books",
+    "menu": {
+      "open": "Open",
+      "open-file-location": "Open file location",
+      "open-file-location-error": "Could not open the file location. The file may have been moved or deleted."
+    },
+    "remove-from-library": "Remove from library",
+    "remove-from-library-multiple": "Remove {{count}} books from library",
+    "remove-from-collection": "Remove from collection",
+    "remove-from-collection-multiple": "Remove {{count}} books from collection",
     "collection": {
       "title": "Collections",
       "create": "New collection",
       "all-books": "All Books",
       "set-title": "Set collections",
       "no-collections-available": "No collections available.",
+      "load-failed": "The books' collections could not be loaded. Close this dialog and open it again.",
       "ok-button": "OK",
       "cancel-button": "Cancel",
       "deletion": {
         "title": "Delete this collection?",
         "description": "\"{{name}}\" will be deleted. The books inside it stay in your library. This action cannot be undone."
       },
+      "edit-title": "Edit Collection",
+      "name-taken": "A collection with this name already exists.",
       "creation": {
         "title": "Create a Collection",
         "name-placeholder": "Collection name",
@@ -157,6 +235,8 @@
       "title": "Tags",
       "create": "New tag",
       "set-tags": "Set tags",
+      "edit-title": "Edit Tag",
+      "name-taken": "A tag with this name already exists.",
       "creation": {
         "title": "Create a Tag",
         "name-placeholder": "Tag name",
@@ -213,8 +293,11 @@
       }
     },
     "series": {
+      "title": "Series",
       "set-series": "Set series",
       "ungroup-series": "Ungroup series",
+      "rename-title": "Rename Series",
+      "name-taken": "A series with this name already exists.",
       "creation": {
         "name-placeholder": "Series name",
         "create-new": "Create new series",
@@ -233,6 +316,8 @@
       },
       "edit-order": {
         "title": "Edit Series Order",
+        "button": "Edit order",
+        "load-failed": "The books of this series could not be loaded. Close this dialog and open it again.",
         "drag-handle": "Move {{name}}",
         "role-description": "sortable book",
         "instructions": "To pick up a book, press Space or Enter. Move it with the arrow keys, press Space or Enter again to drop it, or press Escape to cancel.",
@@ -244,6 +329,12 @@
     },
     "search-placeholder": "Search by title…",
     "search-label": "Search books",
+    "card": {
+      "tags": "Tags: {{tags}}",
+      "matches_one": "{{count}} volume matches",
+      "matches_other": "{{count}} volumes match",
+      "more-tags": "and {{count}} more"
+    },
     "grid": {
       "label": "Books",
       "series-label_one": "Series: {{name}}, {{count}} book",
@@ -252,52 +343,82 @@
     "breadcrumb-label": "Location",
     "no-search-results": "No results for \"{{searchText}}\".",
     "no-books": "No books in this collection.",
+    "no-books-all": "There are no books on the bookshelf.",
+    "no-books-series": "There are no books in this series.",
+    "no-books-tag": "There are no books with this tag here.",
+    "add-books-hint": "Drop files or folders here, or choose them with Add books.",
+    "tag-hint": "Right-click a book and choose \"Set tags\" to give it a tag.",
+    "clear-search": "Clear search",
+    "clear-filter": "Clear filter",
     "return-to-reader": "Return to reader",
     "return-to-reader-label": "Return to reader",
     "grid-size-change": "Change grid size",
     "grid-size": {
+      "title": "Size",
+      "option": "Grid size: {{size}}",
       "small": "Small",
       "medium": "Medium",
-      "large": "Large"
+      "large": "Large",
+      "small-short": "S",
+      "medium-short": "M",
+      "large-short": "L"
     },
     "add-books": "Add books",
     "go-to-reading-book": "Go to reading book",
     "go-to-reading-book-tooltip": "Go to reading book",
     "book-addition": {
-      "title": "Select files to add",
-      "ok-button": "OK",
+      "title": "Add books",
+      "destination": "Adding to: {{name}}",
+      "destination-series": "Adding to the series: {{name}}",
+      "ok-button": "Add",
       "cancel-button": "Cancel",
-      "drag-drop": "Drop files here to add",
+      "drag-drop": "Drop files or folders here",
       "or": "or",
       "select-file": "Select files",
-      "selected-files": "Selected files ({{count}}):",
+      "select-folder": "Select folders",
+      "folder-hint": "Each folder of images becomes one book.",
+      "selected-items": "To add ({{count}}):",
+      "progress": "Adding books",
       "remove-file": "Remove {{name}}",
       "result": {
         "added_one": "Added {{count}} book.",
         "added_other": "Added {{count}} books.",
-        "partly-added": "Added {{added}} of {{total}}. The others could not be added:",
-        "none-added_one": "The item could not be added:",
-        "none-added_other": "None of the {{count}} items could be added:"
+        "already-there_one": "{{count}} book was already here.",
+        "already-there_other": "{{count}} books were already here.",
+        "not-added_one": "{{count}} item could not be added:",
+        "not-added_other": "{{count}} items could not be added:"
       }
     },
     "book-deletion": {
-      "title": "Are you sure you want to delete this book?",
-      "title-multiple": "Are you sure you want to delete these {{count}} books?",
-      "description": "You are about to delete <bold>\"{{bookName}}\"</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
-      "description-multiple": "You are about to delete <bold>{{count}} books</bold> from <bold>\"{{collectionName}}\"</bold>. This action cannot be undone.",
-      "cancel-button": "Cancel",
-      "delete-button": "Delete"
+      "library": {
+        "title": "Remove this book from your library?",
+        "title-multiple": "Remove {{count}} books from your library?",
+        "description": "<bold>\"{{bookName}}\"</bold> will be removed from your library. Its reading position, history, bookmarks and tags are deleted too. This action cannot be undone.",
+        "description-multiple": "<bold>{{count}} books</bold> will be removed from your library. Their reading positions, history, bookmarks and tags are deleted too. This action cannot be undone.",
+        "files-kept": "The file on your disk is not deleted.",
+        "files-kept-multiple": "The files on your disk are not deleted."
+      },
+      "collection": {
+        "title": "Remove this book from the collection?",
+        "title-multiple": "Remove {{count}} books from the collection?",
+        "description": "<bold>\"{{bookName}}\"</bold> will be removed from <bold>\"{{collectionName}}\"</bold>. The book stays in your library.",
+        "description-multiple": "<bold>{{count}} books</bold> will be removed from <bold>\"{{collectionName}}\"</bold>. The books stay in your library."
+      },
+      "cancel-button": "Cancel"
     },
     "selection": {
       "count": "{{count}} selected",
-      "clear": "Clear selection"
+      "clear": "Clear selection",
+      "remove-short": "Remove",
+      "take-out-short": "Take out"
     },
     "sort": {
       "title": "Sort by",
       "name-asc": "Name (A→Z)",
       "name-desc": "Name (Z→A)",
       "date-asc": "Date (Oldest first)",
-      "date-desc": "Date (Newest first)"
+      "date-desc": "Date (Newest first)",
+      "last-read-desc": "Recently read"
     },
     "reading-chip-label": "Reading"
   },
@@ -356,6 +477,7 @@
       "tab-name": "File Navigator",
       "title": "File Navigator Settings",
       "home-directory-title": "Home folder",
+      "choose-home-directory": "Choose the home folder",
       "dir-watch": {
         "title": "Watch folders and files for changes",
         "warn-message": "Enabling this feature may cause high system load when opening folders with a large number of files."
@@ -487,10 +609,6 @@
           "warn": "Warn",
           "error": "Error"
         }
-      },
-      "experimental-features": {
-        "title": "Experimental features",
-        "description": "These features are currently under development. They may be changed or removed without notice, and functionality may be unstable."
       }
     },
     "about": {
@@ -513,6 +631,8 @@
       }
     },
     "file-unreadable": "The settings file could not be read when RookReader started, so it started with the default settings and with reading history off. Restart RookReader to try again.",
+    "file-damaged": "The settings file was damaged, so RookReader started with the default settings. Reading history is on again as well.",
+    "file-damaged-kept": "The settings file was damaged, so RookReader started with the default settings. Reading history is on again as well. The damaged file was kept as {{file}}.",
     "shortcuts": {
       "tab-name": "Shortcuts",
       "title": "Shortcuts",
@@ -564,6 +684,7 @@
         "goToReadingBook": "Go to the book you are reading",
         "toggleReaderBookshelf": "Switch between reader and bookshelf",
         "openSettings": "Open settings",
+        "toggleFullscreen": "Toggle full screen",
         "nextArea": "Next area",
         "previousArea": "Previous area",
         "nextTab": "Next tab",
@@ -642,7 +763,7 @@
       "load-page": "Failed to load the page.",
       "load-novel": "Failed to load the book's text.",
       "explorer": "Failed to load folder contents.",
-      "history": "Failed to load history.",
+      "history": "History operation failed.",
       "bookshelf": "Bookshelf operation failed.",
       "tag": "Tag operation failed.",
       "series": "Series operation failed.",
@@ -661,7 +782,7 @@
       "zip-bomb": "The archive's page sizes do not match its contents, so it was not read.",
       "page-too-large": "A page is too large to load.",
       "io": "Reading or writing the file failed.",
-      "invalid-path": "The path is not valid.",
+      "invalid-path": "Enter a full path.",
       "database": "Saving data failed.",
       "settings-validation": "Please check your input.",
       "unspecified": "(Error code: {{code}})"
@@ -669,26 +790,44 @@
     "settings": {
       "out-of-range": "\"{{field}}\" must be between {{min}} and {{max}}.",
       "not-integer": "\"{{field}}\" must be a whole number.",
-      "invalid-number": "\"{{field}}\" must be a valid number."
+      "invalid-number": "\"{{field}}\" must be a valid number.",
+      "full-path-required": "\"{{field}}\" must be a full path."
     }
   },
+  "error-screen": {
+    "page": "The pages could not be shown.",
+    "side-panel": "This panel could not be shown.",
+    "reader": "The reader could not be shown.",
+    "bookshelf": "The bookshelf could not be shown.",
+    "window": "This window could not be shown.",
+    "details": "Details are in the log.",
+    "try-again": "Try again",
+    "show-bookshelf": "Show bookshelf",
+    "show-reader": "Show reader",
+    "reload": "Reload",
+    "open-log-folder": "Open log folder"
+  },
   "updater": {
+    "available": "A new version ({{version}}) is available.",
+    "details": "Details",
     "not-available": "Your application is up to date.",
     "already-open": "The update dialog is already open in the other window.",
     "downloading": "Downloading…",
     "installing": "Installing…",
     "restart": "The application will automatically restart to apply the update.",
     "checking-error": "An error occurred while checking for updates.\n{{error}}",
-    "unsupported-platform": "Auto-updater is not supported on this platform.\nPlease update using your package manager.",
     "installing-error": "An error occurred while installing the update.\n{{error}}",
     "dialog-error-copy": "Copy error details",
     "dialog-error-copied": "Copied to clipboard",
     "dialog-error-title": "Failed to update",
     "dialog-title": "Application Update",
     "dialog-content": "A new version of RookReader ({{version}}) is available.\nWould you like to download and install it now?",
+    "dialog-content-release-page": "A new version of RookReader ({{version}}) is available.\nDownload it from the release page to update.",
     "dialog-release-notes": "Release Notes:",
     "dialog-close-label": "Close",
     "dialog-update-label": "Update Now",
+    "open-release-page": "Open Release Page",
+    "open-release-page-error": "The release page could not be opened. Open this address in your browser:\n{{url}}",
     "dialog-update-cancel-label": "Later"
   }
 }

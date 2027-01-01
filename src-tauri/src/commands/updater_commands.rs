@@ -83,35 +83,39 @@ pub fn release_update_prompt_on_destroy<R: Runtime>(window: &Window<R>, event: &
     }
 }
 
-/// Checks if the auto-updater is supported on the current platform/environment.
+/// Tells whether this installation can install updates itself.
 ///
-/// Returns `true` if the updater is supported, `false` otherwise.
-/// - Windows: Always supported.
-/// - macOS: Always supported.
-/// - Linux: Supported only if running as an AppImage (checked via `APPIMAGE` environment variable).
+/// # Returns
+///
+/// `true` outside Linux. On Linux `true` only for a running AppImage; a deb, an rpm, the
+/// Arch package and an unbundled binary are updated by the user.
 #[tauri::command]
 #[specta::specta]
-pub fn is_updater_supported() -> bool {
+pub fn can_install_updates() -> bool {
     #[cfg(target_os = "linux")]
     {
-        std::env::var("APPIMAGE").is_ok()
+        is_running_appimage(
+            tauri::utils::platform::bundle_type(),
+            std::env::var_os("APPIMAGE").is_some(),
+        )
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(not(target_os = "linux"))]
     {
         true
     }
+}
 
-    #[cfg(target_os = "macos")]
-    {
-        true
-    }
-
-    // Fallback for other platforms (e.g., Android, iOS) where updater might not be supported
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-    {
-        false
-    }
+/// Whether the app was built as an AppImage and runs as one.
+///
+/// Both are needed: a deb or rpm started from another AppImage inherits its `APPIMAGE`
+/// variable, and an unpacked AppImage has no file to replace.
+#[cfg(any(target_os = "linux", test))]
+fn is_running_appimage(
+    bundle_type: Option<tauri::utils::config::BundleType>,
+    appimage_env: bool,
+) -> bool {
+    appimage_env && bundle_type == Some(tauri::utils::config::BundleType::AppImage)
 }
 
 /// Page load handler that releases the update dialog held by a window whose page reloads.
@@ -195,20 +199,22 @@ mod tests {
     }
 
     #[test]
-    fn test_is_updater_supported() {
-        let supported = is_updater_supported();
+    fn only_an_appimage_started_as_one_counts_as_an_appimage() {
+        use tauri::utils::config::BundleType;
 
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        assert!(supported);
+        assert!(is_running_appimage(Some(BundleType::AppImage), true));
 
-        #[cfg(target_os = "linux")]
-        {
-            // Depends on APPIMAGE env var
-            let expected = std::env::var("APPIMAGE").is_ok();
-            assert_eq!(supported, expected);
-        }
+        assert!(!is_running_appimage(Some(BundleType::AppImage), false));
+        assert!(!is_running_appimage(Some(BundleType::Deb), true));
+        assert!(!is_running_appimage(Some(BundleType::Rpm), true));
+        assert!(!is_running_appimage(Some(BundleType::Pacman), true));
+        assert!(!is_running_appimage(None, true));
+        assert!(!is_running_appimage(None, false));
+    }
 
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-        assert!(!supported);
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn updates_can_be_installed_outside_linux() {
+        assert!(can_install_updates());
     }
 }

@@ -10,7 +10,10 @@ describe("useScrollToReadingBook", () => {
   const books = [1, 2, 3, 4, 5].map((id) => createMockBookWithState({ id }));
   const items: GridItem[] = books.map((book) => ({ type: "book", data: book }));
   const scrollToCell = vi.fn();
-  const grid = { scrollToCell } as unknown as GridImperativeAPI;
+  const grid = {
+    scrollToCell,
+    element: document.createElement("div"),
+  } as unknown as GridImperativeAPI;
 
   const baseOptions = (): ScrollToReadingBookOptions => ({
     grid,
@@ -56,6 +59,16 @@ describe("useScrollToReadingBook", () => {
     expect(scrollToCell).toHaveBeenCalledTimes(1);
 
     rerender({ ...baseOptions(), items: [...items] });
+    expect(scrollToCell).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the grid's element, without which a scroll does nothing", () => {
+    const { rerender } = setup({
+      grid: { scrollToCell, element: null } as unknown as GridImperativeAPI,
+    });
+    expect(scrollToCell).not.toHaveBeenCalled();
+
+    rerender(baseOptions());
     expect(scrollToCell).toHaveBeenCalledTimes(1);
   });
 

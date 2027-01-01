@@ -1,15 +1,17 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use tokio::sync::{Mutex, MutexGuard, RwLock, Semaphore};
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{ipc::Channel, Manager, State};
 
+use crate::blocking::run_blocking;
 use crate::commands::events::{
     emit, BookOpened, BookThumbnailUpdated, BooksChanged, ReadingHistoryChanged,
     ReadingHistoryCleared, ReadingProgressChanged,
 };
-use crate::container::describe::describe;
+use crate::container::describe::{describe, BookDescription};
 use crate::container::traits::Container;
 use crate::domain::book::entity::{BookWithState, Direction, NewBook};
 use crate::domain::book::repository::BookRepository;
@@ -49,6 +51,9 @@ pub struct RegisterBookFailure {
 pub struct RegisterBooksResult {
     /// Registered book IDs in the order of the deduplicated input paths that succeeded.
     pub book_ids: Vec<i64>,
+    /// How many of these books were already in the library and, if given, in the collection and
+    /// in the series.
+    pub already_present: i64,
     /// Paths that failed container opening or inspection, in input order.
     pub failures: Vec<RegisterBookFailure>,
 }
@@ -66,12 +71,15 @@ pub struct RegisterBooksResult {
 /// * `paths` - The file or directory paths to register.
 /// * `collection_id` - Optional collection to attach every registered book to.
 /// * `series_id` - Optional series to assign every registered book to, preserving input order.
+/// * `on_progress` - Receives how many of the deduplicated paths are finished, whether they could
+///   be prepared or not, each time one is. The numbers can arrive out of order.
 /// * `repo` - The managed book repository state.
 /// * `app` - The Tauri AppHandle.
 ///
 /// # Returns
 ///
-/// A `Result` containing the registered book IDs and any per-path preparation failures.
+/// A `Result` containing the registered book IDs, how many of the books were already there, and
+/// any per-path preparation failures.
 ///
 /// # Errors
 ///
@@ -82,6 +90,7 @@ pub async fn register_books<R: tauri::Runtime>(
     paths: Vec<String>,
     collection_id: Option<i64>,
     series_id: Option<i64>,
+    on_progress: Channel<u32>,
     repo: State<'_, Arc<dyn BookRepository>>,
     app: tauri::AppHandle<R>,
 ) -> Result<RegisterBooksResult> {
@@ -94,6 +103,7 @@ pub async fn register_books<R: tauri::Runtime>(
     if unique_paths.is_empty() {
         return Ok(RegisterBooksResult {
             book_ids: vec![],
+            already_present: 0,
             failures: vec![],
         });
     }
@@ -109,28 +119,40 @@ pub async fn register_books<R: tauri::Runtime>(
         .map_or(4, |n| n.get())
         .clamp(1, 4);
     let semaphore = Arc::new(Semaphore::new(limit));
+    let finished = Arc::new(AtomicU32::new(0));
 
     let mut handles = Vec::with_capacity(unique_paths.len());
     for path in unique_paths {
         let app_handle = app.clone();
         let semaphore = Arc::clone(&semaphore);
+        let finished = Arc::clone(&finished);
+        let on_progress = on_progress.clone();
         let task_path = path.clone();
         let handle = tauri::async_runtime::spawn(async move {
-            let _permit = semaphore
-                .acquire_owned()
-                .await
-                .map_err(|e| Error::Other(format!("Book preparation cancelled: {e}")))?;
-            let container_state = app_handle.state::<RwLock<ContainerState>>();
-            let container = ContainerState::container_for(&container_state, &task_path).await?;
-            let description = describe(&task_path, container.as_ref())?;
-            let thumbnail_path = thumbnails::cover_for(&app_handle, &task_path, container).await;
-            Ok(NewBook {
-                file_path: task_path,
-                item_type: description.item_type,
-                display_name: description.display_name,
-                total_pages: description.total_pages,
-                thumbnail_path,
-            })
+            let prepared = async {
+                let _permit = semaphore
+                    .acquire_owned()
+                    .await
+                    .map_err(|e| Error::Other(format!("Book preparation cancelled: {e}")))?;
+                let container_state = app_handle.state::<RwLock<ContainerState>>();
+                let container = ContainerState::container_for(&container_state, &task_path).await?;
+                let description = describe_opened(&task_path, &container).await?;
+                let thumbnail_path =
+                    thumbnails::cover_for(&app_handle, &task_path, container).await;
+                Ok(NewBook {
+                    file_path: task_path,
+                    item_type: description.item_type,
+                    display_name: description.display_name,
+                    total_pages: description.total_pages,
+                    thumbnail_path,
+                })
+            }
+            .await;
+            // Sent from the task: the loop below waits in input order, so one slow book there
+            // would hold back the count of those finished after it. A failed send only means
+            // that the window is gone.
+            let _ = on_progress.send(finished.fetch_add(1, Ordering::Relaxed) + 1);
+            prepared
         });
         handles.push((path, handle));
     }
@@ -155,16 +177,21 @@ pub async fn register_books<R: tauri::Runtime>(
     if prepared.is_empty() {
         return Ok(RegisterBooksResult {
             book_ids: vec![],
+            already_present: 0,
             failures,
         });
     }
 
-    let book_ids = repo
+    let batch = repo
         .register_batch(&prepared, collection_id, series_id)
         .await?;
     emit(&app, &BooksChanged);
 
-    Ok(RegisterBooksResult { book_ids, failures })
+    Ok(RegisterBooksResult {
+        book_ids: batch.book_ids,
+        already_present: batch.already_present,
+        failures,
+    })
 }
 
 /// What `open_book` returns: the open book's pages and its library record.
@@ -255,6 +282,14 @@ pub async fn open_book<R: tauri::Runtime>(
     })
 }
 
+/// Describes the book at `path` on a blocking thread: telling a folder inside an archive from
+/// a file asks the disk, and a slow network drive must not hold up the async threads.
+async fn describe_opened(path: &str, container: &Arc<dyn Container>) -> Result<BookDescription> {
+    let path = path.to_string();
+    let container = Arc::clone(container);
+    run_blocking(move || describe(&path, container.as_ref())).await
+}
+
 /// Records the book at `file_path` in the library and, while reading history is on, in
 /// the history, then announces it with [`BookOpened`].
 ///
@@ -269,7 +304,7 @@ async fn record_opened_book<R: tauri::Runtime>(
     settings: &CurrentSettings,
     history_epoch: &ReadingHistoryEpoch,
 ) -> Result<(BookWithState, u64)> {
-    let description = describe(file_path, container.as_ref())?;
+    let description = describe_opened(file_path, &container).await?;
     let existing_cover = thumbnails::existing_cover(app, file_path).await;
 
     // Lock order: CurrentSettings (read) -> ReadingHistoryEpoch (lock), released before
@@ -440,6 +475,7 @@ pub async fn clear_all_reading_history<R: tauri::Runtime>(
 /// * `book_id` - The book being read.
 /// * `page_index` - The page the reader is on.
 /// * `cfi` - The EPUB position, `None` for comics.
+/// * `progress` - How much of an EPUB novel's text has been read (0–1), `None` for comics.
 /// * `history_epoch` - The reading-history epoch observed by the caller when the page turn occurred.
 /// * `repo` - The managed book repository state.
 /// * `settings` - The current settings, checked to guard against in-flight writes after history is disabled.
@@ -457,6 +493,7 @@ pub async fn update_reading_progress<R: tauri::Runtime>(
     book_id: i64,
     page_index: i64,
     cfi: Option<String>,
+    progress: Option<f64>,
     history_epoch: u64,
     repo: State<'_, Arc<dyn BookRepository>>,
     settings: State<'_, CurrentSettings>,
@@ -483,7 +520,7 @@ pub async fn update_reading_progress<R: tauri::Runtime>(
     }
     log::debug!("Update reading progress of book {book_id}: page {page_index}");
     let state = repo
-        .update_reading_progress(book_id, page_index, cfi)
+        .update_reading_progress(book_id, page_index, cfi, progress)
         .await?;
     emit(&app, &ReadingProgressChanged(state));
     Ok(())
@@ -679,12 +716,14 @@ mod tests {
 
     use super::*;
     use crate::commands::events::test_support::{record_events, record_payloads};
-    use crate::domain::book::entity::{Book, DeletedBooks, ItemType, ReadingState};
+    use crate::domain::book::entity::{
+        Book, DeletedBooks, ItemType, ReadingState, RegisteredBatch,
+    };
     use crate::domain::book::repository::MockBookRepository;
     use crate::error::ErrorCode;
     use crate::settings::AppSettings;
     use async_trait::async_trait;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
     use tauri::Manager;
     use tauri_specta::Event;
 
@@ -788,17 +827,19 @@ mod tests {
         let mut mock_repo = MockBookRepository::new();
         mock_repo
             .expect_update_reading_progress()
-            .withf(|book_id, page_index, cfi| {
+            .withf(|book_id, page_index, cfi, progress| {
                 *book_id == 1
                     && *page_index == 7
                     && cfi.as_deref() == Some("epubcfi(/6/8!/4/2/1:0)")
+                    && *progress == Some(0.4)
             })
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -813,6 +854,7 @@ mod tests {
             1,
             7,
             Some("epubcfi(/6/8!/4/2/1:0)".to_string()),
+            Some(0.4),
             0,
             app.state(),
             app.state(),
@@ -821,7 +863,9 @@ mod tests {
         )
         .await;
         assert!(result.is_ok());
-        assert_eq!(payloads.lock().unwrap().len(), 1);
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        assert_eq!(payloads[0]["progress"], 0.4);
     }
 
     #[tokio::test]
@@ -833,13 +877,14 @@ mod tests {
             .returning(|| Ok(()));
         mock_repo
             .expect_update_reading_progress()
-            .withf(|book_id, page_index, _| *book_id == 1 && *page_index == 8)
+            .withf(|book_id, page_index, _, _| *book_id == 1 && *page_index == 8)
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -860,6 +905,7 @@ mod tests {
             1,
             7,
             None,
+            None,
             0,
             app.state(),
             app.state(),
@@ -874,6 +920,7 @@ mod tests {
         update_reading_progress(
             1,
             8,
+            None,
             None,
             1,
             app.state(),
@@ -900,6 +947,7 @@ mod tests {
         update_reading_progress(
             1,
             7,
+            None,
             None,
             0,
             app.state(),
@@ -935,12 +983,14 @@ mod tests {
             book_id: i64,
             page_index: i64,
             cfi: Option<String>,
+            progress: Option<f64>,
         ) -> Result<ReadingState> {
             self.progress_calls.fetch_add(1, Ordering::SeqCst);
             Ok(ReadingState {
                 book_id,
                 last_read_page_index: page_index,
                 cfi,
+                progress,
                 last_opened_at: None,
             })
         }
@@ -966,7 +1016,7 @@ mod tests {
             _: &[NewBook],
             _: Option<i64>,
             _: Option<i64>,
-        ) -> Result<Vec<i64>> {
+        ) -> Result<RegisteredBatch> {
             unimplemented!()
         }
         async fn record_opened(
@@ -1042,6 +1092,7 @@ mod tests {
             update_reading_progress(
                 1,
                 7,
+                None,
                 None,
                 0,
                 update_handle.state(),
@@ -1124,11 +1175,12 @@ mod tests {
         mock_repo
             .expect_update_reading_progress()
             .times(1)
-            .returning(|book_id, last_read_page_index, cfi| {
+            .returning(|book_id, last_read_page_index, cfi, progress| {
                 Ok(ReadingState {
                     book_id,
                     last_read_page_index,
                     cfi,
+                    progress,
                     last_opened_at: None,
                 })
             });
@@ -1148,6 +1200,7 @@ mod tests {
         update_reading_progress(
             1,
             3,
+            None,
             None,
             0,
             app.state(),
@@ -1265,6 +1318,19 @@ mod tests {
         }
     }
 
+    /// A progress channel nobody listens to.
+    fn no_progress() -> Channel<u32> {
+        Channel::new(|_| Ok(()))
+    }
+
+    /// What the repository returns for books that were not there yet.
+    fn new_batch(book_ids: Vec<i64>) -> RegisteredBatch {
+        RegisteredBatch {
+            book_ids,
+            already_present: 0,
+        }
+    }
+
     #[tokio::test]
     async fn test_register_books_empty_is_noop() {
         let mut mock_repo = MockBookRepository::new();
@@ -1275,9 +1341,16 @@ mod tests {
         app.manage(RwLock::new(ContainerState::default()));
         let events = record_events(app.handle());
 
-        let result = register_books(vec![], None, None, app.state(), app.handle().clone())
-            .await
-            .unwrap();
+        let result = register_books(
+            vec![],
+            None,
+            None,
+            no_progress(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
 
         assert!(result.book_ids.is_empty());
         assert!(result.failures.is_empty());
@@ -1308,7 +1381,12 @@ mod tests {
                     && *ser == Some(20)
             })
             .times(1)
-            .returning(|_, _, _| Ok(vec![101, 102]));
+            .returning(|_, _, _| {
+                Ok(RegisteredBatch {
+                    book_ids: vec![101, 102],
+                    already_present: 1,
+                })
+            });
 
         let app = tauri::test::mock_app();
         let _t1 = ThumbnailCleanup::new(&app, &path_a);
@@ -1321,6 +1399,7 @@ mod tests {
             vec![path_a, path_b],
             Some(10),
             Some(20),
+            no_progress(),
             app.state(),
             app.handle().clone(),
         )
@@ -1328,6 +1407,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.book_ids, vec![101, 102]);
+        assert_eq!(result.already_present, 1);
         assert!(result.failures.is_empty());
         assert_eq!(*events.lock().unwrap(), [BooksChanged::NAME]);
     }
@@ -1359,7 +1439,7 @@ mod tests {
             .expect_register_batch()
             .withf(move |books, _, _| books.len() == 1 && books[0].file_path == expected_valid)
             .times(1)
-            .returning(|_, _, _| Ok(vec![1]));
+            .returning(|_, _, _| Ok(new_batch(vec![1])));
 
         let app = tauri::test::mock_app();
         let _t = ThumbnailCleanup::new(&app, &valid);
@@ -1371,6 +1451,7 @@ mod tests {
             vec![missing.clone(), valid, empty_zip_str.clone()],
             None,
             None,
+            no_progress(),
             app.state(),
             app.handle().clone(),
         )
@@ -1407,6 +1488,7 @@ mod tests {
             vec![missing.clone()],
             None,
             None,
+            no_progress(),
             app.state(),
             app.handle().clone(),
         )
@@ -1430,7 +1512,7 @@ mod tests {
             .expect_register_batch()
             .withf(move |books, _, _| books.len() == 1 && books[0].file_path == expected)
             .times(1)
-            .returning(|_, _, _| Ok(vec![42]));
+            .returning(|_, _, _| Ok(new_batch(vec![42])));
 
         let app = tauri::test::mock_app();
         let _t = ThumbnailCleanup::new(&app, &path);
@@ -1442,6 +1524,7 @@ mod tests {
             vec![path.clone(), path],
             None,
             None,
+            no_progress(),
             app.state(),
             app.handle().clone(),
         )
@@ -1474,6 +1557,7 @@ mod tests {
             vec![path],
             Some(999),
             None,
+            no_progress(),
             app.state(),
             app.handle().clone(),
         )
@@ -1492,7 +1576,7 @@ mod tests {
         let mut mock_repo = MockBookRepository::new();
         mock_repo
             .expect_register_batch()
-            .returning(|_, _, _| Ok(vec![2]));
+            .returning(|_, _, _| Ok(new_batch(vec![2])));
 
         let app = tauri::test::mock_app();
         let _thumbnail = ThumbnailCleanup::new(&app, &other);
@@ -1502,9 +1586,16 @@ mod tests {
             .await
             .unwrap();
 
-        register_books(vec![other], None, None, app.state(), app.handle().clone())
-            .await
-            .unwrap();
+        register_books(
+            vec![other],
+            None,
+            None,
+            no_progress(),
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+        .unwrap();
 
         let binding = app.state::<RwLock<ContainerState>>();
         let guard = binding.read().await;
@@ -1512,6 +1603,64 @@ mod tests {
             guard.service_for(&open).is_some(),
             "registering another book closed the one being read"
         );
+    }
+
+    #[tokio::test]
+    async fn register_books_reports_each_finished_book() {
+        use std::future::{poll_fn, Future};
+        use std::task::Poll;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path_a = png_folder(dir.path(), "Progress A", 1);
+        let path_b = png_folder(dir.path(), "Progress B", 1);
+        let missing = dir
+            .path()
+            .join("missing.zip")
+            .to_string_lossy()
+            .into_owned();
+        let mut mock_repo = MockBookRepository::new();
+        mock_repo
+            .expect_register_batch()
+            .returning(|_, _, _| Ok(new_batch(vec![1, 2])));
+
+        let app = tauri::test::mock_app();
+        let _t1 = ThumbnailCleanup::new(&app, &path_a);
+        let _t2 = ThumbnailCleanup::new(&app, &path_b);
+        app.manage(Arc::new(mock_repo) as Arc<dyn BookRepository>);
+        app.manage(RwLock::new(ContainerState::default()));
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = Arc::clone(&sent);
+        let on_progress = Channel::new(move |body| {
+            sink.lock()
+                .unwrap()
+                .push(body.deserialize::<u32>().unwrap());
+            Ok(())
+        });
+
+        let mut adding = std::pin::pin!(register_books(
+            vec![path_a, missing, path_b],
+            None,
+            None,
+            on_progress,
+            app.state(),
+            app.handle().clone(),
+        ));
+        // Polled once, then left alone: the numbers must come from the books themselves, not from
+        // the command waiting for one after the other, or a slow book would hold them back.
+        let first_poll = poll_fn(|cx| Poll::Ready(adding.as_mut().poll(cx))).await;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while sent.lock().unwrap().len() < 3 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+
+        // Books finish in any order, but each number is sent once.
+        let mut numbers = sent.lock().unwrap().clone();
+        numbers.sort_unstable();
+        assert_eq!(numbers, [1, 2, 3], "a book that failed is finished too");
+        match first_poll {
+            Poll::Ready(result) => result.unwrap(),
+            Poll::Pending => adding.await.unwrap(),
+        };
     }
 
     /// The book `open_book` reads back after recording it, as id 7.
@@ -1532,6 +1681,7 @@ mod tests {
             last_read_page_index: Some(0),
             last_opened_at: None,
             cfi: None,
+            progress: None,
             tag_ids: vec![],
         }
     }
@@ -2301,5 +2451,42 @@ mod tests {
         .await;
 
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn describe_opened_leaves_the_async_thread() {
+        use crate::container::traits::MockContainer;
+
+        let caller = std::thread::current().id();
+        let mut container = MockContainer::new();
+        container.expect_is_novel().return_const(false);
+        container
+            .expect_get_entries()
+            .return_const(vec!["001.png".to_string()]);
+        container.expect_is_directory().returning(move || {
+            assert_ne!(std::thread::current().id(), caller);
+            true
+        });
+        let container: Arc<dyn Container> = Arc::new(container);
+
+        let description = describe_opened("/books/comic", &container).await.unwrap();
+
+        assert_eq!(description.total_pages, 1);
+    }
+
+    #[tokio::test]
+    async fn describe_opened_keeps_the_error_of_an_empty_book() {
+        use crate::container::traits::MockContainer;
+
+        let mut container = MockContainer::new();
+        container.expect_is_novel().return_const(false);
+        container
+            .expect_get_entries()
+            .return_const(Vec::<String>::new());
+        let container: Arc<dyn Container> = Arc::new(container);
+
+        let result = describe_opened("/books/empty.zip", &container).await;
+
+        assert!(matches!(result, Err(Error::EmptyContainer(_))));
     }
 }

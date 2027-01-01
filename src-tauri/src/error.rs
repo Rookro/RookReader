@@ -87,9 +87,6 @@ pub enum Error {
     /// An error originating from the Tauri framework itself.
     #[error("Tauri Error: {0}")]
     Tauri(Arc<tauri::Error>),
-    /// An error initializing the Rayon thread pool.
-    #[error("Rayon Thread Pool Error: {0}")]
-    RayonThreadPool(Arc<rayon::ThreadPoolBuildError>),
 
     // 4xxxx: Data Serialization & Validation
     /// An error from the `serde_json` library during serialization or deserialization.
@@ -161,7 +158,6 @@ from_shared!(
     EbookError => Epub,
     ArchiveError => EpubArchive,
     tauri::Error => Tauri,
-    rayon::ThreadPoolBuildError => RayonThreadPool,
     serde_json::Error => SerdeJson,
     sqlx::Error => Database,
     sqlx::migrate::MigrateError => Migration,
@@ -209,7 +205,6 @@ impl ErrorCode {
 
             // 3xxxx: Application Framework
             ErrorCode::Tauri => 30001,
-            ErrorCode::RayonThreadPool => 30201,
 
             // 4xxxx: Data Serialization & Validation
             ErrorCode::SerdeJson => 40001,

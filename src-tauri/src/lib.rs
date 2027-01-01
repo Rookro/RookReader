@@ -46,10 +46,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::settings_commands::get_settings,
             commands::settings_commands::set_settings::<tauri::Wry>,
-            commands::settings_commands::is_settings_unread,
+            commands::settings_commands::settings_file_problem,
             commands::container_commands::request_preload,
             commands::container_commands::get_image_dimensions,
             commands::container_commands::get_novel_entry_sizes,
+            commands::directory_commands::filter_directories,
             commands::font_commands::get_fonts,
             commands::book_commands::register_books::<tauri::Wry>,
             commands::book_commands::open_book::<tauri::Wry>,
@@ -64,6 +65,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::book_commands::update_reading_progress::<tauri::Wry>,
             commands::book_commands::get_all_books_with_state,
             commands::collection_commands::create_collection::<tauri::Wry>,
+            commands::collection_commands::update_collection::<tauri::Wry>,
             commands::collection_commands::get_all_collections,
             commands::collection_commands::remove_books_from_collection::<tauri::Wry>,
             commands::collection_commands::get_collections_for_books,
@@ -71,12 +73,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::collection_commands::delete_collection::<tauri::Wry>,
             commands::collection_commands::get_books_by_collection,
             commands::series_commands::create_series::<tauri::Wry>,
+            commands::series_commands::rename_series::<tauri::Wry>,
             commands::series_commands::get_all_series,
             commands::series_commands::delete_series::<tauri::Wry>,
             commands::series_commands::get_books_by_series,
             commands::series_commands::set_series_for_books::<tauri::Wry>,
             commands::series_commands::set_series_order::<tauri::Wry>,
             commands::tag_commands::create_tag::<tauri::Wry>,
+            commands::tag_commands::update_tag::<tauri::Wry>,
             commands::tag_commands::get_all_tags,
             commands::tag_commands::delete_tag::<tauri::Wry>,
             commands::tag_commands::set_tags_for_books::<tauri::Wry>,
@@ -84,7 +88,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::bookmark_commands::get_bookmarks_by_book_id,
             commands::bookmark_commands::rename_bookmark,
             commands::bookmark_commands::delete_bookmark,
-            commands::updater_commands::is_updater_supported,
+            commands::updater_commands::can_install_updates,
             commands::updater_commands::claim_update_prompt,
             commands::updater_commands::release_update_prompt,
         ])
@@ -113,14 +117,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 ///
 /// The visibility is excluded everywhere. The main window starts hidden and `setup` shows it
 /// once it is painted in the theme's background; restoring the visibility would show it
-/// white as soon as it is created. Every other flag is kept, so the position, the maximized
-/// state and full screen still restore.
+/// white as soon as it is created. Full screen is excluded everywhere too: the app always
+/// starts in a window. The position and the maximized state still restore.
 ///
 /// # Returns
 ///
-/// `StateFlags::all()` minus `StateFlags::VISIBLE`, and minus `StateFlags::SIZE` on Linux.
+/// `StateFlags::all()` minus `StateFlags::VISIBLE` and `StateFlags::FULLSCREEN`, and minus
+/// `StateFlags::SIZE` on Linux.
 fn window_state_flags() -> StateFlags {
-    let flags = StateFlags::all().difference(StateFlags::VISIBLE);
+    let flags = StateFlags::all().difference(StateFlags::VISIBLE | StateFlags::FULLSCREEN);
     if cfg!(target_os = "linux") {
         flags.difference(StateFlags::SIZE)
     } else {
@@ -147,6 +152,7 @@ binary_commands![
     container_commands::get_image,
     container_commands::get_image_magnified,
     container_commands::get_image_preview,
+    container_commands::get_page_thumbnail,
     container_commands::read_novel_entry,
     directory_commands::get_entries_in_dir,
 ];
@@ -334,7 +340,6 @@ mod error_codes_export {
             "zipBomb: 10402",
             "pageTooLarge: 10004",
             "epubArchive: 10502",
-            "rayonThreadPool: 30201",
             "settingsValidation: 50002",
             "other: 90001",
             "as const",
@@ -362,6 +367,7 @@ mod tests {
                 "get_image",
                 "get_image_magnified",
                 "get_image_preview",
+                "get_page_thumbnail",
                 "read_novel_entry",
                 "get_entries_in_dir",
             ]
@@ -422,6 +428,7 @@ mod tests {
             last_read_page_index: Some(2),
             last_opened_at: None,
             cfi: None,
+            progress: None,
             tag_ids: vec![1, 2],
         };
         let value = serde_json::to_value(&book).unwrap();
@@ -483,15 +490,19 @@ mod window_state_flags_tests {
         assert!(!window_state_flags().contains(StateFlags::VISIBLE));
     }
 
-    /// Only the size and the visibility are dropped: full screen in particular must still restore.
+    /// The app always starts in a window.
     #[test]
-    fn every_other_state_but_visibility_is_still_tracked() {
+    fn full_screen_is_not_restored() {
+        assert!(!window_state_flags().contains(StateFlags::FULLSCREEN));
+    }
+
+    #[test]
+    fn every_other_state_is_still_tracked() {
         let flags = window_state_flags();
         for flag in [
             StateFlags::POSITION,
             StateFlags::MAXIMIZED,
             StateFlags::DECORATIONS,
-            StateFlags::FULLSCREEN,
         ] {
             assert!(flags.contains(flag), "{flag:?} should still be tracked");
         }

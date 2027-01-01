@@ -1,7 +1,9 @@
 import { Tab, Tabs } from "@mui/material";
 import type React from "react";
 import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import Tooltip from "../../../components/ui/Tooltip";
+import { useAppSelector } from "../../../store/store";
 import { releaseMouseFocus } from "../../../utils/releaseMouseFocus";
 import { useApplySidePane } from "../hooks/useApplySidePane";
 import { useSidePaneFocus } from "../SidePaneFocusContext";
@@ -9,23 +11,28 @@ import { isInSidePane, SIDE_PANE_ATTRIBUTE } from "../sidePaneDom";
 import type { SideTab } from "../types";
 
 /**
- * Side tabs component. `index` is the selected tab's position in `tabs`.
+ * Side tabs component. `index` is the selected tab's position in `tabs`; while the pane is hidden
+ * no tab is marked, as none of the panels is open.
  */
 export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidden: boolean }) {
+  const { t } = useTranslation();
   const applySidePane = useApplySidePane();
+  const savedTab = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const { returnToReader } = useSidePaneFocus();
 
   const handleTabClick = useCallback(
     (event: React.MouseEvent, index: number) => {
       releaseMouseFocus(event);
-      if (props.index === index) {
-        applySidePane({ isHidden: !props.isHidden, tabIndex: props.tabs[index].id });
-        if (!props.isHidden && isInSidePane(document.activeElement)) {
+      // Everything else is a change of the marked tab, which `handleChange` gets.
+      if (!props.isHidden && props.index === index) {
+        // Closing the pane chooses no tab: a tab that only stands in does not replace the saved one.
+        applySidePane({ isHidden: true, tabIndex: savedTab });
+        if (isInSidePane(document.activeElement)) {
           returnToReader();
         }
       }
     },
-    [applySidePane, returnToReader, props.tabs, props.index, props.isHidden],
+    [applySidePane, returnToReader, savedTab, props.index, props.isHidden],
   );
 
   const handleChange = useCallback(
@@ -39,13 +46,15 @@ export default function SideTabs(props: { tabs: SideTab[]; index: number; isHidd
     <Tabs
       {...{ [SIDE_PANE_ATTRIBUTE]: "" }}
       orientation="vertical"
-      value={props.index}
+      value={props.isHidden ? false : props.index}
       onChange={handleChange}
-      aria-label="sidebar-tabs"
+      aria-label={t("book-reader.side-panel-label")}
       sx={{
         borderColor: "divider",
         minWidth: "40px",
         width: "40px",
+        // With no tab marked it stands at the top, from where it would slide when the pane opens.
+        "& .MuiTabs-indicator": { transition: "none" },
         "& .MuiTab-root": {
           minWidth: "40px",
         },

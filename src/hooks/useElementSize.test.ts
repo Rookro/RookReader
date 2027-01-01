@@ -305,6 +305,26 @@ describe("useElementSize", () => {
       expect(result.current).toEqual({ width: 900, height: 600 });
     });
 
+    it("does not re-render when a debounced change ends at the size shown", () => {
+      const element = sizedElement(800, 600);
+      const ref = { current: element };
+      let renders = 0;
+      renderHook(() => {
+        renders += 1;
+        return useElementSize(ref, 100);
+      });
+      const before = renders;
+
+      act(() => {
+        vi.advanceTimersByTime(300);
+        observerCallback([createMockEntry(900, element, 600)], {} as ResizeObserver);
+        observerCallback([createMockEntry(800, element, 600)], {} as ResizeObserver);
+        vi.advanceTimersByTime(100);
+      });
+
+      expect(renders).toBe(before);
+    });
+
     it("uses a zero width when only the height is required", () => {
       const ref = { current: sizedElement(0, 500) };
 

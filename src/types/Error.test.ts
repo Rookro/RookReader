@@ -28,9 +28,8 @@ describe("CommandError", () => {
   });
 
   // Verify the backend codes generated from Rust are recognized (not coerced to unknown).
-  it("should preserve the EPUB-archive and thread-pool error codes", () => {
+  it("should preserve the EPUB-archive error code", () => {
     expect(new CommandError(10502, "epub archive").code).toBe(ErrorCode.epubArchive);
-    expect(new CommandError(30201, "thread pool").code).toBe(ErrorCode.rayonThreadPool);
   });
 
   // Verify the frontend-only unknown sentinel and a representative backend code.

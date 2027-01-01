@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMockBookWithState, createMockSeries } from "../../../test/factories";
 import {
-  andSearch,
   buildGridItems,
   type GridItem,
   type GridItemsParams,
@@ -9,45 +8,6 @@ import {
 } from "./BookshelfUtils";
 
 describe("BookshelfUtils", () => {
-  const mockBooks = [
-    createMockBookWithState({ id: 1, displayName: "Apple Pie" }),
-    createMockBookWithState({ id: 2, displayName: "Banana Bread" }),
-    createMockBookWithState({ id: 3, displayName: "Apple Tart" }),
-  ];
-
-  describe("andSearch", () => {
-    it("should return all entries if query is empty", () => {
-      expect(andSearch(mockBooks, "")).toEqual(mockBooks);
-    });
-
-    it("should return all entries if query is just whitespace", () => {
-      expect(andSearch(mockBooks, "   ")).toEqual(mockBooks);
-    });
-
-    it("should filter by single keyword (case-insensitive)", () => {
-      const result = andSearch(mockBooks, "apple");
-      expect(result).toHaveLength(2);
-      expect(result.map((b) => b.displayName)).toContain("Apple Pie");
-      expect(result.map((b) => b.displayName)).toContain("Apple Tart");
-    });
-
-    it("should filter by multiple keywords (AND search)", () => {
-      const result = andSearch(mockBooks, "apple pie");
-      expect(result).toHaveLength(1);
-      expect(result[0].displayName).toBe("Apple Pie");
-    });
-
-    it("should filter by multiple keywords with multiple spaces", () => {
-      const result = andSearch(mockBooks, "apple   pie");
-      expect(result).toHaveLength(1);
-      expect(result[0].displayName).toBe("Apple Pie");
-    });
-
-    it("should return empty if no match", () => {
-      expect(andSearch(mockBooks, "cherry")).toHaveLength(0);
-    });
-  });
-
   describe("sortByGridItem", () => {
     const book1 = createMockBookWithState({
       id: 1,
@@ -72,8 +32,8 @@ describe("BookshelfUtils", () => {
 
     const gridBook1: GridItem = { type: "book", data: book1 };
     const gridBook2: GridItem = { type: "book", data: book2 };
-    const gridSeries1: GridItem = { type: "series", data: series1, books: [] };
-    const gridSeries2: GridItem = { type: "series", data: series2, books: [] };
+    const gridSeries1: GridItem = { type: "series", data: series1, books: [], matches: null };
+    const gridSeries2: GridItem = { type: "series", data: series2, books: [], matches: null };
 
     describe("name sorting", () => {
       it("should sort books by name_asc", () => {
@@ -112,6 +72,7 @@ describe("BookshelfUtils", () => {
             type: "series",
             data: createMockSeries({ id: seriesId, name: "Same" }),
             books: [],
+            matches: null,
           };
           const book: GridItem = {
             type: "book",
@@ -150,7 +111,7 @@ describe("BookshelfUtils", () => {
           name: "Series C",
           createdAt: "2023-01-01T00:00:00Z",
         });
-        const gridSeries3: GridItem = { type: "series", data: series3, books: [] };
+        const gridSeries3: GridItem = { type: "series", data: series3, books: [], matches: null };
 
         // gridSeries1 and gridSeries3 have same createdAt
         expect(sortByGridItem(gridSeries1, gridSeries3, "date_asc")).toBeLessThan(0); // 1 - 3
@@ -161,7 +122,7 @@ describe("BookshelfUtils", () => {
         // The ids point the other way, so only the instants can give this order.
         const series = createMockSeries({ id: 9, name: "S", createdAt: "2023-01-01T00:00:05Z" });
         const book = createMockBookWithState({ id: 1, createdAt: "2023-01-01T00:00:05.500Z" });
-        const gridSeries: GridItem = { type: "series", data: series, books: [] };
+        const gridSeries: GridItem = { type: "series", data: series, books: [], matches: null };
         const gridBook: GridItem = { type: "book", data: book };
 
         expect(sortByGridItem(gridSeries, gridBook, "date_asc")).toBeLessThan(0);
@@ -180,6 +141,7 @@ describe("BookshelfUtils", () => {
             type: "series",
             data: createMockSeries({ id: seriesId, name: "S", createdAt }),
             books: [],
+            matches: null,
           };
           const book: GridItem = {
             type: "book",
@@ -267,14 +229,136 @@ describe("BookshelfUtils", () => {
       expect(series?.type === "series" && series.books).toEqual([vol2]);
     });
 
-    it("searches series by name rather than by volume name", () => {
-      expect(names(buildGridItems({ ...params, searchText: "series" }))).toEqual(["Series A"]);
-      expect(names(buildGridItems({ ...params, searchText: "vol" }))).toEqual([]);
+    describe("search", () => {
+      const saga = createMockSeries({ id: 20, name: "Saga" });
+      const dawn = createMockBookWithState({
+        id: 5,
+        displayName: "Dawn",
+        seriesId: 20,
+        seriesOrder: 1,
+        tagIds: [1],
+      });
+      const dusk = createMockBookWithState({
+        id: 6,
+        displayName: "Dusk 05",
+        seriesId: 20,
+        seriesOrder: 2,
+        tagIds: [],
+      });
+      const search = (searchText: string, more: Partial<GridItemsParams> = {}) =>
+        buildGridItems({
+          ...params,
+          books: [dawn, dusk, standalone],
+          allSeries: [saga],
+          searchText,
+          ...more,
+        });
+
+      it.each([
+        ["a volume's title", "dusk"],
+        ["the series' name and a volume's title together", "saga 05"],
+      ])("finds a series by %s, and tells which volumes match", (_what, text) => {
+        expect(search(text)).toEqual([
+          { type: "series", data: saga, books: [dawn, dusk], matches: [dusk] },
+        ]);
+      });
+
+      it.each([
+        ["the text is in the series' name", "saga"],
+        ["there is no text", " "],
+      ])("tells no matching volumes when %s", (_what, text) => {
+        expect(search(text)[0]).toEqual({
+          type: "series",
+          data: saga,
+          books: [dawn, dusk],
+          matches: null,
+        });
+      });
+
+      it("does not put a match together from two volumes", () => {
+        expect(search("dawn dusk")).toEqual([]);
+      });
+
+      it("looks only at the volumes with the chosen tag", () => {
+        expect(search("dusk", { tagId: 1 })).toEqual([]);
+      });
+
+      it.each([
+        ["saga", ["Dawn", "Dusk 05"]],
+        ["dusk", ["Dusk 05"]],
+        ["saga dusk", ["Dusk 05"]],
+        ["zzz", []],
+      ])("lists, inside the series, for %s: %j", (text, volumes) => {
+        expect(names(search(text, { selectedSeriesId: 20 }))).toEqual(volumes);
+      });
     });
 
-    it("searches volumes by name when drilling down", () => {
-      const items = buildGridItems({ ...params, selectedSeriesId: 10, searchText: "vol 2" });
-      expect(names(items)).toEqual(["Vol 2"]);
+    describe("last_read_desc", () => {
+      const read = (id: number, displayName: string, lastOpenedAt: string | null, seriesId = 0) =>
+        createMockBookWithState({
+          id,
+          displayName,
+          lastOpenedAt,
+          seriesId: seriesId || null,
+          seriesOrder: id,
+        });
+      const sorted = (books: ReturnType<typeof read>[], more: Partial<GridItemsParams> = {}) =>
+        names(
+          buildGridItems({
+            ...params,
+            books,
+            allSeries: [
+              createMockSeries({ id: 20, name: "Saga" }),
+              createMockSeries({ id: 21, name: "Epic" }),
+            ],
+            sortOrder: "last_read_desc",
+            ...more,
+          }),
+        );
+
+      it("puts what was read last first, with and without fractions of a second", () => {
+        expect(
+          sorted([
+            read(1, "Old", "2026-12-01T00:00:00Z"),
+            read(2, "Second", "2026-12-05T10:00:05Z"),
+            read(3, "First", "2026-12-05T10:00:05.500Z"),
+          ]),
+        ).toEqual(["First", "Second", "Old"]);
+      });
+
+      it("counts a series by its volume read last, among those with the chosen tag", () => {
+        const volumes = [
+          { ...read(1, "Vol 1", "2026-12-03T00:00:00Z", 20), tagIds: [1] },
+          read(2, "Vol 2", "2026-12-09T00:00:00Z", 20),
+        ];
+        const between = { ...read(3, "Between", "2026-12-06T00:00:00Z"), tagIds: [1] };
+
+        expect(sorted([between, ...volumes])).toEqual(["Saga", "Between"]);
+        expect(sorted([between, ...volumes], { tagId: 1 })).toEqual(["Between", "Saga"]);
+      });
+
+      it("lists what was never read last, by name", () => {
+        expect(
+          sorted([
+            read(1, "Zebra", null),
+            read(2, "Vol 1", null, 21),
+            read(3, "Apple", "no date"),
+            read(4, "Read", "2026-12-01T00:00:00Z"),
+          ]),
+        ).toEqual(["Read", "Apple", "Epic", "Zebra"]);
+      });
+
+      it("orders equal times by name, and equal names with the series first", () => {
+        const at = "2026-12-01T00:00:00Z";
+        expect(sorted([read(1, "B", at), read(2, "A", at)])).toEqual(["A", "B"]);
+        const items = buildGridItems({
+          ...params,
+          books: [read(1, "Saga", null), read(2, "Vol 1", null, 20)],
+          allSeries: [createMockSeries({ id: 20, name: "Saga" })],
+          sortOrder: "last_read_desc",
+        });
+        expect(items.map((item) => item.type)).toEqual(["series", "book"]);
+      });
     });
 
     it("honours the sort order", () => {

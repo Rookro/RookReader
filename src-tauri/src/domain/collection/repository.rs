@@ -24,6 +24,24 @@ pub trait CollectionRepository: Send + Sync {
     /// Returns an `Err` if the database insertion fails.
     async fn create(&self, name: &str, icon_id: &str) -> Result<Collection>;
 
+    /// Changes the name and icon of a collection and returns its complete entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The ID of the collection to change.
+    /// * `name` - The new name. Must be unique.
+    /// * `icon_id` - The string identifier for the new icon.
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing the changed `Collection` entity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `Err` if the name already exists, no collection has this ID, or the
+    /// database execution fails.
+    async fn update(&self, id: i64, name: &str, icon_id: &str) -> Result<Collection>;
+
     /// Retrieves all collections from the database.
     ///
     /// # Returns

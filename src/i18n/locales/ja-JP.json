@@ -5,32 +5,55 @@
     "up": "上の階層へ",
     "refresh": "再読み込み",
     "settings": "設定",
+    "fullscreen": "全画面表示",
+    "exit-fullscreen": "全画面表示を終了",
     "cancel": "キャンセル",
     "close": "閉じる",
+    "increase": "増やす",
+    "decrease": "減らす",
     "shortcut-tooltip": "{{label}} ({{key}})"
   },
   "book-reader": {
     "move-to-bookshelf": "本棚画面に移動する",
     "drop-to-open": "ドロップしてリーダーで開く",
     "empty-state": {
-      "how-to-open": "ここにファイルかフォルダーをドロップするか、ファイルナビゲーターから選んでください。",
+      "open-file": "ファイルを開く",
+      "open-folder": "フォルダーを開く",
+      "move-to-bookshelf": "本棚へ移動",
+      "drop": "ここにファイルやフォルダーをドロップしても開けます。",
       "formats": "対応形式: zip / cbz、rar / cbr、pdf、epub、画像フォルダー"
     },
     "file-navigator": {
       "title": "ファイルナビゲーター",
       "home": "ホームフォルダー",
+      "path-label": "フォルダーのパス",
+      "search-label": "ファイルを検索",
+      "search-placeholder": "名前で検索…",
       "sort-order": {
-        "name-asc": "名前↑",
-        "name-desc": "名前↓",
-        "date-asc": "日付↑",
-        "date-desc": "日付↓"
+        "label": "並び順",
+        "name": "名前",
+        "date": "日付"
       },
+      "menu": {
+        "open": "開く",
+        "open-folder": "フォルダーを開く",
+        "open-as-book": "本として開く",
+        "browse-folders": "中のフォルダーを見る"
+      },
+      "open-this-folder": "このフォルダーを本として開く",
       "no-files": "表示可能なファイルがありません。",
       "no-search-results": "\"{{searchText}}\" に一致するファイルはありません。"
     },
     "history-viewer": {
       "last-opened-at": "最終閲覧: {{date}}",
+      "yesterday": "昨日",
+      "position-page": "{{total}} ページ中 {{page}} ページ",
+      "position-percent": "{{percent}}% 読了",
+      "row-label": "{{title}}、{{position}}、{{lastOpened}}",
+      "row-label-no-position": "{{title}}、{{lastOpened}}",
       "title": "履歴",
+      "search-label": "履歴を検索",
+      "search-placeholder": "タイトルで検索…",
       "menu": {
         "open": "開く",
         "remove": "履歴から削除"
@@ -46,19 +69,62 @@
     },
     "pages-viewer": {
       "title": "ページ",
-      "no-pages": "表示可能なページがありません。"
+      "no-pages": "表示可能なページがありません。",
+      "page-label": "ページ {{page}}",
+      "page-label-with-name": "ページ {{page}}、{{name}}"
     },
     "shift-spread": "見開きを 1 ページずらす",
     "reset-spread": "見開きのずらしを解除",
     "toggle-spread": "見開き表示を切り替える",
+    "toggle-loupe": "ルーペを切り替える",
+    "fullscreen-hint": {
+      "edges": "画面の上端・下端・左端にマウスを移動すると、ツールバーなどが表示されます。",
+      "exit": "終了: {{keys}}"
+    },
+    "action-notice": {
+      "bookmark-added": "しおりを追加しました",
+      "bookmark-removed": "しおりを削除しました",
+      "spread": "見開き表示",
+      "single-page": "単ページ表示",
+      "spread-shifted": "見開きを 1 ページずらしました",
+      "spread-reset": "見開きのずらしを解除しました",
+      "direction-rtl": "右から左に読む",
+      "direction-ltr": "左から右に読む"
+    },
+    "page-number": {
+      "page-hint": "ページ番号を入力して移動",
+      "section-hint": "セクション番号を入力して移動",
+      "page-label": "ページ番号（1〜{{total}}）",
+      "section-label": "セクション番号（1〜{{total}}）"
+    },
     "switch-to-ltr": "左から右に切り替える",
     "switch-to-rtl": "右から左に切り替える",
     "direction-auto": "ページ送り方向は本の組み方向に従います",
+    "path-label": "本のパス",
+    "path-placeholder": "パスを入力して本を開く",
+    "edit-path-hint": "クリックするとパスを編集できます",
+    "side-panel-label": "サイドパネル",
     "page-slider": "ページ位置",
+    "page-image": {
+      "single": "ページ",
+      "left": "左のページ",
+      "right": "右のページ"
+    },
+    "novel-beta": {
+      "label": "ベータ",
+      "description": "EPUB 小説の表示はベータ機能です。正しく表示されないことがあります。"
+    },
     "add-bookmark": "しおりを追加",
     "remove-bookmark": "しおりを削除",
     "bookmark": {
       "default-page-name": "ページ {{page}}"
+    },
+    "series-viewer": {
+      "title": "シリーズ",
+      "list-label": "シリーズ：{{name}}",
+      "place": "{{total}} 冊中 {{place}} 番目",
+      "row-label": "{{title}}、{{position}}",
+      "load-failed": "シリーズの本を読み込めませんでした。"
     },
     "bookmark-viewer": {
       "title": "しおり",
@@ -101,21 +167,33 @@
     "title": "本棚",
     "drop-to-add": "ドロップして「{{name}}」に追加",
     "drop-to-add-to-series": "ドロップしてシリーズ「{{name}}」に追加",
+    "edit": "編集",
+    "save": "保存",
     "delete": "削除",
-    "remove-book_one": "本を削除",
-    "remove-book_other": "本を削除",
+    "menu": {
+      "open": "開く",
+      "open-file-location": "ファイルの場所を開く",
+      "open-file-location-error": "ファイルの場所を開けませんでした。ファイルが移動または削除された可能性があります。"
+    },
+    "remove-from-library": "本棚から削除",
+    "remove-from-library-multiple": "{{count}} 冊を本棚から削除",
+    "remove-from-collection": "コレクションから外す",
+    "remove-from-collection-multiple": "{{count}} 冊をコレクションから外す",
     "collection": {
       "title": "コレクション",
       "create": "コレクションを作成",
       "all-books": "すべての本",
       "set-title": "コレクションを設定",
       "no-collections-available": "利用可能なコレクションがありません。",
+      "load-failed": "本のコレクションを読み込めませんでした。閉じてから、もう一度開いてください。",
       "ok-button": "決定",
       "cancel-button": "キャンセル",
       "deletion": {
         "title": "このコレクションを削除しますか？",
         "description": "「{{name}}」を削除します。中の本は本棚に残ります。この操作は取り消せません。"
       },
+      "edit-title": "コレクションを編集",
+      "name-taken": "同じ名前のコレクションがすでにあります。",
       "creation": {
         "title": "コレクションを作成",
         "name-placeholder": "コレクション名",
@@ -157,6 +235,8 @@
       "title": "タグ",
       "create": "タグを作成",
       "set-tags": "タグを設定",
+      "edit-title": "タグを編集",
+      "name-taken": "同じ名前のタグがすでにあります。",
       "creation": {
         "title": "タグを作成",
         "name-placeholder": "タグ名",
@@ -213,8 +293,11 @@
       }
     },
     "series": {
+      "title": "シリーズ",
       "set-series": "シリーズを設定",
       "ungroup-series": "シリーズを解除",
+      "rename-title": "シリーズ名を変更",
+      "name-taken": "同じ名前のシリーズがすでにあります。",
       "creation": {
         "name-placeholder": "シリーズ名",
         "create-new": "新しいシリーズを作成",
@@ -233,6 +316,8 @@
       },
       "edit-order": {
         "title": "シリーズの並べ替え",
+        "button": "並べ替え",
+        "load-failed": "シリーズの本を読み込めませんでした。閉じてから、もう一度開いてください。",
         "drag-handle": "{{name}} を移動",
         "role-description": "並べ替えできる本",
         "instructions": "本を持ち上げるにはスペースか Enter を押します。矢印キーで動かし、もう一度スペースか Enter で置きます。Esc で取り消します。",
@@ -244,6 +329,12 @@
     },
     "search-placeholder": "タイトルで検索…",
     "search-label": "本を検索",
+    "card": {
+      "tags": "タグ：{{tags}}",
+      "matches_one": "{{count}} 冊が一致",
+      "matches_other": "{{count}} 冊が一致",
+      "more-tags": "ほか {{count}} 個"
+    },
     "grid": {
       "label": "本の一覧",
       "series-label_one": "シリーズ：{{name}}（{{count}} 冊）",
@@ -252,52 +343,82 @@
     "breadcrumb-label": "現在の場所",
     "no-search-results": "\"{{searchText}}\" に一致する本はありません。",
     "no-books": "このコレクションに本はありません。",
+    "no-books-all": "本棚に本はありません。",
+    "no-books-series": "このシリーズに本はありません。",
+    "no-books-tag": "このタグの付いた本は、ここにはありません。",
+    "add-books-hint": "ここにファイルやフォルダーをドロップするか、「本を追加」から選んでください。",
+    "tag-hint": "本を右クリックして「タグを設定」を選ぶと、タグを付けられます。",
+    "clear-search": "検索を消す",
+    "clear-filter": "絞り込みを解除",
     "return-to-reader": "読書に戻る",
     "return-to-reader-label": "読書に戻る",
     "grid-size-change": "グリッドサイズを変更",
     "grid-size": {
+      "title": "サイズ",
+      "option": "グリッドサイズ: {{size}}",
       "small": "小",
       "medium": "中",
-      "large": "大"
+      "large": "大",
+      "small-short": "小",
+      "medium-short": "中",
+      "large-short": "大"
     },
     "add-books": "本を追加",
     "go-to-reading-book": "読書中の本へ",
     "go-to-reading-book-tooltip": "読書中の本へ",
     "book-addition": {
-      "title": "追加したいファイルを選択してください",
-      "ok-button": "決定",
+      "title": "本を追加",
+      "destination": "追加先: {{name}}",
+      "destination-series": "追加先: シリーズ「{{name}}」",
+      "ok-button": "追加",
       "cancel-button": "キャンセル",
-      "drag-drop": "ファイルをここにドラッグ＆ドロップ",
+      "drag-drop": "ファイルやフォルダーをここにドラッグ＆ドロップ",
       "or": "または",
-      "select-file": "ファイルを選択する",
-      "selected-files": "選択されたファイル ({{count}}):",
+      "select-file": "ファイルを選択",
+      "select-folder": "フォルダーを選択",
+      "folder-hint": "画像のフォルダーは、1 つのフォルダーが 1 冊になります。",
+      "selected-items": "追加するもの ({{count}}):",
+      "progress": "本を追加中",
       "remove-file": "{{name}} を外す",
       "result": {
         "added_one": "{{count}} 冊を追加しました。",
         "added_other": "{{count}} 冊を追加しました。",
-        "partly-added": "{{total}} 件中 {{added}} 件を追加しました。残りは追加できませんでした:",
-        "none-added_one": "追加できませんでした:",
-        "none-added_other": "{{count}} 件を追加できませんでした:"
+        "already-there_one": "{{count}} 冊は追加済みです。",
+        "already-there_other": "{{count}} 冊は追加済みです。",
+        "not-added_one": "{{count}} 件を追加できませんでした:",
+        "not-added_other": "{{count}} 件を追加できませんでした:"
       }
     },
     "book-deletion": {
-      "title": "本当に削除しますか？",
-      "title-multiple": "{{count}} 冊を本当に削除しますか？",
-      "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から削除しようとしています。この操作は取り消せません。",
-      "cancel-button": "キャンセル",
-      "delete-button": "削除する"
+      "library": {
+        "title": "この本を本棚から削除しますか？",
+        "title-multiple": "{{count}} 冊を本棚から削除しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を本棚から削除します。読書位置、履歴、しおり、タグも消えます。この操作は取り消せません。",
+        "files-kept": "元のファイルは削除されません。",
+        "files-kept-multiple": "元のファイルは削除されません。"
+      },
+      "collection": {
+        "title": "この本をコレクションから外しますか？",
+        "title-multiple": "{{count}} 冊をコレクションから外しますか？",
+        "description": "<bold>「{{bookName}}」</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。",
+        "description-multiple": "<bold>{{count}} 冊の本</bold>を<bold>「{{collectionName}}」</bold>から外します。本は本棚に残ります。"
+      },
+      "cancel-button": "キャンセル"
     },
     "selection": {
       "count": "{{count}} 冊選択中",
-      "clear": "選択を解除"
+      "clear": "選択を解除",
+      "remove-short": "削除",
+      "take-out-short": "外す"
     },
     "sort": {
       "title": "並べ替え",
       "name-asc": "名前 (昇順: A→Z)",
       "name-desc": "名前 (降順: Z→A)",
       "date-asc": "日付 (古い順)",
-      "date-desc": "日付 (新しい順)"
+      "date-desc": "日付 (新しい順)",
+      "last-read-desc": "最近読んだ順"
     },
     "reading-chip-label": "読書中"
   },
@@ -309,7 +430,7 @@
       }
     },
     "general": {
-      "tab-name": "一般設定",
+      "tab-name": "一般",
       "title": "一般設定",
       "headers": {
         "display-and-language": "表示・言語",
@@ -345,7 +466,7 @@
       }
     },
     "bookshelf": {
-      "tab-name": "本棚設定",
+      "tab-name": "本棚",
       "title": "本棚設定",
       "auto-scroll": {
         "title": "長いタイトルを自動でスクロールする",
@@ -353,16 +474,17 @@
       }
     },
     "file-navigator": {
-      "tab-name": "ファイルナビゲーター設定",
+      "tab-name": "ファイルナビゲーター",
       "title": "ファイルナビゲーター設定",
       "home-directory-title": "ホームフォルダー",
+      "choose-home-directory": "ホームフォルダーを選ぶ",
       "dir-watch": {
         "title": "フォルダー/ファイルの変更監視を有効にする",
         "warn-message": "この機能を有効にすると、ファイルやフォルダーが大量にあるフォルダーを開いた際、システム負荷が高くなる恐れがあります。"
       }
     },
     "reader": {
-      "tab-name": "リーダー設定",
+      "tab-name": "リーダー",
       "title": "リーダー設定",
       "headers": {
         "page-turning": "ページめくり",
@@ -427,7 +549,7 @@
       }
     },
     "rendering": {
-      "tab-name": "表示・パフォーマンス設定",
+      "tab-name": "表示・パフォーマンス",
       "title": "表示・パフォーマンス設定",
       "headers": {
         "rendering": "レンダリング",
@@ -474,7 +596,7 @@
       }
     },
     "developer": {
-      "tab-name": "開発者向け設定",
+      "tab-name": "開発者向け",
       "title": "開発者向け設定",
       "log": {
         "log-directory": "ログフォルダー",
@@ -487,10 +609,6 @@
           "warn": "Warn",
           "error": "Error"
         }
-      },
-      "experimental-features": {
-        "title": "実験的な機能",
-        "description": "これらの機能は開発途中であり、予告なく変更・削除されたり、動作が不安定になったりする可能性があります。"
       }
     },
     "about": {
@@ -513,6 +631,8 @@
       }
     },
     "file-unreadable": "起動時に設定ファイルを読み込めなかったため、既定の設定で、読書履歴を記録しない状態で起動しました。RookReader を再起動すると、もう一度読み込みます。",
+    "file-damaged": "設定ファイルが壊れていたため、既定の設定で起動しました。読書履歴の記録もオンに戻っています。",
+    "file-damaged-kept": "設定ファイルが壊れていたため、既定の設定で起動しました。読書履歴の記録もオンに戻っています。壊れたファイルは {{file}} として残してあります。",
     "shortcuts": {
       "tab-name": "ショートカット",
       "title": "ショートカット",
@@ -564,6 +684,7 @@
         "goToReadingBook": "読書中の本へ",
         "toggleReaderBookshelf": "読書画面と本棚画面を切り替える",
         "openSettings": "設定を開く",
+        "toggleFullscreen": "全画面表示を切り替える",
         "nextArea": "次の領域",
         "previousArea": "前の領域",
         "nextTab": "次のタブ",
@@ -642,7 +763,7 @@
       "load-page": "ページを読み込めませんでした。",
       "load-novel": "本文を読み込めませんでした。",
       "explorer": "フォルダーの中身が読み込めませんでした。",
-      "history": "履歴が読み込めませんでした。",
+      "history": "履歴の操作でエラーが発生しました。",
       "bookshelf": "本棚の操作でエラーが発生しました。",
       "tag": "タグの操作でエラーが発生しました。",
       "series": "シリーズの操作でエラーが発生しました。",
@@ -661,7 +782,7 @@
       "zip-bomb": "アーカイブ内のページのサイズが内容と一致しないため、読み込みを中止しました。",
       "page-too-large": "ページが大きすぎるため読み込めません。",
       "io": "ファイルの読み書きに失敗しました。",
-      "invalid-path": "パスが正しくありません。",
+      "invalid-path": "フルパスで入力してください。",
       "database": "データの保存に失敗しました。",
       "settings-validation": "入力内容を確認してください。",
       "unspecified": "(エラーコード: {{code}})"
@@ -669,26 +790,44 @@
     "settings": {
       "out-of-range": "「{{field}}」は {{min}}〜{{max}} の範囲で入力してください。",
       "not-integer": "「{{field}}」は整数で入力してください。",
-      "invalid-number": "「{{field}}」には有効な数値を入力してください。"
+      "invalid-number": "「{{field}}」には有効な数値を入力してください。",
+      "full-path-required": "「{{field}}」はフルパスで入力してください。"
     }
   },
+  "error-screen": {
+    "page": "ページを表示できませんでした。",
+    "side-panel": "このパネルを表示できませんでした。",
+    "reader": "リーダーを表示できませんでした。",
+    "bookshelf": "本棚を表示できませんでした。",
+    "window": "画面を表示できませんでした。",
+    "details": "詳細はログに記録されています。",
+    "try-again": "もう一度試す",
+    "show-bookshelf": "本棚を表示",
+    "show-reader": "リーダーを表示",
+    "reload": "再読み込み",
+    "open-log-folder": "ログフォルダーを開く"
+  },
   "updater": {
+    "available": "新しいバージョン ({{version}}) が利用可能です。",
+    "details": "詳細",
     "not-available": "最新バージョンです。",
     "already-open": "アップデートのダイアログは別のウィンドウで表示中です。",
     "downloading": "ダウンロード中…",
     "installing": "インストール中…",
     "restart": "自動的に再起動して更新を適用します。",
     "checking-error": "アップデートの確認中にエラーが発生しました。\n{{error}}",
-    "unsupported-platform": "お使いの環境では自動アップデートがサポートされていません。\nパッケージマネージャー等を利用して手動でアップデートしてください。",
     "installing-error": "アップデートのインストール中にエラーが発生しました。\n{{error}}",
     "dialog-error-copy": "エラーの詳細をコピー",
     "dialog-error-copied": "クリップボードにコピーしました",
     "dialog-error-title": "アップデートに失敗しました",
     "dialog-title": "アプリケーションの更新",
     "dialog-content": "RookReader の新しいバージョン ({{version}}) が利用可能です。\n今すぐダウンロードしてインストールしますか？",
+    "dialog-content-release-page": "RookReader の新しいバージョン ({{version}}) が利用可能です。\nリリースページからダウンロードして更新してください。",
     "dialog-release-notes": "リリースノート:",
     "dialog-close-label": "閉じる",
     "dialog-update-label": "今すぐ更新",
+    "open-release-page": "リリースページを開く",
+    "open-release-page-error": "リリースページを開けませんでした。次のアドレスをブラウザーで開いてください。\n{{url}}",
     "dialog-update-cancel-label": "あとで"
   }
 }

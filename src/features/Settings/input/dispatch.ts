@@ -1,14 +1,14 @@
-import type { SettingsWindowCommand } from "../../../types/AppSettings";
-import { type Binding, findAction } from "../../BookReader/input/bindings";
-import { comboOf } from "../../BookReader/input/combo";
+import { type Binding, findAction } from "../../../input/bindings";
+import { comboOf } from "../../../input/combo";
 import {
   cannotTypeText,
   isBare,
   isComposing,
   isKeyActivatedTarget,
   isModalOpen,
-} from "../../BookReader/input/guards";
-import { isTypingTarget } from "../../Bookshelf/input/guards";
+} from "../../../input/guards";
+import type { SettingsWindowCommand } from "../../../types/AppSettings";
+import { isTypingTarget } from "../../../utils/typingTarget";
 
 /** What the settings window's key dispatcher needs when a key arrives. */
 export interface SettingsKeyContext {

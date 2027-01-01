@@ -2,6 +2,7 @@ import { ThemeProvider } from "@mui/material";
 import { render as baseRender, type RenderOptions, screen, waitFor } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import NotificationProvider from "../../../components/ui/Notification/NotificationContext";
 import { useElementSize } from "../../../hooks/useElementSize";
 import { type RootState, useAppDispatch, useAppSelector } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
@@ -27,13 +28,6 @@ vi.mock("../seriesSlice", async (importOriginal) => {
 vi.mock("../tagSlice", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../tagSlice")>();
   return { ...actual, fetchTags: vi.fn(() => ({ type: "fetchTags" })) };
-});
-vi.mock("../../Settings/slice", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../Settings/slice")>();
-  return {
-    ...actual,
-    updateSettings: vi.fn((payload) => ({ type: "settings/updateSettings", payload })),
-  };
 });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -63,7 +57,6 @@ vi.mock("react-window", () => ({
 
 // Child components that are irrelevant to this suite.
 vi.mock("./BookshelfToolbar", () => ({ default: () => <div data-testid="bookshelf-toolbar" /> }));
-vi.mock("./GridSizeControl", () => ({ default: () => <div data-testid="grid-size-control" /> }));
 vi.mock("./FloatingActionBar", () => ({
   default: () => <div data-testid="floating-action-bar" />,
 }));
@@ -78,7 +71,9 @@ const render = (ui: React.ReactElement, options?: RenderOptions) =>
   baseRender(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={testTheme}>
-        <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        <NotificationProvider>
+          <BookshelfKeyboardProvider isActive={false}>{children}</BookshelfKeyboardProvider>
+        </NotificationProvider>
       </ThemeProvider>
     ),
     ...options,

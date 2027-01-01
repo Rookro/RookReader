@@ -12,15 +12,30 @@ describe("RookReader Application E2E Tests", () => {
     const mainContent = $('[data-testid="main-content"]');
     await expect(mainContent).toExist();
 
-    // The settings button is shared across the main views (Bookshelf and BookReader)
+    // The settings button of the reader, the view the app starts in.
     // Its presence confirms the application UI has successfully loaded and rendered.
-    const settingsButton = $('[aria-label="settings"]');
+    const settingsButton = $('[data-testid="reader-settings"]');
     await settingsButton.waitForExist();
     await expect(settingsButton).toExist();
   });
 
+  it("should leave the browser's context menu to text fields only", async () => {
+    await $('[data-testid="reader-path"]').waitForExist();
+    const showsNativeMenu = (selector: string) =>
+      browser.execute(
+        (s) =>
+          document
+            .querySelector(s)
+            ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+        selector,
+      );
+
+    expect(await showsNativeMenu('[data-testid="reader-path"]')).toBe(true);
+    expect(await showsNativeMenu('[data-testid="reader-settings"]')).toBe(false);
+  });
+
   it("should open settings when settings button is clicked", async () => {
-    const settingsButton = $('[aria-label="settings"]');
+    const settingsButton = $('[data-testid="reader-settings"]');
     await settingsButton.waitForExist();
     await settingsButton.waitForClickable();
     await settingsButton.click();

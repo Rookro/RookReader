@@ -1,12 +1,17 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useElementSize } from "../../../hooks/useElementSize";
 import type { RootState } from "../../../store/store";
 import { createMockBookWithState } from "../../../test/factories";
 import { testTheme } from "../../../test/theme";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
-import { BookshelfKeyboardProvider } from "../BookshelfKeyboardContext";
-import { fetchBooksInSelectedCollection } from "../slice";
+import { setSettings } from "../../Settings/slice";
+import {
+  type BookshelfKeyboardApi,
+  BookshelfKeyboardProvider,
+  useBookshelfKeyboard,
+} from "../BookshelfKeyboardContext";
+import { fetchBooksInSelectedCollection, setSelectedCollection } from "../slice";
 import BookGrid from "./BookGrid";
 import { focusRingShadow } from "./focusRing";
 
@@ -31,6 +36,13 @@ const books = Array.from({ length: 200 }, (_, i) =>
 );
 const ROW_HEIGHT = 300;
 
+let keyboard: BookshelfKeyboardApi | null = null;
+/** Hands the bookshelf's keyboard API to the test. */
+const Probe = () => {
+  keyboard = useBookshelfKeyboard();
+  return null;
+};
+
 const renderGrid = () => {
   const state: RootState = createBasePreloadedState();
   state.collection = { ...state.collection, books, status: "succeeded" };
@@ -41,6 +53,7 @@ const renderGrid = () => {
   state.view = { ...state.view, activeView: "bookshelf" };
   const utils = renderWithProviders(
     <BookshelfKeyboardProvider isActive>
+      <Probe />
       <BookGrid />
     </BookshelfKeyboardProvider>,
     { preloadedState: state },
@@ -94,6 +107,31 @@ describe("BookGrid with the real react-window", () => {
 
     expect(screen.queryByAltText("B000")).toBeNull();
     expect(grid).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("a request scrolls to its item in the grid that mounts after another collection loaded", () => {
+    const { store } = renderGrid();
+    const scrolledTo: (number | undefined)[] = [];
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: unknown) {
+      scrolledTo.push((options as ScrollToOptions).top);
+    } as typeof HTMLElement.prototype.scrollTo;
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+    });
+    act(() => {
+      store.dispatch(setSelectedCollection(3));
+      keyboard?.requestGridFocusOnItem("book:150"); // index 149: row 29
+    });
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.pending("r1", 3));
+    });
+    scrolledTo.length = 0;
+    act(() => {
+      store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", 3));
+    });
+
+    // Scrolled so far that row 29 is within the 800 px shown.
+    expect(scrolledTo.at(-1)).toBeGreaterThan(29 * ROW_HEIGHT - 800);
   });
 
   describe("the menu key on a card scrolled out of view", () => {
@@ -164,6 +202,43 @@ describe("BookGrid with the real react-window", () => {
       fireEvent.pointerDown(grid);
       scrollToRow(scroller as HTMLElement, 0);
       expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("drops the waiting menu when another collection loads", () => {
+      const { grid, store } = scrolledAway();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      act(() => {
+        store.dispatch(fetchBooksInSelectedCollection.pending("r1", null));
+      });
+      act(() => {
+        store.dispatch(fetchBooksInSelectedCollection.fulfilled(books, "r1", null));
+      });
+      expect(screen.getByAltText("B000")).toBeInTheDocument();
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("opens the waiting menu when a new order brings its card into view", () => {
+      const { grid, scroller, store } = scrolledAway();
+      for (let i = 0; i < 17; i++) {
+        fireEvent.keyDown(grid, { key: "ArrowDown" }); // to B085, row 17; row 20 stays shown
+      }
+      scrollToRow(scroller as HTMLElement, 20);
+      expect(screen.queryByAltText("B085")).toBeNull();
+      fireEvent.keyDown(grid, { key: "ContextMenu" });
+      expect(screen.queryByRole("menu")).toBeNull();
+
+      const { settings } = store.getState();
+      act(() => {
+        // B085 moves to row 22.
+        store.dispatch(
+          setSettings({
+            ...settings,
+            bookshelf: { ...settings.bookshelf, sortOrder: "name_desc" },
+          }),
+        );
+      });
+      expect(screen.getByAltText("B085")).toBeInTheDocument();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
     });
 
     it("drops the waiting menu when its item goes", () => {

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { createEvent, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/utils";
@@ -22,6 +22,24 @@ describe("AdjacentBookConfirmDialog", () => {
     expect(screen.getByText("Volume 2")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  // A page key held at the end of the book is still down when the dialog appears.
+  it.each(["Open", "Cancel"])("ignores a key held down on %s", (name) => {
+    renderWithProviders(
+      <AdjacentBookConfirmDialog request={plainNext} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    const button = screen.getByRole("button", { name });
+    const press = (repeat: boolean, key = " ") => {
+      const event = createEvent.keyDown(button, { key, repeat });
+      fireEvent(button, event);
+      return event.defaultPrevented;
+    };
+
+    expect(press(true)).toBe(true);
+    expect(press(true, "Enter")).toBe(true);
+    expect(press(false)).toBe(false);
+    expect(press(true, "Tab")).toBe(false);
   });
 
   it("does not render content when closed", () => {

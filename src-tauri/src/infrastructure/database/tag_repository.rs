@@ -47,6 +47,25 @@ impl TagRepository for SqliteTagRepository {
         Ok(tag)
     }
 
+    async fn update(&self, id: i64, name: &str, color_code: &str) -> Result<Tag> {
+        let tag = sqlx::query_as!(
+            Tag,
+            r#"
+            UPDATE tags
+            SET name = ?, color_code = ?
+            WHERE id = ?
+            RETURNING id, name, color_code
+            "#,
+            name,
+            color_code,
+            id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(tag)
+    }
+
     async fn get_all(&self) -> Result<Vec<Tag>> {
         let tags = sqlx::query_as!(
             Tag,

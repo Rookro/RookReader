@@ -1,10 +1,11 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../bindings/api";
 import { getImage } from "../../../bindings/binaryApi";
 import { createMockBookmark, createMockBookWithState } from "../../../test/factories";
 import { createBasePreloadedState, renderWithProviders } from "../../../test/utils";
+import { fullscreenChanged } from "../../MainView/slice";
 import { setImageIndex, setSpreadDisplayed } from "../slice";
 import BookReader from "./BookReader";
 
@@ -35,6 +36,8 @@ const { record, count, resetCounts, profiled } = vi.hoisted(() => {
 
 vi.mock("./ComicReader", async (importOriginal) => profiled(await importOriginal(), "comic"));
 vi.mock("./ControlSlider", async (importOriginal) => profiled(await importOriginal(), "slider"));
+// Beside the slider and follows the spread flag; the slider's counter would count it too.
+vi.mock("./PageIndicator", () => ({ default: () => null }));
 vi.mock("./BookmarkToggleButton", async (importOriginal) =>
   profiled(await importOriginal(), "bookmarkButton"),
 );
@@ -94,6 +97,7 @@ const comicOpen = (tabIndex: number) => {
     bookmarks: [bookmarkOnPage5()],
     status: "succeeded",
     pendingAdds: [],
+    changeCount: 0,
   };
   return state;
 };
@@ -189,6 +193,23 @@ describe("BookReader renders per page turn", () => {
     expect(screen.getByTestId("BookmarkBorderIcon")).toBeInTheDocument();
   });
 
+  it("a bar that comes back in full screen re-renders none of the reader's components", async () => {
+    const { store } = await renderSettled({ tabIndex: 0 });
+    await act(async () => {
+      store.dispatch(fullscreenChanged(true));
+    });
+    resetCounts();
+
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 500, clientY: 0 }));
+    await waitFor(() =>
+      expect(getComputedStyle(screen.getByTestId("edge-bar-top")).transform).toBe("none"),
+    );
+
+    for (const part of ["bookReader", "comic", "slider", "files", "toolbar", "inputProvider"]) {
+      expect(count(part), part).toBe(0);
+    }
+  });
+
   it("a spread flag change re-renders none of the reader's components", async () => {
     const { store } = await renderSettled({ tabIndex: 0 });
 
@@ -202,5 +223,26 @@ describe("BookReader renders per page turn", () => {
     expect(count("files")).toBe(0);
     expect(count("toolbar")).toBe(0);
     expect(count("inputProvider")).toBe(0);
+  });
+
+  it("the toolbar's button and the shortcut switch the same loupe, without the toolbar", async () => {
+    const { store } = await renderSettled({ tabIndex: 0 });
+    const button = screen.getByRole("button", { name: "Toggle the loupe" });
+    const area = screen.getByTestId("comic-reader-area");
+
+    fireEvent.click(button);
+    expect(area.querySelector("canvas")).toBeInTheDocument();
+    expect(count("toolbar")).toBe(0);
+
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(area.querySelector("canvas")).not.toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.mouseDown(area, { button: 1 });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      store.dispatch(setImageIndex(1));
+    });
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 });

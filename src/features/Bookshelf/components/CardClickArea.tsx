@@ -51,7 +51,8 @@ export default function CardClickArea({ onClick, sx, children }: CardClickAreaPr
             bgcolor: "action.hover",
             opacity: 0,
           },
-          "&:hover::after": { opacity: 1 },
+          // The whole card, which may hold more than this area, such as the selection mark.
+          ".MuiCard-root:hover &::after": { opacity: 1 },
         },
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}

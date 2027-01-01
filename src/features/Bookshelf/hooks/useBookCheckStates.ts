@@ -46,6 +46,8 @@ export interface BookCheckStates {
    * would overwrite items the dialog never saw.
    */
   changes: { bookId: number; ids: number[] }[] | null;
+  /** Whether the last load of the books' items failed; false again once the next one starts. */
+  loadFailed: boolean;
 }
 
 interface InternalCheckState {
@@ -88,6 +90,7 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
   const [checkState, setCheckState] = useState<InternalCheckState>(() =>
     syncItems && params.open ? buildSyncState(syncItems, params.ids) : emptyCheckState(),
   );
+  const [loadFailed, setLoadFailed] = useState(false);
   const [prevSync, setPrevSync] = useState<{
     open: boolean;
     itemsByBook: Map<number, number[]>;
@@ -116,6 +119,7 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
       return;
     }
     setCheckState(emptyCheckState());
+    setLoadFailed(false);
     if (asyncBookIds.length === 0) {
       return;
     }
@@ -135,6 +139,7 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
       })
       .catch((e) => {
         logError(`${asyncLoadErrorMessage}: ${e}`);
+        if (!stale) setLoadFailed(true);
       });
     return () => {
       // Ignore a late response after the dialog reopened for other books.
@@ -164,5 +169,5 @@ export function useBookCheckStates(params: UseBookCheckStatesParams): BookCheckS
     [idsPerBook, states],
   );
 
-  return { stateOf, toggle, changes };
+  return { stateOf, toggle, changes, loadFailed };
 }

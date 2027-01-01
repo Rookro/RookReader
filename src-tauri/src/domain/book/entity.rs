@@ -80,6 +80,8 @@ pub struct ReadingState {
     pub last_read_page_index: i64,
     /// The last EPUB reading position (CFI). `None` for comics.
     pub cfi: Option<String>,
+    /// How much of an EPUB novel's text has been read (0–1). `None` for comics.
+    pub progress: Option<f64>,
     /// The timestamp when the book was last opened.
     pub last_opened_at: Option<DateTime<Utc>>,
 }
@@ -133,6 +135,8 @@ pub struct BookWithState {
     pub last_opened_at: Option<DateTime<Utc>>,
     /// The last EPUB reading position (CFI), if any. `None` for comics.
     pub cfi: Option<String>,
+    /// How much of an EPUB novel's text has been read (0–1), if known. `None` for comics.
+    pub progress: Option<f64>,
     /// List of tag IDs associated with this book.
     #[serde(default)]
     pub tag_ids: Vec<i64>,
@@ -151,6 +155,16 @@ pub struct NewBook {
     pub total_pages: i64,
     /// The optional path to the generated cover thumbnail.
     pub thumbnail_path: Option<String>,
+}
+
+/// Summary returned by batch book registration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredBatch {
+    /// The registered book IDs in input order.
+    pub book_ids: Vec<i64>,
+    /// How many of the books were already where the batch puts them: in the library and, if
+    /// given, in the collection and in the series.
+    pub already_present: i64,
 }
 
 /// Summary returned by batch book deletion.

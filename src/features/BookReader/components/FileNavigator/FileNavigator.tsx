@@ -1,6 +1,7 @@
-import { Box, CircularProgress, Stack, Typography } from "@mui/material";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
+import { Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { createSelector } from "@reduxjs/toolkit";
-import { basename, dirname, join } from "@tauri-apps/api/path";
+import { basename, dirname } from "@tauri-apps/api/path";
 import { error } from "@tauri-apps/plugin-log";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import {
   type RowComponentProps,
   useListCallbackRef,
 } from "react-window";
+import { useContextMenuRegistry } from "../../../../components/ui/ContextMenu/useContextMenuRegistry";
 import type { DirEntry } from "../../../../domain/entities";
 import { useAfterCommit } from "../../../../hooks/useAfterCommit";
 import { useElementSize } from "../../../../hooks/useElementSize";
@@ -22,8 +24,8 @@ import {
   useAppSelector,
   useAppStore,
 } from "../../../../store/store";
-import { isNavigableArchiveName } from "../../../../utils/ArchivePathUtils";
-import { fileName } from "../../../../utils/PathUtils";
+import { fileName, isDirectlyInFolder } from "../../../../utils/PathUtils";
+import { releaseMouseFocus } from "../../../../utils/releaseMouseFocus";
 import { initialScrollTop } from "../../../../utils/ScrollUtils";
 import SidePanelHeader from "../../../SidePane/components/SidePanelHeader";
 import {
@@ -31,11 +33,12 @@ import {
   useRegisterSidePanel,
   useSidePaneFocus,
 } from "../../../SidePane/SidePaneFocusContext";
-import { isDirectoryReadyOrPending, loadDirectory, setSearchText } from "../../fileNavigatorSlice";
+import { isDirectoryReadyOrPending, loadDirectory } from "../../fileNavigatorSlice";
 import { openBook } from "../../slice";
 import { andSearch, sortBy } from "../../utils/FileNavigatorUtils";
 import { ItemRow } from "./ItemRow";
 import NavBar from "./NavBar";
+import { useEntryActions } from "./useEntryActions";
 import { useFileNavigatorCommands } from "./useFileNavigatorCommands";
 
 const selectSortedEntries = createSelector(
@@ -54,11 +57,20 @@ interface FolderTarget {
   rowKey: string | null;
 }
 
+/** A second click this soon after one that acted, and this near to it, belongs to a double click. */
+const DOUBLE_CLICK_MS = 500;
+const DOUBLE_CLICK_PX = 5;
+
 /** Props for the row component. */
 interface RowProps {
   entries: DirEntry[];
   selectedIndex: number;
-  onClick: (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, index: number) => void;
+  onClick: (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => void;
+  onBrowse: (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => void;
+  onEnter: (entry: DirEntry) => void;
+  onOpenAsBook: (entry: DirEntry) => void;
+  registerMenu: (key: string, openAt: (row: HTMLElement) => void) => () => void;
+  busyName: string | null;
   rowId: (index: number) => string;
   isKeyboardActive: (index: number) => boolean;
 }
@@ -70,6 +82,11 @@ function Row({
   style,
   selectedIndex,
   onClick,
+  onBrowse,
+  onEnter,
+  onOpenAsBook,
+  registerMenu,
+  busyName,
   rowId,
   isKeyboardActive,
   ...others
@@ -85,6 +102,11 @@ function Row({
       id={rowId(index)}
       keyboardActive={isKeyboardActive(index)}
       onClick={onClick}
+      onBrowse={onBrowse}
+      onEnter={onEnter}
+      onOpenAsBook={onOpenAsBook}
+      registerMenu={registerMenu}
+      isBusy={busyName === entry.name}
       style={style}
     />
   );
@@ -100,6 +122,7 @@ export default function FileListViewer() {
   const historyIndex = useAppSelector((state) => state.fileNavigator.historyIndex);
   const searchText = useAppSelector((state) => state.fileNavigator.searchText);
   const isLoading = useAppSelector((state) => state.fileNavigator.isLoading);
+  const hasPages = useAppSelector((state) => state.fileNavigator.hasPages);
   const currentBookPath = useAppSelector(
     (state) => state.reader.history[state.reader.historyIndex],
   );
@@ -107,10 +130,14 @@ export default function FileListViewer() {
   const dispatch = useAppDispatch();
   const store = useAppStore();
 
-  // The open book's name; its row follows it when a re-read of the folder moves it.
+  const dirPath = history[historyIndex];
+  // The open book's name while its folder is shown; its row follows it when a re-read moves it.
   const selectedName = useMemo(
-    () => (currentBookPath ? fileName(currentBookPath) : null),
-    [currentBookPath],
+    () =>
+      currentBookPath && dirPath && isDirectlyInFolder(currentBookPath, dirPath)
+        ? fileName(currentBookPath)
+        : null,
+    [currentBookPath, dirPath],
   );
   const [list, setList] = useListCallbackRef(null);
   // `list` is still null in the effects of the first render, where a pending focus request runs.
@@ -123,6 +150,7 @@ export default function FileListViewer() {
     [setList],
   );
   const panelRef = useRef<HTMLDivElement>(null);
+  const openFolderRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   // The reader is hidden behind the bookshelf: measure afresh when it is shown again.
   const isReaderShown = useViewShown();
@@ -136,9 +164,7 @@ export default function FileListViewer() {
   const scrolledFor = useRef<string | null>(null);
   // Set with the focus request of a keyboard folder move, whose row runs after the list paints.
   const [folderTarget, setFolderTarget] = useState<FolderTarget | null>(null);
-  const clickTimer = useRef<number | null>(null);
-  const pendingIndex = useRef<number | null>(null);
-  const doubleClickIntervalMs = 200;
+  const lastClick = useRef<{ time: number; x: number; y: number } | null>(null);
 
   const filteredSortedEntries = useMemo(() => {
     return andSearch(sortedEntries, searchText);
@@ -152,14 +178,6 @@ export default function FileListViewer() {
     [filteredSortedEntries, selectedName],
   );
 
-  const openEntry = useCallback(
-    async (entry: DirEntry) => {
-      const path = await join(history[historyIndex], entry.name);
-      dispatch(openBook({ path, origin: { kind: "fileNavigator" } }));
-    },
-    [dispatch, history, historyIndex],
-  );
-
   // A request that came when the folder had started loading but this panel had not re-rendered,
   // and so still counted as ready; made again once it has, so that it waits for the listing.
   const focusAfterLoad = useRef<PanelFocusRequest | null>(null);
@@ -170,29 +188,28 @@ export default function FileListViewer() {
     }
   }, [isLoading, requestPanelFocus]);
 
-  const enterFolder = useCallback(
-    async (entry: DirEntry) => {
-      if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
-        return;
-      }
-      const current = history[historyIndex];
-      const path = await join(current, entry.name);
-      const latest = store.getState().fileNavigator;
-      if (latest.history[latest.historyIndex] !== current) {
-        return;
-      }
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath: path }));
+  const isTyping = useCallback(() => {
+    const focused = document.activeElement;
+    return focused instanceof HTMLInputElement && panelRef.current?.contains(focused) === true;
+  }, []);
+  const handleEntered = useCallback(
+    (path: string) => {
       if (isKeyboardInPaneNow()) {
         setFolderTarget({ dirPath: path, rowKey: null });
         requestPanelFocus("first");
       }
     },
-    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
+    [isKeyboardInPaneNow, requestPanelFocus],
   );
+  const { activateEntry, openAsBook, enterEntry, cancel, busyName } = useEntryActions({
+    dirPath,
+    isTyping,
+    onEntered: handleEntered,
+  });
 
   const leaveFolder = useCallback(
     async (beforeLeave?: () => void) => {
+      cancel();
       const current = history[historyIndex];
       let parent: string;
       let left: string;
@@ -217,12 +234,15 @@ export default function FileListViewer() {
         requestPanelFocus({ rowKey: left });
       }
     },
-    [dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
+    [cancel, dispatch, history, historyIndex, isKeyboardInPaneNow, requestPanelFocus, store],
   );
 
-  // The search field while a search hides every entry, so that it can be changed.
+  // The search field while a search hides every entry, so that it can be changed; else what
+  // there is to do in a folder of images.
   const focusEmptyTarget = () => {
-    (searchText !== "" ? searchInputRef.current : panelRef.current)?.focus();
+    const target =
+      searchText !== "" ? searchInputRef.current : (openFolderRef.current ?? panelRef.current);
+    target?.focus();
   };
   const rowKeys = useMemo(() => filteredSortedEntries.map((e) => e.name), [filteredSortedEntries]);
   const scrollToIndex = useCallback((index: number) => {
@@ -232,6 +252,7 @@ export default function FileListViewer() {
       error(`Failed to scroll to row ${index}: ${e}`);
     }
   }, []);
+  const { register: registerMenu, open: openMenu } = useContextMenuRegistry<string>();
   const nav = useListKeyboardNavigation({
     rowKeys,
     currentKey: selectedIndex === -1 ? null : selectedName,
@@ -239,11 +260,11 @@ export default function FileListViewer() {
     scrollToIndex,
     pageSize: () => Math.max(1, Math.floor((listApiRef.current?.element?.clientHeight ?? 0) / 36)),
     onOpen: (_key, index) => {
-      returnToReader();
-      openEntry(filteredSortedEntries[index]);
+      activateEntry(filteredSortedEntries[index]);
     },
-    onEnterRow: (_key, index) => enterFolder(filteredSortedEntries[index]),
+    onEnterRow: (_key, index) => enterEntry(filteredSortedEntries[index]),
     onLeave: leaveFolder,
+    onOpenMenu: openMenu,
     onBecameEmpty: focusEmptyTarget,
     isKeyboardInUse: isKeyboardInPane,
   });
@@ -326,7 +347,6 @@ export default function FileListViewer() {
     commands,
   );
 
-  const dirPath = history[historyIndex];
   const activeTarget = folderTarget?.dirPath === dirPath ? folderTarget : null;
   // A missing row falls back to the first, as the focus request does.
   const targetIndex = activeTarget
@@ -388,85 +408,99 @@ export default function FileListViewer() {
     }
   }, [folderTarget, dirPath, isKeyboardInPane, isPanelReady]);
 
-  const handleListItemClicked = useCallback(
-    (_e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, _index: number) => {
-      openEntry(entry);
-    },
-    [openEntry],
-  );
-
-  // Only folders and browsable archives wait for a double-click; it enters them like a
-  // folder, and a single click still opens them as a book.
-  const handleListItemDoubleClicked = useCallback(
-    async (entry: DirEntry) => {
-      const path = await join(history[historyIndex], entry.name);
-      dispatch(setSearchText(""));
-      dispatch(loadDirectory({ dirPath: path }));
-    },
-    [dispatch, history, historyIndex],
-  );
-
   const { setActiveKey, rowId, isKeyboardActive } = nav;
-  const handleListItemClickedWrapper = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>, entry: DirEntry, index: number) => {
-      setActiveKey(entry.name);
-      // A file with no double-click action opens at once.
-      if (!entry.isDirectory && !isNavigableArchiveName(entry.name)) {
-        if (clickTimer.current) {
-          clearTimeout(clickTimer.current);
-          clickTimer.current = null;
-          pendingIndex.current = null;
-        }
-        handleListItemClicked(e, entry, index);
+  // A row acts on the first click, so the second one of a habitual double click would hit what the
+  // folder just entered shows there: a row, or the line above the list. Compared by time and place: what `detail` counts once the list was
+  // replaced is up to the web view. It is 0 for a click by assistive technology.
+  const isSecondHalf = useCallback((e: React.MouseEvent) => {
+    if (e.detail === 0) {
+      return false;
+    }
+    const click = { time: performance.now(), x: e.clientX, y: e.clientY };
+    const last = lastClick.current;
+    if (
+      last &&
+      click.time - last.time < DOUBLE_CLICK_MS &&
+      Math.abs(click.x - last.x) <= DOUBLE_CLICK_PX &&
+      Math.abs(click.y - last.y) <= DOUBLE_CLICK_PX
+    ) {
+      return true;
+    }
+    lastClick.current = click;
+    return false;
+  }, []);
+  const handleRowClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => {
+      if (isSecondHalf(e)) {
         return;
       }
-      // Only treat a second click as a double-click when it lands on the same row;
-      // a click on a different row restarts the single-click timer for that row.
-      if (clickTimer.current && pendingIndex.current === index) {
-        clearTimeout(clickTimer.current);
-        clickTimer.current = null;
-        pendingIndex.current = null;
-        handleListItemDoubleClicked(entry);
-      } else {
-        if (clickTimer.current) {
-          clearTimeout(clickTimer.current);
-        }
-        pendingIndex.current = index;
-        clickTimer.current = window.setTimeout(() => {
-          clickTimer.current = null;
-          pendingIndex.current = null;
-          handleListItemClicked(e, entry, index);
-        }, doubleClickIntervalMs);
+      setActiveKey(entry.name);
+      activateEntry(entry);
+    },
+    [activateEntry, isSecondHalf, setActiveKey],
+  );
+  const handleBrowse = useCallback(
+    (e: React.MouseEvent<HTMLElement>, entry: DirEntry) => {
+      if (!isSecondHalf(e)) {
+        enterEntry(entry);
       }
     },
-    [handleListItemClicked, handleListItemDoubleClicked, setActiveKey],
+    [enterEntry, isSecondHalf],
   );
-
-  // Cancel any pending single-click callback when the component unmounts.
-  useEffect(() => {
-    return () => {
-      if (clickTimer.current) {
-        clearTimeout(clickTimer.current);
-      }
-    };
-  }, []);
+  // The menu's entries: a menu opened by key keeps the keyboard in the pane, a press ends that.
+  const handleOpenAsBook = useCallback(
+    (entry: DirEntry) => {
+      setActiveKey(entry.name);
+      openAsBook(entry);
+    },
+    [openAsBook, setActiveKey],
+  );
 
   const rowData: RowProps = useMemo(
     () => ({
       entries: filteredSortedEntries,
       selectedIndex,
-      onClick: handleListItemClickedWrapper,
+      onClick: handleRowClick,
+      onBrowse: handleBrowse,
+      onEnter: enterEntry,
+      onOpenAsBook: handleOpenAsBook,
+      registerMenu,
+      busyName,
       rowId,
       isKeyboardActive,
     }),
-    [filteredSortedEntries, selectedIndex, handleListItemClickedWrapper, rowId, isKeyboardActive],
+    [
+      filteredSortedEntries,
+      selectedIndex,
+      handleRowClick,
+      handleBrowse,
+      enterEntry,
+      handleOpenAsBook,
+      registerMenu,
+      busyName,
+      rowId,
+      isKeyboardActive,
+    ],
   );
 
-  // The panel has focus only as the target of an empty folder, which ← leaves.
+  const handleOpenFolderClicked = (e: React.MouseEvent<HTMLElement>) => {
+    releaseMouseFocus(e);
+    if (isSecondHalf(e)) {
+      return;
+    }
+    cancel();
+    if (e.detail === 0) {
+      returnToReader();
+    }
+    dispatch(openBook({ path: dirPath, origin: { kind: "fileNavigator" } }));
+  };
+
+  // The panel and the line above the list have focus as the target of an empty folder, which ←
+  // leaves.
   const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       e.key === "ArrowLeft" &&
-      e.target === e.currentTarget &&
+      (e.target === e.currentTarget || e.target === openFolderRef.current) &&
       !e.ctrlKey &&
       !e.altKey &&
       !e.metaKey
@@ -490,6 +524,32 @@ export default function FileListViewer() {
     >
       <SidePanelHeader title={t("book-reader.file-navigator.title")} />
       <NavBar searchInputRef={searchInputRef} pathInputRef={pathInputRef} />
+      {hasPages && !isLoading && (
+        // Outside the box, whose whole height the list takes.
+        <Button
+          ref={openFolderRef}
+          startIcon={<MenuBookOutlined fontSize="small" />}
+          onClick={handleOpenFolderClicked}
+          // The ripple is a circle, which a line this wide cuts off.
+          focusRipple={false}
+          sx={{
+            flexShrink: 0,
+            minHeight: 36,
+            justifyContent: "flex-start",
+            padding: "2px 8px",
+            borderRadius: 0,
+            borderBottom: 1,
+            borderColor: "divider",
+            textAlign: "left",
+            textTransform: "none",
+            lineHeight: 1.3,
+            "& .MuiButton-startIcon": { marginLeft: 0 },
+            "&.Mui-focusVisible": { bgcolor: "action.focus" },
+          }}
+        >
+          {t("book-reader.file-navigator.open-this-folder")}
+        </Button>
+      )}
       <Box ref={boxRef} sx={{ flexGrow: 1, overflow: "auto" }}>
         {isLoading ? (
           <Box

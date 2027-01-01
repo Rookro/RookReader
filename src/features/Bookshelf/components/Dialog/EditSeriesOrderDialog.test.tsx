@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../../bindings/api";
+import type { BookWithState } from "../../../../domain/entities";
 import i18n from "../../../../i18n/config";
 import { createMockBookWithState } from "../../../../test/factories";
-import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { createBasePreloadedState, deferred, renderWithProviders } from "../../../../test/utils";
 import { BookshelfKeyboardProvider, useBookshelfKeyboard } from "../../BookshelfKeyboardContext";
 import * as seriesSlice from "../../seriesSlice";
 import { fetchBooksInSelectedCollection } from "../../slice";
@@ -139,15 +140,45 @@ describe("EditSeriesOrderDialog", () => {
   });
 
   // Saving after a failed read would renumber a series the dialog never saw
-  it("disables OK when the series could not be loaded", async () => {
+  it("says that the series could not be loaded and disables OK", async () => {
     vi.mocked(api.getBooksBySeries).mockRejectedValue(new Error("boom"));
     renderWithProviders(<EditSeriesOrderDialog open={true} seriesId={9} onClose={vi.fn()} />);
 
-    // Disabled while loading too, so check it once the failure has been handled.
-    await waitFor(() =>
-      expect(logError).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch the books")),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The books of this series could not be loaded. Close this dialog and open it again.",
     );
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch the books"));
     expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
+  });
+
+  it("loads the series again when reopened after a failure", async () => {
+    vi.mocked(api.getBooksBySeries).mockRejectedValueOnce(new Error("boom"));
+    renderWithProviders(<EditSeriesOrderHost />);
+    await user.click(screen.getByRole("button", { name: "Open order" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Open order" }));
+
+    expect(await screen.findByText("Book 1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not show a late failure of another series", async () => {
+    const slow = deferred<BookWithState[]>();
+    vi.mocked(api.getBooksBySeries).mockReturnValueOnce(slow.promise);
+    const { rerender } = renderWithProviders(
+      <EditSeriesOrderDialog open={true} seriesId={8} onClose={vi.fn()} />,
+    );
+
+    rerender(<EditSeriesOrderDialog open={true} seriesId={9} onClose={vi.fn()} />);
+    await screen.findByText("Book 1");
+    await act(async () => slow.reject(new Error("boom")));
+
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining("the books of series 8"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Book 1")).toBeInTheDocument();
   });
 
   // KeyboardSensor attaches its keydown listener in setTimeout(0): flush it after picking up.

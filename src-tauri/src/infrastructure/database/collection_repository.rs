@@ -86,6 +86,25 @@ impl CollectionRepository for SqliteCollectionRepository {
         Ok(collection)
     }
 
+    async fn update(&self, id: i64, name: &str, icon_id: &str) -> Result<Collection> {
+        let collection = sqlx::query_as!(
+            Collection,
+            r#"
+            UPDATE collections
+            SET name = ?, icon_id = ?
+            WHERE id = ?
+            RETURNING id, name, icon_id, created_at as "created_at: chrono::DateTime<chrono::Utc>"
+            "#,
+            name,
+            icon_id,
+            id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(collection)
+    }
+
     async fn get_all(&self) -> Result<Vec<Collection>> {
         let collections = sqlx::query_as!(
             Collection,
@@ -110,6 +129,7 @@ impl CollectionRepository for SqliteCollectionRepository {
                 v.thumbnail_path, v.created_at, v.is_spread_shifted, NULL as "landscape_bits?: String", v.reading_direction,
                 v.last_read_page_index, v.last_opened_at,
                 v.cfi as "cfi?: String",
+                v.progress as "progress?: f64",
                 v.tag_ids_str as "tag_ids_str?: String"
             FROM book_with_state_view v
             INNER JOIN collection_items ci ON v.id = ci.book_id

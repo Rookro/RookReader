@@ -11,7 +11,7 @@ vi.mock("../../bindings/api", async () => {
   const passThrough = new Set<string>(["getSettings", "setSettings"]);
   // What a command resolves to when an empty list does not suit.
   const defaultResults = {
-    registerBooks: () => ({ bookIds: [], failures: [] }),
+    registerBooks: () => ({ bookIds: [], alreadyPresent: 0, failures: [] }),
     openBook: () => ({
       entries: [],
       isDirectory: false,
@@ -24,9 +24,9 @@ vi.mock("../../bindings/api", async () => {
     clearAllReadingHistory: () => 0,
     getFonts: () => ["Arial", "Times New Roman"],
     getLatestReadBook: () => null,
-    isUpdaterSupported: () => true,
+    canInstallUpdates: () => true,
     claimUpdatePrompt: () => true,
-    isSettingsUnread: () => false,
+    settingsFileProblem: () => null,
     getNovelEntrySizes: () => ({}),
   } satisfies { [K in keyof Api]?: () => Awaited<ReturnType<Api[K]>> };
   const defaults: Partial<Record<string, () => unknown>> = defaultResults;
@@ -45,6 +45,8 @@ vi.mock("../../bindings/binaryApi", () => ({
   getImage: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImageMagnified: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getImagePreview: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
+  // Never settles: an empty answer means "ask again later", which would start a timer.
+  getPageThumbnail: vi.fn(() => new Promise<ArrayBuffer>(() => {})),
   readNovelEntry: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
   getEntriesInDir: vi.fn(() => Promise.resolve(new ArrayBuffer(0))),
 }));

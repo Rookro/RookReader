@@ -7,9 +7,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import appIcon from "../../../../../assets/app-icon.png";
-import UpdaterConfirmDialog from "../../../../../features/Updater/components/UpdaterConfirmDialog";
-import UpdaterMessageDialog from "../../../../../features/Updater/components/UpdaterMessageDialog";
-import UpdaterProgressDialog from "../../../../../features/Updater/components/UpdaterProgressDialog";
+import UpdaterConfirmDialog from "../../../../Updater/components/UpdaterConfirmDialog";
+import UpdaterMessageDialog from "../../../../Updater/components/UpdaterMessageDialog";
+import UpdaterProgressDialog from "../../../../Updater/components/UpdaterProgressDialog";
 import { useUpdater } from "../../../../Updater/hooks/useUpdater";
 
 /**
@@ -24,6 +24,7 @@ export default function About() {
     updateStatus,
     confirmDialogOpen,
     currentUpdate,
+    canInstall,
     handleConfirmUpdate,
     handleCancelUpdate,
     messageDialogOpen,
@@ -63,11 +64,11 @@ export default function About() {
   }, [checkForUpdates]);
 
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+    <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
       <Box component="img" src={appIcon} sx={{ width: "100px" }} />
       <Stack direction="column" spacing={1}>
         <Typography variant="h3">{appName}</Typography>
-        <Stack direction="row" spacing={2}>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Typography variant="h5">
             {t("settings.about.version", { version: appVersion })}
           </Typography>
@@ -101,6 +102,7 @@ export default function About() {
       <UpdaterConfirmDialog
         open={confirmDialogOpen}
         update={currentUpdate}
+        canInstall={canInstall}
         onConfirm={handleConfirmUpdate}
         onCancel={handleCancelUpdate}
       />

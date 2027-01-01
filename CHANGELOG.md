@@ -9,6 +9,137 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2027-01-01
+
+### Added
+
+* Comics can now have BMP, TIFF, PNM, QOI, DDS and farbfeld pages. (#529)
+  * A book that already contains such files gains pages, so its reading position and bookmarks may point to another page.
+  * An archive with such a file next to its only folder now opens with that file as its page, as it already did with a JPEG. Open the folder from the File Navigator to read it.
+* Collections, tags and series can now be edited. (#535)
+  * Right-click a collection or a tag and choose **Edit** to change its name and its icon or color, or right-click a series and choose **Rename Series**. The books stay assigned.
+  * A name that is already used is now reported under the name field, both when creating and when editing. Before, creating one only showed a general error, and the name entered for a collection or a tag was lost.
+* The reader's side pane now has a **Series** tab while the open book is in a series. (#544)
+  * It lists the volumes in series order, with their covers and how far you read each one, and marks the open one. A click opens another volume without going back to the bookshelf.
+* EPUB novels now go on to the next or previous book, as comics do. (#548)
+  * Turning the page forward on the last page opens the next book, and turning back on the first page opens the previous one. What happens there follows **Auto-open adjacent book**, which is now under **Page turning** in the settings. By default you are asked first.
+  * In a novel, going to a place with the page slider, a bookmark or a link now also works when a page is still turning. Before, it could be ignored, or stop working until you opened the book again.
+  * When you hold `Space` until the app asks whether to open the next book, releasing it no longer opens the book. This also applies to comics.
+* The reader now has a full-screen mode that shows only the page. (#551)
+  * Turn it on and off with the new button in the toolbar or with `F11`, which can be changed in **Settings → Shortcuts**. `Esc` leaves it too.
+  * Rest the mouse pointer at the top edge of the screen for the toolbar, at the bottom edge for the page slider and at the left edge for the side tabs. They lie over the page, which keeps its size.
+
+### Changed
+
+* When a part of the app cannot be shown because of an error, only that part is now replaced by a message, with buttons to try again and to open the log folder. The rest stays usable. Before, an English error page took the place of the whole window, and the app had to be restarted. (#530)
+* Improved the bookshelf dialogs and the bookmark list. (#532)
+  * In **Set collections** and **Set tags**, a click anywhere on a row now checks or unchecks it, not only a click on the checkbox.
+  * The **Bookmarks** tab now shows a bookmark's full name in a tooltip, when you point at it or select it from the keyboard.
+  * **Set collections** and **Edit Series Order** now say so when their contents could not be loaded. Before, every collection looked unchecked, or the list was empty, without a reason.
+* Improved the settings window and the handling of a damaged settings file. (#533)
+  * The settings window now opens taller, and its rows wrap when it is narrow. Before, a narrow window had to be scrolled sideways. If you have opened it before, it keeps its last size.
+  * Screen readers now announce every setting with its name and description, and a refused number with the reason.
+  * When the settings file is damaged and the default settings take its place, a notice now says so, and under which name the damaged file was kept.
+* Improved adding books to the bookshelf. (#534)
+  * The **Add books** dialog can now pick image folders with **Select folders**. Each folder becomes one book.
+  * While books are being added, the left pane shows how many are done.
+  * The notification at the end now tells how many of the books were already there.
+* Improved the bookshelf's controls. (#538)
+  * The size of the covers is now chosen with the buttons **S**, **M** and **L** in the top bar. The slider that covered books, and was hidden while books were selected, is gone.
+  * The top bar and the action bar for selected books now fit a narrow window. Before, their texts broke into several lines and covered the books.
+  * **Add books** is now also shown while a series is open and adds to that series, as dropping files does. The dialog tells where the books go.
+  * An open series can now be renamed from the top bar, with the pencil next to its name.
+  * The line between the collections and the tags in the left pane can now be dragged to give one of them more room.
+* Improved the bookshelf's covers and selecting several books. (#539)
+  * A book's tags are now dots below its title, so they no longer hide the cover. Point at the dots to see the names of the tags.
+  * To select a book with the mouse, point at it and click the checkbox in its corner. Before, this needed the `Ctrl` key.
+  * While books are selected, a click on another book now adds it to the selection. Before, it deselected all the others.
+  * `Shift+click` with nothing selected now selects the book instead of opening it. Selecting a range also works again when its first book is no longer shown.
+* Improved opening and browsing in the File Navigator. (#540)
+  * A click now acts at once. Before, a click on a folder or an archive waited for a second click.
+  * A click on a folder that holds other folders or books now enters it, without an error message and without closing the book you are reading. A folder that holds only images still opens as a book.
+  * A double-click no longer enters a folder or an archive. To see the folders inside an archive, point at it and click the **>** button, or press `Right Arrow`. To open a folder that also holds other folders or books, use **Open this folder as a book** above its list.
+  * Right-clicking an entry now offers to open it as a book or to look inside.
+  * A drive with images at its top, such as a memory card, can now be opened as a book.
+  * An icon in front of each name now tells folders, archives, PDF documents and EPUB files apart.
+* Improved how the app tells you about a new version. (#541)
+  * At startup, a notification below the toolbar now tells you about it, instead of a dialog over the book you are reading. Its buttons show the release notes or update at once.
+  * RookReader installed from a deb, rpm or Arch package now tells you about new versions as well, with a button that opens the release page to download them from.
+  * The release page now also has the `PKGBUILD` for Arch Linux.
+  * A deb or rpm installation started from an AppImage program is no longer taken for an AppImage. Before, it offered **Update Now**.
+* Improved the **History** tab. (#543)
+  * Each book now shows its cover, how far you read it and when you last opened it, and its title can take two lines.
+  * A book opened from the list now keeps its place in it, so that you can open one after the other without losing yours. It moves to the top when the list is shown again.
+* The reader's **Pages** and **Bookmarks** tabs now show pictures of the pages of comics and PDF documents. (#545)
+  * The **Pages** tab shows the pages side by side, with their number and file name. More of them fit side by side when you make the side pane wider. The sections of an EPUB novel are still listed as text.
+  * In the **Bookmarks** tab each bookmark has a picture of its page.
+  * While a book is opening, both tabs now show that they are loading. Before, they said that there were no pages or bookmarks.
+  * After you enter one of the two tabs with `F6` while a book is still opening, or open another book while you use the tab from the keyboard, the arrow keys now work. Before, you had to enter the tab again.
+* Improved the reader's top bar and page slider, and the screens without books. (#546)
+  * The top bar now shows the title of the book instead of its long path. Click the title to see, copy or replace the path.
+  * The buttons for the bookshelf, for two-page view and for shifting the pages of a spread have clearer icons.
+  * A new button switches the loupe on and off. Before, this needed the middle mouse button or a shortcut. The loupe is now hidden while the mouse pointer is outside the page.
+  * In two-page view, the number beside the slider now tells both pages, for example `2 - 3 / 10`, and the slider keeps its length while you turn pages.
+  * A book that ends with two pages side by side is now shown as read to the end. Before, its progress stopped just below 100 %. A book you finished before this version is corrected when you open it at its end.
+  * `Esc` now leaves the page slider after you used it with the arrow keys.
+  * While no book is open, the reader now has buttons to open a file or a folder and to go to the bookshelf. They also appear when a book could not be opened; before, the reader stayed empty.
+  * The bookshelf now says why it shows no books, and has a button to add books or to clear the search or the tag filter.
+* The sort menu of the File Navigator is now as high as the boxes around it, and its list names the orders as the bookshelf does, for example **Date (Newest first)**. Before, it said `Date↓`, which did not tell which date comes first. (#552)
+* Made several texts and controls clearer. (#554)
+  * Before a book is removed, the bookshelf now says what that does. In **All Books**, the book leaves the library together with its reading position, history, bookmarks and tags; in a collection, it is only taken out of the collection. The file on your disk is never deleted. The menu and the action bar name the two actions differently as well.
+  * The **Beta** mark of EPUB novels is now beside the title in the top bar. Before, it covered part of the text.
+  * The list of tabs in the settings window now has icons and is aligned to the left.
+  * In the **Bookmarks** tab, a bookmark no longer shows its page twice, and bookmarks in a novel no longer show a wrong page number. A renamed one shows the name of its section instead.
+  * The search boxes of the **File Navigator** and **History** tabs now say what they search.
+* Made books easier to find on the bookshelf. (#555)
+  * The search now also finds a series by the titles of its volumes. The cover tells how many match, and opening the series shows them. Before, only the name of the series was searched.
+  * The books can be sorted by **Recently read**. While this order is chosen, the next and previous book follow the names, because every book you open moves to the top.
+  * A series now shows whether you are reading one of its volumes, and a bar with how much of its volumes you have read.
+  * **Reading** is now in the upper left corner of the cover.
+* Made the reader and the bookshelf easier to handle. (#556)
+  * In full screen, a short message now says what a shortcut changed: a bookmark, the two-page spread, its pairing or the page direction. Before, you could not always tell whether the key had worked.
+  * You can go to a page by its number: click the number beside the page slider, type another one and press `Enter`.
+  * Right-clicking a book on the bookshelf now also offers **Open** and **Open file location**, which shows the book's file in Explorer or your file manager. A series has **Open** too.
+  * While the side panel of the reader is closed, none of its tabs is highlighted any more.
+* Updated the PDFium engine, which renders PDF pages, and the other libraries the app is built with. (#553)
+
+### Fixed
+
+* Fixed two File Navigator issues. (#522)
+  * A file is highlighted as the open book only in the book's own folder. Before, a file with the same name in another folder was highlighted as well, and the list scrolled to it.
+  * **Back** and **Forward** now clear the search box, as every other move to a folder does.
+* Fixed three issues with opening books. (#523)
+  * Pressing Enter in the reader's path box now tries a book that failed to open again.
+  * The reader's and the File Navigator's path boxes and the **Home folder** setting now ask for a full path. Before, a relative path was accepted, and a book opened that way could be stored in the library a second time. `C:` now opens the top of the drive, and a path copied with quotes from Windows Explorer works.
+  * The next or previous book of a book opened from the bookshelf now follows the bookshelf's current sort order, not the one it had when the book was opened.
+* Fixed several issues with EPUB novels and with moving to the next or previous book. (#524)
+  * The progress bar of a novel on the bookshelf now shows how much of the text you have read. For a novel you read before this version, it is empty until you open the novel again.
+  * Going back to the previous book now opens a novel on its last page. Before, it opened somewhere in the middle, or showed nothing at all.
+  * Passing through a novel, or a comic in two-page view, on the way to another book no longer changes the position you had stopped at.
+  * Links to web pages and mail addresses in a novel now open in your browser or mail app.
+* Fixed two issues with archives and covers. (#525)
+  * A RAR or CBR archive with password-protected files now opens with the pages that can be read, as a ZIP archive does. Before, the protected pages failed to load one by one.
+  * The cover of a book whose first image is stored turned is now upright, like the page. A cover made before this version stays as it is until you remove the book from the library and add it again, which also deletes its reading position, bookmarks and tags.
+* Fixed several small issues. (#526)
+  * The bookmark list no longer shows a bookmark twice, or an outdated state, when you leave a book and open it again while a bookmark is being saved, removed or renamed.
+  * An error while deleting history no longer says that the history could not be loaded.
+  * In an EPUB novel on a slow drive, turning over to the next chapter and then leaving the book no longer takes you back to the start of the chapter before.
+* Screen readers now read the names of the buttons, input fields and page images in the reader and the side panel, and of the buttons of number fields and notifications, in the app's language. Before, many were read as internal names such as "toggle-two-paged" or in English, and four input fields had no name. (#527)
+* Fixed the app not starting when the path of its data folder contains `%` followed by two hexadecimal digits, such as `%20`, or, on Linux, a `?`. (#528)
+* Fixed the book restored on startup replacing a book you had opened in the meantime, when the app was slow to find the last read book. (#531)
+* Fixed the right-click menu to cut, copy and paste missing in many text fields, such as the names of collections, tags, series and bookmarks. (#536)
+* Fixed the bookshelf scrolling to a series in the collection you had just chosen, when that series was open before and showed no books because of the selected tag. The collection now starts at its top. (#537)
+* Fixed the AppImage not starting on Ubuntu 24.04, Debian 13 and other systems older than Ubuntu 26.04. (#542)
+* Fixed the reader's keys typing into a text field on Linux, when that field had the focus before a right-click menu in **History** or **Bookmarks** was opened and closed. (#543)
+* Fixed bookmarks in two-page spreads and in EPUB novels. (#547)
+  * In a two-page spread, the bookmark button now also shows a bookmark on the second page. Before, it looked unset, and pressing it added another bookmark. Pressing the filled button removes the bookmarks of both pages.
+  * In EPUB novels, the button now also recognizes a bookmark after you change the font size or resize the window.
+  * In EPUB novels, going to a bookmark on a picture in the middle of a chapter, or reopening a book there, now shows the picture. Before, you ended up at the start of the chapter or stayed where you were.
+* Fixed the next and previous book not being the one shown next on the bookshelf, for a book opened from there. (#549)
+  * A series now counts as one item, at its place on the bookshelf, and opens at its first volume, or at its last when you go back. Before, its volumes were mixed in among the other books one by one.
+  * The tag and the search chosen on the bookshelf now count too.
+  * After a restart, the restored book also goes on along the bookshelf. Before, it went on to the next file in its folder.
+
 ## [2.9.0] - 2026-12-25
 
 ### Added
@@ -841,7 +972,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Add an automatic two-page spread display feature (#4)
 * Add a page navigation feature using the mouse wheel up/down (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.9.0...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/Rookro/RookReader/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/Rookro/RookReader/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1

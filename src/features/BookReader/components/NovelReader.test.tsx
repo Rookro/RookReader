@@ -74,10 +74,7 @@ vi.mock("../slice", async () => {
   return {
     ...actual,
     setEntries: vi.fn((payload: string[]) => ({ type: "reader/setEntries", payload })),
-    setNovelLocation: vi.fn((payload: { index: number; cfi: string }) => ({
-      type: "reader/setNovelLocation",
-      payload,
-    })),
+    novelRelocated: vi.fn((payload: unknown) => ({ type: "reader/novelRelocated", payload })),
   };
 });
 
@@ -119,12 +116,13 @@ describe("BookReader/NovelReader", () => {
       removeEventListener: vi.fn(),
       close: vi.fn(),
       remove: vi.fn(),
+      resolveNavigation: vi.fn(() => ({ index: 0 })),
       goTo: vi.fn(() => Promise.resolve()),
       next: vi.fn(() => Promise.resolve()),
       prev: vi.fn(() => Promise.resolve()),
       goToFraction: vi.fn(() => Promise.resolve()),
       lastLocation: { index: -1, cfi: "initial" },
-      renderer: { setStyles: vi.fn() } as unknown as HTMLElement,
+      renderer: { setStyles: vi.fn(), addEventListener: vi.fn() } as unknown as HTMLElement,
     };
 
     vi.spyOn(document, "createElement").mockImplementation(function (
@@ -146,7 +144,19 @@ describe("BookReader/NovelReader", () => {
     });
     expect(novel.paths).toContain(mockFilePath);
     await waitFor(() => expect(mockView.open).toHaveBeenCalledWith(mockBook));
-    expect(screen.getByText("Beta")).toBeTruthy();
+    // The toolbar tells that novels are a beta feature; here it would cover the text.
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+  });
+
+  it("fills the reading area and positions what is laid over it", () => {
+    renderWithProviders(<NovelReader filePath={mockFilePath} />, {
+      preloadedState: defaultPreloadedState,
+    });
+    expect(screen.getByTestId("novel-viewer").parentElement).toHaveStyle({
+      position: "relative",
+      width: "100%",
+      height: "100%",
+    });
   });
 
   // Until foliate-js adds the book's iframe, wheel events land on the empty viewer.
@@ -287,23 +297,34 @@ describe("BookReader/NovelReader", () => {
   });
 
   it("should handle relocate events", async () => {
+    // Copied to the element as it is created.
+    mockView.lastLocation = {
+      section: { current: 5, total: 10 },
+      cfi: "epubcfi(5)",
+      fraction: 0.5,
+    };
     renderWithProviders(<NovelReader filePath={mockFilePath} />, {
       preloadedState: defaultPreloadedState,
     });
     await waitFor(() => expect(novel.open).toHaveBeenCalled());
 
-    const relocateCall = (mockView.addEventListener as Mock).mock.calls.find(
-      (call: unknown[]) => call[0] === "relocate",
-    );
-    const relocateHandler = relocateCall?.[1];
+    const { renderer } = mockView;
+    const handlers: ((e: CustomEvent) => void)[] = vi
+      .mocked(renderer?.addEventListener as Mock)
+      .mock.calls.flatMap(([type, handler]) => (type === "relocate" ? [handler] : []));
+    act(() => {
+      for (const handler of handlers) {
+        handler(new CustomEvent("relocate", { detail: { reason: "page" } }));
+      }
+    });
 
-    if (typeof relocateHandler === "function") {
-      act(() => {
-        relocateHandler({ detail: { section: { current: 5, total: 10 }, cfi: "epubcfi(5)" } });
-      });
-    }
-
-    expect(ReadReducer.setNovelLocation).toHaveBeenCalledWith({ index: 5, cfi: "epubcfi(5)" });
+    expect(ReadReducer.novelRelocated).toHaveBeenCalledWith({
+      index: 5,
+      cfi: "epubcfi(5)",
+      progress: 0.5,
+      isSaved: true,
+      isTooLong: false,
+    });
   });
 
   it("should display specific cfi if provided in state", async () => {
@@ -417,6 +438,7 @@ describe("BookReader/NovelReader", () => {
 
     actions.nextPage();
     expect(mockView.next).toHaveBeenCalled();
+    await act(async () => {});
 
     actions.previousPage();
     expect(mockView.prev).toHaveBeenCalled();

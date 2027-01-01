@@ -4,7 +4,7 @@ describe("RookReader E2E Tests - Reading Feature", () => {
   it("should navigate to the reader view from the bookshelf", async () => {
     const bookshelf = $('[data-testid="bookshelf"]');
     if (!(await bookshelf.isDisplayed())) {
-      const libraryButton = $('button[aria-label="library"]');
+      const libraryButton = $('button[data-testid="reader-to-bookshelf"]');
       await libraryButton.waitForDisplayed();
       await libraryButton.waitForClickable();
       await libraryButton.click();
@@ -28,13 +28,12 @@ describe("RookReader E2E Tests - Reading Feature", () => {
   });
 
   it("should display reader navigation and control elements", async () => {
-    const libraryButton = $('button[aria-label="library"]');
-    // The File Navigator has back and forward buttons with the same labels.
-    const backButton = $('.MuiToolbar-root button[aria-label="back"]');
-    const forwardButton = $('.MuiToolbar-root button[aria-label="forward"]');
-    const toggleTwoPagedButton = $('button[aria-label="toggle-two-paged"]');
-    const toggleDirectionButton = $('button[aria-label="toggle-direction"]');
-    const settingsButton = $('button[aria-label="settings"]');
+    const libraryButton = $('button[data-testid="reader-to-bookshelf"]');
+    const backButton = $('button[data-testid="reader-back"]');
+    const forwardButton = $('button[data-testid="reader-forward"]');
+    const toggleTwoPagedButton = $('button[data-testid="reader-toggle-spread"]');
+    const toggleDirectionButton = $('button[data-testid="reader-toggle-direction"]');
+    const settingsButton = $('button[data-testid="reader-settings"]');
 
     await expect(libraryButton).toBeDisplayed();
     await expect(backButton).toBeDisplayed();
@@ -48,7 +47,7 @@ describe("RookReader E2E Tests - Reading Feature", () => {
   });
 
   it("should return to the bookshelf when library button is clicked", async () => {
-    const libraryBotton = $('button[aria-label="library"]');
+    const libraryBotton = $('button[data-testid="reader-to-bookshelf"]');
     await libraryBotton.waitForDisplayed();
     await libraryBotton.waitForClickable();
     await libraryBotton.click();

@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error } from "@tauri-apps/plugin-log";
 import { platform } from "@tauri-apps/plugin-os";
@@ -8,22 +9,37 @@ import { createHashRouter, RouterProvider } from "react-router";
 import App from "./App";
 import { api } from "./bindings/api";
 import { events } from "./bindings/bindings";
+import WindowErrorBoundary from "./components/ui/ErrorBoundary/WindowErrorBoundary";
 import { lookUpLastBook, startMainWindow, waitForLastBook } from "./features/MainView/startup";
 import { loadAllSettings } from "./features/Settings/settingsStore";
 import SettingsApp from "./SettingsApp";
 import { createStore } from "./store/store";
 import { installFocusVisibleShim } from "./utils/focusVisibleShim";
+import { suppressNativeContextMenu } from "./utils/nativeContextMenu";
 import { setPerfLogging } from "./utils/perf";
 import "./i18n/config";
 import "allotment/dist/style.css";
 
 const router = createHashRouter([
-  { path: "/", element: <App /> },
-  { path: "/settings", element: <SettingsApp /> },
+  {
+    path: "/",
+    element: (
+      <WindowErrorBoundary name="main window">
+        <App />
+      </WindowErrorBoundary>
+    ),
+  },
+  {
+    path: "/settings",
+    element: (
+      <WindowErrorBoundary name="settings window">
+        <SettingsApp />
+      </WindowErrorBoundary>
+    ),
+  },
 ]);
 
-// Prevent the default behavior of opening a context menu on right-click.
-document.addEventListener("contextmenu", (event) => event.preventDefault());
+suppressNativeContextMenu(document);
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
@@ -39,7 +55,7 @@ const initializeAndRender = async () => {
     // nor `window.__ROOKREADER_E2E__` ships to production.
     if (import.meta.env.VITE_E2E === "true") {
       await import("@wdio/tauri-plugin");
-      window.__ROOKREADER_E2E__ = { api, events };
+      window.__ROOKREADER_E2E__ = { api, events, Channel };
     }
 
     const windowLabel = getCurrentWindow().label;
@@ -58,6 +74,8 @@ const initializeAndRender = async () => {
       view: {
         activeView: settings.startup.initialView,
         enteredByKeyboard: false,
+        isFullscreen: false,
+        isOverlayPanelOpen: false,
       },
     };
 

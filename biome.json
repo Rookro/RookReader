@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -40,6 +40,10 @@
               {
                 "group": ["@mui/material/Tooltip/*"],
                 "message": "Use the Tooltip from src/components/ui/Tooltip, which closes while its view is hidden."
+              },
+              {
+                "group": ["**/features/**"],
+                "message": "Shared code must not depend on a feature. Move what it needs out of the feature."
               }
             ]
           }
@@ -49,7 +53,14 @@
   },
   "overrides": [
     {
-      "includes": ["src/components/ui/Tooltip.tsx"],
+      "includes": [
+        "src/components/ui/Tooltip.tsx",
+        "src/{App,SettingsApp,main}.tsx",
+        "src/*.test.tsx",
+        "src/store/**",
+        "src/test/**",
+        "src/{components,hooks,input,utils}/**/*.test.*"
+      ],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     }
   ],

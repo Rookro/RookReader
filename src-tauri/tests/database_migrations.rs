@@ -9,6 +9,9 @@ const BEFORE_RENAME: i64 = 20260922075400;
 /// The last migration before the performance indexes migration.
 const BEFORE_PERFORMANCE_INDEXES: i64 = 20261028142114;
 
+/// The last migration before the reading progress of novels.
+const BEFORE_PROGRESS: i64 = 20261201114748;
+
 async fn memory_pool() -> SqlitePool {
     SqlitePoolOptions::new()
         .connect("sqlite::memory:")
@@ -172,4 +175,59 @@ async fn performance_indexes_migration_applies_and_reverts_cleanly() {
             "idx_reading_state_last_opened_at",
         ]
     );
+}
+
+#[tokio::test]
+async fn progress_migration_clears_the_page_count_of_read_novels_and_reverts() {
+    let pool = memory_pool().await;
+    sqlx::migrate!()
+        .run_to(BEFORE_PROGRESS, &pool)
+        .await
+        .unwrap();
+    execute(
+        &pool,
+        "INSERT INTO books (id, file_path, item_type, display_name, total_pages) VALUES \
+         (1, '/novel.epub', 'file', 'novel', 16), (2, '/comic.zip', 'file', 'comic', 200)",
+    )
+    .await;
+    execute(
+        &pool,
+        "INSERT INTO reading_state (book_id, last_read_page_index, cfi) VALUES \
+         (1, 4, 'epubcfi(/6/8)'), (2, 9, NULL)",
+    )
+    .await;
+
+    sqlx::migrate!().run(&pool).await.unwrap();
+
+    assert_eq!(
+        count(&pool, "SELECT total_pages FROM books WHERE id = 1").await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT total_pages FROM books WHERE id = 2").await,
+        200
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*) FROM book_with_state_view WHERE progress IS NULL"
+        )
+        .await,
+        2
+    );
+
+    sqlx::migrate!().undo(&pool, BEFORE_PROGRESS).await.unwrap();
+
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT last_read_page_index FROM book_with_state_view WHERE id = 1"
+        )
+        .await,
+        4
+    );
+    assert!(sqlx::query("SELECT progress FROM reading_state")
+        .execute(&pool)
+        .await
+        .is_err());
 }

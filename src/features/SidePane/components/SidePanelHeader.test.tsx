@@ -49,7 +49,7 @@ describe("SidePanelHeader", () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       "Act",
-      "close-side-panel",
+      "Close",
     ]);
   });
 

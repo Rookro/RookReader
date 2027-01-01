@@ -10,9 +10,10 @@ import {
   useState,
 } from "react";
 import { useViewShown } from "../../hooks/useViewShown";
-import { useAppSelector } from "../../store/store";
+import { useAppSelector, useAppStore } from "../../store/store";
 import type { FileNavigatorCommand } from "../Shortcuts/shortcuts";
 import { useApplySidePane } from "./hooks/useApplySidePane";
+import { selectBarsHidden, selectIsSidePaneHidden } from "./selectors";
 import { isInOpenModal, isInSidePane } from "./sidePaneDom";
 
 /**
@@ -42,11 +43,17 @@ export interface SidePaneFocusApi {
    * `byKeyboard` (default true) also sets the keyboard-in-pane state.
    */
   enterPane: (byKeyboard?: boolean) => void;
-  /** Leaves the pane: clears the state and blurs the pane's focused element. */
+  /**
+   * Leaves the pane: clears the state, blurs the pane's focused element, and closes the panel when
+   * it is open over the page.
+   */
   returnToReader: () => void;
   /** Activates the next or previous panel (wrapping), shows the pane, and focuses the panel. */
   switchPanel: (delta: 1 | -1) => void;
-  /** Focuses the active panel on its active row after its focused element was lost. */
+  /**
+   * Focuses the active panel on its active row after its focused element was lost; a request that
+   * still waits for the panel stays as it is.
+   */
   recoverFocus: () => void;
   /**
    * Focuses the active panel as requested once it is registered, ready and shown;
@@ -82,8 +89,11 @@ export function SidePaneFocusProvider({
   children,
 }: SidePaneFocusProviderProps): React.JSX.Element {
   const isReaderShown = useViewShown();
-  const { isHidden, tabIndex } = useAppSelector((state) => state.settings.layout.sidePane);
+  const isHidden = useAppSelector(selectIsSidePaneHidden);
+  const barsHidden = useAppSelector(selectBarsHidden);
+  const tabIndex = useAppSelector((state) => state.settings.layout.sidePane.tabIndex);
   const applySidePane = useApplySidePane();
+  const store = useAppStore();
 
   const flagRef = useRef(false);
   const [isKeyboardInPane, setFlagState] = useState(false);
@@ -155,21 +165,41 @@ export function SidePaneFocusProvider({
     [tabIndex, tabIds, applySidePane, requestPanelFocus],
   );
 
-  const recoverFocus = useCallback(() => requestPanelFocus("active"), [requestPanelFocus]);
+  // A key pressed while a request waits for the panel does not change where that one leads.
+  const recoverFocus = useCallback(
+    () => requestPanelFocus(pendingRef.current ?? "active"),
+    [requestPanelFocus],
+  );
 
   const releaseKeyboard = useCallback(() => {
     setFlag(false);
     pendingRef.current = null;
   }, [setFlag]);
 
-  const returnToReader = useCallback(() => {
-    setFlag(false);
-    pendingRef.current = null;
+  const leavePane = useCallback(() => {
+    releaseKeyboard();
     const active = document.activeElement;
     if (active instanceof HTMLElement && isInSidePane(active)) {
       active.blur();
     }
-  }, [setFlag]);
+  }, [releaseKeyboard]);
+
+  const returnToReader = useCallback(() => {
+    leavePane();
+    const state = store.getState();
+    if (selectBarsHidden(state) && !selectIsSidePaneHidden(state)) {
+      applySidePane({ isHidden: true, tabIndex: state.settings.layout.sidePane.tabIndex });
+    }
+  }, [leavePane, store, applySidePane]);
+
+  // Full screen can start or end while the keyboard is in the pane, and take the pane, or only its
+  // tabs, off the screen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `barsHidden` moves the tabs.
+  useEffect(() => {
+    if (isHidden) {
+      leavePane();
+    }
+  }, [barsHidden, isHidden, leavePane]);
 
   const registerPanel = useCallback(
     (panel: SidePanelRegistration) => {

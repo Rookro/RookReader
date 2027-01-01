@@ -1,9 +1,11 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { join } from "@tauri-apps/api/path";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createReaderActionSpies, TestReader } from "../../../../test/readerInput";
 import { createBasePreloadedState, renderWithProviders } from "../../../../test/utils";
+import { ErrorCode } from "../../../../types/Error";
 import * as SettingsReducer from "../../../Settings/slice";
 import { setSettings } from "../../../Settings/slice";
 import * as FileNavigatorSlice from "../../fileNavigatorSlice";
@@ -78,13 +80,56 @@ describe("FileNavigator/NavBar", () => {
     expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/new/path" });
   });
 
+  it.each([
+    ["Enter", "{Enter}", "books"],
+    ["leaving the box", "{Tab}", "/home/user/books"],
+  ])("refuses a path that is not full on %s", async (_, key, shown) => {
+    const { store } = renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+    const pathInput = screen.getByDisplayValue("/home/user/books");
+    await user.clear(pathInput);
+    await user.type(pathInput, "books");
+    await user.keyboard(key);
+
+    await waitFor(() =>
+      expect(store.getState().errorNotification.pending).toEqual([
+        { context: "explorer", code: ErrorCode.path },
+      ]),
+    );
+    expect(pathInput).toHaveValue(shown);
+    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+    expect(FileNavigatorSlice.setSearchText).not.toHaveBeenCalled();
+  });
+
+  it("loads the tidied path", async () => {
+    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+    vi.mocked(join).mockResolvedValueOnce("/new");
+
+    const pathInput = screen.getByDisplayValue("/home/user/books");
+    await user.clear(pathInput);
+    await user.type(pathInput, "/new/x/..{Enter}");
+
+    await waitFor(() =>
+      expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({ dirPath: "/new" }),
+    );
+  });
+
+  it("does not load the shown folder again on Enter", async () => {
+    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+    await user.click(screen.getByDisplayValue("/home/user/books"));
+    await user.keyboard("{Enter}");
+
+    expect(FileNavigatorSlice.loadDirectory).not.toHaveBeenCalled();
+  });
+
   it("should dispatch loadDirectory with home dir when home button is clicked", async () => {
     const preloadedState = createBasePreloadedState();
     preloadedState.settings.fileNavigator.homeDirectory = "/home/user";
 
     renderWithProviders(<NavBar />, { preloadedState });
 
-    const homeButton = screen.getByLabelText("home");
+    const homeButton = screen.getByRole("button", { name: "Home folder" });
     await user.click(homeButton);
 
     await waitFor(() => {
@@ -101,7 +146,7 @@ describe("FileNavigator/NavBar", () => {
 
     renderWithProviders(<NavBar />, { preloadedState });
 
-    const backButton = screen.getByLabelText("back");
+    const backButton = screen.getByRole("button", { name: "Back" });
     await user.click(backButton);
 
     expect(FileNavigatorSlice.goBackNavigatorHistory).toHaveBeenCalled();
@@ -123,7 +168,7 @@ describe("FileNavigator/NavBar", () => {
   it("should dispatch loadDirectory with parent dir when up button is clicked", async () => {
     renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
 
-    const upButton = screen.getByLabelText("up");
+    const upButton = screen.getByRole("button", { name: "Up one level" });
     await user.click(upButton);
 
     await waitFor(() => {
@@ -136,7 +181,7 @@ describe("FileNavigator/NavBar", () => {
   it("should dispatch loadDirectory with forceUpdate when refresh button is clicked", async () => {
     renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
 
-    const refreshButton = screen.getByLabelText("refresh");
+    const refreshButton = screen.getByRole("button", { name: "Refresh" });
     await user.click(refreshButton);
 
     expect(FileNavigatorSlice.loadDirectory).toHaveBeenCalledWith({
@@ -195,7 +240,7 @@ describe("FileNavigator/NavBar", () => {
 
     renderWithProviders(<NavBar />, { preloadedState });
 
-    const forwardButton = screen.getByLabelText("forward");
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
     await user.click(forwardButton);
 
     expect(FileNavigatorSlice.goForwardNavigatorHistory).toHaveBeenCalled();
@@ -214,7 +259,7 @@ describe("FileNavigator/NavBar", () => {
 
     renderWithProviders(<NavBar />, { preloadedState });
 
-    const homeButton = screen.getByLabelText("home");
+    const homeButton = screen.getByRole("button", { name: "Home folder" });
     await user.click(homeButton);
 
     await waitFor(() => {
@@ -231,19 +276,12 @@ describe("FileNavigator/NavBar", () => {
 
     renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
 
-    const upButton = screen.getByLabelText("up");
+    const upButton = screen.getByRole("button", { name: "Up one level" });
     await user.click(upButton);
 
     await waitFor(() => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to get parent directory"));
     });
-  });
-
-  it("should prevent context menu propagation", () => {
-    renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
-    const input = screen.getByDisplayValue("/home/user/books");
-    fireEvent.contextMenu(input);
-    // Verified by code inspection: calls stopPropagation
   });
 
   describe("Escape in the fields", () => {
@@ -413,12 +451,12 @@ describe("FileNavigator/NavBar", () => {
       return actions;
     };
 
-    it.each(["home", "back", "forward", "up", "refresh"])(
+    it.each(["Home folder", "Back", "Forward", "Up one level", "Refresh"])(
       "leaves the keys to the reader after a mouse click on %s",
       async (label) => {
         const actions = renderInPane();
 
-        await user.click(screen.getByLabelText(label));
+        await user.click(screen.getByRole("button", { name: label }));
         await user.keyboard("{ArrowDown}");
 
         expect(actions.nextPage).toHaveBeenCalledTimes(1);
@@ -429,7 +467,7 @@ describe("FileNavigator/NavBar", () => {
       const actions = renderInPane();
 
       await user.click(screen.getByRole("combobox"));
-      await user.click(await screen.findByRole("option", { name: "Name↓" }));
+      await user.click(await screen.findByRole("option", { name: "Name (Z→A)" }));
       await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
       await user.keyboard("{ArrowRight}");
 
@@ -484,7 +522,7 @@ describe("FileNavigator/NavBar", () => {
 
     it("keeps focus on a button pressed with the keyboard", async () => {
       renderInPane();
-      const refreshButton = screen.getByLabelText("refresh");
+      const refreshButton = screen.getByRole("button", { name: "Refresh" });
 
       act(() => refreshButton.focus());
       await user.keyboard("{Enter}");
@@ -498,27 +536,24 @@ describe("FileNavigator/NavBar", () => {
   });
 
   describe("tooltips", () => {
-    it.each([
-      ["home", "Home folder"],
-      ["back", "Back"],
-      ["forward", "Forward"],
-      ["up", "Up one level"],
-      ["refresh", "Refresh"],
-    ])("should describe the %s button on hover", async (ariaLabel, tooltip) => {
-      // Sit in the middle of the history so both back and forward stay enabled;
-      // a disabled button has pointer-events: none and cannot be hovered.
-      const preloadedState = createBasePreloadedState();
-      preloadedState.fileNavigator.history = ["/a", "/b", "/c"];
-      preloadedState.fileNavigator.historyIndex = 1;
+    it.each(["Home folder", "Back", "Forward", "Up one level", "Refresh"])(
+      "should describe the %s button on hover",
+      async (name) => {
+        // Sit in the middle of the history so both back and forward stay enabled;
+        // a disabled button has pointer-events: none and cannot be hovered.
+        const preloadedState = createBasePreloadedState();
+        preloadedState.fileNavigator.history = ["/a", "/b", "/c"];
+        preloadedState.fileNavigator.historyIndex = 1;
 
-      renderWithProviders(<NavBar />, { preloadedState });
-      const button = screen.getByRole("button", { name: ariaLabel });
-      // The commands are unbound by default, so neither names a key.
-      expect(button).not.toHaveAttribute("aria-keyshortcuts");
-      await user.hover(button);
+        renderWithProviders(<NavBar />, { preloadedState });
+        const button = screen.getByRole("button", { name });
+        // The commands are unbound by default, so neither names a key.
+        expect(button).not.toHaveAttribute("aria-keyshortcuts");
+        await user.hover(button);
 
-      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
-    });
+        expect((await screen.findByRole("tooltip")).textContent).toBe(name);
+      },
+    );
 
     /** History mid-way, with every File Navigator button command bound. */
     const boundState = () => {
@@ -536,14 +571,14 @@ describe("FileNavigator/NavBar", () => {
     };
 
     it.each([
-      ["home", "Home folder (Alt+H)", "Alt+H"],
-      ["back", "Back (Alt+J)", "Alt+J"],
-      ["forward", "Forward (Alt+K)", "Alt+K"],
-      ["up", "Up one level (Alt+U)", "Alt+U"],
-      ["refresh", "Refresh (F5)", "F5"],
-    ])("names the %s button's bound key", async (ariaLabel, tooltip, keys) => {
+      ["Home folder", "Home folder (Alt+H)", "Alt+H"],
+      ["Back", "Back (Alt+J)", "Alt+J"],
+      ["Forward", "Forward (Alt+K)", "Alt+K"],
+      ["Up one level", "Up one level (Alt+U)", "Alt+U"],
+      ["Refresh", "Refresh (F5)", "F5"],
+    ])("names the %s button's bound key", async (name, tooltip, keys) => {
       renderWithProviders(<NavBar />, { preloadedState: boundState() });
-      const button = screen.getByRole("button", { name: ariaLabel });
+      const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-keyshortcuts", keys);
 
       await user.hover(button);
@@ -556,17 +591,45 @@ describe("FileNavigator/NavBar", () => {
       preloadedState.fileNavigator.historyIndex = 0;
       renderWithProviders(<NavBar />, { preloadedState });
 
-      for (const name of ["back", "forward"]) {
+      for (const name of ["Back", "Forward"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toBeDisabled();
         expect(button).not.toHaveAttribute("aria-keyshortcuts");
         expect(button.parentElement).not.toHaveAttribute("aria-label");
       }
       // The tooltip keeps the key while the button is disabled.
-      await user.hover(screen.getByRole("button", { name: "back" }).parentElement as HTMLElement);
+      await user.hover(screen.getByRole("button", { name: "Back" }).parentElement as HTMLElement);
       expect((await screen.findByRole("tooltip")).textContent).toBe("Back (Alt+J)");
     });
   });
+
+  describe("accessible names", () => {
+    it("names the buttons like their tooltips", () => {
+      renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+      expect(screen.getAllByRole("button").map((button) => button.ariaLabel)).toEqual([
+        "Home folder",
+        "Back",
+        "Forward",
+        "Up one level",
+        "Refresh",
+      ]);
+    });
+
+    it("names the inputs and the list of sort orders", async () => {
+      renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+      expect(screen.getByRole("textbox", { name: "Path of the folder" })).toBeInTheDocument();
+      expect(screen.getByRole("searchbox", { name: "Search files" })).toHaveAttribute(
+        "placeholder",
+        "Search by name…",
+      );
+
+      await user.click(screen.getByRole("combobox", { name: "Sort order" }));
+      expect(await screen.findByRole("listbox", { name: "Sort order" })).toBeInTheDocument();
+    });
+  });
+
   describe("sort order", () => {
     it("should reflect the stored sort order rather than only its initial value", () => {
       const preloadedState = createBasePreloadedState();
@@ -576,7 +639,7 @@ describe("FileNavigator/NavBar", () => {
 
       renderWithProviders(<NavBar />, { preloadedState });
 
-      expect(screen.getByRole("combobox")).toHaveTextContent("Date↓");
+      expect(screen.getByRole("combobox")).toHaveTextContent("Date (Newest first)");
     });
 
     it("should follow the store when the sort order changes elsewhere", async () => {
@@ -585,7 +648,7 @@ describe("FileNavigator/NavBar", () => {
       preloadedState.fileNavigator.historyIndex = 0;
 
       const { store } = renderWithProviders(<NavBar />, { preloadedState });
-      expect(screen.getByRole("combobox")).toHaveTextContent("Name↑");
+      expect(screen.getByRole("combobox")).toHaveTextContent("Name (A→Z)");
 
       // Stands in for the settings window writing a new sort order.
       const settings = store.getState().settings;
@@ -598,7 +661,38 @@ describe("FileNavigator/NavBar", () => {
         );
       });
 
-      await waitFor(() => expect(screen.getByRole("combobox")).toHaveTextContent("Date↑"));
+      await waitFor(() =>
+        expect(screen.getByRole("combobox")).toHaveTextContent("Date (Oldest first)"),
+      );
+    });
+
+    it.each([
+      ["name_asc", "Name", "ArrowUpwardIcon"],
+      ["name_desc", "Name", "ArrowDownwardIcon"],
+      ["date_asc", "Date", "ArrowUpwardIcon"],
+      ["date_desc", "Date", "ArrowDownwardIcon"],
+    ] as const)("shows %s as %s with an arrow", (sortOrder, name, arrow) => {
+      const preloadedState = structuredClone(defaultPreloadedState);
+      preloadedState.settings.fileNavigator.sortOrder = sortOrder;
+
+      renderWithProviders(<NavBar />, { preloadedState });
+
+      const shown = screen.getByText(name);
+      expect(shown).toHaveAttribute("aria-hidden", "true");
+      expect(within(shown).getByTestId(arrow)).toBeInTheDocument();
+    });
+
+    it("lists the sort orders in the bookshelf's words", async () => {
+      renderWithProviders(<NavBar />, { preloadedState: defaultPreloadedState });
+
+      await user.click(screen.getByRole("combobox"));
+
+      expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+        "Name (A→Z)",
+        "Name (Z→A)",
+        "Date (Oldest first)",
+        "Date (Newest first)",
+      ]);
     });
 
     it("should keep the sort control reachable regardless of the pane width", () => {

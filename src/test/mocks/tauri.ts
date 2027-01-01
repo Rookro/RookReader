@@ -20,6 +20,7 @@ export const mockPath = {
   dirname: vi.fn((path) => path.split("/").slice(0, -1).join("/")),
   basename: vi.fn((path) => path.split("/").pop()),
   sep: vi.fn(() => "/"),
+  isAbsolute: vi.fn((path: string) => Promise.resolve(path.startsWith("/"))),
 };
 
 export const mockDialog = {
@@ -59,6 +60,7 @@ vi.mock("@tauri-apps/api/path", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
   openPath: vi.fn(() => Promise.resolve()),
+  revealItemInDir: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@tauri-apps/api/app", () => mockApp);
@@ -66,6 +68,10 @@ vi.mock("@tauri-apps/api/app", () => mockApp);
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: vi.fn((path) => `asset://${path}`),
   invoke: mockTauri.invoke,
+  // A test sends a message by calling `onmessage`.
+  Channel: class {
+    constructor(public onmessage: (message: unknown) => void = () => {}) {}
+  },
 }));
 
 // Default mocks for setup.ts
@@ -85,6 +91,9 @@ vi.mock("@tauri-apps/api/window", () => ({
     onDragDropEvent: vi.fn(() => Promise.resolve(() => {})),
     onCloseRequested: vi.fn(() => Promise.resolve(() => {})),
     onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
+    onResized: vi.fn(() => Promise.resolve(() => {})),
+    isFullscreen: vi.fn(() => Promise.resolve(false)),
+    setFullscreen: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
     setTitle: vi.fn(() => Promise.resolve()),
     label: "main",
