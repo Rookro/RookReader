@@ -4,8 +4,7 @@ type PositionFields = Pick<BookWithState, "progress" | "lastReadPageIndex" | "to
 
 /** Where the reader stopped: on a page of a comic, or at a share of a novel's text. */
 export type ReadingPosition =
-  | { kind: "page"; page: number; total: number }
-  | { kind: "percent"; percent: number };
+  { kind: "page"; page: number; total: number } | { kind: "percent"; percent: number };
 
 /**
  * Tells how much of a book has been read.

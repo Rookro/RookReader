@@ -108,7 +108,7 @@ image = { version = "0.25", default-features = false, features = ["avif"] }
 mockall = "0.15.0"
 png = "0.18"
 rayon = "1.12.0"
-rstest = "0.28.0"
+rstest = "0.29.1"
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

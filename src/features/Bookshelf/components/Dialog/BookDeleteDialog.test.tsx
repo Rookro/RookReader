@@ -86,30 +86,33 @@ describe("BookDeleteDialog", () => {
     );
   });
 
-  // The markup is one that the dialog's own text uses.
-  it.each(["Tom & Jerry", "Tom &amp; Jerry", "1/2 a <strong>x</strong> <bold>y</bold>"])(
-    "shows the title %s as it is written",
-    (displayName) => {
-      const books = [createMockBookWithState({ id: 1, displayName })];
-      const library = renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />);
-      expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
-      library.unmount();
+  // The markup, the variables and the key are ones the dialog's own text could resolve.
+  it.each([
+    "Tom & Jerry",
+    "Tom &amp; Jerry",
+    "1/2 a <strong>x</strong> <bold>y</bold>",
+    "50% {{collectionName}} $t(common.cancel)",
+  ])("shows the title %s as it is written", (displayName) => {
+    const books = [createMockBookWithState({ id: 1, displayName })];
+    const library = renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />);
+    expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
+    library.unmount();
 
-      renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />, inCollection());
-      expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
-    },
-  );
+    renderWithProviders(<BookDeleteDialog {...defaultProps} books={books} />, inCollection());
+    expect(screen.getByText(`"${displayName}"`)).toBeInTheDocument();
+  });
 
-  it.each(["Tom & Jerry", "1/2 a <strong>x</strong> <bold>y</bold>"])(
-    "shows the collection's name %s as it is written",
-    (name) => {
-      const { preloadedState } = inCollection();
-      preloadedState.collection.collections = [createMockCollection({ id: 3, name })];
+  it.each([
+    "Tom & Jerry",
+    "1/2 a <strong>x</strong> <bold>y</bold>",
+    "50% {{bookName}} {{count}} $t(common.cancel)",
+  ])("shows the collection's name %s as it is written", (name) => {
+    const { preloadedState } = inCollection();
+    preloadedState.collection.collections = [createMockCollection({ id: 3, name })];
 
-      renderWithProviders(<BookDeleteDialog {...defaultProps} />, { preloadedState });
-      expect(screen.getByText(`"${name}"`)).toBeInTheDocument();
-    },
-  );
+    renderWithProviders(<BookDeleteDialog {...defaultProps} />, { preloadedState });
+    expect(screen.getByText(`"${name}"`)).toBeInTheDocument();
+  });
 
   it("removes the book and reports confirmed when delete button is clicked", async () => {
     const onClose = vi.fn();

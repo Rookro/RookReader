@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * You can go to a page by its number: click the number beside the page slider, type another one and press `Enter`.
   * Right-clicking a book on the bookshelf now also offers **Open** and **Open file location**, which shows the book's file in Explorer or your file manager. A series has **Open** too.
   * While the side panel of the reader is closed, none of its tabs is highlighted any more.
+* Updated the PDFium engine, which renders PDF pages, and the other libraries the app is built with. (#553)
 
 ### Fixed
 

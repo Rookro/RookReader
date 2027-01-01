@@ -49,8 +49,7 @@ interface QueuedNotification {
  * elsewhere. `persist` defaults to false.
  */
 export type NotificationOptions =
-  | { persist?: false }
-  | { persist: true; actions?: NotificationAction[] };
+  { persist?: false } | { persist: true; actions?: NotificationAction[] };
 
 /**
  * Interface defining the type of the notification context.

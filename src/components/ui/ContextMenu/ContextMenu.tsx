@@ -5,10 +5,7 @@ import type { ContextMenuAnchor } from "./useContextMenuAnchor";
 
 /** Why a context menu asked to close. */
 export type ContextMenuCloseReason =
-  | "backdropClick"
-  | "escapeKeyDown"
-  | "tabKeyDown"
-  | "contextMenu";
+  "backdropClick" | "escapeKeyDown" | "tabKeyDown" | "contextMenu";
 
 /** Props for the ContextMenu component. */
 export interface ContextMenuProps
