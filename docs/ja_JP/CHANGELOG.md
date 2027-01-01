@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [2.10.0] - 2027-01-01
+
 ### Added
 
 * コミックのページとして BMP、TIFF、PNM、QOI、DDS、farbfeld の画像に対応 (#529)
@@ -970,7 +972,8 @@
 * 自動見開き表示機能の追加 (#4)
 * ホイールの上下によるページ送り機能を追加 (#5)
 
-[unreleased]: https://github.com/Rookro/RookReader/compare/v2.9.0...HEAD
+[unreleased]: https://github.com/Rookro/RookReader/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/Rookro/RookReader/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/Rookro/RookReader/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.2
 [2.8.1]: https://github.com/Rookro/RookReader/compare/v2.8.0...v2.8.1
